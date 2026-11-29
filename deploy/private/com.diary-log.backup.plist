@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  毎日のバックアップの launchd のジョブ(research.md §10、contracts/operator-commands.md)。
+  1時間ごとと、ログインの時に npm run private:backup を実行する。その日(Asia/Tokyo)のバックアップが既にあれば何もしない。
+  スリープ中に時刻を過ぎた場合や、電源を切っていた日も、Mac が動いている時間がある日には1回作られる。
+
+  使い方:
+    1. このファイルを ~/Library/LaunchAgents/com.diary-log.backup.plist にコピーする。
+    2. コピーしたファイルの <リポジトリの絶対パス> と <ホーム> を置き換える(このファイルは置き換え用の値のまま残す)。
+         <リポジトリの絶対パス>: リポジトリで `pwd` を実行した結果
+         <ホーム>: `echo $HOME` の結果
+    3. mkdir -p ~/Library/Logs/diary-log
+    4. launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.diary-log.backup.plist
+  止める: launchctl bootout gui/$(id -u)/com.diary-log.backup
+  すぐに実行する: launchctl kickstart gui/$(id -u)/com.diary-log.backup
+
+  zsh -l で起動し、Homebrew の age と rclone、Docker Desktop の docker に PATH を通す。
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.diary-log.backup</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>cd '&lt;リポジトリの絶対パス&gt;' &amp;&amp; npm run --silent private:backup</string>
+  </array>
+  <key>StartInterval</key>
+  <integer>3600</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>&lt;ホーム&gt;/Library/Logs/diary-log/backup.log</string>
+  <key>StandardErrorPath</key>
+  <string>&lt;ホーム&gt;/Library/Logs/diary-log/backup.log</string>
+</dict>
+</plist>

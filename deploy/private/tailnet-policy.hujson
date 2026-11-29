@@ -1,0 +1,23 @@
+// Tailscale の管理画面の Access controls に貼り付けるポリシー(contracts/tailnet-policy.md、ADR-0009)。
+// 管理画面の内容と、このファイルを一致させる(変更は両方に反映する)。
+//
+// 使い方:
+//   1. ホストの Mac で `tailscale ip -4` を実行し、表示された 100.x.y.z を下の <ホストの tailnet の IP> と置き換える。
+//      置き換えたものはリポジトリにコミットしない(このファイルは置き換え用の値のまま残す)。
+//   2. 管理画面の Access controls の内容を、置き換えた後のポリシーで丸ごと置き換える。
+//
+// Funnel(インターネットへの公開)の権限は書かない。既定のポリシーにある
+//   "nodeAttrs": [{ "target": ["autogroup:member"], "attr": ["funnel"] }]
+// を残すと、`tailscale funnel` の1回の誤った操作で、アプリがインターネットに公開される。
+{
+  "hosts": {
+    "diary-host": "<ホストの tailnet の IP>",
+  },
+  "grants": [
+    // 2人とも、絵日記のアプリ(Tailscale Serve の HTTPS)に接続できる。
+    // もう1人の利用者は、ホストのほかのポート(SSH、画面共有、開発サーバーなど)には接続できない
+    { "src": ["autogroup:member"], "dst": ["diary-host"], "ip": ["tcp:443"] },
+    // 自分の端末どうし(運営者がほかの端末から Mac に接続する場合など)
+    { "src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"] },
+  ],
+}

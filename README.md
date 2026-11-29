@@ -66,6 +66,9 @@ push できません(憲章の品質ゲート)。
 
 ## 本番の運用
 
+現在の公開形態は、2人の端末だけに公開する自宅のホスティングである。手順は [docs/operations/private-hosting.md](docs/operations/private-hosting.md)、判断の理由は ADR-0009 を参照。
+この節の以下の記述は、将来インターネットに一般公開する場合の参考として残している。
+
 ### 起動
 
 ```bash

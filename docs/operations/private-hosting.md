@@ -1,0 +1,297 @@
+# 自宅のホスティングの手順書(2人の端末だけに公開する)
+
+運営者の Mac で本番の構成を動かし、Tailscale の非公開のネットワーク(tailnet)に参加した端末からだけ使えるようにする。
+判断の理由は [ADR-0009](../adr/0009-private-hosting-with-tailscale.md)、設計は `specs/005-tailscale-private-hosting/` を参照。
+
+- 本番の設定: `~/.config/diary-log/production.env`(権限 600。リポジトリ、iCloud の同期、Time Machine に置かない)
+- 本番の Compose: `deploy/private/compose.yaml`(プロジェクト名 `diary-prod`)。直接ではなく `npm run private:*` から使う
+- 実際の tailnet 名、IP アドレス、ドメイン名、鍵を、リポジトリのファイルに書かない
+- 本番の DB や鍵に直接触れたら、[production-access.md](./production-access.md) に記録する
+
+## 1. 初回のセットアップ
+
+### 1.1 Mac の準備
+
+1. FileVault を有効にする: `fdesetup status` が `FileVault is On.` を表示することを確かめる。
+2. Docker Desktop の Settings → General で「Start Docker Desktop when you sign in to your computer」を有効にする。
+3. Homebrew で運用のツールを入れる: `brew install age rclone`
+
+### 1.2 Tailscale
+
+**順番が大切**: 証明書を発行すると、ホスト名が誰でも見られる公開の記録(Certificate Transparency)に残る。
+名前を決めてから、HTTPS を有効にする。
+
+1. Mac に Tailscale の macOS 版を入れ、運営者のアカウントでログインする。設定で「ログイン時に起動」を有効にする。
+2. 管理画面(login.tailscale.com/admin)の DNS で、**tailnet 名**を、個人を特定できない名前(本名、メールアドレス、
+   住所を含まない名前)に選び直す。
+3. Machines で Mac の**マシン名**を、個人を特定できない名前(例: `diary`)に変える。
+   **このホスト名はパスキーに結び付くため、以後は変えない。**
+4. DNS で MagicDNS を有効にし、HTTPS Certificates を有効にする。
+5. Machines で Mac の「Disable key expiry」を選び、鍵の期限を無効にする。
+6. Access controls を、`deploy/private/tailnet-policy.hujson` の内容で置き換える(ファイルの冒頭の手順のとおり、
+   `<ホストの tailnet の IP>` を `tailscale ip -4` の値に置き換えてから貼り付ける)。
+7. **署名する2台目の端末を参加させる**。Tailnet Lock は、署名する端末(trusted signing nodes)を2台以上選ぶ必要がある。
+   運営者が持つ別の端末(スマートフォンか PC)に Tailscale を入れ、**運営者のアカウント**でログインする。
+   - もう1人の利用者の端末は選ばない(選ぶと、その利用者も端末を許可できるようになる)。
+   - 管理画面でスマートフォンを選べない場合は、運営者の別の PC を使う。
+8. **Tailnet Lock を有効にする**(もう1人の利用者を招待する**前**に行う。後から加わる端末を、署名するまで通信させないため)。
+   1. 管理画面の Settings → Device management で Tailnet Lock の有効化を開く。
+   2. 署名する端末として、ホストの Mac と 7 の端末を選ぶ。
+   3. disablement secret を Tailscale のサポートに預けるかを選ぶ(預けると、全部をなくしたときにサポートが解除できる。
+      ただし、サポートが解除した後は再び有効にできない)。
+   4. 表示される `tailscale lock init ...` のコマンドをコピーし、ホストの Mac のターミナルで実行する。
+   5. 一度だけ表示される **10個の disablement secret をすべてパスワードマネージャーに保管する**(Mac のファイルやメモには
+      保存しない)。Tailnet Lock を解除する唯一の手段であり、二度と表示されない。解除に必要なのは1つだけ。
+   6. `tailscale lock status` で、Tailnet Lock が有効であり、ホストの Mac と 7 の端末が trusted keys に入っていることを
+      確かめる。
+   - 「初期化する端末が信頼されていない」という 500 のエラーで失敗する既知の不具合がある(公式の文書)。出た場合は、
+     公式の文書の対処を確かめる。
+   - 解除は `tailscale lock disable <disablement secret>`。使った secret は全端末に配られるため、使用済みとして扱う。
+9. Users で、もう1人の利用者を招待する。端末の追加は [4. 端末の追加と取り消し](#4-端末の追加と取り消し) の手順で行う。
+
+### 1.3 送信用のドメインと Resend
+
+1. Cloudflare のアカウントを作り、Registrar で送信用のドメインを取得する。名前に個人を特定できる情報を含めない。
+   - 自動の更新(Auto-renew)を有効にする。期限が切れると、登録、初めて使う端末でのログイン、復旧ができなくなる。
+   - WHOIS に登録者の情報が出ないこと(Cloudflare Registrar は既定で非公開)を確かめる。
+   - 更新の費用を、取得の前に確かめる。
+2. Resend のアカウントを作り、Domains で送信用のドメインを追加する。示された SPF と DKIM のレコードを、Cloudflare の
+   DNS に登録し、Resend で Verified になるのを待つ。
+3. Cloudflare の DNS に DMARC のレコードを加える: 名前 `_dmarc`、TXT、値 `v=DMARC1; p=quarantine`
+   (`rua=` は付けない。集計の報告を外部へ送らないため)。
+4. Resend の API Keys で、権限を「Sending access」、対象を送信用のドメインだけにしたキーを作る。
+
+### 1.4 Cloudflare R2(バックアップの保管先)
+
+1. Cloudflare の R2 を有効にする(支払い方法の登録が必要。容量は無料の範囲に収まる)。
+2. バケット `diary-log-backups` を作る。
+3. バケットの Settings → Object lifecycle rules で、すべてのオブジェクトを**作成から28日で削除**するルールを加える
+   (既定の「未完了のマルチパートのアップロードを7日で削除」のルールは残す)。バケットのロックは設定しない。
+4. R2 の API Tokens で、権限を「Object Read & Write」、対象をこのバケットだけにしたトークンを作る。
+5. `rclone config` で、リモートを作る: 名前 `r2`、種類 `s3`、provider `Cloudflare`、アクセスキーとシークレットに
+   トークンの値、endpoint に `https://<アカウント ID>.r2.cloudflarestorage.com`。
+6. `chmod 600 ~/.config/rclone/rclone.conf`
+7. `rclone lsf r2:diary-log-backups` がエラーなく終わることを確かめる。
+
+### 1.5 鍵と本番の設定
+
+1. バックアップの鍵を作る。秘密鍵を Mac に残さない:
+   ```bash
+   age-keygen -o /tmp/diary-backup.key   # 表示される「Public key: age1...」を控える
+   ```
+   `/tmp/diary-backup.key` の中の `AGE-SECRET-KEY-1...` をパスワードマネージャーに保管してから、
+   `rm /tmp/diary-backup.key` で削除する。
+2. 本番の設定のファイルを作る:
+   ```bash
+   mkdir -p ~/.config/diary-log && touch ~/.config/diary-log/production.env && chmod 600 ~/.config/diary-log/production.env
+   ```
+3. 値を書く(`specs/005-tailscale-private-hosting/data-model.md` の「本番の設定」の表を参照)。鍵は開発用の値を使わず、
+   新しく生成する:
+   ```bash
+   node -e "console.log(crypto.randomBytes(32).toString('base64'))"   # DATA_ENCRYPTION_KEYS の 1: の後、HMAC_SECRET
+   node -e "console.log(crypto.randomBytes(32).toString('hex'))"      # DB_PASSWORD
+   ```
+   ```text
+   APP_ORIGIN=https://<マシン名>.<tailnet 名>.ts.net
+   RP_ID=<マシン名>.<tailnet 名>.ts.net
+   RP_NAME=diary-log
+   DATA_ENCRYPTION_KEYS=1:<base64>
+   ACTIVE_KEY_VERSION=1
+   HMAC_SECRET=<base64>
+   SMTP_URL=smtps://resend:<Resend の API キー>@smtp.resend.com:465
+   MAIL_FROM=diary-log <no-reply@<送信用のドメイン>>
+   PORT=3000
+   TRUST_PROXY=true
+   DB_PASSWORD=<hex>
+   BACKUP_AGE_RECIPIENT=age1...
+   BACKUP_REMOTE=r2:diary-log-backups
+   ```
+4. `DATA_ENCRYPTION_KEYS`、`ACTIVE_KEY_VERSION`、`HMAC_SECRET` を、パスワードマネージャーに保管する。
+   **`DATA_ENCRYPTION_KEYS` をなくすと、すべての絵日記とメールアドレスが読めなくなる。**
+   R2 と同じ Cloudflare のアカウントや、Mac のファイルには保管しない。
+
+### 1.6 Time Machine からの除外
+
+Docker Desktop のディスクイメージ(本番の DB を含む)と本番の設定が Time Machine に残ると、30日を超えて残る。
+
+```bash
+tmutil isexcluded ~/Library/Containers/com.docker.docker/Data/vms/0/data/Docker.raw
+tmutil isexcluded ~/.config/diary-log
+```
+
+`[Excluded]` と表示されないものは、`tmutil addexclusion <パス>` で除外し、もう一度確かめる。`sudo` と `-p` は付けない
+(`-p` はシステム全体の設定を変えるため、ターミナルにフルディスクアクセスを求められる。付けなければ、自分のファイルに
+除外の印を付ける方式になり、特別な権限は要らない)。それでも除外できない場合は、システム設定 → 一般 → Time Machine →
+オプションの「バックアップから除外」に加える。ターミナルにフルディスクアクセスを与えない。
+Time Machine を設定していない場合も除外しておき、後で Time Machine を使い始めたときにもう一度確かめる。
+Docker Desktop の版によってディスクイメージの場所が違う場合は、Docker Desktop の Settings → Resources →
+Advanced の「Disk image location」の場所を除外する。
+
+### 1.7 起動
+
+```bash
+npm run private:deploy        # イメージの作成、バックアップ、マイグレーション、起動(初回もこれを使う)
+tailscale serve --bg --https=443 http://127.0.0.1:3080
+tailscale serve status        # https://<マシン名>.<tailnet 名>.ts.net が 127.0.0.1:3080 を指すこと
+tailscale funnel status       # 公開していないこと
+```
+
+`private:deploy` は作業ツリーに未コミットの変更があると止まる。初回は main を checkout した状態で実行する。
+
+### 1.8 バックアップのジョブ
+
+[3. バックアップ](#3-バックアップ) を参照。
+
+## 2. 自動の起動と復帰
+
+- **再起動の後**: FileVault が有効なため、運営者が Mac にログインするまで、アプリは起動しない。ログインすると、
+  Docker Desktop と Tailscale が起動し、`restart: unless-stopped` のコンテナ(`db`、`app`)が自動で起動する。
+  5分以内に、もう1人の利用者の端末から使えるようになる。
+- **スリープからの復帰**: コンテナはそのまま再開し、Tailscale が再接続する。1分以内に使えるようになる。
+- **異常終了**: `app` や `db` が異常終了すると、Docker が自動で起動し直す。
+- **手で止めた場合**: `docker compose stop` などで手で止めたコンテナは、自動では起動しない。`npm run private:up` で再開する。
+- **使えない時間**: Mac がスリープしている間、停止している間、ネットワークにつながっていない間は、もう1人の利用者は
+  アプリを使えない。書いている途中の内容は、利用者の端末に残る。電源につないでいる間はスリープしない設定
+  (System Settings → Battery → Options →「Prevent automatic sleeping on power adapter when the display is off」)に
+  するかは、運営者が決める。
+
+## 3. バックアップ
+
+`npm run private:backup` は、その日(Asia/Tokyo)のバックアップが R2 になければ、`pg_dump` の出力を age の公開鍵で
+暗号化して R2 に置く。暗号化の前のダンプはディスクに書かない。古いバックアップは R2 のライフサイクルが28日で削除する。
+
+### 3.1 launchd のジョブの登録
+
+`deploy/private/com.diary-log.backup.plist` の冒頭の手順のとおりに登録する。1時間ごとと、ログインの時に実行される。
+
+```bash
+cp deploy/private/com.diary-log.backup.plist ~/Library/LaunchAgents/
+# コピーしたファイルの <リポジトリの絶対パス> と <ホーム> を置き換える
+mkdir -p ~/Library/Logs/diary-log
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.diary-log.backup.plist
+launchctl kickstart gui/$(id -u)/com.diary-log.backup   # すぐに1回実行する
+rclone lsl r2:diary-log-backups                          # その日のバックアップがあること
+```
+
+リポジトリを移動したら、plist のパスも直して登録し直す(`launchctl bootout gui/$(id -u)/com.diary-log.backup` の後に
+`bootstrap`)。
+
+### 3.2 失敗に気付く
+
+- 失敗すると、macOS の通知「バックアップに失敗しました(<段階>)」が出る。
+- `~/Library/Logs/diary-log/backup.log` に `backup failed: <段階>` が残る。各コマンドのエラーの出力も同じログに残る。
+
+| 段階 | よくある原因 |
+|---|---|
+| `config` | `production.env` がない、権限が 600 でない、`BACKUP_REMOTE` か `BACKUP_AGE_RECIPIENT` がない |
+| `list` | ネットワークにつながっていない、R2 のトークンの失効 |
+| `dump` | Docker Desktop が動いていない、`db` が止まっている |
+| `encrypt` | `age` が入っていない、公開鍵の誤り |
+| `upload` | ネットワークの切断、R2 のトークンの権限の不足 |
+
+失敗した場合、1時間後に自動で再び試す。原因を直したら `launchctl kickstart gui/$(id -u)/com.diary-log.backup` で
+すぐに試せる。
+
+### 3.3 ライフサイクルの確認
+
+運用を始めてから29日目と30日目に `rclone lsl r2:diary-log-backups` を実行し、作成から28日を過ぎたものが消えていること、
+30日を過ぎたものが残っていないことを確かめ、[release-checklist.md](./release-checklist.md) の V-5 に記録する。
+
+## 4. 端末の追加と取り消し
+
+### 4.1 端末を追加する(機種の変更など)
+
+1. 新しい端末に Tailscale のアプリを入れ、その端末の利用者のアカウントでログインする。
+   この時点では、Tailnet Lock により、どの端末とも通信できない(アプリも開けない)。
+2. Mac で `tailscale lock status` を実行し、署名されていない端末の一覧から、新しい端末のノードの鍵(`nodekey:...`)を
+   確かめる。管理画面の Machines の名前と、利用者の申告が一致することを確かめる。
+3. `tailscale lock sign nodekey:...` で署名する。
+4. 新しい端末で `https://<マシン名>.<tailnet 名>.ts.net` を開き、ログインできることを確かめる。
+
+**鍵の期限切れの後の再ログイン**: 利用者の端末は、既定で180日ごとに再ログインが必要になる。再ログインの後に
+署名が必要かは、運用の検証(V-2)で確かめて、ここに書く: `(未確認)`
+
+### 4.2 なくした端末を締め出す
+
+1. 管理画面の Machines で、その端末を Remove する。その端末からは、すぐにアプリに接続できなくなる。
+2. 利用者は、別の端末からアプリにログインし、ほかの端末のログインの状態を終了させる(セキュリティ設定)。
+3. パスワードを変更する(ほかの端末のログインの状態と、確認済みの端末がすべて失効する)。
+
+### 4.3 ホストの Mac をなくした、または壊れた場合
+
+1. 管理画面の Machines で、なくした Mac を Remove する(R2 のトークンも、Cloudflare で失効させて作り直す)。
+2. 新しいマシンで [1. 初回のセットアップ](#1-初回のセットアップ) の 1.1、1.3 の API キーの作り直し、1.4 の 4〜7、
+   1.5、1.6 を行う。鍵はパスワードマネージャーの写しを使う(**新しく生成しない**)。
+3. [5.3 本番を置き換える](#53-本番を置き換える) の手順で復元する。
+4. 新しいマシンの**マシン名を、元の Mac と同じ名前**にする(元の Mac を Remove した後なら付けられる)。
+   名前が変わると、パスキーが使えなくなる。
+5. 新しいマシンは、署名の前は tailnet で通信できない。1.2 の 7 の、署名するもう1台の端末から、新しいマシンに署名する
+   (`tailscale lock sign nodekey:...`)。その後、なくした Mac の鍵を署名する端末から外し(`tailscale lock remove`)、
+   新しいマシンを加える(`tailscale lock add`)。署名する端末がすべて使えない場合は、1.2 の 8 で保管した
+   disablement secret で解除し、1.2 の 8 から有効にし直す。
+
+## 5. 復元
+
+### 5.1 復元の確認(定期的に行う)
+
+本番には触れずに、別の Compose のプロジェクト `diary-restore` に復元し、すべての絵日記、画像、メールアドレスを復号
+できるかを確かめる。
+
+```bash
+rclone lsf r2:diary-log-backups                       # 最新のバックアップの名前を確かめる
+# パスワードマネージャーから age の秘密鍵(AGE-SECRET-KEY-1...)をコピーしてから:
+pbpaste | npm run private:restore -- diary-<YYYY-MM-DD>T<HHmmss>+0900.dump.age
+# → restored: <件数> diaries, <人数> users, decrypted: all
+docker compose -p diary-prod --env-file ~/.config/diary-log/production.env -f deploy/private/compose.yaml \
+  exec db psql -U diary -c 'select count(*) from diaries'   # 本番の件数と比べる
+npm run private:restore -- --clean
+```
+
+- 秘密鍵は一時のファイル(権限 600)に置き、終わると削除される。クリップボードに残った秘密鍵は、別の文字列をコピーして消す。
+- 本番の件数を数えたことと、復元の確認をしたことを [production-access.md](./production-access.md) に記録する。
+
+### 5.2 更新の失敗から戻す
+
+マイグレーションに失敗した場合、`app` は古い版のまま動いている。データを戻す必要がある場合だけ、5.3 の手順で、
+`private:deploy` が表示した「更新の前のバックアップ」から戻す。
+
+### 5.3 本番を置き換える
+
+**本番のデータを消す操作を含む。** 実行の前に、最新のバックアップから 5.1 の確認が成功することを確かめる。
+
+```bash
+C="docker compose -p diary-prod --env-file $HOME/.config/diary-log/production.env -f deploy/private/compose.yaml"
+export DIARY_ENV_FILE=$HOME/.config/diary-log/production.env
+eval "$C stop app"
+eval "$C down -v"                 # 本番の DB のボリュームを削除する
+eval "$C up -d --wait db"
+pbpaste > /tmp/diary-backup.key && chmod 600 /tmp/diary-backup.key
+rclone cat r2:diary-log-backups/<バックアップの名前> | age -d -i /tmp/diary-backup.key \
+  | eval "$C exec -T db pg_restore -U diary -d diary --no-owner --exit-on-error"
+rm /tmp/diary-backup.key
+eval "$C run --rm --no-deps app node apps/server/src/platform/db/verify-restore.ts"
+npm run private:up
+```
+
+[production-access.md](./production-access.md) に記録する。
+
+## 6. 更新
+
+```bash
+git switch main && git pull
+npm run private:deploy
+```
+
+`private:deploy` は、作業ツリーの確認、イメージの作成、DB の起動、更新の前のバックアップ、マイグレーション、`app` の
+起動し直しの順に行い、どこかで失敗したら止まる。
+
+| 失敗の段階 | 状態と対処 |
+|---|---|
+| `clean` | 未コミットの変更がある。コミットするか戻してから再び実行する |
+| `build` | イメージを作れない。`app` は古い版のまま。エラーの出力を確かめる |
+| `db` | DB が起動しない。Docker Desktop が動いているかを確かめる |
+| `backup` | バックアップを作れない。[3.2](#32-失敗に気付く) の表で原因を確かめる。マイグレーションは実行されていない |
+| `migrate` | マイグレーションに失敗した。`app` は古い版のまま動いている。必要なら [5.2](#52-更新の失敗から戻す) |
+| `restart` | 新しい版の起動に失敗した。`docker logs diary-prod-app-1` を確かめる |
+
+成功すると、更新の前のバックアップの名前が表示される。

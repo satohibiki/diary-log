@@ -20,7 +20,11 @@
     "audit": "npm audit",
     "secrets": "git ls-files -z | xargs -0 secretlint",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run audit && npm run secrets",
-    "verify:encryption": "node --env-file=.env scripts/verify-encryption.ts"
+    "verify:encryption": "node --env-file=.env scripts/verify-encryption.ts",
+    "private:up": "node scripts/private/up.ts",
+    "private:deploy": "node scripts/private/deploy.ts",
+    "private:backup": "node scripts/private/backup.ts",
+    "private:restore": "node scripts/private/restore.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
