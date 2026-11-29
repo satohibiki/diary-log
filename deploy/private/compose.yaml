@@ -1,0 +1,55 @@
+# 本番の構成(2人の端末だけに公開する自宅のホスティング。ADR-0009、research.md §4、§5)。
+# 直接ではなく npm run private:* から使う(-p diary-prod と --env-file を必ず付けるため)。
+#
+# - 開発用の compose.yaml(DB 5432)と npm run dev(3000、5173)とは、ポート、ボリューム、設定を共有しない。
+#   ボリュームは Compose のプロジェクト名により diary-prod_db-data と diary-restore_db-data に分かれる。
+# - DB はホストにポートを公開しない。app からだけ、Compose の内部のネットワークで接続する。
+# - app は 127.0.0.1 だけで待ち受け、Tailscale Serve が https://<マシン名>.<tailnet 名>.ts.net から転送する。
+#   ほかの経路からは届かないため、TRUST_PROXY=true で X-Forwarded-For を信頼できる(research.md §6)。
+# - DATABASE_URL は DB_PASSWORD から組み立て、パスワードを2か所に書かない。
+# - DIARY_ENV_FILE は npm run private:* が子プロセスに渡す(本番の設定のファイルの絶対パス)。
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: diary
+      POSTGRES_DB: diary
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?production.env に DB_PASSWORD を設定してください}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'diary', '-d', 'diary']
+      interval: 5s
+      retries: 12
+    restart: unless-stopped
+
+  app:
+    image: diary-log:prod
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    env_file: ${DIARY_ENV_FILE:?npm run private:* から実行してください}
+    environment:
+      DATABASE_URL: postgres://diary:${DB_PASSWORD:?}@db:5432/diary
+    ports:
+      - '127.0.0.1:3080:3000'
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # 更新のときだけ実行する(npm run private:deploy)
+  migrate:
+    image: diary-log:prod
+    env_file: ${DIARY_ENV_FILE:?npm run private:* から実行してください}
+    environment:
+      DATABASE_URL: postgres://diary:${DB_PASSWORD:?}@db:5432/diary
+    command: ['node', 'apps/server/src/platform/db/migrate.ts']
+    depends_on:
+      db:
+        condition: service_healthy
+    profiles: [tools]
+    restart: 'no'
+
+volumes:
+  db-data: {}

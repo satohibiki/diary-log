@@ -19,6 +19,32 @@ describe('PrivacyPage', () => {
     expect(text).toContain('パスワード');
   });
 
+  // 004 でパスワードでのログインを導入したため、「パスワードを使わない」の記載は誤りになった
+  it('says passwords are stored only in a form that cannot be restored', () => {
+    render(
+      <MemoryRouter>
+        <PrivacyPage />
+      </MemoryRouter>,
+    );
+    const text = document.body.textContent;
+    expect(text).not.toContain('パスワードは使わず');
+    expect(text).toMatch(/パスワード.*復元できない形/);
+  });
+
+  // 005 で、2人の端末だけに公開する形態と、外部の事業者(Tailscale、Resend、Cloudflare)が決まった
+  it('names where the service runs and the outside companies involved', () => {
+    render(
+      <MemoryRouter>
+        <PrivacyPage />
+      </MemoryRouter>,
+    );
+    const text = document.body.textContent;
+    expect(text).toMatch(/招待された端末/);
+    expect(text).toContain('Tailscale');
+    expect(text).toContain('Resend');
+    expect(text).toContain('Cloudflare');
+  });
+
   it('states that the handwriting font is served by this service, not loaded from outside', () => {
     render(
       <MemoryRouter>
