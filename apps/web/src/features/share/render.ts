@@ -3,7 +3,7 @@
 import { formatDiaryDay, formatJapaneseDate } from '../../lib/dates.ts';
 import { UserFacingError } from '../../lib/errors.ts';
 import { WEATHER_ICONS, WEATHER_LABELS } from '../../lib/weather.ts';
-import { layoutPage, PAGE, shareFileName, TEXT_WIDTH, wrapText, type ShareFields } from './share-content.ts';
+import { layoutPage, PAGE, shareFileName, stripJpegMetadata, TEXT_WIDTH, wrapText, type ShareFields } from './share-content.ts';
 
 const RENDER_FAILED_MESSAGE = '共有用の画像を作れませんでした';
 
@@ -29,17 +29,20 @@ function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   return ctx;
 }
 
-function canvasToJpeg(canvas: HTMLCanvasElement, quality: number, name: string): Promise<File> {
-  return new Promise((resolve, reject) => {
+/** Canvas を JPEG にする。ブラウザが書き込む埋め込み情報(WebKit の Exif など)は取り除く(FR-009) */
+async function canvasToJpeg(canvas: HTMLCanvasElement, quality: number, name: string): Promise<File> {
+  const blob = await new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
-      (blob) => {
-        if (blob) resolve(new File([blob], name, { type: 'image/jpeg' }));
+      (result) => {
+        if (result) resolve(result);
         else reject(new Error('JPEG を書き出せません'));
       },
       'image/jpeg',
       quality,
     );
   });
+  const bytes = stripJpegMetadata(new Uint8Array(await blob.arrayBuffer()));
+  return new File([bytes], name, { type: 'image/jpeg' });
 }
 
 /** 描画の失敗は、内容を含まない一定の文言で利用者に知らせる(FR-016、research.md §9) */

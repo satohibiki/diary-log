@@ -101,3 +101,42 @@ export const shareFileName = (date: string) => `diary-${date}.jpg`;
 export function buildShareText({ date, weather, body }: ShareFields): string {
   return `${formatJapaneseDate(date)}\n天気: ${WEATHER_LABELS[weather]}\n\n${body}`;
 }
+
+// JPEG のマーカー。APP0(JFIF)と APP2(ICC の色情報)は画像の表示に使うため残す
+const SOI = 0xd8;
+const SOS = 0xda;
+const APP0 = 0xe0;
+const APP2 = 0xe2;
+const APP15 = 0xef;
+const COM = 0xfe;
+
+/**
+ * JPEG から埋め込み情報のセグメント(APP1 の Exif、APP13 の IPTC などの APPn と COM)を取り除く。
+ * WebKit の canvas.toBlob は Exif と IPTC を書き込むため、Canvas から書き出すだけでは足りない(FR-009)
+ */
+export function stripJpegMetadata(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
+  if (bytes[0] !== 0xff || bytes[1] !== SOI) throw new Error('JPEG ではありません');
+  const kept: Uint8Array[] = [bytes.subarray(0, 2)];
+  let offset = 2;
+  for (;;) {
+    if (offset + 4 > bytes.length || bytes[offset] !== 0xff) throw new Error('JPEG のセグメントを読めません');
+    const marker = bytes[offset + 1] ?? 0;
+    // 画像のデータ(SOS 以降)はそのまま残す
+    if (marker === SOS) {
+      kept.push(bytes.subarray(offset));
+      break;
+    }
+    const end = offset + 2 + (((bytes[offset + 2] ?? 0) << 8) | (bytes[offset + 3] ?? 0));
+    if (end > bytes.length) throw new Error('JPEG のセグメントを読めません');
+    const metadata = (marker > APP0 && marker <= APP15 && marker !== APP2) || marker === COM;
+    if (!metadata) kept.push(bytes.subarray(offset, end));
+    offset = end;
+  }
+  const result = new Uint8Array(kept.reduce((n, part) => n + part.length, 0));
+  let at = 0;
+  for (const part of kept) {
+    result.set(part, at);
+    at += part.length;
+  }
+  return result;
+}

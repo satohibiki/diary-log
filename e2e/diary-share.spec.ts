@@ -63,22 +63,27 @@ async function stubShare(page: Page, options: { canShare?: boolean; shareError?:
 
 const shares = (page: Page) => page.evaluate(() => window.__shares);
 
-/** JPEG のセグメントを読み、APP1(Exif)の有無と寸法を返す */
-function readJpeg(bytes: Buffer): { hasApp1: boolean; width: number; height: number } {
+/**
+ * JPEG のセグメントを画像のデータ(SOS)の手前まで読み、埋め込み情報のセグメントと寸法を返す。
+ * APP0(JFIF)と APP2(ICC の色情報)以外の APPn と COM を埋め込み情報として数える(FR-009、T028)
+ */
+function readJpeg(bytes: Buffer): { metadata: string[]; width: number; height: number } {
   expect(bytes.readUInt16BE(0)).toBe(0xffd8);
   let offset = 2;
-  let hasApp1 = false;
+  const metadata: string[] = [];
+  let size: { width: number; height: number } | null = null;
   while (offset < bytes.length) {
     const marker = bytes.readUInt16BE(offset);
     if (marker === 0xffda) break;
     const length = bytes.readUInt16BE(offset + 2);
-    if (marker === 0xffe1) hasApp1 = true;
+    if ((marker > 0xffe0 && marker <= 0xffef && marker !== 0xffe2) || marker === 0xfffe) metadata.push(marker.toString(16));
     if (marker >= 0xffc0 && marker <= 0xffc2) {
-      return { hasApp1, height: bytes.readUInt16BE(offset + 5), width: bytes.readUInt16BE(offset + 7) };
+      size = { height: bytes.readUInt16BE(offset + 5), width: bytes.readUInt16BE(offset + 7) };
     }
     offset += 2 + length;
   }
-  throw new Error('JPEG の SOF が見つかりません');
+  if (!size) throw new Error('JPEG の SOF が見つかりません');
+  return { metadata, ...size };
 }
 
 /** ストレージの状態。共有の前後で変わらないことを確かめる(FR-014、SC-005) */
@@ -177,7 +182,7 @@ test.describe('US1: share as one image', () => {
 
     const bytes = Buffer.from(file?.base64 ?? '', 'base64');
     const jpeg = readJpeg(bytes);
-    expect(jpeg.hasApp1).toBe(false);
+    expect(jpeg.metadata).toEqual([]);
     expect(jpeg.width).toBe(1080);
     for (const secret of [user.handle, user.id, user.email, 'http']) {
       expect(bytes.includes(Buffer.from(secret))).toBe(false);
@@ -241,7 +246,7 @@ test.describe('US2: share as image and text', () => {
     expect(file?.type).toBe('image/jpeg');
     expect(file?.name).toBe(`diary-${DATE}.jpg`);
     const jpeg = readJpeg(Buffer.from(file?.base64 ?? '', 'base64'));
-    expect(jpeg).toEqual({ hasApp1: false, width: 400, height: 300 });
+    expect(jpeg).toEqual({ metadata: [], width: 400, height: 300 });
 
     expect(share?.text).toBe(`2026年11月7日(土)\n天気: 雨\n\n${BODY}`);
     for (const secret of [user.handle, user.id, user.email, 'http']) expect(share?.text).not.toContain(secret);
@@ -315,10 +320,14 @@ test.describe('accessibility and small screens', () => {
     await seedDiary(user, DATE, { body: BODY, weather: 'sunny' });
   });
 
-  /** フォーカスが目的の要素に移るまで Tab を押す(キーボードだけで操作する) */
+  /**
+   * フォーカスが目的の要素に移るまで Tab を押す(キーボードだけで操作する)。
+   * Safari の既定ではボタンは Tab の対象外のため、WebKit では Alt+Tab を使う(accessibility.spec.ts と同じ。T029)
+   */
   async function tabTo(page: Page, name: string) {
+    const tab = page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
     for (let i = 0; i < 30; i += 1) {
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(tab);
       const focused = await page.evaluate(() => document.activeElement?.textContent.trim() ?? '');
       if (focused === name) return;
     }
