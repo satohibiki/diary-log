@@ -1,7 +1,7 @@
 // 006: 共有ダイアログ(contracts/share-ui.md §3、data-model.md の ShareState)。描画と共有機能はスタブにする
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Diary } from '@diary/shared';
 
 vi.mock('../src/features/share/render.ts', () => ({
@@ -36,23 +36,11 @@ const pageFile = () => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], 'dia
 let created: string[];
 let revoked: string[];
 
-beforeAll(() => {
-  // jsdom は <dialog> のモーダル表示を実装していないため、開閉だけを補う
-  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
-    this.setAttribute('open', '');
-  };
-  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
-    if (!this.hasAttribute('open')) return;
-    this.removeAttribute('open');
-    this.dispatchEvent(new Event('close'));
-  };
-});
-
 beforeEach(() => {
   created = [];
   revoked = [];
   let n = 0;
-  vi.stubGlobal('URL', Object.assign(Object.create(URL) as typeof URL, {
+  vi.stubGlobal('URL', Object.assign(URL, {
     createObjectURL: vi.fn(() => {
       n += 1;
       const url = `blob:https://localhost/preview-${String(n)}`;

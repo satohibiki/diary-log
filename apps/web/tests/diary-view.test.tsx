@@ -1,7 +1,16 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Diary } from '@diary/shared';
-import { DiaryCard } from '../src/features/diary/DiaryView.tsx';
+import { DiaryCard, DiaryView } from '../src/features/diary/DiaryView.tsx';
+import { me, mockFetch } from './helpers.ts';
+
+vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const diary: Diary = {
   date: '2026-11-08',
@@ -45,5 +54,38 @@ describe('DiaryCard', () => {
     const { container } = render(<DiaryCard diary={diary} />);
     const img = screen.getByRole('img', { name: '2026年11月8日(日)の絵' });
     expect(container.querySelector('.diary-page__picture')?.contains(img)).toBe(true);
+  });
+});
+
+// 006: 共有の操作は自分の絵日記の閲覧画面にだけ置く(FR-002、FR-003)
+describe('DiaryView share button', () => {
+  function renderView(handle: string) {
+    return render(
+      <MemoryRouter initialEntries={[`/users/${handle}/diaries/2026-11-08`]}>
+        <Routes>
+          <Route path="/users/:handle/diaries/:date" element={<DiaryView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it('shows "共有する" next to edit and delete on your own diary and opens the share dialog', async () => {
+    mockFetch({ '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: diary } });
+    renderView('alice');
+    const share = await screen.findByRole('button', { name: '共有する' });
+    const actions = share.closest('.diary-actions');
+    expect(actions?.textContent).toContain('編集する');
+    expect(actions?.textContent).toContain('削除する');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await userEvent.click(share);
+    expect(screen.getByRole('dialog', { name: '絵日記を共有する' })).toBeTruthy();
+  });
+
+  it("does not show \"共有する\" on a followed user's diary (US1-7, FR-002)", async () => {
+    const other: Diary = { ...diary, author: { handle: 'bobby', nickname: 'ぼび', hasAvatar: false } };
+    mockFetch({ '/api/v1/users/bobby/diaries/2026-11-08': { status: 200, body: other } });
+    renderView('bobby');
+    expect(await screen.findByLabelText('文章')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '共有する' })).toBeNull();
   });
 });
