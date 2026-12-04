@@ -85,7 +85,7 @@ description: "絵日記の共有の実装タスク"
   - 共有の操作の間、アプリのオリジン以外への要求が1件もない(`page.on('request')`。FR-012、SC-004)
   - 共有の前後で、`localStorage`、`sessionStorage`、`caches.keys()`、IndexedDB のデータベースの一覧と下書きの件数が変わらない(FR-014、SC-005)
   - (監査 M1)Canvas に描いた文字は画素になり、JPEG のバイト列の検査では見つけられないため、`addInitScript` で `CanvasRenderingContext2D.prototype.fillText` と `drawImage` をラップして呼び出しを記録する。`fillText` に渡した文字列が、日付の見出し、日付欄、「天気」と天気の表記、文章の各行だけで、ニックネーム・ID・メールアドレス・`http` を含まないこと、`drawImage` の呼び出しが絵の1回だけ(プロフィール画像を描いていない)であることを確かめる(US1-4、FR-008、SC-003、ADR-0010 の条件5)
-- [ ] T007 [P] [US1] 共有ダイアログのテストを新しいファイル `apps/web/tests/share-dialog.test.tsx` に書き、失敗を確かめる。`apps/web/src/features/share/render.ts` は `vi.mock` で `renderPageImage` を固定の JPEG の `File` を返すスタブにし、`web-share.ts` の `canShareFiles` と `shareContent` もスタブにする。`api-client` の `apiBlob` もスタブにする。確かめる内容は次のとおり(contracts/share-ui.md §3、data-model.md の状態遷移)。
+- [X] T007 [P] [US1] 共有ダイアログのテストを新しいファイル `apps/web/tests/share-dialog.test.tsx` に書き、失敗を確かめる。`apps/web/src/features/share/render.ts` は `vi.mock` で `renderPageImage` を固定の JPEG の `File` を返すスタブにし、`web-share.ts` の `canShareFiles` と `shareContent` もスタブにする。`api-client` の `apiBlob` もスタブにする。確かめる内容は次のとおり(contracts/share-ui.md §3、data-model.md の状態遷移)。
   - 開くと見出し「絵日記を共有する」と、ボタン「1枚の画像」が表示される。既定で選ばれた形式はない(FR-013)
   - `canShareFiles()` が `false` のとき、「この環境では共有できません」を表示し、形式のボタン、ダウンロードのリンク(`a[download]`)、`apiBlob` の呼び出しがない(US3-3、FR-011)
   - 「1枚の画像」を押すと、`apiBlob('/me/diaries/<date>/image')` で画像を取得し、作成中は `role="status"` に「共有用の内容を作っています」、完成後にプレビューの画像と注意書き、「ID、ニックネーム、URL は含まれません。」が表示される。`shareContent` はまだ呼ばれていない(FR-010)

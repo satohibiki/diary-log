@@ -1,0 +1,201 @@
+// 006: 共有ダイアログ(contracts/share-ui.md §3、data-model.md の ShareState)。描画と共有機能はスタブにする
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Diary } from '@diary/shared';
+
+vi.mock('../src/features/share/render.ts', () => ({
+  renderPageImage: vi.fn(),
+  toJpeg: vi.fn(),
+}));
+vi.mock('../src/features/share/web-share.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/features/share/web-share.ts')>()),
+  canShareFiles: vi.fn(),
+  shareContent: vi.fn(),
+}));
+vi.mock('../src/lib/api-client.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/lib/api-client.ts')>()),
+  apiBlob: vi.fn(),
+}));
+
+const { renderPageImage } = await import('../src/features/share/render.ts');
+const { canShareFiles, shareContent } = await import('../src/features/share/web-share.ts');
+const { apiBlob } = await import('../src/lib/api-client.ts');
+const { ShareDialog } = await import('../src/features/share/ShareDialog.tsx');
+
+const diary: Diary = {
+  date: '2026-11-07',
+  body: 'ひみつの ぶんしょう\n<b>にぎょうめ</b>',
+  weather: 'sunny',
+  imageUrl: '/api/v1/users/alice/diaries/2026-11-07/image?v=1',
+  author: { handle: 'alice', nickname: 'ありす', hasAvatar: false },
+};
+
+const pageFile = () => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], 'diary-2026-11-07.jpg', { type: 'image/jpeg' });
+
+let created: string[];
+let revoked: string[];
+
+beforeAll(() => {
+  // jsdom は <dialog> のモーダル表示を実装していないため、開閉だけを補う
+  HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+    if (!this.hasAttribute('open')) return;
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+});
+
+beforeEach(() => {
+  created = [];
+  revoked = [];
+  let n = 0;
+  vi.stubGlobal('URL', Object.assign(Object.create(URL) as typeof URL, {
+    createObjectURL: vi.fn(() => {
+      n += 1;
+      const url = `blob:https://localhost/preview-${String(n)}`;
+      created.push(url);
+      return url;
+    }),
+    revokeObjectURL: vi.fn((url: string) => {
+      revoked.push(url);
+    }),
+  }));
+  vi.mocked(canShareFiles).mockReturnValue(true);
+  vi.mocked(apiBlob).mockResolvedValue(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' }));
+  vi.mocked(renderPageImage).mockResolvedValue(pageFile());
+  vi.mocked(shareContent).mockResolvedValue('shared');
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+function setup() {
+  const onClose = vi.fn();
+  const user = userEvent.setup();
+  const view = render(<ShareDialog diary={diary} onClose={onClose} />);
+  return { onClose, user, ...view };
+}
+
+describe('ShareDialog (US1)', () => {
+  it('opens with the heading and format choices, with no format selected by default (FR-013)', () => {
+    setup();
+    expect(screen.getByRole('dialog', { name: '絵日記を共有する' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '1枚の画像' })).toBeTruthy();
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.queryByRole('button', { name: '共有する' })).toBeNull();
+    expect(apiBlob).not.toHaveBeenCalled();
+    expect(shareContent).not.toHaveBeenCalled();
+  });
+
+  it('shows only "not supported" when the device cannot share files (US3-3, FR-011)', () => {
+    vi.mocked(canShareFiles).mockReturnValue(false);
+    const { container } = setup();
+    expect(screen.getByRole('alert').textContent).toBe('この環境では共有できません');
+    expect(screen.queryByRole('button', { name: '1枚の画像' })).toBeNull();
+    expect(container.ownerDocument.querySelector('a[download]')).toBeNull();
+    expect(apiBlob).not.toHaveBeenCalled();
+  });
+
+  it('fetches the own image, shows progress, then a preview with notices without sharing yet (FR-010)', async () => {
+    let finish: (file: File) => void = () => undefined;
+    vi.mocked(renderPageImage).mockReturnValue(
+      new Promise<File>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    expect(apiBlob).toHaveBeenCalledWith('/me/diaries/2026-11-07/image');
+    expect(screen.getByRole('status').textContent).toContain('共有用の内容を作っています');
+    await act(async () => {
+      finish(pageFile());
+      await Promise.resolve();
+    });
+    const img = await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    expect(img.getAttribute('src')).toBe(created[0]);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toContain('共有先へ渡した内容は、このサービスから取り消せません。送り先での扱いはあなたの判断になります。');
+    expect(dialog.textContent).toContain('ID、ニックネーム、URL は含まれません。');
+    expect(renderPageImage).toHaveBeenCalledWith(expect.objectContaining({ date: '2026-11-07', weather: 'sunny', body: diary.body }));
+    expect(shareContent).not.toHaveBeenCalled();
+  });
+
+  it('hands over the page image once on confirm and closes without an error', async () => {
+    const { user, onClose } = setup();
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    await user.click(screen.getByRole('button', { name: '共有する' }));
+    expect(shareContent).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(shareContent).mock.calls[0]?.[0]).toEqual({ format: 'page', file: expect.any(File) as File });
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(revoked).toEqual(created);
+  });
+
+  it('does not share and releases the preview when cancelled, and also on unmount (US1-6, FR-014)', async () => {
+    const { user, onClose } = setup();
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    await user.click(screen.getByRole('button', { name: 'やめる' }));
+    expect(shareContent).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+    expect(revoked).toEqual(created);
+    expect(created).toHaveLength(1);
+  });
+
+  it('releases the preview on unmount', async () => {
+    const { user, unmount } = setup();
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    expect(revoked).toEqual([]);
+    unmount();
+    expect(revoked).toEqual(created);
+  });
+
+  it('starts from the format choice again when reopened (Edge Cases: repeat)', async () => {
+    const first = setup();
+    await first.user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    first.unmount();
+    setup();
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByRole('button', { name: '1枚の画像' })).toBeTruthy();
+  });
+
+  it('discards content finished after the dialog was closed while preparing', async () => {
+    let finish: (file: File) => void = () => undefined;
+    vi.mocked(renderPageImage).mockReturnValue(
+      new Promise<File>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const { user, onClose } = setup();
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await user.click(screen.getByRole('button', { name: 'やめる' }));
+    expect(onClose).toHaveBeenCalled();
+    await act(async () => {
+      finish(pageFile());
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole('img', { name: '共有する画像のプレビュー' })).toBeNull();
+    expect(revoked).toEqual(created);
+  });
+
+  it('never writes to localStorage or IndexedDB (FR-014)', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    const open = vi.spyOn(indexedDB, 'open');
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    await user.click(screen.getByRole('button', { name: '共有する' }));
+    expect(setItem).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    setItem.mockRestore();
+    open.mockRestore();
+  });
+});
