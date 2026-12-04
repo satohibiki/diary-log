@@ -1,0 +1,158 @@
+// 006: 共有用の画像を Canvas で作る(contracts/share-ui.md §5、research.md §3)。
+// 作った画像はメモリ上の File だけで、DOM にもストレージにも置かない(FR-014)
+import type { Weather } from '@diary/shared';
+import { formatDiaryDay, formatJapaneseDate } from '../../lib/dates.ts';
+import { UserFacingError } from '../../lib/errors.ts';
+import { WEATHER_ICONS, WEATHER_LABELS } from '../../lib/weather.ts';
+import { layoutPage, PAGE, TEXT_WIDTH, wrapText } from './share-content.ts';
+
+const RENDER_FAILED_MESSAGE = '共有用の画像を作れませんでした';
+
+// 共有画像の配色。閲覧画面の .diary-page の CSS 変数と今は同じ値だが、画面のテーマと共有画像の見た目は
+// 別の理由で変わりうるため、偶然の一致として共通化しない(research.md §3、憲章 VII)。
+// 実行時に CSS 変数を読むと、描画が画面のスタイルの読み込み状態に依存してしまう
+const COLORS = {
+  background: '#ffffff',
+  paper: '#e6e6e6',
+  line: '#222',
+  rule: '#666',
+  ink: '#222',
+} as const;
+
+const FONT_FAMILY = `"Klee One", "Hiragino Maru Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", sans-serif`;
+const font = (size: number) => `${String(size)}px ${FONT_FAMILY}`;
+
+type PageInput = { date: string; weather: Weather; body: string; image: Blob };
+
+function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D を使えません');
+  return ctx;
+}
+
+function canvasToJpeg(canvas: HTMLCanvasElement, quality: number, name: string): Promise<File> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (blob) resolve(new File([blob], name, { type: 'image/jpeg' }));
+        else reject(new Error('JPEG を書き出せません'));
+      },
+      'image/jpeg',
+      quality,
+    );
+  });
+}
+
+/** 描画の失敗は、内容を含まない一定の文言で利用者に知らせる(FR-016、research.md §9) */
+async function failsAsUserFacing<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch {
+    throw new UserFacingError(RENDER_FAILED_MESSAGE);
+  }
+}
+
+const fileName = (date: string) => `diary-${date}.jpg`;
+
+/**
+ * 絵日記のページを1枚の JPEG にする(US1)。描くのは日付・天気・文章と絵だけで、
+ * ニックネーム、ID、プロフィール画像、URL、サービス名は描かない(FR-008)
+ */
+export function renderPageImage({ date, weather, body, image }: PageInput): Promise<File> {
+  return failsAsUserFacing(async () => {
+    const heading = formatJapaneseDate(date);
+    const day = formatDiaryDay(date);
+    const weatherText = `${WEATHER_ICONS[weather]} ${WEATHER_LABELS[weather]}`;
+    // 書体を読み込めないまま代わりの書体で黙って描かない(憲章 VIII)。失敗は利用者に知らせる
+    await document.fonts.load(font(PAGE.font), `${heading}${day}天気${weatherText}${body}`);
+
+    const bitmap = await createImageBitmap(image);
+    try {
+      const canvas = document.createElement('canvas');
+      let ctx = context2d(canvas);
+      ctx.font = font(PAGE.font);
+      const lines = wrapText(body, TEXT_WIDTH, (text) => ctx.measureText(text).width);
+      const layout = layoutPage(lines.length);
+      canvas.width = layout.pixelWidth;
+      canvas.height = layout.pixelHeight;
+      // 寸法を変えると状態が初期化されるため、取り直してから縮小率を設定する
+      ctx = context2d(canvas);
+      ctx.scale(layout.scale, layout.scale);
+
+      ctx.fillStyle = COLORS.background;
+      ctx.fillRect(0, 0, layout.width, layout.height);
+
+      // 見出し(年を含む日付)
+      ctx.fillStyle = COLORS.ink;
+      ctx.textBaseline = 'middle';
+      ctx.font = font(PAGE.headingFont);
+      ctx.fillText(heading, PAGE.outer, PAGE.outer + PAGE.heading / 2);
+
+      // ページの枠
+      const x = PAGE.outer;
+      const top = PAGE.outer + PAGE.heading;
+      const width = PAGE.pictureWidth;
+      const pictureTop = top + PAGE.border;
+      const metaTop = pictureTop + PAGE.pictureHeight;
+      const bodyTop = metaTop + PAGE.meta;
+      const sheetHeight = PAGE.border * 2 + PAGE.pictureHeight + PAGE.meta + layout.ruledLines * PAGE.lineHeight + PAGE.bottom;
+      ctx.fillStyle = COLORS.paper;
+      ctx.fillRect(x, top, width, sheetHeight);
+
+      // 絵(4:3 の枠に、縦横比を保って切り取らずに収める)
+      const fit = Math.min(width / bitmap.width, PAGE.pictureHeight / bitmap.height);
+      const drawWidth = bitmap.width * fit;
+      const drawHeight = bitmap.height * fit;
+      ctx.drawImage(bitmap, x + (width - drawWidth) / 2, pictureTop + (PAGE.pictureHeight - drawHeight) / 2, drawWidth, drawHeight);
+
+      // 区切りの線
+      ctx.strokeStyle = COLORS.line;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, metaTop + 0.5);
+      ctx.lineTo(x + width, metaTop + 0.5);
+      ctx.moveTo(x, bodyTop - 0.5);
+      ctx.lineTo(x + width, bodyTop - 0.5);
+      ctx.stroke();
+
+      // 日付欄と天気欄
+      ctx.fillStyle = COLORS.ink;
+      ctx.font = font(PAGE.font);
+      const metaMiddle = metaTop + PAGE.meta / 2;
+      ctx.fillText(day, x + PAGE.textPadding, metaMiddle);
+      const divider = x + PAGE.textPadding * 2 + ctx.measureText(day).width;
+      ctx.beginPath();
+      ctx.moveTo(divider + 0.5, metaTop);
+      ctx.lineTo(divider + 0.5, bodyTop);
+      ctx.stroke();
+      ctx.fillText('天気', divider + PAGE.textPadding, metaMiddle);
+      ctx.fillText(weatherText, divider + PAGE.textPadding * 2 + ctx.measureText('天気').width, metaMiddle);
+
+      // 点線の罫線と文章。文字の下端を罫線に合わせる
+      const left = x + PAGE.textPadding;
+      ctx.strokeStyle = COLORS.rule;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      for (let i = 1; i <= layout.ruledLines; i += 1) {
+        const y = bodyTop + i * PAGE.lineHeight - 0.5;
+        ctx.moveTo(left, y);
+        ctx.lineTo(left + TEXT_WIDTH, y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.textBaseline = 'alphabetic';
+      lines.forEach((line, i) => {
+        if (line !== '') ctx.fillText(line, left, bodyTop + (i + 1) * PAGE.lineHeight - 12);
+      });
+
+      // ページの枠線(絵の上に重ねて描く)
+      ctx.strokeStyle = COLORS.line;
+      ctx.lineWidth = PAGE.border;
+      ctx.strokeRect(x + PAGE.border / 2, top + PAGE.border / 2, width - PAGE.border, sheetHeight - PAGE.border);
+
+      return await canvasToJpeg(canvas, 0.9, fileName(date));
+    } finally {
+      bitmap.close();
+    }
+  });
+}
