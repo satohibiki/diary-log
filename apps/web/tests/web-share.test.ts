@@ -6,11 +6,13 @@ import { canShareFiles, shareContent, UnsupportedShareError } from '../src/featu
 const jpeg = () => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], 'diary-2026-11-07.jpg', { type: 'image/jpeg' });
 
 function stubNavigator(share: unknown, canShare: unknown) {
-  vi.stubGlobal('navigator', { ...navigator, share, canShare });
+  Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+  Object.defineProperty(navigator, 'canShare', { value: canShare, configurable: true });
 }
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  Reflect.deleteProperty(navigator, 'share');
+  Reflect.deleteProperty(navigator, 'canShare');
 });
 
 describe('canShareFiles', () => {
@@ -22,7 +24,7 @@ describe('canShareFiles', () => {
   });
 
   it('follows canShare({ files: [JPEG] })', () => {
-    const canShare = vi.fn((_: ShareData) => false);
+    const canShare = vi.fn<(data: ShareData) => boolean>(() => false);
     stubNavigator(vi.fn(), canShare);
     expect(canShareFiles()).toBe(false);
     const arg = canShare.mock.calls[0]?.[0];
@@ -34,7 +36,7 @@ describe('canShareFiles', () => {
 
 describe('shareContent', () => {
   it('passes only files for a page image (no title, url, or text)', async () => {
-    const share = vi.fn((_: ShareData) => Promise.resolve());
+    const share = vi.fn<(data: ShareData) => Promise<void>>(() => Promise.resolve());
     stubNavigator(share, vi.fn(() => true));
     const file = jpeg();
     await expect(shareContent({ format: 'page', file })).resolves.toBe('shared');
@@ -45,7 +47,7 @@ describe('shareContent', () => {
   });
 
   it('passes files and text for photo and text (no title or url)', async () => {
-    const share = vi.fn((_: ShareData) => Promise.resolve());
+    const share = vi.fn<(data: ShareData) => Promise<void>>(() => Promise.resolve());
     stubNavigator(share, vi.fn(() => true));
     const file = jpeg();
     await shareContent({ format: 'photo-text', file, text: '2026年11月7日(土)\n天気: 晴れ\n\nほんぶん' });

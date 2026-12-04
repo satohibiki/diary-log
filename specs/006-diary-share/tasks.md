@@ -54,7 +54,7 @@ description: "絵日記の共有の実装タスク"
   - `navigator.share` の解決 → `'shared'`、`DOMException('', 'AbortError')` → `'cancelled'`(FR-019)
   - それ以外の例外(`NotAllowedError`、`TypeError`)→ `UserFacingError`、メッセージは「共有できませんでした」(FR-018)。元の例外のメッセージを含まない
   - 呼ぶ直前の `canShare(引数)` が `false` → `UnsupportedShareError`、メッセージは「この環境では共有できません」。`navigator.share` は呼ばれない(FR-011)
-- [ ] T004 `apps/web/src/features/share/web-share.ts` を新しく作り、T003 を通す。
+- [X] T004 `apps/web/src/features/share/web-share.ts` を新しく作り、T003 を通す。
   - `ShareFormat = 'page' | 'photo-text'`、`ShareContent = { format; file: File; text?: string }` の型(data-model.md)
   - `canShareFiles()`、`shareContent(content)`、`UnsupportedShareError`(`UserFacingError` を継承)
   - `shareContent` は `async` の前処理を挟まず、`canShare` の確認の直後に `navigator.share` を呼ぶ(transient activation。research.md §6)
