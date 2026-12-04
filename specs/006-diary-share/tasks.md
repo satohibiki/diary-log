@@ -76,7 +76,7 @@ description: "絵日記の共有の実装タスク"
   - 400文字・改行なしの文章が18行になり、末尾の文字まで含まれる(US1-5)
   - `layoutPage(lineCount)`: 幅 1080。文章欄の行数は `max(MIN_RULED_LINES, lineCount)`(`MIN_RULED_LINES` は `apps/web/src/lib/ruled-lines.ts` から読み込む)。高さ = 外周 40 + 見出し 80 + 枠線 2 + 絵の枠 750 + 日付と天気の欄 112 + 行数 × 64 + 下余白 16 + 枠線 2 + 外周 40(research.md §3 の表の値。8行なら 1,554、18行なら 2,194)
   - 面積が `16_777_216` 以下なら `scale = 1`。改行だけ400行の場合は `scale < 1` で、`幅 × scale` と `高さ × scale` の積が `16_777_216` 以下(FR-006、計画の T9)
-- [ ] T006 [US1] 共有の E2E のテストを新しいファイル `e2e/diary-share.spec.ts` に書き、失敗を確かめる(quickstart.md §1)。`page.addInitScript` で `navigator.share` を、渡された引数(`File` のバイト列、名前、`type`、`text`、キーの一覧)を `window` に記録するスタブに、`navigator.canShare` を `true` を返すスタブに置き換える。`seedUser`、`seedFollow`、`signInAs`、`seedDiary`(`e2e/helpers/seed-session.ts`)と `e2e/fixtures/photo-with-gps.jpg` を使う。確かめる内容は次のとおり。
+- [X] T006 [US1] 共有の E2E のテストを新しいファイル `e2e/diary-share.spec.ts` に書き、失敗を確かめる(quickstart.md §1)。`page.addInitScript` で `navigator.share` を、渡された引数(`File` のバイト列、名前、`type`、`text`、キーの一覧)を `window` に記録するスタブに、`navigator.canShare` を `true` を返すスタブに置き換える。`seedUser`、`seedFollow`、`signInAs`、`seedDiary`(`e2e/helpers/seed-session.ts`)と `e2e/fixtures/photo-with-gps.jpg` を使う。確かめる内容は次のとおり。
   - 自分の絵日記で「共有する」→「1枚の画像」を押すと、プレビューの画像(`alt="共有する画像のプレビュー"`)と注意書き「共有先へ渡した内容は、このサービスから取り消せません」が表示され、この時点で `navigator.share` は呼ばれていない(US1-1、FR-010)
   - 「共有する」(確定)で `navigator.share` が1回呼ばれ、引数のキーは `files` だけ。ファイルは1件、`type` が `image/jpeg`、名前が `diary-YYYY-MM-DD.jpg`(US1-2)
   - JPEG のバイト列に APP1(`0xFFE1`)の Exif セグメントがなく、幅が 1080(SOF の値)。バイト列に ID、ニックネーム、メールアドレス、`http` の文字列を含まない(US1-4、FR-008、FR-009、SC-003)

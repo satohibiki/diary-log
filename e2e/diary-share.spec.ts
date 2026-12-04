@@ -1,0 +1,216 @@
+// 006-diary-share: 絵日記の共有。端末の共有機能(navigator.share)は記録用のスタブに置き換えて、渡された内容を検査する
+import { expect, test, type Page } from '@playwright/test';
+import { seedDiary, seedFollow, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
+import { uniqueHandle } from './helpers/auth.ts';
+
+type RecordedShare = { keys: string[]; files: { name: string; type: string; base64: string }[]; text: string | undefined };
+
+declare global {
+  interface Window {
+    __shares: RecordedShare[];
+    __canvasText: string[];
+    __drawImageCount: number;
+  }
+}
+
+/** navigator.share と canShare を記録用のスタブにし、Canvas に描いた文字と画像の数を記録する */
+async function stubShare(page: Page, options: { canShare?: boolean; shareError?: string } = {}): Promise<void> {
+  await page.addInitScript(({ canShare, shareError }) => {
+    window.__shares = [];
+    window.__canvasText = [];
+    window.__drawImageCount = 0;
+    const toBase64 = (bytes: Uint8Array) => {
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return btoa(binary);
+    };
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: ShareData) => {
+        const files = await Promise.all(
+          (data.files ?? []).map(async (f) => ({ name: f.name, type: f.type, base64: toBase64(new Uint8Array(await f.arrayBuffer())) })),
+        );
+        window.__shares.push({ keys: Object.keys(data), files, text: data.text });
+        if (shareError) throw new DOMException('', shareError);
+      },
+    });
+    if (canShare === false) {
+      Reflect.deleteProperty(Navigator.prototype, 'canShare');
+    } else {
+      Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+    }
+    const proto = CanvasRenderingContext2D.prototype;
+    const record = (name: 'fillText' | 'drawImage', onCall: (args: unknown[]) => void) => {
+      const original = Reflect.get(proto, name) as (...args: unknown[]) => unknown;
+      Object.defineProperty(proto, name, {
+        configurable: true,
+        writable: true,
+        value(this: CanvasRenderingContext2D, ...args: unknown[]) {
+          onCall(args);
+          return Reflect.apply(original, this, args);
+        },
+      });
+    };
+    record('fillText', (args) => {
+      window.__canvasText.push(String(args[0]));
+    });
+    record('drawImage', () => {
+      window.__drawImageCount += 1;
+    });
+  }, options);
+}
+
+const shares = (page: Page) => page.evaluate(() => window.__shares);
+
+/** JPEG のセグメントを読み、APP1(Exif)の有無と寸法を返す */
+function readJpeg(bytes: Buffer): { hasApp1: boolean; width: number; height: number } {
+  expect(bytes.readUInt16BE(0)).toBe(0xffd8);
+  let offset = 2;
+  let hasApp1 = false;
+  while (offset < bytes.length) {
+    const marker = bytes.readUInt16BE(offset);
+    if (marker === 0xffda) break;
+    const length = bytes.readUInt16BE(offset + 2);
+    if (marker === 0xffe1) hasApp1 = true;
+    if (marker >= 0xffc0 && marker <= 0xffc2) {
+      return { hasApp1, height: bytes.readUInt16BE(offset + 5), width: bytes.readUInt16BE(offset + 7) };
+    }
+    offset += 2 + length;
+  }
+  throw new Error('JPEG の SOF が見つかりません');
+}
+
+/** ストレージの状態。共有の前後で変わらないことを確かめる(FR-014、SC-005) */
+async function storageSnapshot(page: Page) {
+  return page.evaluate(async () => {
+    const databases = (await indexedDB.databases()).map((d) => d.name ?? '').sort();
+    let drafts = 0;
+    if (databases.includes('diary-drafts')) {
+      drafts = await new Promise<number>((resolve, reject) => {
+        const req = indexedDB.open('diary-drafts');
+        req.onsuccess = () => {
+          const db = req.result;
+          const count = db.transaction('drafts').objectStore('drafts').count();
+          count.onsuccess = () => {
+            db.close();
+            resolve(count.result);
+          };
+          count.onerror = () => {
+            reject(new Error('count failed'));
+          };
+        };
+        req.onerror = () => {
+          reject(new Error('open failed'));
+        };
+      });
+    }
+    return {
+      local: Object.keys(localStorage).sort(),
+      session: Object.keys(sessionStorage).sort(),
+      caches: (await caches.keys()).sort(),
+      databases,
+      drafts,
+    };
+  });
+}
+
+const DATE = '2026-11-07';
+const BODY = `きょうは こうえんで あそびました。${'ブランコに のって たのしかった。'.repeat(8)}\n\nまた いきたいです。`;
+
+let user: SeededUser;
+test.beforeEach(async ({ context }) => {
+  user = await seedUser(uniqueHandle('sh'));
+  await signInAs(context, user);
+});
+
+async function openShare(page: Page, format: '1枚の画像' | '画像とテキスト') {
+  await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+  await page.getByRole('button', { name: '共有する' }).click();
+  const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+  await dialog.getByRole('button', { name: format }).click();
+  await expect(dialog.getByRole('img', { name: '共有する画像のプレビュー' })).toBeVisible();
+  return dialog;
+}
+
+test.describe('US1: share as one image', () => {
+  test.beforeEach(async () => {
+    await seedDiary(user, DATE, { body: BODY, weather: 'sunny' });
+  });
+
+  test('shows a preview and the notice before handing anything over (US1-1, FR-010)', async ({ page }) => {
+    await stubShare(page);
+    const dialog = await openShare(page, '1枚の画像');
+    await expect(dialog).toContainText('共有先へ渡した内容は、このサービスから取り消せません');
+    await expect(dialog).toContainText('ID、ニックネーム、URL は含まれません。');
+    expect(await shares(page)).toEqual([]);
+  });
+
+  test('hands over one JPEG with only files, without metadata or identifiers (US1-2, US1-4, SC-003)', async ({ page, baseURL }) => {
+    await stubShare(page);
+    // 共有の操作の間、アプリのオリジン以外へ要求しない(FR-012、SC-004)
+    const appOrigin = new URL(baseURL ?? '').origin;
+    const external: string[] = [];
+    page.on('request', (req) => {
+      const url = new URL(req.url());
+      if (url.protocol.startsWith('http') && url.origin !== appOrigin) external.push(req.url());
+    });
+    await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+    const before = await storageSnapshot(page);
+    await page.evaluate(() => {
+      window.__canvasText = [];
+      window.__drawImageCount = 0;
+    });
+
+    const dialog = await openShare(page, '1枚の画像');
+    await dialog.getByRole('button', { name: '共有する' }).click();
+    await expect(dialog).toBeHidden();
+
+    const recorded = await shares(page);
+    expect(recorded).toHaveLength(1);
+    const [share] = recorded;
+    expect(share?.keys).toEqual(['files']);
+    expect(share?.files).toHaveLength(1);
+    const file = share?.files[0];
+    expect(file?.type).toBe('image/jpeg');
+    expect(file?.name).toBe(`diary-${DATE}.jpg`);
+
+    const bytes = Buffer.from(file?.base64 ?? '', 'base64');
+    const jpeg = readJpeg(bytes);
+    expect(jpeg.hasApp1).toBe(false);
+    expect(jpeg.width).toBe(1080);
+    for (const secret of [user.handle, user.id, user.email, 'http']) {
+      expect(bytes.includes(Buffer.from(secret))).toBe(false);
+    }
+
+    // 監査 M1: 描いた文字は画素になるため、Canvas に渡した文字列そのものを検査する
+    const texts = await page.evaluate(() => window.__canvasText);
+    const fixed = ['2026年11月7日(土)', '11月 7日(土)', '天気', '☀ 晴れ'];
+    for (const t of fixed) expect(texts).toContain(t);
+    const bodyLines = texts.filter((t) => !fixed.includes(t));
+    expect(bodyLines.join('')).toBe(BODY.replaceAll('\n', ''));
+    for (const t of texts) {
+      for (const secret of [user.handle, user.id, user.email, 'http']) expect(t).not.toContain(secret);
+    }
+    expect(await page.evaluate(() => window.__drawImageCount)).toBe(1);
+
+    expect(external).toEqual([]);
+    expect(await storageSnapshot(page)).toEqual(before);
+  });
+
+  test('does not hand anything over when cancelled from the preview (US1-6)', async ({ page }) => {
+    await stubShare(page);
+    const dialog = await openShare(page, '1枚の画像');
+    await dialog.getByRole('button', { name: 'やめる' }).click();
+    await expect(dialog).toBeHidden();
+    expect(await shares(page)).toEqual([]);
+  });
+
+  test("does not offer sharing on a followed user's diary (US1-7, FR-002)", async ({ page }) => {
+    const author = await seedUser(uniqueHandle('au'), 'public');
+    await seedFollow(user, author);
+    await seedDiary(author, DATE, { body: 'ともだちの にっき', weather: 'cloudy' });
+    await page.goto(`/users/${author.handle}/diaries/${DATE}`);
+    await expect(page.getByLabel('文章')).toHaveText('ともだちの にっき');
+    await expect(page.getByRole('button', { name: '共有する' })).toHaveCount(0);
+  });
+});
