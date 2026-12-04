@@ -394,3 +394,34 @@ test.describe('accessibility and small screens', () => {
     await check();
   });
 });
+
+// 計画の T9、Edge Cases: 極端な入力でも共有でき、Canvas の面積の上限に収まる
+test.describe('extreme inputs', () => {
+  async function shareOnePage(page: Page) {
+    await stubShare(page);
+    const dialog = await openShare(page, '1枚の画像');
+    await dialog.getByRole('button', { name: '共有する' }).click();
+    await expect(dialog).toBeHidden();
+    const [share] = await shares(page);
+    return readJpeg(Buffer.from(share?.files[0]?.base64 ?? '', 'base64'));
+  }
+
+  test('shares a body of 400 newlines within the canvas area limit', async ({ page }) => {
+    await seedDiary(user, DATE, { body: '\n'.repeat(400), weather: 'snowy' });
+    const jpeg = await shareOnePage(page);
+    expect(jpeg.width * jpeg.height).toBeLessThanOrEqual(16_777_216);
+    expect(jpeg.width).toBeLessThan(1080);
+  });
+
+  for (const size of [
+    { width: 600, height: 1600 },
+    { width: 1600, height: 600 },
+  ]) {
+    test(`shares a diary with a ${String(size.width)}x${String(size.height)} picture`, async ({ page }) => {
+      await seedDiary(user, DATE, { body: 'たてながと よこながの え', weather: 'cloudy' }, size);
+      const jpeg = await shareOnePage(page);
+      expect(jpeg.width).toBe(1080);
+      await expect(page.getByRole('alert')).toHaveCount(0);
+    });
+  }
+});

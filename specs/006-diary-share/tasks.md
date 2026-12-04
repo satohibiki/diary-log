@@ -195,7 +195,7 @@ description: "絵日記の共有の実装タスク"
   - キーボードだけ(Tab、Enter、Esc)で、「共有する」→ 形式の選択 → 確定、および Esc で閉じてフォーカスが「共有する」に戻ることができる(FR-020)
   - 幅 360px で、形式の選択とプレビュー(縦長の画像とテキスト)の表示中に `document.documentElement.scrollWidth <= clientWidth`(FR-021)
   - `@axe-core/playwright` で、ダイアログの各状態(選択、プレビュー、エラー)に WCAG 2.1 AA の違反がない
-- [ ] T025 極端な入力の E2E のケースを `e2e/diary-share.spec.ts` に追加し、通ることを確かめる(計画の T9、Edge Cases)。
+- [X] T025 極端な入力の E2E のケースを `e2e/diary-share.spec.ts` に追加し、通ることを確かめる(計画の T9、Edge Cases)。
   - 文章が改行だけ400個の絵日記で「1枚の画像」を共有でき、JPEG の幅 × 高さが `16_777_216` 以下
   - 縦長(600×1600)と横長(1600×600)の画像の絵日記で、共有でき、エラーにならない
   - 通らない場合は、`share-content.ts` または `render.ts` を直してから通す
