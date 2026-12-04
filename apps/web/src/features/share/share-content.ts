@@ -1,5 +1,8 @@
-// 006: 共有用の内容の組み立て(折り返し、「1枚の画像」のレイアウト)。DOM と Canvas に依存しない純粋な関数
+// 006: 共有用の内容の組み立て(折り返し、「1枚の画像」のレイアウト、共有テキスト)。DOM と Canvas に依存しない純粋な関数
+import type { Weather } from '@diary/shared';
+import { formatJapaneseDate } from '../../lib/dates.ts';
 import { MIN_RULED_LINES } from '../../lib/ruled-lines.ts';
+import { WEATHER_LABELS } from '../../lib/weather.ts';
 
 /** 「1枚の画像」の寸法(論理 px。research.md §3 の表) */
 export const PAGE = {
@@ -83,4 +86,15 @@ export function layoutPage(lineCount: number): PageLayout {
     pixelWidth: Math.floor(width * scale),
     pixelHeight: Math.floor(height * scale),
   };
+}
+
+/**
+ * 共有に使う絵日記の項目は日付・天気・文章だけ。author や imageUrl を持つ値(Diary そのもの)は型で受け付けず、
+ * ID、ニックネーム、URL が入る余地をなくす(FR-008)
+ */
+export type ShareFields = { date: string; weather: Weather; body: string; author?: never; imageUrl?: never };
+
+/** 「画像とテキスト」のテキスト。文章は加工もエスケープもせず、平文として渡す(FR-007、US2-5) */
+export function buildShareText({ date, weather, body }: ShareFields): string {
+  return `${formatJapaneseDate(date)}\n天気: ${WEATHER_LABELS[weather]}\n\n${body}`;
 }
