@@ -214,3 +214,54 @@ test.describe('US1: share as one image', () => {
     await expect(page.getByRole('button', { name: '共有する' })).toHaveCount(0);
   });
 });
+
+test.describe('US2: share as image and text', () => {
+  test('previews the image and the full text before handing anything over (US2-1)', async ({ page }) => {
+    await seedDiary(user, DATE, { body: BODY, weather: 'rainy' });
+    await stubShare(page);
+    const dialog = await openShare(page, '画像とテキスト');
+    const text = dialog.getByLabel('共有するテキストのプレビュー');
+    await expect(text).toHaveText(`2026年11月7日(土)\n天気: 雨\n\n${BODY}`, { useInnerText: true });
+    await expect(text).toHaveCSS('white-space', 'pre-wrap');
+    expect(await shares(page)).toEqual([]);
+  });
+
+  test('hands over a JPEG of the stored size and the text, and nothing else (US2-3, US2-4, FR-009)', async ({ page }) => {
+    await seedDiary(user, DATE, { body: BODY, weather: 'rainy' });
+    await stubShare(page);
+    const dialog = await openShare(page, '画像とテキスト');
+    await dialog.getByRole('button', { name: '共有する' }).click();
+    await expect(dialog).toBeHidden();
+
+    const [share] = await shares(page);
+    expect(share?.keys.sort()).toEqual(['files', 'text']);
+    expect(share?.files).toHaveLength(1);
+    const file = share?.files[0];
+    expect(file?.type).toBe('image/jpeg');
+    expect(file?.name).toBe(`diary-${DATE}.jpg`);
+    const jpeg = readJpeg(Buffer.from(file?.base64 ?? '', 'base64'));
+    expect(jpeg).toEqual({ hasApp1: false, width: 400, height: 300 });
+
+    expect(share?.text).toBe(`2026年11月7日(土)\n天気: 雨\n\n${BODY}`);
+    for (const secret of [user.handle, user.id, user.email, 'http']) expect(share?.text).not.toContain(secret);
+  });
+
+  test('shows and hands over markup as plain text without running it (US2-5, T6)', async ({ page }) => {
+    const body = '<img src=x onerror=alert(1)> と かいた';
+    await seedDiary(user, DATE, { body, weather: 'sunny' });
+    await stubShare(page);
+    const alerts: string[] = [];
+    page.on('dialog', (d) => {
+      alerts.push(d.message());
+      void d.dismiss();
+    });
+    const dialog = await openShare(page, '画像とテキスト');
+    await expect(dialog.getByLabel('共有するテキストのプレビュー')).toContainText(body);
+    await expect(dialog.locator('.share-dialog__text img')).toHaveCount(0);
+    await dialog.getByRole('button', { name: '共有する' }).click();
+    await expect(dialog).toBeHidden();
+    const [share] = await shares(page);
+    expect(share?.text?.endsWith(`\n\n${body}`)).toBe(true);
+    expect(alerts).toEqual([]);
+  });
+});
