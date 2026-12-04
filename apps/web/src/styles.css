@@ -493,3 +493,72 @@ fieldset.visibility legend {
 .user-header h1 {
   margin: 0;
 }
+
+/* ---------- 共有ダイアログ(006-diary-share) ---------- */
+
+/* 360px の幅でも横にはみ出さず、縦にあふれたらダイアログの中でスクロールする(FR-021) */
+.share-dialog {
+  width: min(100vw - 2rem, 40rem);
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--fg);
+}
+
+.share-dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+
+.share-dialog h2 {
+  margin-top: 0;
+}
+
+.share-dialog__formats {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.share-dialog__formats li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+}
+
+.share-dialog__formats button[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+}
+
+.share-dialog__image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border: 1px solid var(--line);
+}
+
+/* テキストは React のテキストとして入れ、改行だけを保って表示する(HTML として解釈しない) */
+.share-dialog__text {
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.share-dialog__notice {
+  font-weight: 600;
+}
+
+.share-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0;
+}

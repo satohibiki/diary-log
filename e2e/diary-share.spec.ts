@@ -1,0 +1,437 @@
+// 006-diary-share: 絵日記の共有。端末の共有機能(navigator.share)は記録用のスタブに置き換えて、渡された内容を検査する
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { seedDiary, seedFollow, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
+import { uniqueHandle } from './helpers/auth.ts';
+
+type RecordedShare = { keys: string[]; files: { name: string; type: string; base64: string }[]; text: string | undefined };
+
+declare global {
+  interface Window {
+    __shares: RecordedShare[];
+    __canvasText: string[];
+    __drawImageCount: number;
+  }
+}
+
+/** navigator.share と canShare を記録用のスタブにし、Canvas に描いた文字と画像の数を記録する */
+async function stubShare(page: Page, options: { canShare?: boolean; shareError?: string } = {}): Promise<void> {
+  await page.addInitScript(({ canShare, shareError }) => {
+    window.__shares = [];
+    window.__canvasText = [];
+    window.__drawImageCount = 0;
+    const toBase64 = (bytes: Uint8Array) => {
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return btoa(binary);
+    };
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: async (data: ShareData) => {
+        const files = await Promise.all(
+          (data.files ?? []).map(async (f) => ({ name: f.name, type: f.type, base64: toBase64(new Uint8Array(await f.arrayBuffer())) })),
+        );
+        window.__shares.push({ keys: Object.keys(data), files, text: data.text });
+        if (shareError) throw new DOMException('', shareError);
+      },
+    });
+    if (canShare === false) {
+      Reflect.deleteProperty(Navigator.prototype, 'canShare');
+    } else {
+      Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+    }
+    const proto = CanvasRenderingContext2D.prototype;
+    const record = (name: 'fillText' | 'drawImage', onCall: (args: unknown[]) => void) => {
+      const original = Reflect.get(proto, name) as (...args: unknown[]) => unknown;
+      Object.defineProperty(proto, name, {
+        configurable: true,
+        writable: true,
+        value(this: CanvasRenderingContext2D, ...args: unknown[]) {
+          onCall(args);
+          return Reflect.apply(original, this, args);
+        },
+      });
+    };
+    record('fillText', (args) => {
+      window.__canvasText.push(String(args[0]));
+    });
+    record('drawImage', () => {
+      window.__drawImageCount += 1;
+    });
+  }, options);
+}
+
+const shares = (page: Page) => page.evaluate(() => window.__shares);
+
+/**
+ * JPEG のセグメントを画像のデータ(SOS)の手前まで読み、埋め込み情報のセグメントと寸法を返す。
+ * APP0(JFIF)と ICC_PROFILE の APP2(色情報)以外の APPn と COM を埋め込み情報として数える(FR-009、T028)
+ */
+function readJpeg(bytes: Buffer): { metadata: string[]; width: number; height: number } {
+  expect(bytes.readUInt16BE(0)).toBe(0xffd8);
+  let offset = 2;
+  const metadata: string[] = [];
+  let size: { width: number; height: number } | null = null;
+  while (offset < bytes.length) {
+    const marker = bytes.readUInt16BE(offset);
+    if (marker === 0xffda) break;
+    const length = bytes.readUInt16BE(offset + 2);
+    const icc = marker === 0xffe2 && bytes.toString('latin1', offset + 4, offset + 16) === 'ICC_PROFILE\0';
+    if ((marker > 0xffe0 && marker <= 0xffef && !icc) || marker === 0xfffe) metadata.push(marker.toString(16));
+    if (marker >= 0xffc0 && marker <= 0xffc2) {
+      size = { height: bytes.readUInt16BE(offset + 5), width: bytes.readUInt16BE(offset + 7) };
+    }
+    offset += 2 + length;
+  }
+  if (!size) throw new Error('JPEG の SOF が見つかりません');
+  return { metadata, ...size };
+}
+
+/** ストレージの状態。共有の前後で変わらないことを確かめる(FR-014、SC-005) */
+async function storageSnapshot(page: Page) {
+  return page.evaluate(async () => {
+    const databases = (await indexedDB.databases()).map((d) => d.name ?? '').sort();
+    let drafts = 0;
+    if (databases.includes('diary-drafts')) {
+      drafts = await new Promise<number>((resolve, reject) => {
+        const req = indexedDB.open('diary-drafts');
+        req.onsuccess = () => {
+          const db = req.result;
+          const count = db.transaction('drafts').objectStore('drafts').count();
+          count.onsuccess = () => {
+            db.close();
+            resolve(count.result);
+          };
+          count.onerror = () => {
+            reject(new Error('count failed'));
+          };
+        };
+        req.onerror = () => {
+          reject(new Error('open failed'));
+        };
+      });
+    }
+    return {
+      local: Object.keys(localStorage).sort(),
+      session: Object.keys(sessionStorage).sort(),
+      caches: (await caches.keys()).sort(),
+      databases,
+      drafts,
+    };
+  });
+}
+
+const DATE = '2026-11-07';
+const BODY = `きょうは こうえんで あそびました。${'ブランコに のって たのしかった。'.repeat(8)}\n\nまた いきたいです。`;
+
+let user: SeededUser;
+test.beforeEach(async ({ context }) => {
+  user = await seedUser(uniqueHandle('sh'));
+  await signInAs(context, user);
+});
+
+async function openShare(page: Page, format: '1枚の画像' | '画像とテキスト') {
+  await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+  await page.getByRole('button', { name: '共有する' }).click();
+  const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+  await dialog.getByRole('button', { name: format }).click();
+  await expect(dialog.getByRole('img', { name: '共有する画像のプレビュー' })).toBeVisible();
+  return dialog;
+}
+
+test.describe('US1: share as one image', () => {
+  test.beforeEach(async () => {
+    await seedDiary(user, DATE, { body: BODY, weather: 'sunny' });
+  });
+
+  test('shows a preview and the notice before handing anything over (US1-1, FR-010)', async ({ page }) => {
+    await stubShare(page);
+    const dialog = await openShare(page, '1枚の画像');
+    await expect(dialog).toContainText('共有先へ渡した内容は、このサービスから取り消せません');
+    await expect(dialog).toContainText('ID、ニックネーム、URL は含まれません。');
+    expect(await shares(page)).toEqual([]);
+  });
+
+  test('hands over one JPEG with only files, without metadata or identifiers (US1-2, US1-4, SC-003)', async ({ page, baseURL }) => {
+    await stubShare(page);
+    // 共有の操作の間、アプリのオリジン以外へ要求しない(FR-012、SC-004)
+    const appOrigin = new URL(baseURL ?? '').origin;
+    const external: string[] = [];
+    page.on('request', (req) => {
+      const url = new URL(req.url());
+      if (url.protocol.startsWith('http') && url.origin !== appOrigin) external.push(req.url());
+    });
+    await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+    const before = await storageSnapshot(page);
+    await page.evaluate(() => {
+      window.__canvasText = [];
+      window.__drawImageCount = 0;
+    });
+
+    const dialog = await openShare(page, '1枚の画像');
+    await dialog.getByRole('button', { name: '共有する' }).click();
+    await expect(dialog).toBeHidden();
+
+    const recorded = await shares(page);
+    expect(recorded).toHaveLength(1);
+    const [share] = recorded;
+    expect(share?.keys).toEqual(['files']);
+    expect(share?.files).toHaveLength(1);
+    const file = share?.files[0];
+    expect(file?.type).toBe('image/jpeg');
+    expect(file?.name).toBe(`diary-${DATE}.jpg`);
+
+    const bytes = Buffer.from(file?.base64 ?? '', 'base64');
+    const jpeg = readJpeg(bytes);
+    expect(jpeg.metadata).toEqual([]);
+    expect(jpeg.width).toBe(1080);
+    for (const secret of [user.handle, user.id, user.email, 'http']) {
+      expect(bytes.includes(Buffer.from(secret))).toBe(false);
+    }
+
+    // 監査 M1: 描いた文字は画素になるため、Canvas に渡した文字列そのものを検査する
+    const texts = await page.evaluate(() => window.__canvasText);
+    const fixed = ['2026年11月7日(土)', '11月 7日(土)', '天気', '☀ 晴れ'];
+    for (const t of fixed) expect(texts).toContain(t);
+    const bodyLines = texts.filter((t) => !fixed.includes(t));
+    expect(bodyLines.join('')).toBe(BODY.replaceAll('\n', ''));
+    for (const t of texts) {
+      for (const secret of [user.handle, user.id, user.email, 'http']) expect(t).not.toContain(secret);
+    }
+    expect(await page.evaluate(() => window.__drawImageCount)).toBe(1);
+
+    expect(external).toEqual([]);
+    expect(await storageSnapshot(page)).toEqual(before);
+  });
+
+  test('does not hand anything over when cancelled from the preview (US1-6)', async ({ page }) => {
+    await stubShare(page);
+    const dialog = await openShare(page, '1枚の画像');
+    await dialog.getByRole('button', { name: 'やめる' }).click();
+    await expect(dialog).toBeHidden();
+    expect(await shares(page)).toEqual([]);
+  });
+
+  test("does not offer sharing on a followed user's diary (US1-7, FR-002)", async ({ page }) => {
+    const author = await seedUser(uniqueHandle('au'), 'public');
+    await seedFollow(user, author);
+    await seedDiary(author, DATE, { body: 'ともだちの にっき', weather: 'cloudy' });
+    await page.goto(`/users/${author.handle}/diaries/${DATE}`);
+    await expect(page.getByLabel('文章')).toHaveText('ともだちの にっき');
+    await expect(page.getByRole('button', { name: '共有する' })).toHaveCount(0);
+  });
+});
+
+test.describe('US2: share as image and text', () => {
+  test('previews the image and the full text before handing anything over (US2-1)', async ({ page }) => {
+    await seedDiary(user, DATE, { body: BODY, weather: 'rainy' });
+    await stubShare(page);
+    const dialog = await openShare(page, '画像とテキスト');
+    const text = dialog.getByLabel('共有するテキストのプレビュー');
+    await expect(text).toHaveText(`2026年11月7日(土)\n天気: 雨\n\n${BODY}`, { useInnerText: true });
+    await expect(text).toHaveCSS('white-space', 'pre-wrap');
+    expect(await shares(page)).toEqual([]);
+  });
+
+  test('hands over a JPEG of the stored size and the text, and nothing else (US2-3, US2-4, FR-009)', async ({ page }) => {
+    await seedDiary(user, DATE, { body: BODY, weather: 'rainy' });
+    await stubShare(page);
+    const dialog = await openShare(page, '画像とテキスト');
+    await dialog.getByRole('button', { name: '共有する' }).click();
+    await expect(dialog).toBeHidden();
+
+    const [share] = await shares(page);
+    expect(share?.keys.sort()).toEqual(['files', 'text']);
+    expect(share?.files).toHaveLength(1);
+    const file = share?.files[0];
+    expect(file?.type).toBe('image/jpeg');
+    expect(file?.name).toBe(`diary-${DATE}.jpg`);
+    const jpeg = readJpeg(Buffer.from(file?.base64 ?? '', 'base64'));
+    expect(jpeg).toEqual({ metadata: [], width: 400, height: 300 });
+
+    expect(share?.text).toBe(`2026年11月7日(土)\n天気: 雨\n\n${BODY}`);
+    for (const secret of [user.handle, user.id, user.email, 'http']) expect(share?.text).not.toContain(secret);
+  });
+
+  test('shows and hands over markup as plain text without running it (US2-5, T6)', async ({ page }) => {
+    const body = '<img src=x onerror=alert(1)> と かいた';
+    await seedDiary(user, DATE, { body, weather: 'sunny' });
+    await stubShare(page);
+    const alerts: string[] = [];
+    page.on('dialog', (d) => {
+      alerts.push(d.message());
+      void d.dismiss();
+    });
+    const dialog = await openShare(page, '画像とテキスト');
+    await expect(dialog.getByLabel('共有するテキストのプレビュー')).toContainText(body);
+    await expect(dialog.locator('.share-dialog__text img')).toHaveCount(0);
+    await dialog.getByRole('button', { name: '共有する' }).click();
+    await expect(dialog).toBeHidden();
+    const [share] = await shares(page);
+    expect(share?.text?.endsWith(`\n\n${body}`)).toBe(true);
+    expect(alerts).toEqual([]);
+  });
+});
+
+test.describe('US3: failures are visible', () => {
+  test.beforeEach(async () => {
+    await seedDiary(user, DATE, { body: BODY, weather: 'sunny' });
+  });
+
+  test('shows the connection error and does not open the share sheet when offline (US3-1)', async ({ page, context }) => {
+    await stubShare(page);
+    await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+    await page.getByRole('button', { name: '共有する' }).click();
+    const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+    await context.setOffline(true);
+    await dialog.getByRole('button', { name: '1枚の画像' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText('インターネットに接続できません。接続を確認してから、もう一度お試しください');
+    await expect(dialog.getByRole('img', { name: '共有する画像のプレビュー' })).toHaveCount(0);
+    await context.setOffline(false);
+    expect(await shares(page)).toEqual([]);
+  });
+
+  test('shows no error when the user closes the share sheet (US3-2)', async ({ page }) => {
+    await stubShare(page, { shareError: 'AbortError' });
+    const dialog = await openShare(page, '1枚の画像');
+    await dialog.getByRole('button', { name: '共有する' }).click();
+    await expect(dialog).toBeHidden();
+    expect(await shares(page)).toHaveLength(1);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('shows "not supported" without alternatives or fetching the image (US3-3, FR-011)', async ({ page }) => {
+    await stubShare(page, { canShare: false });
+    const imageRequests: string[] = [];
+    page.on('request', (req) => {
+      if (/\/api\/v1\/me\/diaries\/[^/]+\/image/.test(req.url())) imageRequests.push(req.url());
+    });
+    await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+    await page.getByRole('button', { name: '共有する' }).click();
+    const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+    await expect(dialog.getByRole('alert')).toHaveText('この環境では共有できません');
+    await expect(dialog.getByRole('button', { name: '1枚の画像' })).toHaveCount(0);
+    await expect(page.locator('a[download]')).toHaveCount(0);
+    expect(imageRequests).toEqual([]);
+  });
+});
+
+test.describe('accessibility and small screens', () => {
+  test.beforeEach(async () => {
+    await seedDiary(user, DATE, { body: BODY, weather: 'sunny' });
+  });
+
+  /**
+   * フォーカスが目的の要素に移るまで Tab を押す(キーボードだけで操作する)。
+   * Safari の既定ではボタンは Tab の対象外のため、WebKit では Alt+Tab を使う(accessibility.spec.ts と同じ。T029)
+   */
+  async function tabTo(page: Page, name: string) {
+    const tab = page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
+    for (let i = 0; i < 30; i += 1) {
+      await page.keyboard.press(tab);
+      const focused = await page.evaluate(() => document.activeElement?.textContent.trim() ?? '');
+      if (focused === name) return;
+    }
+    throw new Error(`Tab で「${name}」に移れませんでした`);
+  }
+
+  test('can be operated with the keyboard only, and Esc returns focus to the share button (FR-020)', async ({ page }) => {
+    await stubShare(page);
+    await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+    await expect(page.getByLabel('文章')).toBeVisible();
+    await tabTo(page, '共有する');
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+    await expect(dialog).toBeVisible();
+    await tabTo(page, '1枚の画像');
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('img', { name: '共有する画像のプレビュー' })).toBeVisible();
+    await tabTo(page, '共有する');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    expect(await shares(page)).toHaveLength(1);
+    await expect(page.getByRole('button', { name: '共有する' })).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('button', { name: '共有する' })).toBeFocused();
+    expect(await shares(page)).toHaveLength(1);
+  });
+
+  test('does not scroll horizontally at 360px while choosing and previewing (FR-021)', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await stubShare(page);
+    const noHorizontalScroll = () =>
+      page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+    await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+    await page.getByRole('button', { name: '共有する' }).click();
+    const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+    await expect(dialog.getByRole('button', { name: '1枚の画像' })).toBeVisible();
+    expect(await noHorizontalScroll()).toBe(true);
+    for (const format of ['1枚の画像', '画像とテキスト']) {
+      await dialog.getByRole('button', { name: format }).click();
+      await expect(dialog.getByRole('img', { name: '共有する画像のプレビュー' })).toBeVisible();
+      expect(await noHorizontalScroll()).toBe(true);
+      const box = await dialog.boundingBox();
+      expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 999) <= 360).toBe(true);
+    }
+  });
+
+  test('has no WCAG 2.1 AA violations in each dialog state', async ({ page }) => {
+    const check = async () => {
+      const results = await new AxeBuilder({ page })
+        .include('dialog')
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze();
+      expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+    };
+    await stubShare(page);
+    await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+    await page.getByRole('button', { name: '共有する' }).click();
+    const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+    await expect(dialog.getByRole('button', { name: '1枚の画像' })).toBeVisible();
+    await check();
+    await dialog.getByRole('button', { name: '画像とテキスト' }).click();
+    await expect(dialog.getByLabel('共有するテキストのプレビュー')).toBeVisible();
+    await check();
+    await page.route('**/api/v1/me/diaries/*/image', (route) =>
+      route.fulfill({ status: 404, contentType: 'application/problem+json', body: JSON.stringify({ type: 'not-found', title: '見つかりません', status: 404 }) }),
+    );
+    await dialog.getByRole('button', { name: '1枚の画像' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText('見つかりません');
+    await check();
+  });
+});
+
+// 計画の T9、Edge Cases: 極端な入力でも共有でき、Canvas の面積の上限に収まる
+test.describe('extreme inputs', () => {
+  async function shareOnePage(page: Page) {
+    await stubShare(page);
+    const dialog = await openShare(page, '1枚の画像');
+    await dialog.getByRole('button', { name: '共有する' }).click();
+    await expect(dialog).toBeHidden();
+    const [share] = await shares(page);
+    return readJpeg(Buffer.from(share?.files[0]?.base64 ?? '', 'base64'));
+  }
+
+  test('shares a body of 400 newlines within the canvas area limit', async ({ page }) => {
+    await seedDiary(user, DATE, { body: '\n'.repeat(400), weather: 'snowy' });
+    const jpeg = await shareOnePage(page);
+    expect(jpeg.width * jpeg.height).toBeLessThanOrEqual(16_777_216);
+    expect(jpeg.width).toBeLessThan(1080);
+  });
+
+  for (const size of [
+    { width: 600, height: 1600 },
+    { width: 1600, height: 600 },
+  ]) {
+    test(`shares a diary with a ${String(size.width)}x${String(size.height)} picture`, async ({ page }) => {
+      await seedDiary(user, DATE, { body: 'たてながと よこながの え', weather: 'cloudy' }, size);
+      const jpeg = await shareOnePage(page);
+      expect(jpeg.width).toBe(1080);
+      await expect(page.getByRole('alert')).toHaveCount(0);
+    });
+  }
+});

@@ -57,4 +57,23 @@ describe('PrivacyPage', () => {
   it('can be opened without signing in, so it is readable before registration', () => {
     expect(publicRoutes.map((r) => r.path)).toContain('/privacy');
   });
+
+  // 006: 共有したあとの状況を正しく説明する(ADR-0010 の影響、監査 L5)
+  it('explains sharing: own diaries only, via the device, what is included, and what cannot be undone', () => {
+    render(
+      <MemoryRouter>
+        <PrivacyPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('heading', { level: 2, name: '共有' })).toBeTruthy();
+    const text = document.body.textContent;
+    expect(text).toMatch(/自分の絵日記だけ/);
+    expect(text).toMatch(/端末の共有機能/);
+    expect(text).toMatch(/送り先.*(あなた|利用者).*選/);
+    expect(text).toMatch(/LINE やメール.*直接.*送りません/);
+    expect(text).toMatch(/絵.*日付.*天気.*文章だけ/);
+    expect(text).toMatch(/取り消せません/);
+    expect(text).toMatch(/管理外/);
+    expect(text).toMatch(/共有の履歴.*記録しません/);
+  });
 });

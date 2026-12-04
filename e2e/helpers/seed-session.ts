@@ -80,9 +80,10 @@ export async function seedDiary(
   user: SeededUser,
   date: string,
   content: { body: string; weather: 'sunny' | 'cloudy' | 'rainy' | 'snowy' },
+  imageSize: { width: number; height: number } = { width: 400, height: 300 },
 ): Promise<void> {
   const id = randomUUID();
-  const image = await sharp({ create: { width: 400, height: 300, channels: 3, background: '#c9a27e' } }).webp().toBuffer();
+  const image = await sharp({ create: { ...imageSize, channels: 3, background: '#c9a27e' } }).webp().toBuffer();
   const sealedContent = cipher.encrypt(Buffer.from(JSON.stringify(content)), aad('diary.content', id));
   const sealedImage = cipher.encrypt(image, aad('diary.image', id));
   await withClient((client) =>

@@ -7,6 +7,16 @@ const style = document.createElement('style');
 style.textContent = '.ruled-text { line-height: 32px; }';
 document.head.appendChild(style);
 
+// jsdom は <dialog> のモーダル表示を実装していないため、開閉と close イベントだけを補う(006 の共有ダイアログ)
+HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+  this.setAttribute('open', '');
+};
+HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+  if (!this.hasAttribute('open')) return;
+  this.removeAttribute('open');
+  this.dispatchEvent(new Event('close'));
+};
+
 afterEach(() => {
   cleanup();
 });
