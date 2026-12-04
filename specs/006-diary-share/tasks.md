@@ -43,7 +43,7 @@ description: "絵日記の共有の実装タスク"
   - 削除した絵日記は 404(Edge Cases)
   - 未ログインは 401
   - あわせて `apps/server/tests/integration/log-safety.test.ts` に、このエンドポイントの要求で文章・画像のバイト列・メールアドレスがログに出ないことのケースを追加する(FR-016)
-- [ ] T002 `GET /me/diaries/:date/image` を `apps/server/src/diaries/routes.ts` に追加し、T001 を通す。
+- [X] T002 `GET /me/diaries/:date/image` を `apps/server/src/diaries/routes.ts` に追加し、T001 を通す。
   - `requireAuth('full')`。日付は `diaryDateSchema.safeParse` で検証し、不正なら `errors.notFound()`
   - `findDiary(deps, c.get('session').userId, date)` で本人の絵日記だけを探し、なければ `errors.notFound()`。`:handle` を受け取らない
   - 応答は既存の閲覧用と同じく `readImage(deps, row)` を `image/webp` で返す(DRY)

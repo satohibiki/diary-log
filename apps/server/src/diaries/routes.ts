@@ -39,6 +39,9 @@ export function diaryRoutes(api: ApiApp, deps: AppDeps): void {
     return { owner, row };
   };
 
+  /** 保存済みの画像(WebP、埋め込み情報は保存時に除去済み)。閲覧用と共有用で同じ応答にする */
+  const imageBytes = (row: Parameters<typeof readImage>[1]) => new Uint8Array(readImage(deps, row));
+
   api.get('/me/diaries', full, async (c) => {
     const month = parse(monthSchema, c.req.query('month'));
     const [y, m] = month.split('-').map(Number);
@@ -75,6 +78,18 @@ export function diaryRoutes(api: ApiApp, deps: AppDeps): void {
     return c.body(null, 204);
   });
 
+  /**
+   * 006: 共有用の画像。セッションの利用者本人の絵日記だけを返す(FR-002、FR-017)。
+   * `:handle` を受け取らず、他人の絵日記は存在しない場合と同じ 404 になる。共有の要求は記録しない(FR-015)
+   */
+  api.get('/me/diaries/:date/image', full, async (c) => {
+    const date = diaryDateSchema.safeParse(c.req.param('date'));
+    if (!date.success) throw errors.notFound();
+    const row = await findDiary(deps, c.get('session').userId, date.data);
+    if (!row) throw errors.notFound();
+    return c.body(imageBytes(row), 200, { 'content-type': 'image/webp' });
+  });
+
   api.get('/users/:handle/diaries/:date', full, async (c) => {
     const { owner, row } = await viewable(c.get('session').userId, c.req.param('handle'), c.req.param('date'));
     return c.json(toDiary(row, readContent(deps, row), summaryOf(owner)));
@@ -82,6 +97,6 @@ export function diaryRoutes(api: ApiApp, deps: AppDeps): void {
 
   api.get('/users/:handle/diaries/:date/image', full, async (c) => {
     const { row } = await viewable(c.get('session').userId, c.req.param('handle'), c.req.param('date'));
-    return c.body(new Uint8Array(readImage(deps, row)), 200, { 'content-type': 'image/webp' });
+    return c.body(imageBytes(row), 200, { 'content-type': 'image/webp' });
   });
 }
