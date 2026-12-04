@@ -65,7 +65,7 @@ const shares = (page: Page) => page.evaluate(() => window.__shares);
 
 /**
  * JPEG のセグメントを画像のデータ(SOS)の手前まで読み、埋め込み情報のセグメントと寸法を返す。
- * APP0(JFIF)と APP2(ICC の色情報)以外の APPn と COM を埋め込み情報として数える(FR-009、T028)
+ * APP0(JFIF)と ICC_PROFILE の APP2(色情報)以外の APPn と COM を埋め込み情報として数える(FR-009、T028)
  */
 function readJpeg(bytes: Buffer): { metadata: string[]; width: number; height: number } {
   expect(bytes.readUInt16BE(0)).toBe(0xffd8);
@@ -76,7 +76,8 @@ function readJpeg(bytes: Buffer): { metadata: string[]; width: number; height: n
     const marker = bytes.readUInt16BE(offset);
     if (marker === 0xffda) break;
     const length = bytes.readUInt16BE(offset + 2);
-    if ((marker > 0xffe0 && marker <= 0xffef && marker !== 0xffe2) || marker === 0xfffe) metadata.push(marker.toString(16));
+    const icc = marker === 0xffe2 && bytes.toString('latin1', offset + 4, offset + 16) === 'ICC_PROFILE\0';
+    if ((marker > 0xffe0 && marker <= 0xffef && !icc) || marker === 0xfffe) metadata.push(marker.toString(16));
     if (marker >= 0xffc0 && marker <= 0xffc2) {
       size = { height: bytes.readUInt16BE(offset + 5), width: bytes.readUInt16BE(offset + 7) };
     }

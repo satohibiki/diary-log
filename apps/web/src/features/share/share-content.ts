@@ -102,16 +102,23 @@ export function buildShareText({ date, weather, body }: ShareFields): string {
   return `${formatJapaneseDate(date)}\n天気: ${WEATHER_LABELS[weather]}\n\n${body}`;
 }
 
-// JPEG のマーカー。APP0(JFIF)と APP2(ICC の色情報)は画像の表示に使うため残す
+// JPEG のマーカー。APP0(JFIF)と、APP2 のうち ICC の色情報(ICC_PROFILE)は画像の表示に使うため残す
 const SOI = 0xd8;
 const SOS = 0xda;
 const APP0 = 0xe0;
 const APP2 = 0xe2;
 const APP15 = 0xef;
 const COM = 0xfe;
+// APP2 の識別子 "ICC_PROFILE\0"。APP2 は MPF(複数画像の情報)などにも使われるため、識別子で見分ける
+const ICC_PROFILE = [0x49, 0x43, 0x43, 0x5f, 0x50, 0x52, 0x4f, 0x46, 0x49, 0x4c, 0x45, 0x00];
+
+function isIccProfile(bytes: Uint8Array, offset: number, end: number): boolean {
+  const start = offset + 4;
+  return end - start >= ICC_PROFILE.length && ICC_PROFILE.every((byte, i) => bytes[start + i] === byte);
+}
 
 /**
- * JPEG から埋め込み情報のセグメント(APP1 の Exif、APP13 の IPTC などの APPn と COM)を取り除く。
+ * JPEG から埋め込み情報のセグメント(APP1 の Exif、APP13 の IPTC など、APP0 と ICC_PROFILE の APP2 以外の APPn と COM)を取り除く。
  * WebKit の canvas.toBlob は Exif と IPTC を書き込むため、Canvas から書き出すだけでは足りない(FR-009)
  */
 export function stripJpegMetadata(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
@@ -128,7 +135,8 @@ export function stripJpegMetadata(bytes: Uint8Array): Uint8Array<ArrayBuffer> {
     }
     const end = offset + 2 + (((bytes[offset + 2] ?? 0) << 8) | (bytes[offset + 3] ?? 0));
     if (end > bytes.length) throw new Error('JPEG のセグメントを読めません');
-    const metadata = (marker > APP0 && marker <= APP15 && marker !== APP2) || marker === COM;
+    const metadata =
+      (marker > APP0 && marker <= APP15 && !(marker === APP2 && isIccProfile(bytes, offset, end))) || marker === COM;
     if (!metadata) kept.push(bytes.subarray(offset, end));
     offset = end;
   }
