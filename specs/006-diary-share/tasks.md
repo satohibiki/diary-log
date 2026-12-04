@@ -71,7 +71,7 @@ description: "絵日記の共有の実装タスク"
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T005 [P] [US1] 折り返しとレイアウトの計算のテストを新しいファイル `apps/web/tests/share-content.test.ts` に書き、失敗を確かめる(research.md §3)。文字の幅を測る関数は「1文字 = 40」を返すスタブを使う。確かめる内容は次のとおり。
+- [X] T005 [P] [US1] 折り返しとレイアウトの計算のテストを新しいファイル `apps/web/tests/share-content.test.ts` に書き、失敗を確かめる(research.md §3)。文字の幅を測る関数は「1文字 = 40」を返すスタブを使う。確かめる内容は次のとおり。
   - `wrapText(text, maxWidth, measure)`: `maxWidth = 952` で、全角23文字ごとに折り返す。`\n` で必ず改行し、連続する `\n` は空行として保つ。文字を落とさない(結果を連結し、折り返しで入れた区切りを除くと元の文字列と一致する)。サロゲートペア(絵文字)を途中で分けない
   - 400文字・改行なしの文章が18行になり、末尾の文字まで含まれる(US1-5)
   - `layoutPage(lineCount)`: 幅 1080。文章欄の行数は `max(MIN_RULED_LINES, lineCount)`(`MIN_RULED_LINES` は `apps/web/src/lib/ruled-lines.ts` から読み込む)。高さ = 外周 40 + 見出し 80 + 枠線 2 + 絵の枠 750 + 日付と天気の欄 112 + 行数 × 64 + 下余白 16 + 枠線 2 + 外周 40(research.md §3 の表の値。8行なら 1,554、18行なら 2,194)
