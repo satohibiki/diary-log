@@ -1,4 +1,5 @@
 // 006-diary-share: 絵日記の共有。端末の共有機能(navigator.share)は記録用のスタブに置き換えて、渡された内容を検査する
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { seedDiary, seedFollow, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 import { uniqueHandle } from './helpers/auth.ts';
@@ -306,5 +307,90 @@ test.describe('US3: failures are visible', () => {
     await expect(dialog.getByRole('button', { name: '1枚の画像' })).toHaveCount(0);
     await expect(page.locator('a[download]')).toHaveCount(0);
     expect(imageRequests).toEqual([]);
+  });
+});
+
+test.describe('accessibility and small screens', () => {
+  test.beforeEach(async () => {
+    await seedDiary(user, DATE, { body: BODY, weather: 'sunny' });
+  });
+
+  /** フォーカスが目的の要素に移るまで Tab を押す(キーボードだけで操作する) */
+  async function tabTo(page: Page, name: string) {
+    for (let i = 0; i < 30; i += 1) {
+      await page.keyboard.press('Tab');
+      const focused = await page.evaluate(() => document.activeElement?.textContent.trim() ?? '');
+      if (focused === name) return;
+    }
+    throw new Error(`Tab で「${name}」に移れませんでした`);
+  }
+
+  test('can be operated with the keyboard only, and Esc returns focus to the share button (FR-020)', async ({ page }) => {
+    await stubShare(page);
+    await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+    await expect(page.getByLabel('文章')).toBeVisible();
+    await tabTo(page, '共有する');
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+    await expect(dialog).toBeVisible();
+    await tabTo(page, '1枚の画像');
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('img', { name: '共有する画像のプレビュー' })).toBeVisible();
+    await tabTo(page, '共有する');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    expect(await shares(page)).toHaveLength(1);
+    await expect(page.getByRole('button', { name: '共有する' })).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('button', { name: '共有する' })).toBeFocused();
+    expect(await shares(page)).toHaveLength(1);
+  });
+
+  test('does not scroll horizontally at 360px while choosing and previewing (FR-021)', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await stubShare(page);
+    const noHorizontalScroll = () =>
+      page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+    await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+    await page.getByRole('button', { name: '共有する' }).click();
+    const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+    await expect(dialog.getByRole('button', { name: '1枚の画像' })).toBeVisible();
+    expect(await noHorizontalScroll()).toBe(true);
+    for (const format of ['1枚の画像', '画像とテキスト']) {
+      await dialog.getByRole('button', { name: format }).click();
+      await expect(dialog.getByRole('img', { name: '共有する画像のプレビュー' })).toBeVisible();
+      expect(await noHorizontalScroll()).toBe(true);
+      const box = await dialog.boundingBox();
+      expect((box?.x ?? -1) >= 0 && (box?.x ?? 0) + (box?.width ?? 999) <= 360).toBe(true);
+    }
+  });
+
+  test('has no WCAG 2.1 AA violations in each dialog state', async ({ page }) => {
+    const check = async () => {
+      const results = await new AxeBuilder({ page })
+        .include('dialog')
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze();
+      expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+    };
+    await stubShare(page);
+    await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+    await page.getByRole('button', { name: '共有する' }).click();
+    const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+    await expect(dialog.getByRole('button', { name: '1枚の画像' })).toBeVisible();
+    await check();
+    await dialog.getByRole('button', { name: '画像とテキスト' }).click();
+    await expect(dialog.getByLabel('共有するテキストのプレビュー')).toBeVisible();
+    await check();
+    await page.route('**/api/v1/me/diaries/*/image', (route) =>
+      route.fulfill({ status: 404, contentType: 'application/problem+json', body: JSON.stringify({ type: 'not-found', title: '見つかりません', status: 404 }) }),
+    );
+    await dialog.getByRole('button', { name: '1枚の画像' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText('見つかりません');
+    await check();
   });
 });
