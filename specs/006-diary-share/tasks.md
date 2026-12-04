@@ -36,7 +36,7 @@ description: "絵日記の共有の実装タスク"
 
 **⚠️ CRITICAL**: このフェーズが終わるまで、ユーザーストーリーの作業を始めない
 
-- [ ] T001 [P] `GET /api/v1/me/diaries/:date/image` の結合テストを新しいファイル `apps/server/tests/integration/diary-share-image.test.ts` に書き、失敗を確かめる(contracts/api.md)。確かめる内容は次のとおり。
+- [X] T001 [P] `GET /api/v1/me/diaries/:date/image` の結合テストを新しいファイル `apps/server/tests/integration/diary-share-image.test.ts` に書き、失敗を確かめる(contracts/api.md)。確かめる内容は次のとおり。
   - 本人の絵日記: 200、`content-type: image/webp`、`cache-control: no-store`、`x-content-type-options: nosniff`。`makeJpegWithGps()` で保存した画像の応答に Exif がなく、`TestCamera` の文字列を含まない(FR-009)
   - 承認済みのフォロワーが同じ日付で要求しても、本人のその日の絵日記がなければ 404。フォロー先の絵日記は取得できない(FR-002、FR-017)。404 の本文は、存在しない日付の 404 と同じ
   - 不正な日付(`2026-13-01`、`abc`)は 404

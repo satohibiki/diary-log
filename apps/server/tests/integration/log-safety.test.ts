@@ -36,6 +36,23 @@ describe('log safety', () => {
     expect(logs).not.toContain('month=');
   });
 
+  // 006 FR-016: 共有用の画像の取得でも、文章・画像のバイト列・メールアドレスをログに出さない
+  it('never writes diary content or email addresses to logs when fetching an image to share', async () => {
+    const { client } = await registerUser(ctx, 'alice', 'share-secret@example.com');
+    await createDiary(client, '2026-12-24', 'きょうゆうの ひみつの ぶんしょう');
+    ctx.logs.length = 0;
+    const res = await client.get('/api/v1/me/diaries/2026-12-24/image');
+    expect(res.status).toBe(200);
+    const image = Buffer.from(await res.arrayBuffer());
+    await client.get('/api/v1/me/diaries/2026-12-25/image');
+
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(0);
+    for (const secret of ['ひみつの ぶんしょう', 'share-secret@example.com', image.subarray(0, 64).toString('base64'), image.subarray(0, 64).toString('hex')]) {
+      expect(logs).not.toContain(secret);
+    }
+  });
+
   // 004 SC-005: パスワードはログにもメールにも出ない
   it('never writes passwords to logs or emails', async () => {
     const password = 'log-secret-passphrase-2026';
