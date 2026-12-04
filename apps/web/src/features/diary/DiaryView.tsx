@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import type { Diary } from '@diary/shared';
 import { DiaryPage } from '../../components/DiaryPage.tsx';
@@ -7,6 +7,7 @@ import { useMe } from '../../components/RequireAuth.tsx';
 import { api } from '../../lib/api-client.ts';
 import { formatDiaryDay, formatJapaneseDate } from '../../lib/dates.ts';
 import { useAction } from '../../lib/use-action.ts';
+import { ShareDialog } from '../share/ShareDialog.tsx';
 import { WEATHER_ICONS, WEATHER_LABELS } from '../../lib/weather.ts';
 
 export function DiaryCard({ diary }: { diary: Diary }) {
@@ -41,6 +42,8 @@ export function DiaryView() {
   const navigate = useNavigate();
   const { handle = '', date = '' } = useParams();
   const [diary, setDiary] = useState<Diary | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const shareButtonRef = useRef<HTMLButtonElement>(null);
 
   const load = useAction(
     useCallback(async () => {
@@ -67,8 +70,27 @@ export function DiaryView() {
           <Link to={`/diaries/${date}/edit`}>編集する</Link>{' '}
           <button type="button" disabled={remove.pending} onClick={() => void remove.run()}>
             削除する
+          </button>{' '}
+          {/* 006: 共有は自分の絵日記だけ(FR-002、FR-003) */}
+          <button
+            ref={shareButtonRef}
+            type="button"
+            onClick={() => {
+              setSharing(true);
+            }}
+          >
+            共有する
           </button>
         </p>
+      )}
+      {sharing && diary?.author.handle === me.handle && (
+        <ShareDialog
+          diary={diary}
+          onClose={() => {
+            setSharing(false);
+            shareButtonRef.current?.focus();
+          }}
+        />
       )}
       <ErrorMessage error={remove.error} />
     </>

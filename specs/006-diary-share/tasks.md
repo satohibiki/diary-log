@@ -116,7 +116,7 @@ description: "絵日記の共有の実装タスク"
   - 確定のボタンの `onClick` では、最初に `shareContent(content)` を呼ぶ(前に `await` を置かない)
   - エラーは既存の `ErrorMessage` で表示する
   - スタイル: 幅 `min(100vw - 2rem, 40rem)`、プレビューの画像 `max-width: 100%`、縦にあふれたらダイアログ内でスクロール(FR-021)
-- [ ] T012 [US1] `apps/web/src/features/diary/DiaryView.tsx` の `.diary-actions` に「共有する」ボタンを追加し、押したら `ShareDialog` を開く。表示は `diary.author.handle === me.handle` のときだけ。閉じたらフォーカスを「共有する」に戻す。T008 と T006 の US1 のケースを通す
+- [X] T012 [US1] `apps/web/src/features/diary/DiaryView.tsx` の `.diary-actions` に「共有する」ボタンを追加し、押したら `ShareDialog` を開く。表示は `diary.author.handle === me.handle` のときだけ。閉じたらフォーカスを「共有する」に戻す。T008 と T006 の US1 のケースを通す
 
 **Checkpoint**: 「1枚の画像」の共有が単独で動き、`npm run test` と `npx playwright test e2e/diary-share.spec.ts` が通る(MVP)
 
