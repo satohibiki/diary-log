@@ -156,3 +156,22 @@ export function renderPageImage({ date, weather, body, image }: PageInput): Prom
     }
   });
 }
+
+/**
+ * 保存済みの画像を同じ寸法の JPEG にする(US2、research.md §4)。WebP を開けない受け手があるため。
+ * Canvas から書き出すので、埋め込み情報は含まれない(FR-009)
+ */
+export function toJpeg(image: Blob, name: string): Promise<File> {
+  return failsAsUserFacing(async () => {
+    const bitmap = await createImageBitmap(image);
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      context2d(canvas).drawImage(bitmap, 0, 0);
+      return await canvasToJpeg(canvas, 0.92, name);
+    } finally {
+      bitmap.close();
+    }
+  });
+}
