@@ -179,7 +179,7 @@ description: "絵日記の共有の実装タスク"
 
 ### Implementation for User Story 3
 
-- [ ] T021 [US3] `apps/web/src/features/share/ShareDialog.tsx` のエラーの扱いを、T019 と T020 を通すように仕上げる。取り消し(`'cancelled'`)は非エラーとして閉じ、それ以外の失敗は `ErrorMessage` で表示する。どの失敗でも、作りかけ・作成済みの内容を破棄する。エラーを握りつぶさない(憲章 VIII)
+- [X] T021 [US3] `apps/web/src/features/share/ShareDialog.tsx` のエラーの扱いを、T019 と T020 を通すように仕上げる。取り消し(`'cancelled'`)は非エラーとして閉じ、それ以外の失敗は `ErrorMessage` で表示する。どの失敗でも、作りかけ・作成済みの内容を破棄する。エラーを握りつぶさない(憲章 VIII)
 
 **Checkpoint**: すべてのユーザーストーリーが単独で動き、失敗と取り消しが仕様どおりに表示される
 
