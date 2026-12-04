@@ -305,8 +305,9 @@ Task: "T008 [US1] 閲覧画面のテスト(apps/web/tests/diary-view.test.tsx)"
 
 ## Phase 7: Convergence
 
-**Purpose**: T026 の WebKit での E2E で見つかった差分を埋める(`/speckit-converge`)
+**Purpose**: T025 の後、T026 の自動の確認の一部として全 spec の E2E を WebKit(`--project=webkit`)で実行したところ、`diary-share.spec.ts` の US1・US2 の JPEG の検査(APP1 がないこと)とキーボード操作のテストが失敗した。その差分を埋める(`/speckit-converge`)。T026 は、実機の LINE・メールでの確認が残っているため未完了のまま
 
-- [X] T027 [US1] [US2] JPEG から埋め込み情報のセグメントを取り除く純粋な関数 `stripJpegMetadata` のテストを `apps/web/tests/share-content.test.ts` に追加し、失敗を確かめる。WebKit の `canvas.toBlob('image/jpeg')` は、APP1(Exif: 色空間と画素数)と APP13(Photoshop/IPTC)を書き込むため、「Canvas から書き出せば埋め込み情報は入らない」(research.md §3、§4)が Safari では成り立たない(FR-009、SC-003、ADR-0010 の条件5)。確かめる内容: APP1、APP3〜APP15、COM を取り除き、APP0(JFIF)、APP2(ICC の色情報)、画像のデータはそのまま残す。JPEG でないバイト列はエラーにする
+- [X] T027 [US1] [US2] JPEG から埋め込み情報のセグメントを取り除く純粋な関数 `stripJpegMetadata` のテストを `apps/web/tests/share-content.test.ts` に追加し、失敗を確かめる。WebKit の `canvas.toBlob('image/jpeg')` は、APP1(Exif: 色空間と画素数)と APP13(Photoshop/IPTC)を書き込むため、「Canvas から書き出せば埋め込み情報は入らない」(research.md §3、§4)が Safari では成り立たない(FR-009、SC-003、ADR-0010 の条件5)。確かめる内容: APP1、APP3〜APP15、COM を取り除き、APP0(JFIF)、APP2(ICC の色情報)、画像のデータはそのまま残す。JPEG でないバイト列はエラーにする(APP2 の扱いは T030 で `ICC_PROFILE` に限定)
 - [X] T028 [US1] [US2] `stripJpegMetadata` を `apps/web/src/features/share/share-content.ts` に実装し、`render.ts` の JPEG の書き出し(`renderPageImage` と `toJpeg` の両方)で使って T027 を通す。`e2e/diary-share.spec.ts` の JPEG の検査を、APP0・APP2 以外の APPn と COM がないことに強める
 - [X] T029 `e2e/diary-share.spec.ts` のキーボード操作のテスト(T024)を、WebKit では `Alt+Tab` でボタンへ移るようにする(Safari の既定ではボタンは Tab の対象外。`e2e/accessibility.spec.ts` と同じ扱い)
+- [X] T030 [US1] [US2] コードレビューの提案により、`stripJpegMetadata` で残す APP2 を識別子が `ICC_PROFILE` のものだけにする(APP2 は MPF にも使われる)。`apps/web/tests/share-content.test.ts` に MPF の APP2 を取り除くケースを追加して失敗を確かめてから実装し、`e2e/diary-share.spec.ts` の検査も同じ規則にする。あわせて research.md §3・§4、plan.md の扱うデータの表と脅威 T2、contracts/share-ui.md §5、data-model.md の記述を実装に合わせる

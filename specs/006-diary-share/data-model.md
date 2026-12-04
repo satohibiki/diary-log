@@ -29,7 +29,7 @@
 | 項目 | 型 | 制約 |
 |---|---|---|
 | `format` | `ShareFormat` | 必須 |
-| `file` | `File` | 必須。`type` は `image/jpeg`。名前は `diary-YYYY-MM-DD.jpg`(日付以外の情報を含めない)。埋め込み情報なし(FR-009) |
+| `file` | `File` | 必須。`type` は `image/jpeg`。名前は `diary-YYYY-MM-DD.jpg`(日付以外の情報を含めない)。埋め込み情報なし(書き出した後に `stripJpegMetadata` で除去。FR-009) |
 | `text` | `string` または なし | `format = 'photo-text'` のときだけ必須。`format = 'page'` では持たない |
 
 - **テキストの形式**(`format = 'photo-text'`、FR-007):
