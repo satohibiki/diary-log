@@ -10,7 +10,7 @@
 
 | 項目 | 型 | 共有での使い方 |
 |---|---|---|
-| `date` | `YYYY-MM-DD` | 見出し `formatJapaneseDate`(例: `2026年11月7日(土)`)、日付欄 `formatDiaryDay`(例: `11月 7日(日)`) |
+| `date` | `YYYY-MM-DD` | 見出し `formatJapaneseDate`(例: `2026年11月7日(土)`)、日付欄 `formatDiaryDay`(例: `11月 7日(土)`) |
 | `weather` | `sunny` / `cloudy` / `rainy` / `snowy` | `WEATHER_ICONS` と `WEATHER_LABELS`(例: `☀ 晴れ`) |
 | `body` | 文字列(最大400文字、改行を含みうる) | 書いたとおりの文字。改行を保つ。省略しない |
 | 画像 | WebP(長辺最大 1600px、埋め込み情報なし) | `GET /api/v1/me/diaries/:date/image` から取得(contracts/api.md) |

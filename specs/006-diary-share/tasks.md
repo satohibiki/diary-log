@@ -84,6 +84,7 @@ description: "絵日記の共有の実装タスク"
   - 承認済みのフォロー先の絵日記の閲覧画面に「共有する」が表示されない(US1-7、FR-002)
   - 共有の操作の間、アプリのオリジン以外への要求が1件もない(`page.on('request')`。FR-012、SC-004)
   - 共有の前後で、`localStorage`、`sessionStorage`、`caches.keys()`、IndexedDB のデータベースの一覧と下書きの件数が変わらない(FR-014、SC-005)
+  - (監査 M1)Canvas に描いた文字は画素になり、JPEG のバイト列の検査では見つけられないため、`addInitScript` で `CanvasRenderingContext2D.prototype.fillText` と `drawImage` をラップして呼び出しを記録する。`fillText` に渡した文字列が、日付の見出し、日付欄、「天気」と天気の表記、文章の各行だけで、ニックネーム・ID・メールアドレス・`http` を含まないこと、`drawImage` の呼び出しが絵の1回だけ(プロフィール画像を描いていない)であることを確かめる(US1-4、FR-008、SC-003、ADR-0010 の条件5)
 - [ ] T007 [P] [US1] 共有ダイアログのテストを新しいファイル `apps/web/tests/share-dialog.test.tsx` に書き、失敗を確かめる。`apps/web/src/features/share/render.ts` は `vi.mock` で `renderPageImage` を固定の JPEG の `File` を返すスタブにし、`web-share.ts` の `canShareFiles` と `shareContent` もスタブにする。`api-client` の `apiBlob` もスタブにする。確かめる内容は次のとおり(contracts/share-ui.md §3、data-model.md の状態遷移)。
   - 開くと見出し「絵日記を共有する」と、ボタン「1枚の画像」が表示される。既定で選ばれた形式はない(FR-013)
   - `canShareFiles()` が `false` のとき、「この環境では共有できません」を表示し、形式のボタン、ダウンロードのリンク(`a[download]`)、`apiBlob` の呼び出しがない(US3-3、FR-011)
@@ -170,6 +171,7 @@ description: "絵日記の共有の実装タスク"
   - `shareContent` が `UserFacingError('共有できませんでした')` を投げる → その文言を表示し、内容を破棄する(FR-018)
   - `shareContent` が `UnsupportedShareError` を投げる → 「この環境では共有できません」を表示し、ダウンロードなどの代わりの手段を表示しない(FR-011)
   - どのエラーの表示にも、絵日記の文章が含まれない(FR-016)
+  - (監査 M2)`apiBlob` が 401 の `ApiError` を投げる → 日記の文章がエラーの表示に出ず、プレビューも確定のボタンも出ない。作成済みの Object URL が revoke される(FR-014、Edge Cases「ログアウト／ログインの期限切れ」)
 - [ ] T020 [US3] 失敗の E2E のケースを `e2e/diary-share.spec.ts` に追加し、失敗を確かめる。
   - `context.setOffline(true)` の後に「1枚の画像」を選ぶ → 接続できないことが表示され、`navigator.share` は呼ばれない(US3-1)
   - `navigator.share` のスタブが `AbortError` で拒否する → エラーが表示されない(US3-2)
@@ -187,7 +189,7 @@ description: "絵日記の共有の実装タスク"
 
 **Purpose**: アクセシビリティ、極端な入力、データの取り扱いの説明、最終確認
 
-- [ ] T022 [P] データの取り扱いの説明のテストを `apps/web/tests/privacy.test.tsx` に追加し、失敗を確かめる。「共有」の見出しがあり、次の内容が書かれている: 共有は自分の絵日記だけで、端末の共有機能を通じて利用者が送り先を選ぶこと、サービスが LINE やメールへ直接送らないこと、共有するのは絵・日付・天気・文章だけであること、共有先へ渡した内容はサービスから取り消せないこと、共有の履歴を記録しないこと(ADR-0010 の影響)
+- [ ] T022 [P] データの取り扱いの説明のテストを `apps/web/tests/privacy.test.tsx` に追加し、失敗を確かめる。「共有」の見出しがあり、次の内容が書かれている: 共有は自分の絵日記だけで、端末の共有機能を通じて利用者が送り先を選ぶこと、サービスが LINE やメールへ直接送らないこと、共有するのは絵・日付・天気・文章だけであること、共有先へ渡した内容はサービスから取り消せないこと、共有先へ渡した後は端末や共有先のアプリでの扱いがサービスの管理外になること(監査 L5)、共有の履歴を記録しないこと(ADR-0010 の影響)
 - [ ] T023 `apps/web/src/features/legal/PrivacyPage.tsx` に「共有」の節を追加し、T022 を通す
 - [ ] T024 アクセシビリティと画面幅の E2E のケースを `e2e/diary-share.spec.ts` に追加し、失敗を確かめてから(必要なら `apps/web/src/styles.css` を直して)通す。
   - キーボードだけ(Tab、Enter、Esc)で、「共有する」→ 形式の選択 → 確定、および Esc で閉じてフォーカスが「共有する」に戻ることができる(FR-020)
@@ -224,11 +226,11 @@ description: "絵日記の共有の実装タスク"
 | T002 | T001 |
 | T004 | T003 |
 | T009 | T005 |
-| T010 | T009 |
+| T010 | T009、T006(監査 L1: 描画の失敗する E2E を先に書く) |
 | T011 | T004、T007、T010 |
 | T012 | T008、T011、T006 |
 | T016 | T013 |
-| T017 | T010 |
+| T017 | T010、T014(監査 L1: 失敗する E2E を先に書く) |
 | T018 | T014、T015、T016、T017 |
 | T021 | T019、T020、T012 |
 | T023 | T022 |
