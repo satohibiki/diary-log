@@ -265,3 +265,46 @@ test.describe('US2: share as image and text', () => {
     expect(alerts).toEqual([]);
   });
 });
+
+test.describe('US3: failures are visible', () => {
+  test.beforeEach(async () => {
+    await seedDiary(user, DATE, { body: BODY, weather: 'sunny' });
+  });
+
+  test('shows the connection error and does not open the share sheet when offline (US3-1)', async ({ page, context }) => {
+    await stubShare(page);
+    await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+    await page.getByRole('button', { name: '共有する' }).click();
+    const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+    await context.setOffline(true);
+    await dialog.getByRole('button', { name: '1枚の画像' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText('インターネットに接続できません。接続を確認してから、もう一度お試しください');
+    await expect(dialog.getByRole('img', { name: '共有する画像のプレビュー' })).toHaveCount(0);
+    await context.setOffline(false);
+    expect(await shares(page)).toEqual([]);
+  });
+
+  test('shows no error when the user closes the share sheet (US3-2)', async ({ page }) => {
+    await stubShare(page, { shareError: 'AbortError' });
+    const dialog = await openShare(page, '1枚の画像');
+    await dialog.getByRole('button', { name: '共有する' }).click();
+    await expect(dialog).toBeHidden();
+    expect(await shares(page)).toHaveLength(1);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('shows "not supported" without alternatives or fetching the image (US3-3, FR-011)', async ({ page }) => {
+    await stubShare(page, { canShare: false });
+    const imageRequests: string[] = [];
+    page.on('request', (req) => {
+      if (/\/api\/v1\/me\/diaries\/[^/]+\/image/.test(req.url())) imageRequests.push(req.url());
+    });
+    await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+    await page.getByRole('button', { name: '共有する' }).click();
+    const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+    await expect(dialog.getByRole('alert')).toHaveText('この環境では共有できません');
+    await expect(dialog.getByRole('button', { name: '1枚の画像' })).toHaveCount(0);
+    await expect(page.locator('a[download]')).toHaveCount(0);
+    expect(imageRequests).toEqual([]);
+  });
+});

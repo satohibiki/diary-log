@@ -172,7 +172,7 @@ description: "絵日記の共有の実装タスク"
   - `shareContent` が `UnsupportedShareError` を投げる → 「この環境では共有できません」を表示し、ダウンロードなどの代わりの手段を表示しない(FR-011)
   - どのエラーの表示にも、絵日記の文章が含まれない(FR-016)
   - (監査 M2)`apiBlob` が 401 の `ApiError` を投げる → 日記の文章がエラーの表示に出ず、プレビューも確定のボタンも出ない。作成済みの Object URL が revoke される(FR-014、Edge Cases「ログアウト／ログインの期限切れ」)
-- [ ] T020 [US3] 失敗の E2E のケースを `e2e/diary-share.spec.ts` に追加し、失敗を確かめる。
+- [X] T020 [US3] 失敗の E2E のケースを `e2e/diary-share.spec.ts` に追加し、失敗を確かめる。
   - `context.setOffline(true)` の後に「1枚の画像」を選ぶ → 接続できないことが表示され、`navigator.share` は呼ばれない(US3-1)
   - `navigator.share` のスタブが `AbortError` で拒否する → エラーが表示されない(US3-2)
   - `navigator.canShare` を削除したページで「共有する」を押す → 「この環境では共有できません」が表示され、`a[download]` がなく、画像の要求(`/api/v1/me/diaries/*/image`)も発生しない(US3-3)
