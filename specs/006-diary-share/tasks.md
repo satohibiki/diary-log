@@ -108,7 +108,7 @@ description: "絵日記の共有の実装タスク"
   - ニックネーム、ID、URL、サービス名を描かない(FR-008)
   - `canvas.toBlob(cb, 'image/jpeg', 0.9)` の結果が `null` なら同じエラー。`File` の名前は `diary-YYYY-MM-DD.jpg`
   - 描画後に `ImageBitmap.close()` を呼び、Canvas を DOM に追加しない
-- [ ] T011 [US1] 共有ダイアログ `apps/web/src/features/share/ShareDialog.tsx` を新しく作り、ダイアログとプレビューのスタイルを `apps/web/src/styles.css` に追加して、T007 を通す。
+- [X] T011 [US1] 共有ダイアログ `apps/web/src/features/share/ShareDialog.tsx` を新しく作り、ダイアログとプレビューのスタイルを `apps/web/src/styles.css` に追加して、T007 を通す。
   - `<dialog>` と `showModal()`、`aria-labelledby`。Esc と「やめる」で閉じる(FR-020)
   - 状態は data-model.md の `ShareState` に従う。この時点では形式は「1枚の画像」のみ
   - 画像は既存の `apiBlob('/me/diaries/${date}/image')` で取得する。文章・日付・天気は、渡された `Diary` を使う(research.md §5)
