@@ -94,6 +94,9 @@ export function layoutPage(lineCount: number): PageLayout {
  */
 export type ShareFields = { date: string; weather: Weather; body: string; author?: never; imageUrl?: never };
 
+/** 共有するファイルの名前。日付以外の情報を含めない(data-model.md) */
+export const shareFileName = (date: string) => `diary-${date}.jpg`;
+
 /** 「画像とテキスト」のテキスト。文章は加工もエスケープもせず、平文として渡す(FR-007、US2-5) */
 export function buildShareText({ date, weather, body }: ShareFields): string {
   return `${formatJapaneseDate(date)}\n天気: ${WEATHER_LABELS[weather]}\n\n${body}`;

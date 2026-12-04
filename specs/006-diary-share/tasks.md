@@ -149,7 +149,7 @@ description: "絵日記の共有の実装タスク"
 
 - [X] T016 [US2] `buildShareText({ date, weather, body })` を `apps/web/src/features/share/share-content.ts` に実装し、T013 を通す。日付は `formatJapaneseDate`、天気は `WEATHER_LABELS` を使う(DRY)
 - [X] T017 [US2] `toJpeg(image: Blob, name: string): Promise<File>` を `apps/web/src/features/share/render.ts` に実装する(research.md §4)。`createImageBitmap` で解読し、同じ寸法の `<canvas>` に描いて `image/jpeg`、品質 0.92 で書き出す。`null` や解読の失敗は `UserFacingError('共有用の画像を作れませんでした')`
-- [ ] T018 [US2] `apps/web/src/features/share/ShareDialog.tsx` に「画像とテキスト」の形式を追加し、T015 と T014 を通す。テキストのプレビューは React のテキストとして描き、`dangerouslySetInnerHTML` を使わない
+- [X] T018 [US2] `apps/web/src/features/share/ShareDialog.tsx` に「画像とテキスト」の形式を追加し、T015 と T014 を通す。テキストのプレビューは React のテキストとして描き、`dangerouslySetInnerHTML` を使わない
 
 **Checkpoint**: 「1枚の画像」と「画像とテキスト」がそれぞれ単独で動く
 

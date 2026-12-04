@@ -4,7 +4,8 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { Diary } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { apiBlob } from '../../lib/api-client.ts';
-import { renderPageImage } from './render.ts';
+import { renderPageImage, toJpeg } from './render.ts';
+import { buildShareText, shareFileName } from './share-content.ts';
 import { canShareFiles, shareContent, UnsupportedShareError, type ShareContent, type ShareFormat } from './web-share.ts';
 
 type State =
@@ -30,6 +31,16 @@ const FORMATS: FormatOption[] = [
     build: async ({ date, weather, body }, image) => ({
       format: 'page',
       file: await renderPageImage({ date, weather, body, image }),
+    }),
+  },
+  {
+    format: 'photo-text',
+    label: '画像とテキスト',
+    description: '絵と、日付・天気・文章のテキストを送ります',
+    build: async ({ date, weather, body }, image) => ({
+      format: 'photo-text',
+      file: await toJpeg(image, shareFileName(date)),
+      text: buildShareText({ date, weather, body }),
     }),
   },
 ];

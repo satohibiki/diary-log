@@ -1,10 +1,9 @@
 // 006: 共有用の画像を Canvas で作る(contracts/share-ui.md §5、research.md §3)。
 // 作った画像はメモリ上の File だけで、DOM にもストレージにも置かない(FR-014)
-import type { Weather } from '@diary/shared';
 import { formatDiaryDay, formatJapaneseDate } from '../../lib/dates.ts';
 import { UserFacingError } from '../../lib/errors.ts';
 import { WEATHER_ICONS, WEATHER_LABELS } from '../../lib/weather.ts';
-import { layoutPage, PAGE, TEXT_WIDTH, wrapText } from './share-content.ts';
+import { layoutPage, PAGE, shareFileName, TEXT_WIDTH, wrapText, type ShareFields } from './share-content.ts';
 
 const RENDER_FAILED_MESSAGE = '共有用の画像を作れませんでした';
 
@@ -22,7 +21,7 @@ const COLORS = {
 const FONT_FAMILY = `"Klee One", "Hiragino Maru Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", sans-serif`;
 const font = (size: number) => `${String(size)}px ${FONT_FAMILY}`;
 
-type PageInput = { date: string; weather: Weather; body: string; image: Blob };
+type PageInput = ShareFields & { image: Blob };
 
 function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   const ctx = canvas.getContext('2d');
@@ -51,8 +50,6 @@ async function failsAsUserFacing<T>(work: () => Promise<T>): Promise<T> {
     throw new UserFacingError(RENDER_FAILED_MESSAGE);
   }
 }
-
-const fileName = (date: string) => `diary-${date}.jpg`;
 
 /**
  * 絵日記のページを1枚の JPEG にする(US1)。描くのは日付・天気・文章と絵だけで、
@@ -150,7 +147,7 @@ export function renderPageImage({ date, weather, body, image }: PageInput): Prom
       ctx.lineWidth = PAGE.border;
       ctx.strokeRect(x + PAGE.border / 2, top + PAGE.border / 2, width - PAGE.border, sheetHeight - PAGE.border);
 
-      return await canvasToJpeg(canvas, 0.9, fileName(date));
+      return await canvasToJpeg(canvas, 0.9, shareFileName(date));
     } finally {
       bitmap.close();
     }
