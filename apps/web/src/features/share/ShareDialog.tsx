@@ -36,18 +36,18 @@ const FORMATS: FormatOption[] = [
 
 export function ShareDialog({ diary, onClose }: { diary: Diary; onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const idPrefix = useId();
+  const baseId = useId();
   const [state, setState] = useState<State>(() => (canShareFiles() ? { kind: 'choosing' } : { kind: 'unsupported' }));
   // プレビューの Object URL と作成の世代。閉じたり選び直したりした後に完成した内容は使わない
-  const previewUrl = useRef<string | null>(null);
-  const generation = useRef(0);
+  const previewUrlRef = useRef<string | null>(null);
+  const generationRef = useRef(0);
 
   /** 共有用の内容を破棄する。Object URL を解放し、作成中の結果も捨てる(FR-014) */
   const discard = useCallback(() => {
-    generation.current += 1;
-    if (previewUrl.current !== null) {
-      URL.revokeObjectURL(previewUrl.current);
-      previewUrl.current = null;
+    generationRef.current += 1;
+    if (previewUrlRef.current !== null) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
     }
   }, []);
 
@@ -71,18 +71,18 @@ export function ShareDialog({ diary, onClose }: { diary: Diary; onClose: () => v
 
   const prepare = async (option: FormatOption) => {
     discard();
-    const current = generation.current;
+    const current = generationRef.current;
     setState({ kind: 'preparing', format: option.format });
     try {
       // 画像は本人限定のエンドポイントから取り直す。削除済みなら 404 で中止する(FR-017、research.md §5)
       const image = await apiBlob(`/me/diaries/${diary.date}/image`);
       const content = await option.build(diary, image);
-      if (current !== generation.current) return;
+      if (current !== generationRef.current) return;
       const url = URL.createObjectURL(content.file);
-      previewUrl.current = url;
+      previewUrlRef.current = url;
       setState({ kind: 'previewing', content, previewUrl: url });
     } catch (error) {
-      if (current !== generation.current) return;
+      if (current !== generationRef.current) return;
       setState({ kind: 'failed', error });
     }
   };
@@ -103,7 +103,7 @@ export function ShareDialog({ diary, onClose }: { diary: Diary; onClose: () => v
     );
   };
 
-  const headingId = `${idPrefix}-heading`;
+  const headingId = `${baseId}-heading`;
   const busy = state.kind === 'preparing' || state.kind === 'sharing';
   const selected = state.kind === 'preparing' ? state.format : 'content' in state ? state.content.format : null;
   const finished = state.kind === 'unsupported' || state.kind === 'failed';
@@ -122,14 +122,14 @@ export function ShareDialog({ diary, onClose }: { diary: Diary; onClose: () => v
             <li key={option.format}>
               <button
                 type="button"
-                aria-describedby={`${idPrefix}-${option.format}`}
+                aria-describedby={`${baseId}-${option.format}`}
                 aria-pressed={selected === option.format}
                 disabled={busy}
                 onClick={() => void prepare(option)}
               >
                 {option.label}
               </button>
-              <span id={`${idPrefix}-${option.format}`} className="hint">
+              <span id={`${baseId}-${option.format}`} className="hint">
                 {option.description}
               </span>
             </li>
