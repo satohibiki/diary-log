@@ -1,7 +1,7 @@
 // 006: 共有用の内容の組み立て(折り返し、レイアウトの寸法、共有テキスト)。DOM と Canvas に依存しない純粋な関数
 import { describe, expect, it } from 'vitest';
 import { MIN_RULED_LINES } from '../src/lib/ruled-lines.ts';
-import { layoutPage, MAX_CANVAS_AREA, wrapText } from '../src/features/share/share-content.ts';
+import { buildShareText, layoutPage, MAX_CANVAS_AREA, wrapText } from '../src/features/share/share-content.ts';
 
 const segmenter = new Intl.Segmenter('ja', { granularity: 'grapheme' });
 /** 1文字(書記素)= 40 の幅として測るスタブ */
@@ -63,5 +63,37 @@ describe('layoutPage', () => {
     expect(page.scale).toBeLessThan(1);
     expect(page.width * page.scale * (page.height * page.scale)).toBeLessThanOrEqual(MAX_CANVAS_AREA);
     expect(page.pixelWidth * page.pixelHeight).toBeLessThanOrEqual(MAX_CANVAS_AREA);
+  });
+});
+
+// 006 US2: 「画像とテキスト」のテキスト(data-model.md の「テキストの形式」)
+describe('buildShareText', () => {
+  it('formats the date, weather and body (FR-007)', () => {
+    expect(buildShareText({ date: '2026-11-07', weather: 'sunny', body: 'こうえんで あそんだ' })).toBe(
+      '2026年11月7日(土)\n天気: 晴れ\n\nこうえんで あそんだ',
+    );
+  });
+
+  it('keeps line breaks, including consecutive empty lines', () => {
+    const body = 'いち\n\n\nに\n';
+    expect(buildShareText({ date: '2026-11-08', weather: 'rainy', body })).toBe(`2026年11月8日(日)\n天気: 雨\n\n${body}`);
+  });
+
+  it('passes markup and symbols through as plain text without escaping or removing them (US2-5)', () => {
+    const body = '<script>alert(1)</script> &amp; #タグ';
+    expect(buildShareText({ date: '2026-11-07', weather: 'snowy', body }).endsWith(`\n\n${body}`)).toBe(true);
+  });
+
+  it('accepts only the date, weather and body, so no ID, nickname or URL can be included (FR-008, US2-3)', () => {
+    const diary = {
+      date: '2026-11-07',
+      weather: 'cloudy' as const,
+      body: 'ほんぶん',
+      imageUrl: '/api/v1/users/alice/diaries/2026-11-07/image?v=1',
+      author: { handle: 'alice', nickname: 'ありす', hasAvatar: false },
+    };
+    // @ts-expect-error 共有テキストは絵日記全体(author、imageUrl)を受け取らない
+    const text = buildShareText(diary);
+    for (const secret of ['alice', 'ありす', 'http', '/api/']) expect(text).not.toContain(secret);
   });
 });

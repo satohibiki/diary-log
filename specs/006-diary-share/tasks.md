@@ -130,7 +130,7 @@ description: "絵日記の共有の実装タスク"
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T013 [P] [US2] 共有テキストのテストを `apps/web/tests/share-content.test.ts` に追加し、失敗を確かめる(data-model.md の「テキストの形式」)。
+- [X] T013 [P] [US2] 共有テキストのテストを `apps/web/tests/share-content.test.ts` に追加し、失敗を確かめる(data-model.md の「テキストの形式」)。
   - `buildShareText({ date: '2026-11-07', weather: 'sunny', body })` が `2026年11月7日(土)\n天気: 晴れ\n\n{body}` になる(FR-007)
   - `body` の改行(連続する空行を含む)がそのまま残る
   - `<script>alert(1)</script>`、`&amp;`、`#タグ` を含む `body` が、エスケープも削除もされずにそのまま入る(US2-5)
