@@ -47,7 +47,7 @@ description: "絵日記の共有の実装タスク"
   - `requireAuth('full')`。日付は `diaryDateSchema.safeParse` で検証し、不正なら `errors.notFound()`
   - `findDiary(deps, c.get('session').userId, date)` で本人の絵日記だけを探し、なければ `errors.notFound()`。`:handle` を受け取らない
   - 応答は既存の閲覧用と同じく `readImage(deps, row)` を `image/webp` で返す(DRY)
-- [ ] T003 [P] 端末の共有機能の判定と受け渡しのテストを新しいファイル `apps/web/tests/web-share.test.ts` に書き、失敗を確かめる(contracts/share-ui.md §2、§4)。`navigator.share` と `navigator.canShare` はテストごとにスタブする。確かめる内容は次のとおり。
+- [X] T003 [P] 端末の共有機能の判定と受け渡しのテストを新しいファイル `apps/web/tests/web-share.test.ts` に書き、失敗を確かめる(contracts/share-ui.md §2、§4)。`navigator.share` と `navigator.canShare` はテストごとにスタブする。確かめる内容は次のとおり。
   - `canShareFiles()`: `share` か `canShare` がない場合は `false`。`canShare({ files: [JPEG の File] })` が `false` なら `false`、`true` なら `true`
   - `shareContent({ format: 'page', file })` は `navigator.share` を `{ files: [file] }` だけで呼ぶ。`title`、`url`、`text` のキーを含まない(FR-008)
   - `shareContent({ format: 'photo-text', file, text })` は `{ files: [file], text }` で呼ぶ。`title`、`url` を含まない

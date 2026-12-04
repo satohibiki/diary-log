@@ -1,0 +1,89 @@
+// 006: 端末の共有機能(Web Share API)の判定と受け渡し(contracts/share-ui.md §2、§4)
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { UserFacingError } from '../src/lib/errors.ts';
+import { canShareFiles, shareContent, UnsupportedShareError } from '../src/features/share/web-share.ts';
+
+const jpeg = () => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], 'diary-2026-11-07.jpg', { type: 'image/jpeg' });
+
+function stubNavigator(share: unknown, canShare: unknown) {
+  vi.stubGlobal('navigator', { ...navigator, share, canShare });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('canShareFiles', () => {
+  it('is false when share or canShare is missing', () => {
+    stubNavigator(undefined, vi.fn(() => true));
+    expect(canShareFiles()).toBe(false);
+    stubNavigator(vi.fn(), undefined);
+    expect(canShareFiles()).toBe(false);
+  });
+
+  it('follows canShare({ files: [JPEG] })', () => {
+    const canShare = vi.fn((_: ShareData) => false);
+    stubNavigator(vi.fn(), canShare);
+    expect(canShareFiles()).toBe(false);
+    const arg = canShare.mock.calls[0]?.[0];
+    expect(arg?.files?.[0]?.type).toBe('image/jpeg');
+    stubNavigator(vi.fn(), vi.fn(() => true));
+    expect(canShareFiles()).toBe(true);
+  });
+});
+
+describe('shareContent', () => {
+  it('passes only files for a page image (no title, url, or text)', async () => {
+    const share = vi.fn((_: ShareData) => Promise.resolve());
+    stubNavigator(share, vi.fn(() => true));
+    const file = jpeg();
+    await expect(shareContent({ format: 'page', file })).resolves.toBe('shared');
+    expect(share).toHaveBeenCalledTimes(1);
+    const arg = share.mock.calls[0]?.[0];
+    expect(Object.keys(arg ?? {})).toEqual(['files']);
+    expect(arg?.files).toEqual([file]);
+  });
+
+  it('passes files and text for photo and text (no title or url)', async () => {
+    const share = vi.fn((_: ShareData) => Promise.resolve());
+    stubNavigator(share, vi.fn(() => true));
+    const file = jpeg();
+    await shareContent({ format: 'photo-text', file, text: '2026年11月7日(土)\n天気: 晴れ\n\nほんぶん' });
+    const arg = share.mock.calls[0]?.[0];
+    expect(Object.keys(arg ?? {}).sort()).toEqual(['files', 'text']);
+    expect(arg?.files).toEqual([file]);
+    expect(arg?.text).toBe('2026年11月7日(土)\n天気: 晴れ\n\nほんぶん');
+  });
+
+  it('treats AbortError as a cancellation', async () => {
+    stubNavigator(vi.fn(() => Promise.reject(new DOMException('', 'AbortError'))), vi.fn(() => true));
+    await expect(shareContent({ format: 'page', file: jpeg() })).resolves.toBe('cancelled');
+  });
+
+  it.each([
+    ['NotAllowedError', new DOMException('secret detail', 'NotAllowedError')],
+    ['TypeError', new TypeError('secret detail')],
+  ])('turns %s into a user-facing error without the original message', async (_name, error) => {
+    stubNavigator(vi.fn(() => Promise.reject(error)), vi.fn(() => true));
+    const result = shareContent({ format: 'page', file: jpeg() });
+    await expect(result).rejects.toBeInstanceOf(UserFacingError);
+    await expect(result).rejects.toThrow('共有できませんでした');
+    await expect(result).rejects.not.toThrow('secret detail');
+  });
+
+  it('throws UnsupportedShareError without calling share when canShare rejects the content', async () => {
+    const share = vi.fn(() => Promise.resolve());
+    stubNavigator(share, vi.fn(() => false));
+    const result = shareContent({ format: 'page', file: jpeg() });
+    await expect(result).rejects.toBeInstanceOf(UnsupportedShareError);
+    await expect(result).rejects.toThrow('この環境では共有できません');
+    expect(share).not.toHaveBeenCalled();
+  });
+
+  it('calls share synchronously so the user activation is kept', () => {
+    const share = vi.fn(() => Promise.resolve());
+    stubNavigator(share, vi.fn(() => true));
+    void shareContent({ format: 'page', file: jpeg() });
+    expect(share).toHaveBeenCalledTimes(1);
+  });
+});
