@@ -100,7 +100,7 @@ description: "絵日記の共有の実装タスク"
 
 ### Implementation for User Story 1
 
-- [ ] T009 [US1] `wrapText`、`layoutPage` と、レイアウトの定数(幅 1080、外周 40、見出し 80、絵の枠 1000×750、日付と天気の欄 112、行の高さ 64、文字 40px、文章欄の左右の余白 24、下余白 16、面積の上限 `16_777_216`)を新しいファイル `apps/web/src/features/share/share-content.ts` に実装し、T005 を通す。純粋な関数にし、DOM と Canvas に依存しない。書記素の分割は `Intl.Segmenter` を使う
+- [X] T009 [US1] `wrapText`、`layoutPage` と、レイアウトの定数(幅 1080、外周 40、見出し 80、絵の枠 1000×750、日付と天気の欄 112、行の高さ 64、文字 40px、文章欄の左右の余白 24、下余白 16、面積の上限 `16_777_216`)を新しいファイル `apps/web/src/features/share/share-content.ts` に実装し、T005 を通す。純粋な関数にし、DOM と Canvas に依存しない。書記素の分割は `Intl.Segmenter` を使う
 - [ ] T010 [US1] `renderPageImage({ date, weather, body, image })` を新しいファイル `apps/web/src/features/share/render.ts` に実装する(contracts/share-ui.md §5、research.md §3)。
   - `document.fonts.load('40px "Klee One"', body)` を待ち、失敗したら `UserFacingError('共有用の画像を作れませんでした')`
   - `createImageBitmap(image)` で解読し、`<canvas>` に、見出し(`formatJapaneseDate`)、ページの枠、絵(4:3 の枠に contain、切り取らない)、日付欄(`formatDiaryDay`)、天気欄(「天気」と `WEATHER_ICONS`・`WEATHER_LABELS`)、点線の罫線と文章(`wrapText` の結果を `fillText`)を描く。`layoutPage` の `scale` を `ctx.scale` に使う
