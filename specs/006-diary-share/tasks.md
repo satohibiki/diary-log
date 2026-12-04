@@ -163,7 +163,7 @@ description: "絵日記の共有の実装タスク"
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T019 [P] [US3] 失敗と取り消しのテストを `apps/web/tests/share-dialog.test.tsx` に追加し、失敗を確かめる(research.md §9)。
+- [X] T019 [P] [US3] 失敗と取り消しのテストを `apps/web/tests/share-dialog.test.tsx` に追加し、失敗を確かめる(research.md §9)。
   - `apiBlob` が `ApiError(0, NETWORK_ERROR_TITLE)` を投げる → その文言を `role="alert"` で表示し、プレビューと確定のボタンを出さず、`shareContent` を呼ばない(US3-1)
   - `apiBlob` が 404 の `ApiError`(title「見つかりません」)を投げる → その文言を表示し、共有を中止する(Edge Cases「削除」)
   - `renderPageImage` が `UserFacingError('共有用の画像を作れませんでした')` を投げる → その文言を表示する

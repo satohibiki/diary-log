@@ -20,7 +20,9 @@ vi.mock('../src/lib/api-client.ts', async (importOriginal) => ({
 
 const { renderPageImage, toJpeg } = await import('../src/features/share/render.ts');
 const { canShareFiles, shareContent } = await import('../src/features/share/web-share.ts');
-const { apiBlob } = await import('../src/lib/api-client.ts');
+const { apiBlob, ApiError, NETWORK_ERROR_TITLE } = await import('../src/lib/api-client.ts');
+const { UserFacingError } = await import('../src/lib/errors.ts');
+const { UnsupportedShareError } = await import('../src/features/share/web-share.ts');
 const { ShareDialog } = await import('../src/features/share/ShareDialog.tsx');
 
 const diary: Diary = {
@@ -228,5 +230,93 @@ describe('ShareDialog (US2)', () => {
     expect(revoked).toEqual([created[0]]);
     expect(screen.getByRole('img', { name: '共有する画像のプレビュー' }).getAttribute('src')).toBe(created[1]);
     expect(apiBlob).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('ShareDialog (US3: failures and cancellation)', () => {
+  /** エラーが表示され、内容(プレビューと確定)が出ず、文章が表示に含まれないことを確かめる */
+  function expectFailureShown(message: string) {
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toBe(message);
+    expect(screen.queryByRole('img', { name: '共有する画像のプレビュー' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '共有する' })).toBeNull();
+    // 絵日記の文章はエラーの表示に含まれない(FR-016)
+    expect(screen.getByRole('dialog').textContent).not.toContain('ひみつの ぶんしょう');
+  }
+
+  it('shows the connection error when the image cannot be fetched (US3-1)', async () => {
+    vi.mocked(apiBlob).mockRejectedValue(new ApiError(0, { type: 'network', title: NETWORK_ERROR_TITLE, status: 0 }));
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('alert');
+    expectFailureShown(NETWORK_ERROR_TITLE);
+    expect(shareContent).not.toHaveBeenCalled();
+  });
+
+  it('stops sharing when the diary was deleted elsewhere (404)', async () => {
+    vi.mocked(apiBlob).mockRejectedValue(new ApiError(404, { type: 'not-found', title: '見つかりません', status: 404 }));
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('alert');
+    expectFailureShown('見つかりません');
+    expect(renderPageImage).not.toHaveBeenCalled();
+  });
+
+  // 監査 M2: ログインの期限切れ(401)でも、内容を出さずに破棄する
+  it('discards everything when the session has expired (401)', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    vi.mocked(apiBlob).mockRejectedValue(new ApiError(401, { type: 'unauthorized', title: 'ログインしてください', status: 401 }));
+    await user.click(screen.getByRole('button', { name: '画像とテキスト' }));
+    await screen.findByRole('alert');
+    expectFailureShown('ログインしてください');
+    expect(created).toHaveLength(1);
+    expect(revoked).toEqual(created);
+    expect(shareContent).not.toHaveBeenCalled();
+  });
+
+  it('shows the render failure', async () => {
+    vi.mocked(renderPageImage).mockRejectedValue(new UserFacingError('共有用の画像を作れませんでした'));
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('alert');
+    expectFailureShown('共有用の画像を作れませんでした');
+  });
+
+  it('closes without an error when the user cancels the share sheet (US3-2, FR-019)', async () => {
+    vi.mocked(shareContent).mockResolvedValue('cancelled');
+    const { user, onClose } = setup();
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    await user.click(screen.getByRole('button', { name: '共有する' }));
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(revoked).toEqual(created);
+  });
+
+  it('shows the failure and discards the content when sharing fails (FR-018)', async () => {
+    vi.mocked(shareContent).mockRejectedValue(new UserFacingError('共有できませんでした'));
+    const { user, onClose } = setup();
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    await user.click(screen.getByRole('button', { name: '共有する' }));
+    await screen.findByRole('alert');
+    expectFailureShown('共有できませんでした');
+    expect(revoked).toEqual(created);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '閉じる' })).toBeTruthy();
+  });
+
+  it('shows "not supported" without alternatives when the content is rejected just before sharing (FR-011)', async () => {
+    vi.mocked(shareContent).mockRejectedValue(new UnsupportedShareError());
+    const { user, container } = setup();
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    await user.click(screen.getByRole('button', { name: '共有する' }));
+    await screen.findByRole('alert');
+    expectFailureShown('この環境では共有できません');
+    expect(container.ownerDocument.querySelector('a[download]')).toBeNull();
+    expect(revoked).toEqual(created);
   });
 });
