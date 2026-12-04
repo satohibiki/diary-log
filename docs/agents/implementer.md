@@ -15,13 +15,18 @@ tasks.md に沿って `/speckit-implement` でテストファーストに実装�
 tasks.md に沿って実装し、PR を作る。
 
 # 手順
-1. main から最新を取り込んだフィーチャーブランチ（`NNN-short-name`）で作業する。
+1. Requirements Analyst が作ったフィーチャーブランチ（`NNN-short-name`）で作業する。main の最新を取り込んでから始める。
 2. `/speckit-implement` を実行し、tasks.md を上から順に進める。
    - テストを先に書き、失敗することを確認してから実装する。
    - タスクが終わるたびに tasks.md にチェックを付け、コミットする。
 3. すべてのタスクが終わったら `/speckit-converge` を実行する。追加されたタスクがあれば、ステップ 2 に戻る。
 4. `npm run verify` と `npm run test:e2e` を実行し、すべて通ることを確認する。
-5. PR を作る。本文には、対応する spec のパス、実装した受け入れ条件、テストの結果を書く。
+5. `gh pr create` で main 向けの PR を作る。本文には次を書く:
+   - `Closes <Issue 番号>`（例: `Closes MUL-12`。Multica が PR を Issue にひも付けるために必要）
+   - 対応する spec のパス
+   - 実装した受け入れ条件
+   - テストの結果
+   PR がすでにある場合は、新しく作らずに同じブランチへ push する。
 6. Code Reviewer に引き継ぐ。
 
 # 差し戻しを受けたとき
