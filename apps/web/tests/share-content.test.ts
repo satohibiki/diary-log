@@ -105,14 +105,17 @@ describe('stripJpegMetadata', () => {
     new Uint8Array([0xff, 0xd8, ...segments.flat(), 0xff, 0xda, 0, 4, 9, 9, 1, 2, 3, 0xff, 0xd9]);
   const app0 = segment(0xe0, [0x4a, 0x46, 0x49, 0x46, 0]);
   const app1 = segment(0xe1, [0x45, 0x78, 0x69, 0x66, 0, 0]);
-  const app2 = segment(0xe2, [0x49, 0x43, 0x43, 0]);
+  const ascii = (text: string) => [...text].map((c) => c.charCodeAt(0));
+  const app2 = segment(0xe2, [...ascii('ICC_PROFILE'), 0, 1, 1]);
+  // APP2 は MPF(複数画像の情報)にも使われる。残すのは ICC_PROFILE だけ
+  const app2Mpf = segment(0xe2, [...ascii('MPF'), 0, 0x4d, 0x4d]);
   const app13 = segment(0xed, [0x38, 0x42, 0x49, 0x4d]);
   const com = segment(0xfe, [0x68, 0x69]);
   const sof = segment(0xc0, [8, 0, 10, 0, 20, 1, 1, 0x11, 0]);
   const dqt = segment(0xdb, [0, 1, 2]);
 
-  it('removes APP1, APP3-APP15 and COM, keeping JFIF, ICC and the image data', () => {
-    const input = jpeg(app0, app1, app2, app13, com, dqt, sof);
+  it('removes APP1, non-ICC APP2, APP3-APP15 and COM, keeping JFIF, ICC and the image data', () => {
+    const input = jpeg(app0, app1, app2, app2Mpf, app13, com, dqt, sof);
     expect(Array.from(stripJpegMetadata(input))).toEqual(Array.from(jpeg(app0, app2, dqt, sof)));
   });
 
