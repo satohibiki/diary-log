@@ -140,7 +140,7 @@ description: "絵日記の共有の実装タスク"
   - 確定すると、引数のキーは `files` と `text` だけ。ファイルは `image/jpeg`、寸法は保存済みの画像と同じ、Exif の APP1 がない(US2-4、FR-009)
   - `text` が `buildShareText` の形式と一致し、ID、ニックネーム、メールアドレス、`http` を含まない(US2-3)
   - 文章に `<img src=x onerror=alert(1)>` を含む絵日記で、プレビューにその文字列がそのまま表示され、ダイアログが開かない(`page.on('dialog')` が発生しない)。`text` にもそのまま入る(US2-5、計画の T6)
-- [ ] T015 [P] [US2] 共有ダイアログのテストを `apps/web/tests/share-dialog.test.tsx` に追加し、失敗を確かめる。`render.ts` の `toJpeg` を `vi.mock` でスタブにする。
+- [X] T015 [P] [US2] 共有ダイアログのテストを `apps/web/tests/share-dialog.test.tsx` に追加し、失敗を確かめる。`render.ts` の `toJpeg` を `vi.mock` でスタブにする。
   - 「画像とテキスト」のボタンがあり、押すとテキストのプレビューが `white-space: pre-wrap` の要素にテキストとして表示される(HTML として解釈されない)
   - 確定で `shareContent` が `{ format: 'photo-text', file, text }` で呼ばれる
   - プレビューの表示中に形式を選び直すと、前の内容の Object URL が解放され、新しい内容が作られる

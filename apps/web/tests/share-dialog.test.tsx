@@ -18,7 +18,7 @@ vi.mock('../src/lib/api-client.ts', async (importOriginal) => ({
   apiBlob: vi.fn(),
 }));
 
-const { renderPageImage } = await import('../src/features/share/render.ts');
+const { renderPageImage, toJpeg } = await import('../src/features/share/render.ts');
 const { canShareFiles, shareContent } = await import('../src/features/share/web-share.ts');
 const { apiBlob } = await import('../src/lib/api-client.ts');
 const { ShareDialog } = await import('../src/features/share/ShareDialog.tsx');
@@ -54,6 +54,7 @@ beforeEach(() => {
   vi.mocked(canShareFiles).mockReturnValue(true);
   vi.mocked(apiBlob).mockResolvedValue(new Blob([new Uint8Array([1, 2, 3])], { type: 'image/webp' }));
   vi.mocked(renderPageImage).mockResolvedValue(pageFile());
+  vi.mocked(toJpeg).mockResolvedValue(pageFile());
   vi.mocked(shareContent).mockResolvedValue('shared');
 });
 
@@ -185,5 +186,47 @@ describe('ShareDialog (US1)', () => {
     expect(open).not.toHaveBeenCalled();
     setItem.mockRestore();
     open.mockRestore();
+  });
+});
+
+describe('ShareDialog (US2)', () => {
+  it('previews the text as plain text with line breaks kept (US2-1, US2-5)', async () => {
+    const { user, container } = setup();
+    await user.click(screen.getByRole('button', { name: '画像とテキスト' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    const text = screen.getByLabelText('共有するテキストのプレビュー');
+    expect(text.classList.contains('share-dialog__text')).toBe(true);
+    expect(text.textContent).toBe('2026年11月7日(土)\n天気: 晴れ\n\nひみつの ぶんしょう\n<b>にぎょうめ</b>');
+    expect(text.querySelector('b')).toBeNull();
+    expect(container.ownerDocument.querySelector('.share-dialog b')).toBeNull();
+    expect(toJpeg).toHaveBeenCalledWith(expect.any(Blob), 'diary-2026-11-07.jpg');
+    expect(renderPageImage).not.toHaveBeenCalled();
+    expect(shareContent).not.toHaveBeenCalled();
+  });
+
+  it('hands over the image and text on confirm', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: '画像とテキスト' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    await user.click(screen.getByRole('button', { name: '共有する' }));
+    expect(shareContent).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(shareContent).mock.calls[0]?.[0]).toEqual({
+      format: 'photo-text',
+      file: expect.any(File) as File,
+      text: '2026年11月7日(土)\n天気: 晴れ\n\nひみつの ぶんしょう\n<b>にぎょうめ</b>',
+    });
+  });
+
+  it('releases the previous preview and makes new content when the format is chosen again', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    expect(created).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: '画像とテキスト' }));
+    await screen.findByLabelText('共有するテキストのプレビュー');
+    expect(created).toHaveLength(2);
+    expect(revoked).toEqual([created[0]]);
+    expect(screen.getByRole('img', { name: '共有する画像のプレビュー' }).getAttribute('src')).toBe(created[1]);
+    expect(apiBlob).toHaveBeenCalledTimes(2);
   });
 });
