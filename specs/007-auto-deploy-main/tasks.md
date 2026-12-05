@@ -73,7 +73,7 @@ description: "Task list for 007-auto-deploy-main"
   - `updateState(path, change)`(監査 H2): `change` は `{ paused: boolean }` か `{ lastFailure: LastFailure | null }` のどちらか一方だけ。書く直前にファイルを読み直し、その項目だけを変えて書く。**読み直しの確認**: ファイルを `paused: false` で作り、別の書き込みで `paused: true` にした後、`updateState(path, { lastFailure: ... })` を呼ぶと `paused: true` が残る。ディレクトリがなければ権限 700 で作り、一時のファイルから `rename` で書く。書いたファイルの権限が 600 で、`readState` で読み戻せる。読み直した内容が壊れていれば `StateError` で書かない。ほかに状態を書く関数を export しない。
   - `acquireLock(path, { pid, now, bootTime, isAlive })`: ファイルがなければ `{ pid, startedAt: now.toISOString() }` を排他的に作って `{ acquired: true, stale: false }`。`startedAt` が `bootTime` より後で、`isAlive(pid)` が真のロックがあれば `{ acquired: false }` で、ファイルを変えない。`startedAt` が `bootTime` より前(監査 L1: 再起動の後の PID の使い回し)、`isAlive` が偽、または中身が JSON でない・形が違うなら、消して作り直し `{ acquired: true, stale: true }`。`readLock(path)` は中身(または `undefined`)を返す(`status` の `running` に使う)。`releaseLock(path)` で消える。
   - `isAlive(pid, killFn)`(監査 H3。実際の依存の中の判定を切り出したもの): `killFn(pid, 0)` が成功すれば真、`ESRCH` を投げれば偽、`EPERM` を投げれば真、ほかのエラーはそのまま投げる。
-- [ ] T009 `scripts/private/auto-deploy-state.ts` を実装し、T008 を通す。`FailureStage` の型(data-model.md の「失敗の段階」。`rollback` を含む)をここで定義して export する。`DeployStage`(T003)はその一部として使う。
+- [X] T009 `scripts/private/auto-deploy-state.ts` を実装し、T008 を通す。`FailureStage` の型(data-model.md の「失敗の段階」。`rollback` を含む)をここで定義して export する。`DeployStage`(T003)はその一部として使う。
 
 **Checkpoint**: `npm run test -- --project scripts` が通る。`private:deploy` と `private:backup` の動作は変わらない
 

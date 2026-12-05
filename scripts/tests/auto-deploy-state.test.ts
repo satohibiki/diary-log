@@ -124,13 +124,21 @@ describe('updateState', () => {
   it('does not write when the current file is broken', () => {
     updateState(statePath, { paused: true });
     write(statePath, '{broken');
-    expect(() => updateState(statePath, { lastFailure: null })).toThrow(StateError);
+    expect(() => {
+      updateState(statePath, { lastFailure: null });
+    }).toThrow(StateError);
     expect(readFileSync(statePath, 'utf8')).toBe('{broken');
   });
 
   it('rejects a change that is not exactly one of paused or lastFailure', () => {
-    expect(() => updateState(statePath, { paused: true, lastFailure: null } as never)).toThrow();
-    expect(() => updateState(statePath, {} as never)).toThrow();
+    // 型では1項目だけに見えても、実行時に2項目や0項目を渡された場合は書かない
+    const both = { paused: true, lastFailure: null };
+    expect(() => {
+      updateState(statePath, both);
+    }).toThrow();
+    expect(() => {
+      updateState(statePath, {} as never);
+    }).toThrow();
     expect(existsSync(statePath)).toBe(false);
   });
 
