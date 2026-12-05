@@ -9,12 +9,15 @@ import { fetchCiResult, parseRepoUrl, SHA_PATTERN, type CiResult, type Repo } fr
 import {
   acquireLock,
   isAlive,
+  isLockActive,
+  readLock,
   readState,
   releaseLock,
   StateError,
   updateState,
   type AutoDeployState,
   type LastFailure,
+  type Lock,
   type LockResult,
   type RollbackAfterStage,
   type StateChange,
@@ -119,7 +122,14 @@ export async function check(deps: CheckDeps): Promise<CheckOutcome> {
   }
   try {
     if (lock.stale) deps.log('warning: removed stale lock');
-    return await checkLocked(deps, state);
+    // 読んでからロックを取るまでの間の pause を見落とさないよう、ロックを取った後に読み直す(監査 L5)
+    const current = tryReadState(deps);
+    if (!current) return await failConfig(deps);
+    if (current.paused) {
+      deps.log('paused');
+      return 'paused';
+    }
+    return await checkLocked(deps, current);
   } finally {
     deps.releaseLock();
   }
@@ -249,7 +259,78 @@ export async function retry(deps: RetryDeps): Promise<CheckOutcome> {
     if (error instanceof StateError) return failConfig(deps);
     throw error;
   }
+  // 一時停止中は記録を消すだけにする(再開の後の定期の確認で試す)
+  if (state.paused) {
+    deps.log('paused');
+    return 'paused';
+  }
   return check(deps);
+}
+
+export type CommandDeps = Pick<CheckDeps, 'updateState'> & { warn: (message: string) => void; statePath: string };
+
+/** paused だけを読み直してから書く。終了コードを返す(壊れた状態のファイルは書かずに 1) */
+function setPaused(deps: CommandDeps, paused: boolean): number {
+  try {
+    deps.updateState({ paused });
+    return 0;
+  } catch (error) {
+    if (!(error instanceof StateError)) throw error;
+    deps.warn(`state file is invalid: ${deps.statePath}\n${STATE_FIX_HINT}`);
+    return 1;
+  }
+}
+
+const STATE_FIX_HINT =
+  '直し方: docs/operations/private-hosting.md の「7.3 失敗に気付く、やり直す」の config の行を参照(ファイルを直すか消す)';
+
+/** 一時停止する。実行中の更新は止めないため、この後に status で running: no を待つ(FR-009) */
+export const pause = (deps: CommandDeps) => setPaused(deps, true);
+/** 再開する。すぐには確認せず、次の定期の確認で反映する */
+export const resume = (deps: CommandDeps) => setPaused(deps, false);
+
+export type StatusDeps = {
+  readState: () => AutoDeployState;
+  readLock: () => Lock | undefined;
+  /** ロックが古くないか(Mac の起動の後に作られ、PID のプロセスが生きている) */
+  lockActive: (lock: Lock) => boolean;
+  head: () => Promise<string | undefined>;
+  headSubject: () => Promise<string | undefined>;
+  /** 最後に fetch した main の先頭(fetch はしない) */
+  mainHead: () => Promise<string | undefined>;
+  statePath: string;
+  logPath: string;
+};
+
+const short = (sha: string) => sha.slice(0, 12);
+
+/** 状態を表示する行を返す(contracts の「status の出力」)。ネットワークにつながず、ロックも取らない */
+export async function status(deps: StatusDeps): Promise<string[]> {
+  const state = deps.readState();
+  const lock = deps.readLock();
+  const failure = state.lastFailure;
+  let production: string;
+  if (failure?.stage === 'rollback') {
+    production = `uncertain (rollback failed; expected ${short(failure.previous)})`;
+  } else {
+    const head = await deps.head();
+    production = head ? `${short(head)} ${(await deps.headSubject()) ?? ''}`.trimEnd() : 'unknown';
+  }
+  const mainHead = await deps.mainHead();
+  let lastFailure = 'none';
+  if (failure) {
+    const stage = failure.stage === 'rollback' ? `rollback after ${failure.failedStage}` : failure.stage;
+    lastFailure = `${short(failure.commit)} ${stage} at ${failure.at}`;
+  }
+  return [
+    `auto-deploy: ${state.paused ? 'paused' : 'enabled'}`,
+    `running: ${lock && deps.lockActive(lock) ? `yes (since ${lock.startedAt}, pid ${String(lock.pid)})` : 'no'}`,
+    `production: ${production}`,
+    `main (last fetched): ${mainHead ? short(mainHead) : 'unknown'}`,
+    `last failure: ${lastFailure}`,
+    `state file: ${deps.statePath}`,
+    `log: ${deps.logPath}`,
+  ];
 }
 
 /** 自動デプロイが実行する git の形(FR-011、監査 M4)。認証情報の補助と、グローバル・システムの設定を使わない */
@@ -303,6 +384,12 @@ async function git(args: string[], options: { timeoutMs?: number; echo?: boolean
 /** 値を取り出すだけの git(出力を5分ごとにログへ流さない) */
 const gitQuery = (args: string[]) => git(args, { echo: false });
 
+/** ロックが生きているかの判定に使う、Mac の起動の時刻と PID の確認 */
+const lockLiveness = () => ({
+  bootTime: new Date(Date.now() - uptime() * 1000),
+  isAlive: (pid: number) => isAlive(pid, (target, signal) => process.kill(target, signal)),
+});
+
 /** 実際の依存を組み立てる(テストしない薄い部分。判定は上の関数に切り出してある) */
 function realDeps(paths: ReturnType<typeof autoDeployPaths>): CheckDeps {
   mkdirSync(dirname(paths.log), { recursive: true });
@@ -313,12 +400,7 @@ function realDeps(paths: ReturnType<typeof autoDeployPaths>): CheckDeps {
       updateState(paths.state, change);
     },
     acquireLock: () =>
-      acquireLock(paths.lock, {
-        pid: process.pid,
-        now: now(),
-        bootTime: new Date(Date.now() - uptime() * 1000),
-        isAlive: (pid) => isAlive(pid, (target, signal) => process.kill(target, signal)),
-      }),
+      acquireLock(paths.lock, { pid: process.pid, now: now(), ...lockLiveness() }),
     releaseLock: () => {
       releaseLock(paths.lock);
     },
@@ -370,9 +452,40 @@ if (import.meta.main) {
     const paths = autoDeployPaths(homedir());
     const deps = realDeps(paths);
     const warn = (message: string) => process.stderr.write(`${message}\n`);
-    if (command === 'check' || command === 'retry') {
-      const outcome = command === 'check' ? await check(deps) : await retry({ ...deps, warn });
-      process.exitCode = outcome === 'failed' ? 1 : 0;
+    const display = (path: string) => path.replace(homedir(), '~');
+    switch (command) {
+      case 'check':
+      case 'retry': {
+        const outcome = command === 'check' ? await check(deps) : await retry({ ...deps, warn });
+        process.exitCode = outcome === 'failed' ? 1 : 0;
+        break;
+      }
+      case 'pause':
+      case 'resume':
+        process.exitCode = (command === 'pause' ? pause : resume)({ ...deps, warn, statePath: paths.state });
+        break;
+      case 'status':
+        try {
+          const lines = await status({
+            readState: deps.readState,
+            readLock: () => readLock(paths.lock),
+            lockActive: (lock) => isLockActive(lock, lockLiveness()),
+            head: deps.head,
+            headSubject: async () => {
+              const result = await gitQuery(['log', '-1', '--format=%s', 'HEAD']);
+              return result.code === 0 ? result.stdout.trim() : undefined;
+            },
+            mainHead: deps.mainHead,
+            statePath: display(paths.state),
+            logPath: display(paths.log),
+          });
+          process.stdout.write(`${lines.join('\n')}\n`);
+        } catch (error) {
+          if (!(error instanceof StateError)) throw error;
+          warn(`state file is invalid: ${paths.state}\n${STATE_FIX_HINT}`);
+          process.exitCode = 1;
+        }
+        break;
     }
   }
 }
