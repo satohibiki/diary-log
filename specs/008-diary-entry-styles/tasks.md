@@ -120,7 +120,7 @@ description: "日記スタイルの切り替えの実装タスク"
   - `STYLE_RULES[style].image === 'forbidden'` で `image` が送られていたら、`processImage` を呼ぶ前に `image` / `not_allowed`
   - 内容は `diaryContentSchema` で検証し(`line` は改行と50文字)、`insertDiary` に画像(`picture`)または `null` を渡す
   - エラーは項目名とコードだけで、文章を含めない
-- [ ] T013 [US1] `apps/web/src/features/diary/StyleTabs.tsx` を新しく作り、タブのスタイルを `apps/web/src/styles.css` に追加して T009 を通す。表示名は `STYLE_LABELS` を使う。360px で3つのタブが横スクロールなしに収まる
+- [X] T013 [US1] `apps/web/src/features/diary/StyleTabs.tsx` を新しく作り、タブのスタイルを `apps/web/src/styles.css` に追加して T009 を通す。表示名は `STYLE_LABELS` を使う。360px で3つのタブが横スクロールなしに収まる
 - [ ] T014 [US1] `apps/web/src/features/diary/DiaryEditor.tsx` に `style` の状態と `StyleTabs` を加え、T010 を通す(research.md §8〜§10)。
   - `style` に応じて `DiaryPage` に渡す欄を変える(`picture` 以外は `picture` を渡さない、`line` は `variant="line"`)。ページを `role="tabpanel"` の要素で包む
   - 1行日記の文章欄は `<textarea rows={1}>`。`beforeinput` で `insertLineBreak` / `insertParagraph` を取り消し、`insertFromPaste` / `insertFromDrop` は改行を除いた文字列を挿入する。罫線の高さの自動調整(`ruledHeight`)は1行日記では最小1行にする
