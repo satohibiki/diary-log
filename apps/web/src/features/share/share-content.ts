@@ -92,10 +92,10 @@ export function layoutPage(lineCount: number, { picture }: { picture: boolean } 
 }
 
 /**
- * 共有に使う絵日記の項目は日付・天気・文章だけ。author や imageUrl を持つ値(Diary そのもの)は型で受け付けず、
- * ID、ニックネーム、URL が入る余地をなくす(FR-008)
+ * 共有に使う絵日記の項目は日付・天気・文章だけ。author・imageUrl・favorite を持つ値(Diary そのもの)は型で受け付けず、
+ * ID、ニックネーム、URL、お気に入りの印が入る余地をなくす(FR-008、010 plan.md T14)
  */
-export type ShareFields = { date: string; weather: Weather | null; body: string; author?: never; imageUrl?: never };
+export type ShareFields = { date: string; weather: Weather | null; body: string; author?: never; imageUrl?: never; favorite?: never };
 
 /** 共有するファイルの名前。日付以外の情報を含めない(data-model.md) */
 export const shareFileName = (date: string) => `diary-${date}.jpg`;

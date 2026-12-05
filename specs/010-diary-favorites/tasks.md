@@ -160,7 +160,7 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T022 [US4] 閲覧条件の結合テストを新しいファイル `apps/server/tests/integration/favorite-visibility.test.ts` に書き、失敗するケースがないか確かめる(research.md §5、plan.md T4〜T8)。T006 で印は既存の閲覧経路に乗っているため、このテストは FR-013・FR-013a の固定(回帰の防止)が主目的である。失敗するケースがあれば T023 で実装を直す。
+- [x] T022 [US4] 閲覧条件の結合テストを新しいファイル `apps/server/tests/integration/favorite-visibility.test.ts` に書き、失敗するケースがないか確かめる(research.md §5、plan.md T4〜T8)。T006 で印は既存の閲覧経路に乗っているため、このテストは FR-013・FR-013a の固定(回帰の防止)が主目的である。失敗するケースがあれば T023 で実装を直す。
   - A(公開)のお気に入りの日記・お気に入りでない日記が、承認済みフォロワー B の `/feed`・`/users/a/diaries`・`/users/a/diaries/:date` で `favorite: true` / `false`(US4-1、US4-2、SC-004)
   - 承認待ちの C、A が B をブロック、B が A をブロック、A が非公開に切り替え、B のフォローを A が削除、A の退会: それぞれの直後の要求で、A の日記と印が 404 / 一覧に出ない(US4-5、US4-6、T7)。未ログイン → 401
   - B の `/me/favorites`・`/me/diaries?month=` に A の日記・日付が入らない(US4-7、T4、T5)
@@ -168,12 +168,12 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
   - A の閲覧できない日記(存在しない日付)と、閲覧できない相手の日記(非公開)の 404 の本文が同一(T6)
   - A が絵日記を登録・解除しても、B が `/feed`・`/users/a/diaries`・`/users/a/diaries/:date` で受け取る `imageUrl`(`?v=` を含む)が前後で同じ。変わるのは `favorite` だけ(T3、監査 H1)
   - A が非公開の間に日記を登録し、公開に戻すと、B の次の要求で `favorite: true` が見える(spec の Edge Cases、監査 L2)
-- [ ] T023 [P] [US4] Web の単体テストを `apps/web/tests/social.test.tsx` と `apps/web/tests/diary-view.test.tsx` に追加し、`apps/web/tests/share-content.test.ts` に型のテスト(`// @ts-expect-error` で `buildShareText` などに `favorite` を含む値を渡す)を追加して、失敗を確かめる: フォロワーの一覧・閲覧画面で、相手のお気に入りに星マークがあり、切り替えボタンはない(US4-3)。共有の内容に印が入らない(T14)
-- [ ] T024 [US4] E2E を `e2e/diary-favorites.spec.ts` に追加し、失敗を確かめる: A が公開・B を承認、B の画面で星マーク。A が解除 → B の再読み込みで消える。A が非公開 → B から A の日記が見えない(US4-1、US4-4、US4-5)
+- [x] T023 [P] [US4] Web の単体テストを `apps/web/tests/social.test.tsx` と `apps/web/tests/diary-view.test.tsx` に追加し、`apps/web/tests/share-content.test.ts` に型のテスト(`// @ts-expect-error` で `buildShareText` などに `favorite` を含む値を渡す)を追加して、失敗を確かめる: フォロワーの一覧・閲覧画面で、相手のお気に入りに星マークがあり、切り替えボタンはない(US4-3)。共有の内容に印が入らない(T14)
+- [x] T024 [US4] E2E を `e2e/diary-favorites.spec.ts` に追加し、失敗を確かめる: A が公開・B を承認、B の画面で星マーク。A が解除 → B の再読み込みで消える。A が非公開 → B から A の日記が見えない(US4-1、US4-4、US4-5)
 
 ### Implementation for User Story 4
 
-- [ ] T025 [US4] `apps/web/src/features/share/share-content.ts` の `ShareFields` に `favorite?: never` を加え、T022〜T024 で失敗したケースがあれば、閲覧条件(`viewableOwnerCondition`)を変えずに印の経路を直して通す。印のための別の閲覧判定を加えない(憲章 VII)
+- [x] T025 [US4] `apps/web/src/features/share/share-content.ts` の `ShareFields` に `favorite?: never` を加え、T022〜T024 で失敗したケースがあれば、閲覧条件(`viewableOwnerCondition`)を変えずに印の経路を直して通す。印のための別の閲覧判定を加えない(憲章 VII)
 
 **Checkpoint**: US1〜US4 がそれぞれ単独で動く
 
