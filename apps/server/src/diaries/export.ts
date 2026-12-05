@@ -28,7 +28,7 @@ export function exportRoutes(api: ApiApp, deps: AppDeps): void {
           if (final) controller.close();
         });
         try {
-          const entries: { date: string; body: string; weather: string; image: string }[] = [];
+          const entries: { date: string; body: string; weather: string | undefined; image: string }[] = [];
           // 1件ずつ読み込み、メモリの使用量を抑える
           for (const { id } of dates) {
             const [row] = await deps.db.select().from(diaries).where(eq(diaries.id, id));

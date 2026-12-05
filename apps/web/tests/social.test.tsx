@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 const author = { handle: 'carol', nickname: 'きゃろる', hasAvatar: false };
-const diary = (date: string, body: string) => ({ date, body, weather: 'sunny', imageUrl: `/img/${date}`, author });
+const diary = (date: string, body: string) => ({ date, style: 'picture', body, weather: 'sunny', imageUrl: `/img/${date}`, author });
 
 function renderAt(path: string) {
   return render(

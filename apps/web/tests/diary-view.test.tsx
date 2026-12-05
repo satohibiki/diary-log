@@ -96,7 +96,7 @@ describe('DiaryCard styles', () => {
   it('leaves the weather empty but keeps its heading for a one line diary without weather', () => {
     const { container } = render(<DiaryCard diary={lineNoWeather} />);
     const weather = container.querySelector('.diary-page__weather');
-    expect(weather?.textContent?.trim()).toBe('天気');
+    expect(weather?.textContent.trim()).toBe('天気');
     expect(weather?.querySelector('[aria-hidden="true"]')).toBeNull();
   });
 });

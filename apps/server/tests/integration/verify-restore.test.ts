@@ -1,10 +1,11 @@
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { insertDiary } from '../../src/diaries/repository.ts';
 import { diaries } from '../../src/platform/db/schema.ts';
 import { formatResult, verifyRestore } from '../../src/platform/db/verify-restore.ts';
 import { buildTestContext } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
-import { createDiary, diaryForm } from '../helpers/diaries.ts';
+import { createDiary } from '../helpers/diaries.ts';
 import { makeImage } from '../helpers/images.ts';
 import { createUser, loginAs } from '../helpers/users.ts';
 
@@ -48,9 +49,8 @@ describe('verifyRestore', () => {
 describe('verifyRestore with diary styles', () => {
   it('skips the image of a text diary and still decrypts everything else', async () => {
     await seed();
-    const carol = await loginAs(ctx, await createUser(ctx, { handle: 'carol' }));
-    const form = await diaryForm({ date: '2026-11-29', style: 'text', body: BODY, weather: 'cloudy', image: null });
-    expect((await carol.postForm('/api/v1/me/diaries', form)).status).toBe(201);
+    const carol = await createUser(ctx, { handle: 'carol' });
+    await insertDiary(ctx.deps, carol.id, '2026-11-29', { content: { style: 'text', body: BODY, weather: 'cloudy' }, image: null });
     await expect(verifyRestore(ctx.deps.db, ctx.deps.cipher)).resolves.toEqual({ diaries: 4, users: 3, failed: 0 });
   });
 });

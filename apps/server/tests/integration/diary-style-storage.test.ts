@@ -88,7 +88,7 @@ describe('diary style storage', () => {
       caught = error;
     }
     expect(caught).toBeInstanceOf(Error);
-    expect(String((caught as Error).message)).not.toContain(SECRET);
+    expect((caught as Error).message).not.toContain(SECRET);
     expect(String((caught as Error).stack)).not.toContain(SECRET);
   });
 

@@ -25,13 +25,14 @@ const { UserFacingError } = await import('../src/lib/errors.ts');
 const { UnsupportedShareError } = await import('../src/features/share/web-share.ts');
 const { ShareDialog } = await import('../src/features/share/ShareDialog.tsx');
 
-const diary: Diary = {
+const diary = {
   date: '2026-11-07',
+  style: 'picture',
   body: 'ひみつの ぶんしょう\n<b>にぎょうめ</b>',
   weather: 'sunny',
   imageUrl: '/api/v1/users/alice/diaries/2026-11-07/image?v=1',
   author: { handle: 'alice', nickname: 'ありす', hasAvatar: false },
-};
+} satisfies Diary;
 
 const pageFile = () => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], 'diary-2026-11-07.jpg', { type: 'image/jpeg' });
 

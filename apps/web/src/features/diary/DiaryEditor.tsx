@@ -67,7 +67,7 @@ export function DiaryEditor() {
         if (!state.active) return;
         setExistingImageUrl(diary.imageUrl);
         setBody(diary.body);
-        setWeather(diary.weather);
+        setWeather(diary.weather ?? '');
       }
       if (draft && state.active) {
         setBody(draft.body);

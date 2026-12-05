@@ -20,6 +20,7 @@ afterEach(() => {
 
 const diary = {
   date: '2026-11-01',
+  style: 'picture',
   body: '<script>alert(1)</script> と かいた',
   weather: 'rainy',
   imageUrl: '/api/v1/users/alice/diaries/2026-11-01/image?v=1',

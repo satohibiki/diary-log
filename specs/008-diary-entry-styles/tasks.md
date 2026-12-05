@@ -54,7 +54,7 @@ description: "日記スタイルの切り替えの実装タスク"
   - `apps/server/src/diaries/repository.ts` の `readImage` は `imageEnc` が `null` の行で、内容を含まない固定のメッセージの `Error` を投げる(黙って空を返さない。憲章 VIII)
   - `apps/server/src/diaries/routes.ts` の閲覧用と共有用の画像のエンドポイントは、`imageEnc === null` のとき `errors.notFound()`(存在しない場合と同じ 404)
   - `apps/server/src/platform/db/verify-restore.ts` は、`imageEnc` が `null` の行では画像の復号を確かめない(件数の数え方は変えない)
-- [ ] T005 保存形式の結合テストを新しいファイル `apps/server/tests/integration/diary-style-storage.test.ts` に書き、失敗を確かめる(data-model.md の「content_enc の中身」、research.md §4)。あわせて `apps/server/tests/helpers/diaries.ts` の `diaryForm` に `style`(既定 `'picture'`)を加える(理由は冒頭の「既存のテストの変更」)。
+- [X] T005 保存形式の結合テストを新しいファイル `apps/server/tests/integration/diary-style-storage.test.ts` に書き、失敗を確かめる(data-model.md の「content_enc の中身」、research.md §4)。あわせて `apps/server/tests/helpers/diaries.ts` の `diaryForm` に `style`(既定 `'picture'`)を加える(理由は冒頭の「既存のテストの変更」)。
   - リポジトリの関数で `text`(画像 `null`)、`line`(天気なし、画像 `null`)、`picture` を保存し、`readContent` がそれぞれ `{ style, body, weather? }` を返す。`line` の天気なしは `weather` のキーを持たない
   - DB の `content_enc` を復号した JSON が `{"style":"line","body":"..."}` の形(`weather` のキーなし、`null` もなし)。行の平文の列に `style` の値が現れない(FR-016)
   - 旧形式の JSON(`style` なし)と画像を持つ行は `style: 'picture'` で読める
@@ -63,12 +63,12 @@ description: "日記スタイルの切り替えの実装タスク"
   - `toDiary` の応答: `picture` は `imageUrl` が文字列、`text`・`line` は `imageUrl: null`、天気のない `line` は `weather: null`
   - `text` の日記の画像のエンドポイント(閲覧用 `GET /users/:handle/diaries/:date/image` と共有用 `GET /me/diaries/:date/image`)が 404 で、本文が存在しない日付の 404 と同じ(contracts/api.md。T004 で実装済みのため、このケースは通る)
   - `apps/server/tests/integration/verify-restore.test.ts` に、`text` の日記を含む復元で `failed: 0` のケースを追加する
-- [ ] T006 [P] 表示の部品のテストを `apps/web/tests/diary-page.test.tsx` と `apps/web/tests/diary-view.test.tsx` に追加し、失敗を確かめる(contracts/editor-ui.md §4、FR-011)。
+- [X] T006 [P] 表示の部品のテストを `apps/web/tests/diary-page.test.tsx` と `apps/web/tests/diary-view.test.tsx` に追加し、失敗を確かめる(contracts/editor-ui.md §4、FR-011)。
   - `DiaryPage` に `picture` を渡さないと、絵の枠(`figure`)を描かない。`variant="line"` で `diary-page--line` のクラスが付く
   - `DiaryCard`: `style: 'picture'` は従来どおり(既存のテストを変えない)。`text` は `img` と `figure` がなく、日付欄・天気・罫線の文章がある。`line` は1行の文章と、天気があればアイコンと名前、`weather: null` なら天気の見出しだけで値が空
   - 文章の `<b>x</b>` が要素にならず文字として表示される(FR-017)
   - 画像のない日記(`text`・`line`)の閲覧画面には、US4 の実装(T038)までは「共有する」を表示しない(006 の画像の取得が 404 になるため。T038 で表示に変える)
-- [ ] T007 応答の型と表示を実装し、T005 と T006 を通す。型の変更が全体に及ぶため1つのコミットにする。
+- [X] T007 応答の型と表示を実装し、T005 と T006 を通す。型の変更が全体に及ぶため1つのコミットにする。
   - `packages/shared/src/api.ts` の `Diary` を data-model.md の判別共用体にする
   - `apps/server/src/diaries/repository.ts`: `DiaryContent` を判別共用体にし、`insertDiary` / `updateDiary` は「`picture` なら画像の `Buffer`、それ以外は `null`」を型で受け取る。`seal` は画像が `null` なら `imageEnc: null`。`readContent` は復号した JSON を `diaryContentSchema` と旧形式のスキーマで検証し、画像の有無との整合を確かめる(research.md §4)。失敗時は固定のメッセージで例外。`toDiary` は `style`・`weather`(なければ `null`)・`imageUrl`(`picture` 以外は `null`)を返す。この時点の作成・編集(`service.ts`)は従来どおり `picture` だけを作る
   - `apps/web/src/lib/styles.ts` を新しく作り、`STYLE_LABELS`(`picture: '絵日記'`、`text: 'テキスト日記'`、`line: '1行日記'`)を置く

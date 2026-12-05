@@ -6,7 +6,7 @@ import { isUniqueViolation } from '../platform/db/errors.ts';
 import { errors, type FieldError } from '../platform/errors.ts';
 import { processImage } from '../platform/images.ts';
 import { toFieldErrors } from '../platform/validation.ts';
-import { deleteDiary, findDiary, insertDiary, updateDiary, type DiaryRow } from './repository.ts';
+import { deleteDiary, findDiary, insertDiary, readImage, updateDiary, type DiaryRow } from './repository.ts';
 
 /** 世界で最も早い時刻帯(UTC+14)の今日。これより後の日付は未来とみなす(FR-012) */
 export function latestAllowedDate(now: Date): string {
@@ -46,7 +46,7 @@ export async function createDiaryFromForm(deps: AppDeps, userId: string, form: F
 
   const image = await processImage(raw, 'diary');
   try {
-    return await insertDiary(deps, userId, date.data, content, image);
+    return await insertDiary(deps, userId, date.data, { content: { style: 'picture', ...content }, image });
   } catch (error) {
     if (isUniqueViolation(error)) throw errors.conflict('diary-exists', 'その日付の絵日記は既にあります');
     throw error;
@@ -60,7 +60,9 @@ export async function updateDiaryFromForm(deps: AppDeps, userId: string, date: s
   const content = validateContent(form, fieldErrors);
   const raw = await readImageField(form, false, fieldErrors);
   if (fieldErrors.length > 0 || !content) throw errors.validation(fieldErrors);
-  return updateDiary(deps, row, content, raw ? await processImage(raw, 'diary') : null);
+  // 画像を変えない場合も、既存の画像を復号して同じ鍵のバージョンで暗号化し直す(key_version を共有するため)
+  const image = raw ? await processImage(raw, 'diary') : readImage(deps, row);
+  return updateDiary(deps, row, { content: { style: 'picture', ...content }, image });
 }
 
 export async function removeDiary(deps: AppDeps, userId: string, date: string): Promise<void> {

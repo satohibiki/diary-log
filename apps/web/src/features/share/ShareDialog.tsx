@@ -2,6 +2,9 @@
 // 形式を選ぶ → プレビューで確かめる → 確定したときだけ端末の共有機能を開く(FR-010、FR-013)
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { Diary } from '@diary/shared';
+
+/** 008: 画像の取得を伴う共有は、US4 の実装(T037)まで絵日記だけを対象にする */
+type PictureDiary = Extract<Diary, { style: 'picture' }>;
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { apiBlob } from '../../lib/api-client.ts';
 import { renderPageImage, toJpeg } from './render.ts';
@@ -20,7 +23,7 @@ type FormatOption = {
   label: string;
   description: string;
   /** 共有用の内容を作る。使うのは日付・天気・文章と、本人の画像だけ(FR-008) */
-  build: (diary: Diary, image: Blob) => Promise<ShareContent>;
+  build: (diary: PictureDiary, image: Blob) => Promise<ShareContent>;
 };
 
 const FORMATS: FormatOption[] = [
@@ -45,7 +48,7 @@ const FORMATS: FormatOption[] = [
   },
 ];
 
-export function ShareDialog({ diary, onClose }: { diary: Diary; onClose: () => void }) {
+export function ShareDialog({ diary, onClose }: { diary: PictureDiary; onClose: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const baseId = useId();
   const [state, setState] = useState<State>(() => (canShareFiles() ? { kind: 'choosing' } : { kind: 'unsupported' }));
