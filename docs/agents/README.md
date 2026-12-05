@@ -4,15 +4,17 @@ Spec Kit を使った開発（要件定義・設計・実装・レビュー・�
 
 ## エージェント一覧
 
-| # | 名前 | 担当フェーズ | 使う Spec Kit スキル | 定義 |
-|---|---|---|---|---|
-| 0 | Spec Lead | 進行管理・振り分け（Squad のリーダー） | （なし） | [spec-lead.md](spec-lead.md) |
-| 1 | Requirements Analyst | 要件定義 | `speckit-specify`, `speckit-clarify` | [requirements-analyst.md](requirements-analyst.md) |
-| 2 | Solution Architect | 設計・タスク分解 | `speckit-plan`, `speckit-tasks` | [solution-architect.md](solution-architect.md) |
-| 3 | Spec Auditor | 実装前の整合性チェック | `speckit-analyze`, `speckit-checklist` | [spec-auditor.md](spec-auditor.md) |
-| 4 | Implementer | 開発・PR 作成 | `speckit-implement`, `speckit-converge` | [implementer.md](implementer.md) |
-| 5 | Code Reviewer | コードレビュー | `/code-review`, `/security-review` | [code-reviewer.md](code-reviewer.md) |
-| 6 | QA Engineer | テスト・受け入れ検証 | （テスト実行） | [qa-engineer.md](qa-engineer.md) |
+| # | 名前 | 担当フェーズ | 使う Spec Kit スキル | モデル | 定義 |
+|---|---|---|---|---|---|
+| 0 | Spec Lead | 進行管理・振り分け（Squad のリーダー） | （なし） | Haiku 5.5 | [spec-lead.md](spec-lead.md) |
+| 1 | Requirements Analyst | 要件定義 | `speckit-specify`, `speckit-clarify` | Opus 5.5 | [requirements-analyst.md](requirements-analyst.md) |
+| 2 | Solution Architect | 設計・タスク分解 | `speckit-plan`, `speckit-tasks` | Opus 5.5 | [solution-architect.md](solution-architect.md) |
+| 3 | Spec Auditor | 実装前の整合性チェック | `speckit-analyze`, `speckit-checklist` | Opus 5.5 | [spec-auditor.md](spec-auditor.md) |
+| 4 | Implementer | 開発・PR 作成 | `speckit-implement`, `speckit-converge` | Sonnet 5.5 | [implementer.md](implementer.md) |
+| 5 | Code Reviewer | コードレビュー | `/code-review`, `/security-review` | Opus 5.5 | [code-reviewer.md](code-reviewer.md) |
+| 6 | QA Engineer | テスト・受け入れ検証 | （テスト実行） | Sonnet 5.5 | [qa-engineer.md](qa-engineer.md) |
+
+各エージェントのモデルを選んだ理由と見直しの基準は [models.md](models.md) にあります。
 
 ## 流れ
 
@@ -29,7 +31,7 @@ Auditor・Reviewer・QA は指摘だけを行い、修正は Spec Lead が担当
 
 ## 事前の準備
 
-1. **エージェントを登録する**: 各定義ファイルの「名前」「説明」をそれぞれの欄に入力します。instructions 欄には [common.md](common.md) の内容を先頭に置き、その後に各定義ファイルの「Instructions」を続けて貼り付けます。エージェント名は定義ファイルの名前と同じにしてください（メンションに使うため）。
+1. **エージェントを登録する**: 各定義ファイルの「名前」「説明」をそれぞれの欄に入力します。instructions 欄には [common.md](common.md) の内容を先頭に置き、その後に各定義ファイルの「Instructions」を続けて貼り付けます。エージェント名は定義ファイルの名前と同じにしてください（メンションに使うため）。モデルは上の表のとおりに設定します。
 2. **Squad を作る**: リーダーを Spec Lead、メンバーを残りの6体にします。協働モードは「Leader assigns」（既定）にします。
 3. **リポジトリを登録する**: Multica のコードリポジトリ設定に diary-log を追加します。PR を Issue にひも付けるため、GitHub 連携も有効にします。
 4. **実行するマシンを準備する**: エージェントが動くマシン（daemon の実行環境）で次を済ませます。
