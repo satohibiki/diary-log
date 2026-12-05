@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,5 +31,5 @@
 
 ## Notes
 
-- 未解決: Q1(1行日記の文字数の上限、FR-008)、Q2(画像のないスタイルでの天気の扱い、FR-009)、Q3(保存後のスタイル変更と画像の扱い、FR-015)。Issue で人間に確認中。回答後に spec を更新し、この項目を再検証する。
-- Q3 の回答によっては、User Story 2 または新しいストーリーに編集時のスタイル変更の受け入れ条件を追加する。
+- Q1〜Q3 は人間の回答(Q1: 50文字、Q2: テキスト日記は天気必須・1行日記は任意、Q3: スタイル変更可・画像は確認のうえ削除)を反映済み。FR-008、FR-009、FR-015、FR-015a、User Story 5 を追加・更新した。
+- 全項目合格。/speckit-plan に進める。
