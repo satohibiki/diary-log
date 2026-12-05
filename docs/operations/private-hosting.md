@@ -7,6 +7,8 @@
 - 本番の Compose: `deploy/private/compose.yaml`(プロジェクト名 `diary-prod`)。直接ではなく `npm run private:*` から使う
 - 実際の tailnet 名、IP アドレス、ドメイン名、鍵を、リポジトリのファイルに書かない
 - 本番の DB や鍵に直接触れたら、[production-access.md](./production-access.md) に記録する
+- 自動デプロイ(007)を使い始めたら、本番の操作(`npm run private:*`)とバックアップのジョブは、開発用の作業ディレクトリ
+  ではなくデプロイ専用のチェックアウトで行う([7.1](#71-準備))
 
 ## 1. 初回のセットアップ
 
@@ -232,6 +234,17 @@ rclone lsl r2:diary-log-backups                          # その日のバック
 
 ## 5. 復元
 
+自動デプロイ([7](#7-自動デプロイ))を使っている場合、5.1 と 5.3 の前に一時停止し、終わった後に再開する
+(復元の作業の途中に自動の更新が割り込まないようにするため。[7.4](#74-一時停止と再開))。コマンドはデプロイ専用の
+チェックアウトで実行する。
+
+```bash
+npm run private:auto-deploy -- pause
+npm run private:auto-deploy -- status      # running: no になるまで待つ
+# ここで 5.1 または 5.3 の作業を行う
+npm run private:auto-deploy -- resume
+```
+
 ### 5.1 復元の確認(定期的に行う)
 
 本番には触れずに、別の Compose のプロジェクト `diary-restore` に復元し、すべての絵日記、画像、メールアドレスを復号
@@ -258,6 +271,8 @@ npm run private:restore -- --clean
 ### 5.3 本番を置き換える
 
 **本番のデータを消す操作を含む。** 実行の前に、最新のバックアップから 5.1 の確認が成功することを確かめる。
+自動デプロイを使っている場合は、先に `pause` して `status` で `running: no` を確かめ、最後の `private:up` の後に
+`resume` する(5 の冒頭)。
 
 ```bash
 C="docker compose -p diary-prod --env-file $HOME/.config/diary-log/production.env -f deploy/private/compose.yaml"
@@ -277,10 +292,20 @@ npm run private:up
 
 ## 6. 更新
 
+通常は、main にマージされ CI に成功した変更が自動で反映される([7. 自動デプロイ](#7-自動デプロイ))。手で更新する場合は、
+デプロイ専用のチェックアウトで次の順に行う(自動デプロイの更新と重ならないようにするため。pause と resume の詳細は
+[7.4](#74-一時停止と再開))。
+
 ```bash
-git switch main && git pull
+cd ~/diary-log-deploy
+npm run private:auto-deploy -- pause
+npm run private:auto-deploy -- status      # running: no になるまで待つ
+git pull --ff-only
 npm run private:deploy
+npm run private:auto-deploy -- resume
 ```
+
+自動デプロイを使っていない場合は、`git switch main && git pull --ff-only && npm run private:deploy` だけでよい。
 
 `private:deploy` は、作業ツリーの確認、イメージの作成、DB の起動、更新の前のバックアップ、マイグレーション、`app` の
 起動し直しの順に行い、どこかで失敗したら止まる。
@@ -295,3 +320,166 @@ npm run private:deploy
 | `restart` | 新しい版の起動に失敗した。`docker logs diary-prod-app-1` を確かめる |
 
 成功すると、更新の前のバックアップの名前が表示される。
+
+## 7. 自動デプロイ
+
+main にマージされ、CI(`ci.yml` の main への push の実行)がすべて成功した変更を、運営者の操作なしで本番に反映する。
+本番の Mac の launchd が5分ごとと、ログインの時に GitHub に確かめに行き、新しいコミットがあれば `private:deploy` と
+同じ手順で更新する。外から本番の Mac に入る経路は作らない。判断の理由は
+[ADR-0011](../adr/0011-auto-deploy-by-polling.md)、設計は `specs/007-auto-deploy-main/` を参照。
+
+- 更新は、本番の版が main の先頭の祖先である場合(早送り)だけ行う。
+- GitHub には認証なしでアクセスする(公開のリポジトリの読み取りだけ)。書き込みの権限を持つ認証情報は使わない。
+- Mac がスリープ、停止、ログアウトしている間は反映されない。復帰やログインの後の最初の確認で反映される。
+
+### 7.1 準備
+
+**マージの運用のルール(必ず守る)**
+
+- main へのマージは、**運営者だけが、変更の内容を確かめてから行う。エージェントは main にマージしない。**
+- 自動デプロイを有効にすると、main にマージされたコードは人の操作なしで本番の Mac で動く。新しい版の `deploy.ts` は
+  運営者の権限で動くため、`production.env` と鍵にも届く。
+- エージェントは運営者の GitHub の認証情報を使うため、技術的にはマージでき、下のブランチの保護でも止められない。
+  そのため、このルールで守る(残るリスクは ADR-0011 の「影響」)。
+
+**GitHub の main のブランチの保護**
+
+リポジトリの Settings → Branches(または Rules → Rulesets)で、`main` に次を設定する。
+
+- マージの前に PR を必須にする
+- ステータスチェック `verify`(CI)の成功を必須にする
+- 強制 push を禁止する
+- ブランチの削除を禁止する
+
+**デプロイ専用のチェックアウトの作成**
+
+開発用の作業ディレクトリとは別の場所に、認証なしの HTTPS で clone する。開発用の作業ディレクトリの中や下に置かない。
+このチェックアウトに認証情報を設定しない。
+
+```bash
+git clone https://github.com/<owner>/<repo>.git ~/diary-log-deploy
+cd ~/diary-log-deploy
+git remote get-url origin       # https://github.com/<owner>/<repo>.git であること(SSH の URL は受け付けない)
+npm run private:deploy          # 本番をこのチェックアウトの版にそろえる(バックアップも作られる)
+```
+
+このチェックアウトのファイルを手で編集しない(未コミットの変更があると、自動デプロイは段階 `clean` で止まる)。
+
+**本番の操作の場所を移す**
+
+開発用の作業ディレクトリはフィーチャーブランチ(レビュー前のコード)を開いていることが多い。そこから本番の操作を行うと、
+main にない運用のスクリプトが本番の鍵と DB に触れる。そのため、次をデプロイ専用のチェックアウトで行う。
+
+- [1.7](#17-起動)、[3](#3-バックアップ)、[5](#5-復元)、[6](#6-更新) の `npm run private:*`
+- [3.1](#31-launchd-のジョブの登録) のバックアップのジョブ。登録し直して、そこから動くことを確かめる。
+
+```bash
+launchctl bootout gui/$(id -u)/com.diary-log.backup
+# ~/Library/LaunchAgents/com.diary-log.backup.plist の cd の先を、デプロイ専用のチェックアウトの絶対パスに直す
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.diary-log.backup.plist
+launchctl print gui/$(id -u)/com.diary-log.backup | grep -A3 arguments   # デプロイ専用のチェックアウトを指すこと
+launchctl kickstart gui/$(id -u)/com.diary-log.backup
+tail -n 3 ~/Library/Logs/diary-log/backup.log   # 実行した時刻の backup created(その日のものがあれば backup exists)
+```
+
+開発用の作業ディレクトリからの `npm run private:*` も、これまでどおり動く。
+
+### 7.2 定期的な確認の登録と解除
+
+`deploy/private/com.diary-log.auto-deploy.plist` の冒頭の手順のとおりに登録する。**失敗の通知(7.3)を読んでから登録する。**
+
+```bash
+cd ~/diary-log-deploy
+cp deploy/private/com.diary-log.auto-deploy.plist ~/Library/LaunchAgents/
+# コピーしたファイルの <デプロイ専用のチェックアウトの絶対パス> と <ホーム> を置き換える(開発用の作業ディレクトリを指定しない)
+mkdir -p ~/Library/Logs/diary-log
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.diary-log.auto-deploy.plist
+launchctl kickstart gui/$(id -u)/com.diary-log.auto-deploy   # すぐに1回確認する
+npm run private:auto-deploy -- status                         # enabled、last failure: none
+```
+
+- 解除: `launchctl bootout gui/$(id -u)/com.diary-log.auto-deploy`
+- ログ: `~/Library/Logs/diary-log/auto-deploy.log`(各行の先頭に時刻。`private:deploy` の出力も同じログに残る)
+- 状態: `~/.config/diary-log/auto-deploy.json`(権限 600。一時停止と最後の失敗だけを持つ)
+- デプロイ専用のチェックアウトを移動したら、plist のパスも直して登録し直す。
+
+| ログの行 | 意味 |
+|---|---|
+| (何も書かない) | main の先頭が本番の版と同じ、または最後に失敗したコミットと同じ |
+| `waiting for CI: <SHA>` | CI が実行中、または結果がまだない。次の確認で再び確かめる |
+| `CI failed: <SHA>` | CI が失敗した。更新しない(通知もしない) |
+| `transient: fetch`、`transient: ci` | GitHub に到達できない、API の上限や障害。次の確認で再び試す(通知しない) |
+| `deployed <SHA>. backup before the update: <名前>` | 更新した。`<名前>` は更新の前のバックアップ |
+| `skipped: another run in progress` | 前の確認がまだ動いている |
+| `warning: removed stale lock` | 異常終了や再起動で残ったロックを消した |
+| `paused` | 一時停止中 |
+| `auto-deploy failed: <段階> <SHA>` | 失敗した([7.3](#73-失敗に気付くやり直す)) |
+
+### 7.3 失敗に気付く、やり直す
+
+- 失敗すると、macOS の通知「自動デプロイに失敗しました(<段階>、<SHA の先頭7文字>)」が出る。ログに
+  `auto-deploy failed: <段階> <SHA>` が残る。`private:deploy` の出力も同じログに残る。
+- 同じコミットについての通知は1回だけ。失敗したコミットは、main に新しいコミットが入るか、`retry` するまで試さない。
+- 段階 `backup` の失敗では、既存のバックアップの通知「バックアップに失敗しました(<段階>)」も別に出る(通知が2つ)。
+- 一時的な失敗(GitHub に到達できない、API の上限や障害、fetch の60秒の時間切れ)は通知されず、ログに
+  `transient: ...` だけが残る。次の確認で自動で再び試す。長く続く場合は、`status` の `production` と
+  `main (last fetched)` の違いと、ログで気付く。
+- CI が失敗したコミットは更新しない(通知もしない)。ログに `CI failed: <SHA>` が残る。CI を再実行して成功すれば、
+  次の確認で反映される。
+
+原因を直したら、デプロイ専用のチェックアウトで `retry` する。最後の失敗の記録を消して、すぐに1回確認する。
+
+```bash
+cd ~/diary-log-deploy
+npm run private:auto-deploy -- status   # last failure の段階を確かめる
+npm run private:auto-deploy -- retry
+```
+
+| 段階 | 状態 | 対処 |
+|---|---|---|
+| `checkout` | git の操作(`rev-parse`、早送り)に失敗した。本番は前の版のまま | デプロイ専用のチェックアウトで `git status` と `git log -1` を確かめ、直してから `retry` |
+| `not-fast-forward` | 本番の版が main の先頭の祖先でない(main の履歴が書き換えられた)。更新していない | GitHub で main の履歴を確かめる。正しい場合だけ、手で `git reset --keep origin/main` などで合わせ、[6](#6-更新) の手順で更新する |
+| `ci` | CI の結果の応答の形が正しくない、または API が 404 を返した。更新していない | リポジトリが公開のままか、`ci.yml` の名前が変わっていないかを確かめてから `retry` |
+| `docker` | 3分待っても Docker Desktop が使えなかった。更新していない | Docker Desktop を起動してから `retry` |
+| `clean` | デプロイ専用のチェックアウトに未コミットの変更がある。更新していない | `git status` で確かめ、変更を戻してから `retry`(このチェックアウトは手で編集しない) |
+| `build` | イメージを作れなかった。`app` は古い版のまま。チェックアウトは前の版に戻した | ログのエラーの出力を確かめる。直す変更を main にマージすると、新しいコミットで自動で試す |
+| `db` | DB が起動しなかった。チェックアウトは前の版に戻した | Docker Desktop と `docker ps` を確かめてから `retry` |
+| `backup` | 更新の前のバックアップを作れなかった。マイグレーションは実行されていない | [3.2](#32-失敗に気付く) の表で原因を確かめ、直してから `retry` |
+| `migrate` | マイグレーションに失敗した。`app` は古い版のまま動いている | ログを確かめる。必要なら [5.2](#52-更新の失敗から戻す)。直す変更を main にマージするか、原因を直して `retry` |
+| `restart` | マイグレーションは済んでいる(DB は新しい版の形)が、新しい版の `app` を起動できなかった。チェックアウトは前の版に戻した | `docker logs diary-prod-app-1` を確かめ、原因を直して `retry`(適用済みのマイグレーションは飛ばされる) |
+| `deploy` | `private:deploy` が段階を示さずに失敗した、または起動できなかった。チェックアウトは前の版に戻した | ログの `private:deploy` の出力を確かめてから `retry` |
+| `rollback` | 上のいずれかで失敗した後、チェックアウトを前の版に戻せなかった。本番の版は不確か。記録がある間、確認は何もしない | 通知は「自動デプロイの後に版を戻せませんでした(<元の段階>、<SHA>)」。デプロイ専用のチェックアウトで `git status` を確かめ、`status` が示す `expected` の版に `git reset --keep <expected の版>` で戻してから `retry`。戻さずに `retry` すると、`production is still <SHA>; reset to <版> first` と表示されて記録は消えない |
+| `config` | 状態のファイルが壊れている、または `origin` の URL が `https://github.com/<owner>/<repo>(.git)` の形でない。何もしていない | **直すまで5分ごと(1時間に12回)に通知される。** `status` が `state file is invalid: <パス>` を示す場合は、そのファイルを直すか消す(消すと一時停止と最後の失敗の記録も消える)。URL の場合は `git remote set-url origin https://github.com/<owner>/<repo>.git` |
+
+**更新が固まった場合**
+
+`status` の `running: yes (since <時刻>, pid <PID>)` が長く(30分以上など)続く場合は、`docker build` やマイグレーションが
+固まっているおそれがある。自動デプロイは `private:deploy` に時間切れを設けていない(マイグレーションの途中で止めると
+データを壊すおそれがあるため)。
+
+1. ログ(`tail -n 50 ~/Library/Logs/diary-log/auto-deploy.log`)で、どの段階で止まっているかを確かめる。
+   マイグレーション(`migrate`)の途中なら、止めずに待つ方を優先する。
+2. `ps -o pid,ppid,command -p <PID>` と `pgrep -P <PID> -fl` で、`status` の PID と、その子の
+   `node scripts/private/deploy.ts` のプロセスを確かめる。
+3. 止める場合は、子の `deploy.ts` のプロセスに `kill <子の PID>` を送る。自動デプロイは段階 `deploy` などの失敗として
+   記録し、通知する。その後、上の表の対処を行う。
+
+### 7.4 一時停止と再開
+
+復元、手での更新、障害の調査の間は、自動デプロイを一時停止する。コマンドはデプロイ専用のチェックアウトで実行する。
+
+```bash
+npm run private:auto-deploy -- pause      # 一時停止する
+npm run private:auto-deploy -- status     # auto-deploy: paused、running: no になるまで待つ
+# 復元([5](#5-復元))や手での更新([6](#6-更新))を行う
+npm run private:auto-deploy -- resume     # 再開する(次の定期の確認で、その時点の main の先頭に1回で更新する)
+```
+
+- **順番を守る**: `pause` → `status` で `running: no` になるまで待つ → 作業 → `resume`。一時停止は、すでに実行中の
+  更新を止めない。ただし、その更新の結果の書き込みで一時停止が消えることはない。
+- 一時停止の間も、手での更新(`git pull --ff-only && npm run private:deploy`)は使える。自動デプロイは、再開の後に
+  そのチェックアウトの `HEAD` を本番の版として扱う。
+- 一時停止は状態のファイルに残るため、Mac の再起動やログアウトの後も保たれる。再開を忘れないよう、作業の後に
+  `status` で `auto-deploy: enabled` を確かめる。
+- 一時停止中の `retry` は、最後の失敗の記録を消すだけで、確認はしない。
+- 一時停止の間に main に複数のコミットが入っても、再開の後は main の先頭だけを判定し、1回で更新する。
