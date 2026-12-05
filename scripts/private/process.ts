@@ -37,6 +37,68 @@ export function output(command: string, args: string[]): Promise<{ code: number;
   });
 }
 
+export type CaptureOptions = { cwd?: string; env?: Record<string, string>; timeoutMs?: number };
+export type CaptureResult = { code: number; stdout: string; timedOut: boolean };
+
+/**
+ * コマンドを実行し、標準出力を文字列で受け取りながら、標準出力と標準エラーをそのまま親にも流す
+ * (自動デプロイの git と private:deploy。出力は launchd のログに残る)。
+ * 時間切れ、シグナルでの終了、起動の失敗は code 1 とする
+ */
+export function runCapture(command: string, args: string[], options: CaptureOptions = {}): Promise<CaptureResult> {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, {
+      cwd: options.cwd,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, ...options.env },
+    });
+    let stdout = '';
+    let timedOut = false;
+    let settled = false;
+    const timers: NodeJS.Timeout[] = [];
+    const finish = (result: CaptureResult) => {
+      if (settled) return;
+      settled = true;
+      for (const timer of timers) clearTimeout(timer);
+      resolve(result);
+    };
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      stdout += chunk;
+      process.stdout.write(chunk);
+    });
+    child.stderr.on('data', (chunk: Buffer) => {
+      process.stderr.write(chunk);
+    });
+    if (options.timeoutMs !== undefined) {
+      timers.push(
+        setTimeout(() => {
+          timedOut = true;
+          child.kill('SIGTERM');
+          // SIGTERM で終わらない子は、少し待ってから強制的に止める
+          timers.push(setTimeout(() => child.kill('SIGKILL'), 5_000));
+        }, options.timeoutMs),
+      );
+    }
+    child.on('error', (error) => {
+      process.stderr.write(`${command} を起動できませんでした: ${error.message}\n`);
+      finish({ code: 1, stdout: '', timedOut: false });
+    });
+    child.on('close', (code) => {
+      finish({ code: timedOut ? 1 : (code ?? 1), stdout, timedOut });
+    });
+  });
+}
+
+/**
+ * macOS の通知を出す(バックアップと自動デプロイで共有する)。文言は固定の文字列と検証した値だけで組み立て、
+ * 外部から来た値を入れない(AppleScript の文字列に入るため)
+ */
+export async function notify(message: string): Promise<void> {
+  const code = await run('osascript', ['-e', `display notification "${message}" with title "diary-log"`]);
+  if (code !== 0) process.stderr.write('macOS の通知を出せませんでした\n');
+}
+
 export type PipeStep = { command: string; args: string[]; env?: Record<string, string> };
 
 /**
