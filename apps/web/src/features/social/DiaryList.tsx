@@ -48,7 +48,8 @@ export function DiaryList({ path, empty, notFound, linkToView = false }: Props) 
           <DiaryCard diary={d} />
           {linkToView && (
             <p>
-              <Link to={`/users/${d.author.handle}/diaries/${d.date}`} aria-label={`${formatJapaneseDate(d.date)}の日記を開く`}>
+              {/* 見える文字(この日記を開く)を名前に含める(WCAG 2.5.3)。どの日記かは日付で伝える */}
+              <Link to={`/users/${d.author.handle}/diaries/${d.date}`} aria-label={`この日記を開く(${formatJapaneseDate(d.date)})`}>
                 この日記を開く
               </Link>
             </p>

@@ -41,10 +41,10 @@ describe('FavoritesPage', () => {
     expect(container.querySelectorAll('article.diary-page')).toHaveLength(2);
     expect(screen.getAllByRole('img', { name: 'お気に入り' })).toHaveLength(2);
 
-    const links = screen.getAllByRole('link', { name: /の日記を開く$/ });
+    const links = screen.getAllByRole('link', { name: /^この日記を開く/ });
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['/users/alice/diaries/2026-11-03', '/users/alice/diaries/2026-11-01']);
     expect(links[0]?.textContent).toBe('この日記を開く');
-    expect(links[0]?.getAttribute('aria-label')).toBe('2026年11月3日(火)の日記を開く');
+    expect(links[0]?.getAttribute('aria-label')).toBe('この日記を開く(2026年11月3日(火))');
     await userEvent.click(links[0] as HTMLElement);
     expect(await screen.findByText('閲覧画面')).toBeTruthy();
   });

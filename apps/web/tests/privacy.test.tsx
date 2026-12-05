@@ -76,4 +76,16 @@ describe('PrivacyPage', () => {
     expect(text).toMatch(/管理外/);
     expect(text).toMatch(/共有の履歴.*記録しません/);
   });
+
+  // 010: お気に入りの星マークの公開範囲と、共有に含めないこと(FR-013b の補足)
+  it('explains who sees the favorite star and that sharing does not include it', () => {
+    render(
+      <MemoryRouter>
+        <PrivacyPage />
+      </MemoryRouter>,
+    );
+    const text = document.body.textContent;
+    expect(text).toContain('公開中は、承認済みのフォロワーにお気に入りの星マークも表示されます。お気に入りの一覧や件数はフォロワーに表示されません。');
+    expect(text).toContain('お気に入りの印は共有の内容に含めません。');
+  });
 });

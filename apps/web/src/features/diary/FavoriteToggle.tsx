@@ -6,6 +6,8 @@ import { useAction } from '../../lib/use-action.ts';
 
 /**
  * 本人の日記のお気に入りの切り替えボタン。確認なしで登録・解除する(FR-002)。
+ * ボタンの文字と名前は、状態によらず「お気に入り」で変えない(押下状態は aria-pressed と記号 ☆ / ★ で示す。WAI-ARIA の
+ * トグルボタンの作法。見える文字を名前に含める WCAG 2.5.3 も満たす)。
  * 楽観的な更新はしない。成功の応答を受けてから onChange で表示を変え、失敗では表示を変えずにエラーを示す(FR-015)
  */
 export function FavoriteToggle({
@@ -40,7 +42,6 @@ export function FavoriteToggle({
         ref={buttonRef}
         type="button"
         aria-pressed={favorite}
-        aria-label="お気に入り"
         {...(showNote ? { 'aria-describedby': noteId } : {})}
         disabled={toggle.pending}
         onClick={() => {
@@ -48,7 +49,7 @@ export function FavoriteToggle({
           void toggle.run();
         }}
       >
-        <span aria-hidden="true">{favorite ? '★' : '☆'}</span> {favorite ? 'お気に入り' : 'お気に入りに登録'}
+        <span aria-hidden="true">{favorite ? '★' : '☆'}</span> お気に入り
       </button>
       {showNote && (
         <p id={noteId} className="favorite-toggle__note">

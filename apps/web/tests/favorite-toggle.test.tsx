@@ -21,11 +21,13 @@ describe('FavoriteToggle', () => {
     const { rerender } = renderToggle({ favorite: false });
     const off = screen.getByRole('button', { name: 'お気に入り' });
     expect(off.getAttribute('aria-pressed')).toBe('false');
-    expect(off.textContent).toContain('お気に入りに登録');
+    expect(off.textContent).toBe('☆ お気に入り');
     rerender(<FavoriteToggle date="2026-11-08" favorite visibility="private" onChange={() => undefined} />);
     const on = screen.getByRole('button', { name: 'お気に入り' });
     expect(on.getAttribute('aria-pressed')).toBe('true');
-    expect(on.textContent).toContain('★ お気に入り');
+    // 記号(☆ / ★)は読み上げから隠し、ボタンの名前は状態によらず「お気に入り」(WCAG 2.5.3)
+    expect(on.textContent).toBe('★ お気に入り');
+    expect(on.querySelector('[aria-hidden="true"]')?.textContent).toBe('★');
   });
 
   it('sends the opposite state, is disabled while sending and reports the response only after success', async () => {
