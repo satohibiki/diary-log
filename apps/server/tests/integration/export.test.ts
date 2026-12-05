@@ -85,5 +85,17 @@ describe('GET /me/export with diary styles', () => {
     ]);
     expect(Object.keys(files).filter((name) => name.startsWith('images/'))).toEqual(['images/2026-11-01.webp']);
   });
+
+  // US5-3: スタイルの変更で画像を削除した日記は、画像なしでエクスポートされる
+  it('exports a diary whose image was deleted by a style change without an image', async () => {
+    const client = await loginAs(ctx, await createUser(ctx, { handle: 'alice' }));
+    await createDiary(client, '2026-11-01', 'え');
+    const change = await diaryForm({ style: 'text', body: 'もじだけ', weather: 'sunny', image: null, discardImage: 'true' });
+    expect((await client.putForm('/api/v1/me/diaries/2026-11-01', change)).status).toBe(200);
+    const files = unzipSync(new Uint8Array(await (await client.get('/api/v1/me/export')).arrayBuffer()));
+    const manifest = JSON.parse(strFromU8(files['manifest.json'] ?? new Uint8Array())) as { diaries: Record<string, unknown>[] };
+    expect(manifest.diaries).toEqual([{ date: '2026-11-01', style: 'text', body: 'もじだけ', weather: 'sunny' }]);
+    expect(Object.keys(files).filter((name) => name.startsWith('images/'))).toEqual([]);
+  });
 });
 
