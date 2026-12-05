@@ -2,25 +2,82 @@
 // 既存の日付は上書きせずスキップする。
 import { unzip, strFromU8, type Unzipped } from 'fflate';
 import { z } from 'zod';
-import { bodySchema, diaryDateSchema, weatherSchema } from '@diary/shared';
+import {
+  STYLE_RULES,
+  bodySchema,
+  diaryContentSchema,
+  diaryDateSchema,
+  diaryStyleSchema,
+  hasLineBreak,
+  weatherSchema,
+  type DiaryContent,
+} from '@diary/shared';
 import { api, ApiError } from '../../lib/api-client.ts';
 import { UserFacingError } from '../../lib/errors.ts';
 
 const MAX_ARCHIVE_BYTES = 1024 * 1024 * 1024;
+const MAX_DIARIES = 20_000;
+const imagePathSchema = z.string().regex(/^images\/[\w.-]+\.webp$/);
 
-const manifestSchema = z.object({
+/** schemaVersion 1: すべて絵日記。項目の規則は 001 のまま(docs/export-format.md) */
+const manifestV1Schema = z.object({
   schemaVersion: z.literal(1),
+  diaries: z
+    .array(z.object({ date: diaryDateSchema, body: bodySchema, weather: weatherSchema, image: imagePathSchema }))
+    .max(MAX_DIARIES),
+});
+
+/**
+ * 008 schemaVersion 2: ファイル全体の構造だけをここで確かめ、スタイルと項目の組み合わせは日記ごとに
+ * checkEntry で確かめる(不一致の日記だけを取り込まない。contracts/export-format.md)
+ */
+const manifestV2Schema = z.object({
+  schemaVersion: z.literal(2),
   diaries: z
     .array(
       z.object({
         date: diaryDateSchema,
-        body: bodySchema,
-        weather: weatherSchema,
-        image: z.string().regex(/^images\/[\w.-]+\.webp$/),
+        style: z.unknown(),
+        body: z.unknown(),
+        weather: z.unknown().optional(),
+        image: imagePathSchema.optional(),
       }),
     )
-    .max(20_000),
+    .max(MAX_DIARIES),
 });
+
+const manifestSchema = z.discriminatedUnion('schemaVersion', [manifestV1Schema, manifestV2Schema]);
+
+type RawEntry = { date: string; style: unknown; body: unknown; weather?: unknown; image?: string | undefined };
+type CheckedEntry = { content: DiaryContent; image: Uint8Array | null } | { reason: string };
+
+/** 日記1件を、スタイルごとの規則(STYLE_RULES・diaryContentSchema)で確かめる */
+function checkEntry(entry: RawEntry, files: Unzipped): CheckedEntry {
+  const style = diaryStyleSchema.safeParse(entry.style);
+  if (!style.success) return { reason: '日記のスタイルが不明です' };
+  const rules = STYLE_RULES[style.data];
+  if (rules.image === 'forbidden' && entry.image !== undefined) return { reason: 'このスタイルの日記に画像は含められません' };
+  const image = rules.image === 'required' && entry.image !== undefined ? files[entry.image] : undefined;
+  if (rules.image === 'required' && !image) return { reason: '画像がありません' };
+  if (entry.weather === undefined) {
+    if (rules.weather === 'required') return { reason: '天気がありません' };
+  } else if (!weatherSchema.safeParse(entry.weather).success) {
+    // null も「天気なし」とはみなさない。天気のない1行日記はキー自体を持たない(L1)
+    return { reason: '天気の値が正しくありません' };
+  }
+  const content = diaryContentSchema.safeParse({
+    style: style.data,
+    body: entry.body,
+    ...(entry.weather === undefined ? {} : { weather: entry.weather }),
+  });
+  if (!content.success) {
+    if (!rules.lineBreaks && typeof entry.body === 'string' && hasLineBreak(entry.body)) {
+      return { reason: '1行日記の文章に改行があります' };
+    }
+    return { reason: '文章が空か、長すぎます' };
+  }
+  return { content: content.data, image: image ?? null };
+}
 
 export type ImportResult = { created: number; skipped: number; failed: { date: string; reason: string }[] };
 
@@ -46,21 +103,28 @@ export async function importDiaries(file: Blob, onProgress?: (done: number, tota
   }
   const manifest = manifestSchema.safeParse(parsed);
   if (!manifest.success) throw new UserFacingError('エクスポートした形式のファイルではないか、対応していない形式のバージョンです');
+  // schemaVersion 1 の日記は、すべて絵日記として取り込む(FR-014、US4-4)
+  const entries: RawEntry[] =
+    manifest.data.schemaVersion === 1
+      ? manifest.data.diaries.map((d) => ({ ...d, style: 'picture' }))
+      : manifest.data.diaries;
 
   const result: ImportResult = { created: 0, skipped: 0, failed: [] };
-  const entries = manifest.data.diaries;
   for (const [index, entry] of entries.entries()) {
-    const image = files[entry.image];
-    if (!image) {
-      result.failed.push({ date: entry.date, reason: '画像がありません' });
+    const checked = checkEntry(entry, files);
+    if ('reason' in checked) {
+      result.failed.push({ date: entry.date, reason: checked.reason });
+      onProgress?.(index + 1, entries.length);
       continue;
     }
+    const { content, image } = checked;
+    // 選んだスタイルで使う項目だけを送る(FR-005)
     const form = new FormData();
-    form.set('style', 'picture');
+    form.set('style', content.style);
     form.set('date', entry.date);
-    form.set('body', entry.body);
-    form.set('weather', entry.weather);
-    form.set('image', new Blob([new Uint8Array(image)], { type: 'image/webp' }), 'image.webp');
+    form.set('body', content.body);
+    if (content.weather !== undefined) form.set('weather', content.weather);
+    if (image) form.set('image', new Blob([new Uint8Array(image)], { type: 'image/webp' }), 'image.webp');
     try {
       await api('/me/diaries', { method: 'POST', form });
       result.created += 1;
