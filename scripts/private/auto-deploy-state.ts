@@ -178,8 +178,9 @@ export function acquireLock(path: string, options: LockOptions): LockResult {
   return createLock(path, lock) ? { acquired: true, stale: true } : { acquired: false };
 }
 
-export function releaseLock(path: string): void {
-  rmSync(path, { force: true });
+/** 自分(pid)のロックだけを消す。別の実行が古いロックとして置き換えた後のロックは消さない */
+export function releaseLock(path: string, pid: number): void {
+  if (readLock(path)?.pid === pid) rmSync(path, { force: true });
 }
 
 /** PID のプロセスが生きているか。ESRCH は生きていない、EPERM(別の利用者のプロセス)は生きているとみなす */

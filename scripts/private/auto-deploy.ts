@@ -411,7 +411,7 @@ function realDeps(paths: ReturnType<typeof autoDeployPaths>): CheckDeps {
     acquireLock: () =>
       acquireLock(paths.lock, { pid: process.pid, now: now(), ...lockLiveness() }),
     releaseLock: () => {
-      releaseLock(paths.lock);
+      releaseLock(paths.lock, process.pid);
     },
     originUrl: async () => {
       const result = await gitQuery(['remote', 'get-url', 'origin']);
