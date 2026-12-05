@@ -7,6 +7,7 @@
 - 005 の本番の構成が動いている(`docs/operations/private-hosting.md` の 1)。
 - この機能が main にマージされている。
 - GitHub の main のブランチの保護が有効(手順書の自動デプロイの節)。
+- main へのマージは運営者だけが内容を確かめてから行う(エージェントはマージしない)。この検証でのマージもすべて運営者が行う。
 
 ## セットアップ
 
@@ -22,7 +23,18 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.diary-log.auto-deplo
 npm run private:auto-deploy -- status           # enabled、production が main と同じ、last failure: none
 ```
 
-バックアップのジョブを、手順書のとおりデプロイ専用のチェックアウトの場所で登録し直す。
+バックアップのジョブを、手順書のとおりデプロイ専用のチェックアウトの場所で登録し直し、そこから動くことを確かめる(spec の FR-014):
+
+```bash
+launchctl bootout gui/$(id -u)/com.diary-log.backup
+# ~/Library/LaunchAgents/com.diary-log.backup.plist の cd の先を ~/diary-log-deploy の絶対パスに直す
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.diary-log.backup.plist
+launchctl print gui/$(id -u)/com.diary-log.backup | grep -A3 arguments   # デプロイ専用のチェックアウトを指すこと
+launchctl kickstart gui/$(id -u)/com.diary-log.backup
+tail -n 3 ~/Library/Logs/diary-log/backup.log   # 実行した時刻の backup created(その日のものがあれば backup exists)
+```
+
+その日のバックアップが既にある場合に `backup created` を確かめるには、翌日の最初の実行の後に `backup.log` を見る。
 
 開発用の作業ディレクトリの状態を控える(V-1、V-2 で比べる):
 
@@ -54,7 +66,7 @@ CI の失敗(US1-3)と再実行の成功は、`scripts/tests/github-ci.test.ts` 
 
 1. Docker Desktop を終了する。
 2. 小さな変更を main にマージし、CI の成功を待つ。
-3. **期待**: 3分ほど後に、通知「自動デプロイに失敗しました(docker、<SHA>)」。ログに `auto-deploy failed: docker <SHA>`。`status` の `last failure` にそのコミットと `docker`。`production` は前の版のまま。
+3. **期待**: 3分ほど後に、通知「自動デプロイに失敗しました(docker、<SHA>)」が1回(spec の SC-004)。ログに `auto-deploy failed: docker <SHA>`。`status` の `last failure` にそのコミットと `docker`。`production` は前の版のまま。
 4. 次の確認(5分後)を待つ。**期待**: 通知が出ず、ログに新しい失敗の行がない。
 5. Docker Desktop を起動し、`npm run private:auto-deploy -- retry` を実行する。
 6. **期待**: 同じコミットで更新され、`last failure: none` になる。
@@ -80,10 +92,11 @@ npm run private:auto-deploy -- resume
 
 ## V-7 一時停止と再開(US3-1〜US3-4、SC-006)
 
-1. `npm run private:auto-deploy -- pause`。`status` が `paused` を示す。
+1. `npm run private:auto-deploy -- pause`。`status` が `paused` を示し、`running: no` になるまで待つ。
+   - 一時停止が更新の途中で消えないこと(監査 H2): 新しい変更をマージし、ログに `private:deploy` の出力が流れ始めたら `pause` する。更新の終わりの後に `status` が `paused` のままであること(単体テスト T015 でも確かめる)。
 2. 小さな変更を2つ、続けてマージし、両方の CI の成功を待つ。10分待つ。**期待**: 本番は更新されない。ログに `paused`。
 3. Mac を再起動してログインし、`status` が `paused` のままであることを確かめる。
-4. 一時停止のまま、手で更新できること: `git pull --ff-only && npm run private:deploy`(V-7 の後で元に戻す必要はない)。
+4. 一時停止のまま(`running: no` を確かめてから)、手で更新できること: `git pull --ff-only && npm run private:deploy`(V-7 の後で元に戻す必要はない)。
    **期待**: 手での更新が成功し、`status` の `production` が main と同じになる。
 5. もう1つ変更をマージし、CI の成功の後に `resume`。**期待**: 次の確認で、最新のコミットに1回で更新される(バックアップは1つ)。
 
@@ -101,3 +114,4 @@ npm run private:auto-deploy -- resume
 3. `grep -E 'DB_PASSWORD|DATA_ENCRYPTION_KEYS|HMAC_SECRET|SMTP_URL|AGE-SECRET' ~/Library/Logs/diary-log/auto-deploy.log` が何も出さない。
 4. `lsof -nP -iTCP -sTCP:LISTEN` に、自動デプロイによる待ち受けがない。
 5. `git -C ~/diary-log-deploy config --get-regexp 'credential|url\..*insteadof'` で、デプロイ専用のチェックアウトに認証情報の設定がない。
+6. グローバルの設定を読まないこと(監査 M4): `git config --global url."git@github.com:".insteadOf https://github.com/` を一時的に加えて `launchctl kickstart gui/$(id -u)/com.diary-log.auto-deploy` を実行し、ログに `transient` が出ず(fetch が HTTPS のまま成功し)、SSH の鍵の確認を求められないことを確かめる。終わったら `git config --global --unset url."git@github.com:".insteadOf` で戻す(もともと同じ設定がある場合は、戻さずにそのまま確かめる)。
