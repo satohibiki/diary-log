@@ -10,6 +10,8 @@ import {
   lineBodySchema,
   diaryDateSchema,
   emailSchema,
+  favoriteBodySchema,
+  favoriteFormSchema,
   graphemeLength,
   handleSchema,
   monthSchema,
@@ -222,5 +224,20 @@ describe('diary styles', () => {
     expect(STYLE_RULES.picture).toMatchObject({ image: 'required', weather: 'required', bodyMax: BODY_MAX });
     expect(STYLE_RULES.text).toMatchObject({ image: 'forbidden', weather: 'required', bodyMax: BODY_MAX });
     expect(STYLE_RULES.line).toMatchObject({ image: 'forbidden', weather: 'optional', bodyMax: LINE_BODY_MAX });
+  });
+
+  describe('favorite schemas (010)', () => {
+    it('accepts only a strict boolean body', () => {
+      expect(ok(favoriteBodySchema, { favorite: true })).toBe(true);
+      expect(ok(favoriteBodySchema, { favorite: false })).toBe(true);
+      for (const bad of [{}, { favorite: 'true' }, { favorite: 1 }, { favorite: null }, { favorite: true, extra: 1 }]) {
+        expect(ok(favoriteBodySchema, bad)).toBe(false);
+      }
+    });
+
+    it('accepts only true / false strings or nothing in the form', () => {
+      for (const good of ['true', 'false', undefined]) expect(ok(favoriteFormSchema, good)).toBe(true);
+      for (const bad of ['1', 'TRUE', '', 'yes']) expect(ok(favoriteFormSchema, bad)).toBe(false);
+    });
   });
 });
