@@ -1,9 +1,22 @@
 // main にマージされ CI に成功した変更を、本番に自動で反映する: npm run private:auto-deploy
 // (contracts/operator-commands.md、data-model.md の「関係」の図、research.md)。
 // デプロイ専用のチェックアウトで実行する。開発用の作業ディレクトリには触れない
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { homedir, uptime } from 'node:os';
+import { dirname, join } from 'node:path';
 import { parseDeployOutput } from './deploy.ts';
-import { parseRepoUrl, SHA_PATTERN, type CiResult, type Repo } from './github-ci.ts';
-import type { AutoDeployState, LockResult, StateChange } from './auto-deploy-state.ts';
+import { fetchCiResult, parseRepoUrl, SHA_PATTERN, type CiResult, type Repo } from './github-ci.ts';
+import {
+  acquireLock,
+  isAlive,
+  readState,
+  releaseLock,
+  updateState,
+  type AutoDeployState,
+  type LockResult,
+  type StateChange,
+} from './auto-deploy-state.ts';
+import { notify, run, runCapture } from './process.ts';
 
 export type CheckOutcome =
   | 'paused'
@@ -146,4 +159,86 @@ export function createLogger(io: {
 export function parseSha(text: string): string | undefined {
   const value = text.trim();
   return SHA_PATTERN.test(value) ? value : undefined;
+}
+
+/** 状態、ロック、ログの場所 */
+export function autoDeployPaths(home: string) {
+  return {
+    state: join(home, '.config', 'diary-log', 'auto-deploy.json'),
+    lock: join(home, '.config', 'diary-log', 'auto-deploy.lock'),
+    log: join(home, 'Library', 'Logs', 'diary-log', 'auto-deploy.log'),
+  };
+}
+
+/** カレントディレクトリ(デプロイ専用のチェックアウト)で git を実行する */
+async function git(args: string[], options: { timeoutMs?: number; echo?: boolean } = {}) {
+  const invocation = gitInvocation(args);
+  return runCapture(invocation.command, invocation.args, { cwd: process.cwd(), env: invocation.env, ...options });
+}
+
+/** 値を取り出すだけの git(出力を5分ごとにログへ流さない) */
+const gitQuery = (args: string[]) => git(args, { echo: false });
+
+/** 実際の依存を組み立てる(テストしない薄い部分。判定は上の関数に切り出してある) */
+function realDeps(paths: ReturnType<typeof autoDeployPaths>): CheckDeps {
+  mkdirSync(dirname(paths.log), { recursive: true });
+  const now = () => new Date();
+  return {
+    readState: () => readState(paths.state),
+    updateState: (change) => {
+      updateState(paths.state, change);
+    },
+    acquireLock: () =>
+      acquireLock(paths.lock, {
+        pid: process.pid,
+        now: now(),
+        bootTime: new Date(Date.now() - uptime() * 1000),
+        isAlive: (pid) => isAlive(pid, (target, signal) => process.kill(target, signal)),
+      }),
+    releaseLock: () => {
+      releaseLock(paths.lock);
+    },
+    originUrl: async () => {
+      const result = await gitQuery(['remote', 'get-url', 'origin']);
+      return result.code === 0 ? result.stdout.trim() : undefined;
+    },
+    fetchMain: async () => fetchOutcome(await git(['fetch', '--quiet', 'origin', 'main'], { timeoutMs: 60_000 })),
+    head: async () => {
+      const result = await gitQuery(['rev-parse', 'HEAD']);
+      return result.code === 0 ? parseSha(result.stdout) : undefined;
+    },
+    mainHead: async () => {
+      const result = await gitQuery(['rev-parse', 'refs/remotes/origin/main']);
+      return result.code === 0 ? parseSha(result.stdout) : undefined;
+    },
+    isAncestor: async (ancestor, descendant) =>
+      (await gitQuery(['merge-base', '--is-ancestor', ancestor, descendant])).code === 0,
+    ciResult: (repo, sha) => fetchCiResult(repo, sha, (url, init) => globalThis.fetch(url, init)),
+    dockerReady: async () => (await run('docker', ['info'], {}, 'ignore')) === 0,
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    isClean: async () => {
+      const result = await gitQuery(['status', '--porcelain']);
+      return result.code === 0 && result.stdout.trim() === '';
+    },
+    fastForward: async (sha) => (await git(['merge', '--ff-only', sha])).code === 0,
+    resetTo: async (sha) => (await git(['reset', '--keep', sha])).code === 0,
+    // 新しい版の deploy.ts を新しいプロセスで実行する(research.md §7)。git の環境変数を渡さず、時間切れを設けない(§8)
+    runDeploy: () => runCapture(process.execPath, ['scripts/private/deploy.ts'], { cwd: process.cwd() }),
+    log: createLogger({
+      append: (text) => {
+        appendFileSync(paths.log, text);
+      },
+      write: (text) => process.stdout.write(text),
+      isTTY: process.stdout.isTTY,
+      now,
+    }),
+    notify,
+    now,
+  };
+}
+
+if (import.meta.main) {
+  const paths = autoDeployPaths(homedir());
+  const outcome = await check(realDeps(paths));
+  process.exitCode = outcome === 'failed' ? 1 : 0;
 }

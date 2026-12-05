@@ -4,10 +4,18 @@ import { homedir } from 'node:os';
 import { statSync } from 'node:fs';
 import { envFilePath } from './env.ts';
 
-/** コマンドを実行し、終了コードを返す。シグナルで終了した場合や起動できなかった場合は 1 とする */
-export function run(command: string, args: string[], env: Record<string, string> = {}): Promise<number> {
+/**
+ * コマンドを実行し、終了コードを返す。シグナルで終了した場合や起動できなかった場合は 1 とする。
+ * stdio に 'ignore' を渡すと、出力を捨てる(docker info で Docker が使えるかを確かめるだけの場合など)
+ */
+export function run(
+  command: string,
+  args: string[],
+  env: Record<string, string> = {},
+  stdio: 'inherit' | 'ignore' = 'inherit',
+): Promise<number> {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { stdio: 'inherit', env: { ...process.env, ...env } });
+    const child = spawn(command, args, { stdio, env: { ...process.env, ...env } });
     child.on('error', (error) => {
       process.stderr.write(`${command} を起動できませんでした: ${error.message}\n`);
       resolve(1);
@@ -37,7 +45,13 @@ export function output(command: string, args: string[]): Promise<{ code: number;
   });
 }
 
-export type CaptureOptions = { cwd?: string; env?: Record<string, string>; timeoutMs?: number };
+export type CaptureOptions = {
+  cwd?: string;
+  env?: Record<string, string>;
+  timeoutMs?: number;
+  /** false なら標準出力を親に流さない(値を取り出すだけの git の問い合わせ。標準エラーは常に流す) */
+  echo?: boolean;
+};
 export type CaptureResult = { code: number; stdout: string; timedOut: boolean };
 
 /**
@@ -65,7 +79,7 @@ export function runCapture(command: string, args: string[], options: CaptureOpti
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => {
       stdout += chunk;
-      process.stdout.write(chunk);
+      if (options.echo !== false) process.stdout.write(chunk);
     });
     child.stderr.on('data', (chunk: Buffer) => {
       process.stderr.write(chunk);

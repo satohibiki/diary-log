@@ -25,6 +25,13 @@ describe('runCapture', () => {
     expect(spy.stdout()).toContain('line 1\nline 2\n');
   });
 
+  it('does not stream the standard output when echo is false (git queries every 5 minutes)', async () => {
+    const spy = spyOutput();
+    const result = await runCapture(node, ['-e', 'console.log("quiet")'], { echo: false });
+    expect(result.stdout).toBe('quiet\n');
+    expect(spy.stdout()).not.toContain('quiet');
+  });
+
   it('streams the standard error to the parent without capturing it', async () => {
     const spy = spyOutput();
     const result = await runCapture(node, ['-e', 'console.error("problem")']);
