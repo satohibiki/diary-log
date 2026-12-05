@@ -423,3 +423,149 @@ describe('DiaryView', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('見つかりません');
   });
 });
+
+// 008: スタイルのタブで書く(contracts/editor-ui.md §2、data-model.md の「保存時の判定」)
+describe('DiaryEditor styles', () => {
+  const formOf = (calls: { init: RequestInit | undefined }[]) => calls.at(-1)?.init?.body as FormData;
+  const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: '保存する' });
+  const waitLoaded = () =>
+    vi.waitFor(() => {
+      expect(saveButton().disabled).toBe(false);
+    });
+  const created = (style: string) => ({ status: 201, body: { ...diary, style, imageUrl: null, date: todayLocal() } });
+
+  it('opens with three tabs and the picture diary selected (US1-1)', async () => {
+    renderEditor();
+    await waitLoaded();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['絵日記', 'テキスト日記', '1行日記']);
+    expect(screen.getByRole('tab', { name: '絵日記' }).getAttribute('aria-selected')).toBe('true');
+    const panel = screen.getByRole('tabpanel');
+    expect(panel.getAttribute('aria-labelledby')).toBe(screen.getByRole('tab', { name: '絵日記' }).id);
+  });
+
+  it('shows date, four weathers and ruled text without an image for a text diary (US1-2)', async () => {
+    const { container } = renderEditor();
+    await waitLoaded();
+    await userEvent.click(screen.getByRole('tab', { name: 'テキスト日記' }));
+    expect(screen.queryByLabelText('絵(画像)')).toBeNull();
+    expect(container.querySelector('figure')).toBeNull();
+    expect(screen.getByLabelText('日付')).toBeTruthy();
+    expect(within(screen.getByRole('group', { name: '天気' })).getAllByRole('radio')).toHaveLength(4);
+    expect(screen.getByLabelText('文章').classList.contains('ruled-text')).toBe(true);
+    expect(screen.getByText('残り 400 文字')).toBeTruthy();
+  });
+
+  it('shows a none weather option and a one row body for a one line diary (US1-3)', async () => {
+    renderEditor();
+    await waitLoaded();
+    await userEvent.click(screen.getByRole('tab', { name: '1行日記' }));
+    expect(screen.queryByLabelText('絵(画像)')).toBeNull();
+    const radios = within(screen.getByRole('group', { name: '天気' })).getAllByRole('radio');
+    expect(radios).toHaveLength(5);
+    expect(screen.getByLabelText('なし')).toBeTruthy();
+    const body = screen.getByLabelText<HTMLTextAreaElement>('文章');
+    expect(body.tagName).toBe('TEXTAREA');
+    expect(body.rows).toBe(1);
+    expect(body.hasAttribute('maxlength')).toBe(false);
+    expect(screen.getByText('残り 50 文字')).toBeTruthy();
+  });
+
+  it('blocks 51 characters and saves 50 in a one line diary (US1-8, US1-13)', async () => {
+    const calls = mockFetch({ 'POST /api/v1/me/diaries': created('line') });
+    renderEditor();
+    await waitLoaded();
+    await userEvent.click(screen.getByRole('tab', { name: '1行日記' }));
+    fireEvent.change(screen.getByLabelText('文章'), { target: { value: 'あ'.repeat(51) } });
+    expect(screen.getByText('1 文字多い')).toBeTruthy();
+    await userEvent.click(saveButton());
+    expect((await screen.findByRole('alert')).textContent).toContain('1文字多い');
+    expect(calls.filter((c) => c.init?.method === 'POST')).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText('文章'), { target: { value: 'あ'.repeat(50) } });
+    await userEvent.click(saveButton());
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
+    expect(formOf(calls).get('body')).toBe('あ'.repeat(50));
+  });
+
+  it('does not insert a line break on Enter or from a paste in a one line diary (US1-9)', async () => {
+    const calls = mockFetch({});
+    renderEditor();
+    await waitLoaded();
+    await userEvent.click(screen.getByRole('tab', { name: '1行日記' }));
+    const body = screen.getByLabelText<HTMLTextAreaElement>('文章');
+    await userEvent.type(body, 'きょう{Enter}は');
+    expect(body.value).toBe('きょうは');
+    await userEvent.paste('\nはれ\r\nでした');
+    expect(body.value).toBe('きょうははれでした');
+    expect(calls.filter((c) => c.init?.method === 'POST')).toHaveLength(0);
+  });
+
+  it('lists missing weather and body for a text diary and a missing image for a picture diary', async () => {
+    const calls = mockFetch({});
+    renderEditor();
+    await waitLoaded();
+    await userEvent.click(screen.getByRole('tab', { name: 'テキスト日記' }));
+    await userEvent.type(screen.getByLabelText('文章'), '   ');
+    await userEvent.click(saveButton());
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('天気');
+    expect(alert.textContent).toContain('文章');
+    expect(alert.textContent).not.toContain('絵');
+    await userEvent.click(screen.getByRole('tab', { name: '絵日記' }));
+    await userEvent.click(screen.getByLabelText('晴れ'));
+    await userEvent.type(screen.getByLabelText('文章'), 'ぶん');
+    await userEvent.click(saveButton());
+    expect((await screen.findByRole('alert')).textContent).toContain('絵(画像)');
+    expect(calls.filter((c) => c.init?.method === 'POST')).toHaveLength(0);
+  });
+
+  it('sends only the fields of a text diary, without the chosen image (FR-005)', async () => {
+    const calls = mockFetch({ 'POST /api/v1/me/diaries': created('text') });
+    renderEditor();
+    await fillAll();
+    await userEvent.click(screen.getByRole('tab', { name: 'テキスト日記' }));
+    await userEvent.click(saveButton());
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
+    const form = formOf(calls);
+    expect([...form.keys()].sort()).toEqual(['body', 'date', 'style', 'weather']);
+    expect(form.get('style')).toBe('text');
+    expect(form.get('weather')).toBe('sunny');
+  });
+
+  it('omits the weather of a one line diary with none chosen (US1-11)', async () => {
+    const calls = mockFetch({ 'POST /api/v1/me/diaries': created('line') });
+    renderEditor();
+    await waitLoaded();
+    await userEvent.click(screen.getByRole('tab', { name: '1行日記' }));
+    await userEvent.type(screen.getByLabelText('文章'), 'いちぎょう');
+    await userEvent.click(saveButton());
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
+    const form = formOf(calls);
+    expect(form.get('style')).toBe('line');
+    expect(form.has('weather')).toBe(false);
+    expect(form.has('image')).toBe(false);
+  });
+
+  it('sends style=picture with the image for a picture diary', async () => {
+    const calls = mockFetch({ 'POST /api/v1/me/diaries': created('picture') });
+    renderEditor();
+    await fillAll();
+    await userEvent.click(saveButton());
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
+    const form = formOf(calls);
+    expect(form.get('style')).toBe('picture');
+    expect(form.get('image')).toBeInstanceOf(Blob);
+  });
+
+  it('keeps the selected tab and input when saving fails', async () => {
+    mockFetch({ 'POST /api/v1/me/diaries': { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } } });
+    renderEditor();
+    await waitLoaded();
+    await userEvent.click(screen.getByRole('tab', { name: '1行日記' }));
+    await userEvent.type(screen.getByLabelText('文章'), 'のこる');
+    await userEvent.click(saveButton());
+    expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラー');
+    expect(screen.getByRole('tab', { name: '1行日記' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('のこる');
+  });
+});
+
