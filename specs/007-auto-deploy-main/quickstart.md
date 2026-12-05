@@ -115,3 +115,13 @@ npm run private:auto-deploy -- resume
 4. `lsof -nP -iTCP -sTCP:LISTEN` に、自動デプロイによる待ち受けがない。
 5. `git -C ~/diary-log-deploy config --get-regexp 'credential|url\..*insteadof'` で、デプロイ専用のチェックアウトに認証情報の設定がない。
 6. グローバルの設定を読まないこと(監査 M4): `git config --global url."git@github.com:".insteadOf https://github.com/` を一時的に加えて `launchctl kickstart gui/$(id -u)/com.diary-log.auto-deploy` を実行し、ログに `transient` が出ず(fetch が HTTPS のまま成功し)、SSH の鍵の確認を求められないことを確かめる。終わったら `git config --global --unset url."git@github.com:".insteadOf` で戻す(もともと同じ設定がある場合は、戻さずにそのまま確かめる)。
+7. 親から継承した askpass を使わないこと(レビューの必須の指摘): 認証を求められる存在しないリポジトリで fetch させ、askpass が呼ばれないことを確かめる。fetch は更新の前に失敗するため、本番は変わらない。
+   ```bash
+   cd ~/diary-log-deploy
+   printf '#!/bin/sh\ntouch /tmp/askpass-called\n' > /tmp/askpass.sh && chmod 700 /tmp/askpass.sh
+   git remote set-url origin https://github.com/<owner>/<repo>-does-not-exist.git
+   GIT_ASKPASS=/tmp/askpass.sh SSH_ASKPASS=/tmp/askpass.sh npm run private:auto-deploy
+   git remote set-url origin https://github.com/<owner>/<repo>.git   # 必ず戻す
+   ls /tmp/askpass-called; rm -f /tmp/askpass.sh /tmp/askpass-called
+   ```
+   **期待**: ログに `transient: fetch`。`ls` が「No such file or directory」(askpass が呼ばれていない)。

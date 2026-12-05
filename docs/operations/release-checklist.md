@@ -111,6 +111,7 @@
 | 状態のファイルが壊れていると、`status` が `state file is invalid: <パス>` を示して終了コード 1 | OK |
 | 不正な引数で使い方を示し、終了コード 2 | OK |
 | グローバルの設定の `url."git@github.com:".insteadOf` があっても、自動デプロイの git(`GIT_CONFIG_GLOBAL=/dev/null`)では `origin` が HTTPS のまま | OK |
+| 親から `GIT_ASKPASS` と `SSH_ASKPASS` を継承しても、認証を求める(401)サーバーへの git で askpass が呼ばれず、認証のヘッダーも送られない(単体テストで実際の git を使って確認) | OK |
 | `plutil -lint deploy/private/com.diary-log.auto-deploy.plist` | OK |
 
 ### セットアップ
@@ -134,4 +135,4 @@
 | V-6 早送りできない場合は更新せず、`not-fast-forward` の通知が1回だけ出る | | | |
 | V-7 一時停止の間は更新せず、更新の途中の `pause` も消えず、再起動の後も保たれ、手での更新ができ、再開の後に1回で最新に更新される(SC-006) | | | |
 | V-8 更新の間の `retry` は `skipped: another run in progress`。ネットワークがないと `transient` で通知しない | | | |
-| V-9 スリープからの復帰とログインの後に反映される。ログに秘密の値がない。待ち受けがない。デプロイ専用のチェックアウトに認証情報の設定がない。グローバルの `insteadOf` があっても HTTPS で fetch する | | | |
+| V-9 スリープからの復帰とログインの後に反映される。ログに秘密の値がない。待ち受けがない。デプロイ専用のチェックアウトに認証情報の設定がない。グローバルの `insteadOf` があっても HTTPS で fetch する。`GIT_ASKPASS` を設定したシェルからでも askpass が呼ばれない | | | |

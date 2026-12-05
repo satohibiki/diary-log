@@ -17,7 +17,9 @@ ADR-0009 で、本番は運営者の Mac の Docker Desktop で動かし、`npm 
 - **取りに行く方式**: launchd の LaunchAgent `com.diary-log.auto-deploy` が、5分ごと(`StartInterval` 300)と
   ログインの時(`RunAtLoad`)に `npm run private:auto-deploy` を実行し、本番の Mac から GitHub に確認しに行く。
 - **認証なしの取得**: デプロイ専用のチェックアウトは `git clone https://github.com/<owner>/<repo>.git` で作り、
-  fetch も認証なしで行う。自動デプロイが実行するすべての git に `-c credential.helper=` を付け、環境変数
+  fetch も認証なしで行う。自動デプロイが実行するすべての git に `-c credential.helper= -c core.askPass=` を付け、環境変数
+  `GIT_ASKPASS=`、`SSH_ASKPASS=`(空)、`GIT_TERMINAL_PROMPT=0` で、親のシェル(VS Code のターミナルなど)から継承した
+  askpass と入力の要求を止め、
   `GIT_CONFIG_GLOBAL=/dev/null` と `GIT_CONFIG_NOSYSTEM=1` を渡して、運営者のグローバルとシステムの git の設定
   (キーチェーンの認証情報、`url.*.insteadOf` による SSH への書き換え)を読ませない。`origin` の URL は
   `https://github.com/<owner>/<repo>(.git)` の形だけを受け付ける。

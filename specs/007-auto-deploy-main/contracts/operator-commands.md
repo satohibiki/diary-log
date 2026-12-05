@@ -53,7 +53,8 @@ log: ~/Library/Logs/diary-log/auto-deploy.log
 自動デプロイが実行するすべての `git` は、次の形にする(FR-011。research.md §3)。
 
 - 環境変数: `GIT_CONFIG_GLOBAL=/dev/null`、`GIT_CONFIG_NOSYSTEM=1`(運営者のグローバルとシステムの設定を読まない。`url.*.insteadOf` による SSH への書き換えを防ぐ)。
-- 引数の先頭: `-c credential.helper=`。
+- 環境変数: `GIT_ASKPASS=`、`SSH_ASKPASS=`(空)、`GIT_TERMINAL_PROMPT=0`(親のシェル、たとえば VS Code のターミナルから継承した askpass で、書き込みの権限を持つ開発用の認証情報が送られるのを防ぐ。認証を求められたら入力を求めずに失敗する。レビューの必須の指摘)。
+- 引数の先頭: `-c credential.helper= -c core.askPass=`(デプロイ専用のチェックアウトのリポジトリの設定にあっても使わない)。
 - カレントディレクトリ: デプロイ専用のチェックアウト。
 
 `private:deploy` の子のプロセスには、これらの環境変数を渡さない(既存の動作を変えない)。

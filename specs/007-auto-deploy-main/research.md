@@ -20,7 +20,7 @@
 
 ## §3 main の先頭の取得
 
-- **決定**: デプロイ専用のチェックアウトで `git fetch --quiet origin main` を実行し、`git rev-parse refs/remotes/origin/main` の値を main の先頭とする。リモートの URL は、`https://github.com/<owner>/<repo>` または末尾に `.git` が付いた形だけを受け付ける(`github-ci.ts` で検証)。自動デプロイが実行する `git` には、環境変数 `GIT_CONFIG_GLOBAL=/dev/null` と `GIT_CONFIG_NOSYSTEM=1` を渡し、`-c credential.helper=` を付ける。
+- **決定**: デプロイ専用のチェックアウトで `git fetch --quiet origin main` を実行し、`git rev-parse refs/remotes/origin/main` の値を main の先頭とする。リモートの URL は、`https://github.com/<owner>/<repo>` または末尾に `.git` が付いた形だけを受け付ける(`github-ci.ts` で検証)。自動デプロイが実行する `git` には、環境変数 `GIT_CONFIG_GLOBAL=/dev/null`、`GIT_CONFIG_NOSYSTEM=1`、`GIT_ASKPASS=`、`SSH_ASKPASS=`、`GIT_TERMINAL_PROMPT=0` を渡し、`-c credential.helper= -c core.askPass=` を付ける。askpass の3つは、親のシェル(VS Code のターミナルなど)から継承した askpass が認証を求められた時に呼ばれ、書き込みの権限を持つ開発用の認証情報が GitHub に送られるのを防ぐ(レビューの必須の指摘。`credential.helper=` だけでは askpass は止まらない)。
 - **理由**: 反映するコミットを、TLS で守られた Git の通信の結果から決める(脅威 T4)。公開のリポジトリは認証なしで fetch できる。`credential.helper` を空にすると、Mac のキーチェーンに GitHub のトークンが保存されていても使われない。さらに、運営者のグローバルの設定(`~/.gitconfig`)とシステムの設定を読ませないことで、`url.<base>.insteadOf` による HTTPS から SSH(書き込みの権限を持つ鍵)への書き換えや、グローバルに設定された認証情報の補助が効かない(FR-011、監査 M4)。デプロイ専用のチェックアウトのリポジトリの設定(`.git/config`)は読むため、`origin` と `main` の追跡はそのまま使える。`private:deploy` の子のプロセス(`git status` だけを使う)には渡さなくてよい。
 - **一時的な失敗**: fetch の失敗(ネットワーク、DNS、GitHub の障害)と60秒を超える応答の遅れは、一時的な失敗として扱う(FR-013、§9)。
 - **検討した代替案**: GitHub の API(`GET /repos/{owner}/{repo}/commits/main`)で SHA を取る: API の応答だけで反映するコミットが決まってしまう。どのみちビルドのために fetch が要る。
