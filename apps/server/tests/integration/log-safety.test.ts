@@ -87,6 +87,22 @@ describe('log safety', () => {
     }
   });
 
+  // 010 FR-014: お気に入りの登録・解除で、本文・印の値をログに出さない
+  it('never writes the body or the favorite value to logs when toggling a favorite', async () => {
+    const { client } = await registerUser(ctx, 'alice', 'fav-secret@example.com');
+    await createDiary(client, '2026-12-18', 'おきにいりの ひみつの ぶんしょう');
+    ctx.logs.length = 0;
+    expect((await client.put('/api/v1/me/diaries/2026-12-18/favorite', { favorite: true })).status).toBe(200);
+    expect((await client.put('/api/v1/me/diaries/2026-12-18/favorite', { favorite: false })).status).toBe(200);
+    expect((await client.put('/api/v1/me/diaries/2026-12-18/favorite', { favorite: 'おきにいりの ひみつ' })).status).toBe(422);
+    expect((await client.put('/api/v1/me/diaries/2026-12-19/favorite', { favorite: true })).status).toBe(404);
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(3);
+    for (const secret of ['ひみつの ぶんしょう', 'おきにいりの ひみつ', '"favorite"', 'fav-secret@example.com']) {
+      expect(logs).not.toContain(secret);
+    }
+  });
+
   // 004 SC-005: パスワードはログにもメールにも出ない
   it('never writes passwords to logs or emails', async () => {
     const password = 'log-secret-passphrase-2026';

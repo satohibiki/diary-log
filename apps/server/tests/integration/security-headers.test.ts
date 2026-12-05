@@ -32,6 +32,17 @@ describe('origin check', () => {
     expect(res.status).toBe(403);
   });
 
+  // 010 T15: お気に入りの登録・解除も Origin の検証を通る
+  it('rejects the favorite toggle without an Origin header or from another origin', async () => {
+    const init = { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ favorite: true }) };
+    expect((await ctx.app.request('https://localhost/api/v1/me/diaries/2026-11-01/favorite', init)).status).toBe(403);
+    const res = await ctx.app.request('https://localhost/api/v1/me/diaries/2026-11-01/favorite', {
+      ...init,
+      headers: { ...init.headers, origin: 'https://evil.example' },
+    });
+    expect(res.status).toBe(403);
+  });
+
   it('rejects bodies that are not JSON or multipart', async () => {
     const res = await ctx.app.request('https://localhost/api/v1/auth/logout', {
       method: 'POST',
