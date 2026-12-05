@@ -103,7 +103,7 @@ description: "Task list for 007-auto-deploy-main"
 
 ### Implementation for User Story 1
 
-- [ ] T011 [US1] `scripts/private/auto-deploy.ts` に `CheckDeps` の型、`CheckOutcome` の型、`check(deps)` と、T010 の切り出した関数(`gitInvocation`、`fetchOutcome`、`createLogger`、`parseSha`)を実装し、T010 を通す。流れは data-model.md の「関係」の図のうち、US1 の経路(失敗の経路は T016、一時停止は T021 で加える。ここでは状態の `paused` と `lastFailure` を読むだけで判定に使わなくてよい)。`origin` の URL は `parseRepoUrl`(T007)で解釈する。
+- [X] T011 [US1] `scripts/private/auto-deploy.ts` に `CheckDeps` の型、`CheckOutcome` の型、`check(deps)` と、T010 の切り出した関数(`gitInvocation`、`fetchOutcome`、`createLogger`、`parseSha`)を実装し、T010 を通す。流れは data-model.md の「関係」の図のうち、US1 の経路(失敗の経路は T016、一時停止は T021 で加える。ここでは状態の `paused` と `lastFailure` を読むだけで判定に使わなくてよい)。`origin` の URL は `parseRepoUrl`(T007)で解釈する。
 - [ ] T012 [US1] `scripts/private/auto-deploy.ts` の末尾の `if (import.meta.main)` で、引数なしの確認を実際の依存で組み立てる。`package.json` の `scripts` に `"private:auto-deploy": "node scripts/private/auto-deploy.ts"` を加える。
   - git: すべて `gitInvocation`(T011)の形で、カレントディレクトリ(デプロイ専用のチェックアウト)で `runCapture`(T005)で実行する(環境変数 `GIT_CONFIG_GLOBAL=/dev/null`、`GIT_CONFIG_NOSYSTEM=1` を必ず渡す。監査 M4)。`fetchMain` は `git fetch --quiet origin main`(`timeoutMs: 60_000`、結果は `fetchOutcome` で分類)、`head` は `git rev-parse HEAD`、`mainHead` は `git rev-parse refs/remotes/origin/main`(どちらも `parseSha` で検証)、`isAncestor` は `git merge-base --is-ancestor`、`isClean` は `git status --porcelain` が空、`fastForward` は `git merge --ff-only <sha>`、`resetTo` は `git reset --keep <sha>`、`originUrl` は `git remote get-url origin`。
   - `ciResult` は `fetchCiResult`(T007)と `globalThis.fetch`。
