@@ -9,7 +9,7 @@ import { errors, problem } from '../platform/errors.ts';
 import { parse } from '../platform/validation.ts';
 import { findUserByHandle, findUserById, type UserRow } from '../profile/account.ts';
 import { canViewDiaries } from '../social/view-policy.ts';
-import { findDiary, readContent, readImage, toDiary } from './repository.ts';
+import { findDiary, readStored, readImage, toDiary } from './repository.ts';
 import { createDiaryFromForm, removeDiary, updateDiaryFromForm } from './service.ts';
 
 export const summaryOf = (user: UserRow): UserSummary => ({
@@ -65,7 +65,7 @@ export function diaryRoutes(api: ApiApp, deps: AppDeps): void {
     const { userId } = c.get('session');
     const row = await createDiaryFromForm(deps, userId, await c.req.parseBody());
     const owner = await findUserById(deps, userId);
-    return c.json(toDiary(row, readContent(deps, row), summaryOf(owner)), 201);
+    return c.json(toDiary(row, readStored(deps, row), summaryOf(owner)), 201);
   });
 
   api.put('/me/diaries/:date', full, uploadLimit, async (c) => {
@@ -74,7 +74,7 @@ export function diaryRoutes(api: ApiApp, deps: AppDeps): void {
     if (!date.success) throw errors.notFound();
     const row = await updateDiaryFromForm(deps, userId, date.data, await c.req.parseBody());
     const owner = await findUserById(deps, userId);
-    return c.json(toDiary(row, readContent(deps, row), summaryOf(owner)));
+    return c.json(toDiary(row, readStored(deps, row), summaryOf(owner)));
   });
 
   api.delete('/me/diaries/:date', full, async (c) => {
@@ -98,7 +98,7 @@ export function diaryRoutes(api: ApiApp, deps: AppDeps): void {
 
   api.get('/users/:handle/diaries/:date', full, async (c) => {
     const { owner, row } = await viewable(c.get('session').userId, c.req.param('handle'), c.req.param('date'));
-    return c.json(toDiary(row, readContent(deps, row), summaryOf(owner)));
+    return c.json(toDiary(row, readStored(deps, row), summaryOf(owner)));
   });
 
   api.get('/users/:handle/diaries/:date/image', full, async (c) => {

@@ -16,6 +16,7 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
 **計画で済んでいること**: ADR-0012(`docs/adr/0012-diary-favorites.md`)は計画の段階で作成済み。依存関係の追加・DDL の変更・マイグレーションファイルの追加はない。
 
 **既存のテストの変更(憲章 V の記録)**: 契約の変更に合わせて、次の既存テストの期待値を変える。期待値は緩めず、新しい項目を厳密に加える。理由はコミットメッセージにも書く。
+- `apps/server/tests/integration/diary-update.test.ts`・`diary-style-migration.test.ts`: 編集後に復号した保存 JSON の厳密な比較に `favorite: 0` が加わるため(T004。実装の途中で見つかった追加)。
 - `apps/server/tests/integration/diary-style-storage.test.ts`: 保存する JSON に `favorite: 0` が加わり、読み込みの関数が `readStored`(`{ content, favorite }`)になるため(T003)。
 - `apps/server/tests/integration/calendar.test.ts`: 応答に `favoriteDates` が加わるため(T018)。
 - `Diary` を厳密に比べている既存のテスト(サーバーの結合、Web のフィクスチャ `apps/web/tests/helpers.ts`): `favorite` が加わるため(T006)。
@@ -42,17 +43,17 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
 
 **⚠️ CRITICAL**: このフェーズが終わるまで、ユーザーストーリーの作業を始めない
 
-- [ ] T001 [P] 印の検証スキーマのテストを `packages/shared/tests/schemas.test.ts` に追加し、失敗を確かめる(data-model.md の「共有の型」)。
+- [x] T001 [P] 印の検証スキーマのテストを `packages/shared/tests/schemas.test.ts` に追加し、失敗を確かめる(data-model.md の「共有の型」)。
   - `favoriteBodySchema`: `{ favorite: true }`・`{ favorite: false }` は通る。`{}`、`{ favorite: 'true' }`、`{ favorite: 1 }`、`{ favorite: null }`、`{ favorite: true, extra: 1 }` は失敗
   - `favoriteFormSchema`: `'true'`・`'false'`・`undefined` は通る。`'1'`、`'TRUE'`、`''`、`'yes'` は失敗
-- [ ] T002 `packages/shared/src/schemas.ts` に `favoriteBodySchema`(`z.strictObject`)と `favoriteFormSchema` を追加し、`packages/shared/src/index.ts` から公開して T001 を通す
-- [ ] T003 保存形式の結合テストを新しいファイル `apps/server/tests/integration/favorite-storage.test.ts` に書き、失敗を確かめる(data-model.md の「content_enc の中身」、research.md §1〜§3、plan.md T1・T2)。あわせて `apps/server/tests/integration/diary-style-storage.test.ts` を `readStored` の形(`{ content, favorite: false }`)と、復号した JSON の `favorite: 0` に合わせる(理由は冒頭の記録)。
+- [x] T002 `packages/shared/src/schemas.ts` に `favoriteBodySchema`(`z.strictObject`)と `favoriteFormSchema` を追加し、`packages/shared/src/index.ts` から公開して T001 を通す
+- [x] T003 保存形式の結合テストを新しいファイル `apps/server/tests/integration/favorite-storage.test.ts` に書き、失敗を確かめる(data-model.md の「content_enc の中身」、research.md §1〜§3、plan.md T1・T2)。あわせて `apps/server/tests/integration/diary-style-storage.test.ts` を `readStored` の形(`{ content, favorite: false }`)と、復号した JSON の `favorite: 0` に合わせる(理由は冒頭の記録)。
   - リポジトリの関数で `picture`・`text`・`line` を `favorite` の `false` / `true` で保存し、`readStored` が `{ content, favorite }` を返す。復号した JSON の `favorite` が `0` / `1`(数値)で、キーが必ずある
   - 同じ内容で `favorite` だけが違う2行の `content_enc` の長さが等しい(T2)
   - 行の平文の列(`diary_date` 以外)に印を表す値がない。`content_enc` に平文の `"favorite"` の文字列が現れない(T1)
   - 010 より前の JSON(`{ style, body, weather }`)と 008 より前の JSON(`{ body, weather }`)を既存の暗号化の方法(`aad('diary.content', id)`)で直接入れた行が `favorite: false` で読め、読み込みの前後で `content_enc` のバイト列が変わらない(FR-011、research.md §3)
   - `favorite` が `true`、`"1"`、`null`、`2` の JSON、`style` なしで `favorite` ありの JSON は、内容を含まない固定のメッセージの例外になる(憲章 VIII)
-- [ ] T004 `apps/server/src/diaries/repository.ts` で `readContent` を `readStored`(`StoredDiary = { content, favorite }`)に置き換え、旧形式と `favorite` の解釈をこの1箇所にまとめる。`seal`・`insertDiary`・`updateDiary` に `favorite: boolean` を加え、`0` / `1` で必ず書き込む。呼び出し側(`apps/server/src/diaries/routes.ts`、`service.ts`、`export.ts`、`apps/server/src/social/feed.ts`、`apps/server/src/platform/db/verify-restore.ts` で内容を読む箇所があれば)を追従させ、作成は `false`、編集は保存済みの `favorite` を引き継ぐ。T003 を通す(応答の形はまだ変えない)
+- [x] T004 `apps/server/src/diaries/repository.ts` で `readContent` を `readStored`(`StoredDiary = { content, favorite }`)に置き換え、旧形式と `favorite` の解釈をこの1箇所にまとめる。`seal`・`insertDiary`・`updateDiary` に `favorite: boolean` を加え、`0` / `1` で必ず書き込む。呼び出し側(`apps/server/src/diaries/routes.ts`、`service.ts`、`export.ts`、`apps/server/src/social/feed.ts`、`apps/server/src/platform/db/verify-restore.ts` で内容を読む箇所があれば)を追従させ、作成は `false`、編集は保存済みの `favorite` を引き継ぐ。T003 を通す(応答の形はまだ変えない)
 - [ ] T005 [P] 応答の `favorite` のテストを `apps/server/tests/integration/diary-create.test.ts`(201 の `favorite: false`)、`apps/server/tests/integration/diary-update.test.ts`(200 の `favorite: false`)、`apps/server/tests/integration/feed.test.ts`(一覧の各項目に `favorite` がある)に追加し、失敗を確かめる(contracts/api.md の「共通」)
 - [ ] T006 `packages/shared/src/api.ts` の `Diary` に `favorite: boolean` を加え、`apps/server/src/diaries/repository.ts` の `toDiary(row, stored, author)` で `stored.favorite` を写す(印を外に出す唯一の場所。research.md §5)。型の追従として、Web のフィクスチャ `apps/web/tests/helpers.ts` と、`Diary` を作っている既存のテストに `favorite: false` を加える(理由は冒頭の記録)。T005 を通す
 

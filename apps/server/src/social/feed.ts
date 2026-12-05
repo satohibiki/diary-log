@@ -6,7 +6,7 @@ import { diaryDateSchema, type DiaryPage } from '@diary/shared';
 import type { ApiApp, AppDeps } from '../app.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { summaryOf } from '../diaries/routes.ts';
-import { diaryListColumns, readContent, toDiary } from '../diaries/repository.ts';
+import { diaryListColumns, readStored, toDiary } from '../diaries/repository.ts';
 import { diaries, users } from '../platform/db/schema.ts';
 import { errors } from '../platform/errors.ts';
 import { parse, uuidSchema } from '../platform/validation.ts';
@@ -44,7 +44,7 @@ async function page(deps: AppDeps, where: SQL, query: z.infer<typeof querySchema
   const items = rows.slice(0, query.limit);
   const last = items.at(-1);
   return {
-    items: items.map((r) => toDiary(r.diary, readContent(deps, r.diary), summaryOf(r.owner))),
+    items: items.map((r) => toDiary(r.diary, readStored(deps, r.diary), summaryOf(r.owner))),
     nextCursor: rows.length > query.limit && last ? encodeCursor({ date: last.diary.diaryDate, id: last.diary.id }) : null,
   };
 }

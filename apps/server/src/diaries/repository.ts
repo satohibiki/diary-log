@@ -44,8 +44,16 @@ type ContentRow = Pick<DiaryRow, 'id' | 'contentEnc' | 'keyVersion'> & ({ hasIma
 /** この機能の追加前に保存した内容の形({ body, weather })。絵日記として読む(FR-013) */
 const legacyContentSchema = z.strictObject({ body: bodySchema, weather: weatherSchema });
 
-function seal(deps: Deps, id: string, entry: DiaryEntry) {
-  const contentSealed = deps.cipher.encrypt(Buffer.from(JSON.stringify(entry.content)), aad('diary.content', id));
+/** 復号した内容とお気に入りの印。保存する JSON を解釈した結果(010) */
+export type StoredDiary = { content: DiaryContent; favorite: boolean };
+
+/**
+ * 内容と印を封印する。favorite は必ず 0 / 1 で書き込み、値によって暗号文の長さが変わらないようにする
+ * (plan.md T2、research.md §2)。封印の方法はこの1箇所だけ
+ */
+function seal(deps: Deps, id: string, entry: DiaryEntry, favorite: boolean) {
+  const json = JSON.stringify({ ...entry.content, favorite: favorite ? 1 : 0 });
+  const contentSealed = deps.cipher.encrypt(Buffer.from(json), aad('diary.content', id));
   const imageEnc = entry.image === null ? null : deps.cipher.encrypt(entry.image, aad('diary.image', id)).ciphertext;
   return { contentEnc: contentSealed.ciphertext, imageEnc, keyVersion: contentSealed.keyVersion };
 }
@@ -53,11 +61,15 @@ function seal(deps: Deps, id: string, entry: DiaryEntry) {
 /** 保存できない内容。メッセージには日記の内容を含めない(憲章 III・VIII) */
 const invalidStoredContent = () => new Error('保存されている日記の内容が不正です');
 
+/** 保存された favorite は 0 / 1 だけを受け付ける。補わずに失敗にする(憲章 VIII) */
+const storedFavoriteSchema = z.union([z.literal(0), z.literal(1)]);
+
 /**
- * 内容を復号して検証する。style のない旧形式は絵日記とし、スタイルと画像の有無が一致しなければ例外にする
- * (research.md §4。旧形式の解釈はこの1箇所だけで行う)
+ * 内容と印を復号して検証する。style のない旧形式は絵日記とし、favorite のない形式は「お気に入りでない」と読む
+ * (FR-011、research.md §3)。スタイルと画像の有無が一致しなければ例外にする。
+ * 保存する JSON の解釈(旧形式・favorite の既定)はこの1箇所だけで行う
  */
-export function readContent(deps: Pick<AppDeps, 'cipher'>, row: ContentRow): DiaryContent {
+export function readStored(deps: Pick<AppDeps, 'cipher'>, row: ContentRow): StoredDiary {
   const plaintext = deps.cipher.decrypt(row.contentEnc, row.keyVersion, aad('diary.content', row.id)).toString('utf8');
   let json: unknown;
   try {
@@ -65,19 +77,29 @@ export function readContent(deps: Pick<AppDeps, 'cipher'>, row: ContentRow): Dia
   } catch {
     throw invalidStoredContent();
   }
+  if (typeof json !== 'object' || json === null || Array.isArray(json)) throw invalidStoredContent();
+  const { favorite: storedFavorite, ...rest } = json as Record<string, unknown>;
+  let favorite = false;
+  if ('favorite' in json) {
+    // 現在の形式は必ず style を持つ。style のない内容に favorite があるのは不正
+    if (!('style' in json)) throw invalidStoredContent();
+    const parsedFavorite = storedFavoriteSchema.safeParse(storedFavorite);
+    if (!parsedFavorite.success) throw invalidStoredContent();
+    favorite = parsedFavorite.data === 1;
+  }
   let content: DiaryContent;
-  if (typeof json === 'object' && json !== null && 'style' in json) {
-    const parsed = diaryContentSchema.safeParse(json);
+  if ('style' in rest) {
+    const parsed = diaryContentSchema.safeParse(rest);
     if (!parsed.success) throw invalidStoredContent();
     content = parsed.data;
   } else {
-    const parsed = legacyContentSchema.safeParse(json);
+    const parsed = legacyContentSchema.safeParse(rest);
     if (!parsed.success) throw invalidStoredContent();
     content = { style: 'picture', ...parsed.data };
   }
   const hasImage = 'hasImage' in row ? row.hasImage : row.imageEnc !== null;
   if ((content.style === 'picture') !== hasImage) throw invalidStoredContent();
-  return content;
+  return { content, favorite };
 }
 
 export function readImage(deps: Pick<AppDeps, 'cipher'>, row: Pick<DiaryRow, 'id' | 'imageEnc' | 'keyVersion'>): Buffer {
@@ -85,11 +107,11 @@ export function readImage(deps: Pick<AppDeps, 'cipher'>, row: Pick<DiaryRow, 'id
   return deps.cipher.decrypt(row.imageEnc, row.keyVersion, aad('diary.image', row.id));
 }
 
-export async function insertDiary(deps: Deps, userId: string, date: string, entry: DiaryEntry): Promise<DiaryRow> {
+export async function insertDiary(deps: Deps, userId: string, date: string, entry: DiaryEntry, favorite: boolean): Promise<DiaryRow> {
   const id = randomUUID();
   const [row] = await deps.db
     .insert(diaries)
-    .values({ id, userId, diaryDate: date, ...seal(deps, id, entry) })
+    .values({ id, userId, diaryDate: date, ...seal(deps, id, entry, favorite) })
     .returning();
   if (!row) throw new Error('絵日記を保存できませんでした');
   return row;
@@ -108,8 +130,8 @@ export async function findDiary(deps: Pick<AppDeps, 'db'>, userId: string, date:
  * 絵日記のまま画像を変えない場合も、呼び出し側が既存の画像(readImage)を渡す。
  * 画像のないスタイルでは同じ UPDATE で image_enc を NULL にする(画像の削除)
  */
-export async function updateDiary(deps: Deps, row: DiaryRow, entry: DiaryEntry): Promise<DiaryRow> {
-  const sealed = seal(deps, row.id, entry);
+export async function updateDiary(deps: Deps, row: DiaryRow, entry: DiaryEntry, favorite: boolean): Promise<DiaryRow> {
+  const sealed = seal(deps, row.id, entry, favorite);
   const [updated] = await deps.db
     .update(diaries)
     .set({ ...sealed, updatedAt: deps.now() })
@@ -123,7 +145,8 @@ export async function deleteDiary(deps: Pick<AppDeps, 'db'>, row: DiaryRow): Pro
   await deps.db.delete(diaries).where(eq(diaries.id, row.id));
 }
 
-export function toDiary(row: Pick<DiaryRow, 'diaryDate' | 'updatedAt'>, content: DiaryContent, author: UserSummary): Diary {
+export function toDiary(row: Pick<DiaryRow, 'diaryDate' | 'updatedAt'>, stored: StoredDiary, author: UserSummary): Diary {
+  const { content } = stored;
   const base = { date: row.diaryDate, body: content.body, author };
   switch (content.style) {
     case 'picture':

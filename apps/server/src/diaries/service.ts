@@ -12,7 +12,7 @@ import { isUniqueViolation } from '../platform/db/errors.ts';
 import { errors, type FieldError } from '../platform/errors.ts';
 import { processImage } from '../platform/images.ts';
 import { toFieldErrors } from '../platform/validation.ts';
-import { deleteDiary, findDiary, insertDiary, readImage, updateDiary, type DiaryEntry, type DiaryRow } from './repository.ts';
+import { deleteDiary, findDiary, insertDiary, readImage, readStored, updateDiary, type DiaryEntry, type DiaryRow } from './repository.ts';
 
 /** 世界で最も早い時刻帯(UTC+14)の今日。これより後の日付は未来とみなす(FR-012) */
 export function latestAllowedDate(now: Date): string {
@@ -80,7 +80,7 @@ export async function createDiaryFromForm(deps: AppDeps, userId: string, form: F
   const entry = toEntry(content, content.style === 'picture' && file ? await processImage(Buffer.from(await file.arrayBuffer()), 'diary') : null);
   if (!entry) throw errors.validation([{ field: 'image', code: 'required' }]);
   try {
-    return await insertDiary(deps, userId, date.data, entry);
+    return await insertDiary(deps, userId, date.data, entry, false);
   } catch (error) {
     if (isUniqueViolation(error)) throw errors.conflict('diary-exists', 'その日付の絵日記は既にあります');
     throw error;
@@ -105,10 +105,12 @@ export async function updateDiaryFromForm(deps: AppDeps, userId: string, date: s
   }
   if (fieldErrors.length > 0 || !content) throw errors.validation(fieldErrors);
 
-  if (content.style !== 'picture') return updateDiary(deps, row, { content, image: null });
+  // 編集は保存済みの印を引き継ぐ(FR-008)
+  const { favorite } = readStored(deps, row);
+  if (content.style !== 'picture') return updateDiary(deps, row, { content, image: null }, favorite);
   // 画像を変えない場合も、既存の画像を復号して同じ鍵のバージョンで暗号化し直す(key_version を共有するため。監査 M1)
   const image = file ? await processImage(Buffer.from(await file.arrayBuffer()), 'diary') : readImage(deps, row);
-  return updateDiary(deps, row, { content, image });
+  return updateDiary(deps, row, { content, image }, favorite);
 }
 
 export async function removeDiary(deps: AppDeps, userId: string, date: string): Promise<void> {

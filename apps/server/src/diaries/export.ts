@@ -4,7 +4,7 @@ import { asc, eq } from 'drizzle-orm';
 import type { ApiApp, AppDeps } from '../app.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { diaries } from '../platform/db/schema.ts';
-import { readContent, readImage } from './repository.ts';
+import { readImage, readStored } from './repository.ts';
 
 /** 008: スタイルを加えたため 2(contracts/export-format.md)。インポートは 1 も受け付ける */
 export const EXPORT_SCHEMA_VERSION = 2;
@@ -37,7 +37,7 @@ export function exportRoutes(api: ApiApp, deps: AppDeps): void {
           for (const { id } of dates) {
             const [row] = await deps.db.select().from(diaries).where(eq(diaries.id, id));
             if (!row) continue;
-            const content = readContent(deps, row);
+            const { content } = readStored(deps, row);
             const entry: ManifestEntry = { date: row.diaryDate, ...content };
             if (content.style === 'picture') {
               const path = `images/${row.diaryDate}.webp`;
