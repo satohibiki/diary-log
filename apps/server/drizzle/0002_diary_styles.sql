@@ -1,0 +1,1 @@
+ALTER TABLE "diaries" ALTER COLUMN "image_enc" DROP NOT NULL;

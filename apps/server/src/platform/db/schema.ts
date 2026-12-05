@@ -131,7 +131,7 @@ export const diaries = pgTable(
     userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
     diaryDate: date('diary_date', { mode: 'string' }).notNull(),
     contentEnc: bytea('content_enc').notNull(),
-    imageEnc: bytea('image_enc').notNull(),
+    imageEnc: bytea('image_enc'),
     keyVersion: integer('key_version').notNull(),
     createdAt: createdAt(),
     updatedAt: ts('updated_at').notNull().defaultNow(),

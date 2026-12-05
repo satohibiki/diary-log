@@ -94,7 +94,8 @@ describe('POST /me/diaries', () => {
     const [row] = await ctx.deps.db.select().from(diaries);
     expect(row?.contentEnc.toString('latin1')).not.toContain('sunny');
     expect(Buffer.concat([row?.contentEnc ?? Buffer.alloc(0)]).includes(Buffer.from('ひみつ'))).toBe(false);
-    expect(row?.imageEnc.subarray(0, 4).toString('latin1')).not.toBe('RIFF');
+    expect(row?.imageEnc).toBeInstanceOf(Buffer);
+    expect(row?.imageEnc?.subarray(0, 4).toString('latin1')).not.toBe('RIFF');
   });
 
   it('requires a full session', async () => {

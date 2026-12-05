@@ -33,7 +33,9 @@ export function readContent(deps: Pick<AppDeps, 'cipher'>, row: DiaryListRow): D
   ) as DiaryContent;
 }
 
+/** 画像を復号する。画像のない日記(テキスト日記・1行日記)では例外にする(憲章 VIII: 空を返して隠さない) */
 export function readImage(deps: Pick<AppDeps, 'cipher'>, row: Pick<DiaryRow, 'id' | 'imageEnc' | 'keyVersion'>): Buffer {
+  if (row.imageEnc === null) throw new Error('画像のない日記の画像を読み込もうとしました');
   return deps.cipher.decrypt(row.imageEnc, row.keyVersion, aad('diary.image', row.id));
 }
 

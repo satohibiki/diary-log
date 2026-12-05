@@ -44,13 +44,13 @@ description: "日記スタイルの切り替えの実装タスク"
   - `diaryContentSchema`: `{ style: 'picture' | 'text', body: 1〜400, weather: 必須 }`、`{ style: 'line', body: lineBodySchema, weather: 任意 }`。`text` で `weather` なしは失敗、`line` で `weather` なしは成功し、出力に `weather` のキーを持たない。`text` の401文字は `too_long`(上限は `BODY_MAX` と同じ値。FR-007)
   - `STYLE_RULES`: `picture` は `image: 'required'`・`weather: 'required'`、`text` は `image: 'forbidden'`・`weather: 'required'`、`line` は `image: 'forbidden'`・`weather: 'optional'`。`STYLE_RULES.text.bodyMax === BODY_MAX`、`STYLE_RULES.line.bodyMax === LINE_BODY_MAX`
 - [X] T002 `packages/shared/src/schemas.ts` に `DIARY_STYLES`、`diaryStyleSchema`、`type DiaryStyle`、`LINE_BODY_MAX = 50`、`lineBodySchema`、`STYLE_RULES`、`diaryContentSchema` を追加し、`packages/shared/src/index.ts` から公開して T001 を通す。テキスト日記の上限は `BODY_MAX` を参照し、数値を二重に書かない(憲章 VII)
-- [ ] T003 [P] マイグレーションの結合テストを新しいファイル `apps/server/tests/integration/diary-style-migration.test.ts` と、補助 `apps/server/tests/helpers/migrations.ts` に書き、失敗を確かめる(FR-013、SC-003、research.md §3、憲章 IV)。
+- [X] T003 [P] マイグレーションの結合テストを新しいファイル `apps/server/tests/integration/diary-style-migration.test.ts` と、補助 `apps/server/tests/helpers/migrations.ts` に書き、失敗を確かめる(FR-013、SC-003、research.md §3、憲章 IV)。
   - 補助: `DATABASE_URL` の名前に `_migration` を付けた別のデータベースを作り直し(`global-setup.ts` と同じく名前が `_test` で終わることを確かめる)、`apps/server/drizzle` の `0000`・`0001` と、その2件だけの `meta/_journal.json` を一時フォルダーに写して `migrate()` に渡す関数と、全件を適用する関数
   - `0001` まで適用したデータベースに、既存の暗号化の方法(`aad('diary.content', id)` に `{ body, weather }` の JSON、`aad('diary.image', id)` に WebP)で旧形式の絵日記を2件(うち1件は改行を含む400文字)入れる
   - 全件(`0002` を含む)を適用した後: 行数と `content_enc`・`image_enc` のバイト列が変わっていない。`image_enc` 列が NULL を許す(`information_schema.columns`)
   - そのデータベースでアプリを組み立て、`GET /api/v1/users/:handle/diaries/:date` が元と同じ `body`・`weather` を返し、画像のエンドポイントが元と同じバイト列を返す。`GET /me/diaries?month=` に2件の日付がある(`style: 'picture'` の確認は T005〜T007 で `diary-style-storage.test.ts` とともに追加する)
   - エクスポートと編集での旧形式の確認は、それぞれの実装と同じフェーズで、このファイルに追加する(T031、T043)。途中のコミットで失敗するテストを残さないため
-- [ ] T004 マイグレーション `apps/server/drizzle/0002_diary_styles.sql`(`ALTER TABLE "diaries" ALTER COLUMN "image_enc" DROP NOT NULL;`)を `npm run db:generate -w @diary/server` で生成し(`meta/0002_snapshot.json`、`meta/_journal.json` を含む)、`apps/server/src/platform/db/schema.ts` の `imageEnc` から `.notNull()` を外す。型の追従として次を同じコミットで行い、T003 のマイグレーションと閲覧の部分を通す。
+- [X] T004 マイグレーション `apps/server/drizzle/0002_diary_styles.sql`(`ALTER TABLE "diaries" ALTER COLUMN "image_enc" DROP NOT NULL;`)を `npm run db:generate -w @diary/server` で生成し(`meta/0002_snapshot.json`、`meta/_journal.json` を含む)、`apps/server/src/platform/db/schema.ts` の `imageEnc` から `.notNull()` を外す。型の追従として次を同じコミットで行い、T003 のマイグレーションと閲覧の部分を通す。
   - `apps/server/src/diaries/repository.ts` の `readImage` は `imageEnc` が `null` の行で、内容を含まない固定のメッセージの `Error` を投げる(黙って空を返さない。憲章 VIII)
   - `apps/server/src/diaries/routes.ts` の閲覧用と共有用の画像のエンドポイントは、`imageEnc === null` のとき `errors.notFound()`(存在しない場合と同じ 404)
   - `apps/server/src/platform/db/verify-restore.ts` は、`imageEnc` が `null` の行では画像の復号を確かめない(件数の数え方は変えない)

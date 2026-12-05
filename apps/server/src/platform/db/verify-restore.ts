@@ -25,7 +25,8 @@ export async function verifyRestore(db: Db, cipher: CipherBox): Promise<VerifyRe
     .from(diaries);
   for (const row of diaryRows) {
     check(row.contentEnc, row.keyVersion, aad('diary.content', row.id));
-    check(row.imageEnc, row.keyVersion, aad('diary.image', row.id));
+    // 008: テキスト日記・1行日記は画像を持たない
+    if (row.imageEnc) check(row.imageEnc, row.keyVersion, aad('diary.image', row.id));
   }
 
   const userRows = await db
