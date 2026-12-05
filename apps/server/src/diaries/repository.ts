@@ -12,10 +12,14 @@ import {
 } from '@diary/shared';
 import type { AppDeps } from '../app.ts';
 import { aad } from '../platform/crypto.ts';
+import type { Db } from '../platform/db/client.ts';
 import { diaries } from '../platform/db/schema.ts';
+import { errors } from '../platform/errors.ts';
 
 type Deps = Pick<AppDeps, 'db' | 'cipher' | 'now'>;
 export type DiaryRow = typeof diaries.$inferSelect;
+/** トランザクション内の DB(Db と同じ select・update を持つ) */
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 export type { DiaryContent };
 
 /** 保存する内容と画像の組。絵日記だけが画像を持つことを型で表す(research.md §2) */
@@ -126,15 +130,46 @@ export async function findDiary(deps: Pick<AppDeps, 'db'>, userId: string, date:
 }
 
 /**
+ * 本人の日記の行をロック(SELECT … FOR UPDATE)して、トランザクションの中で fn を実行する。
+ * 編集と登録・解除はどちらも「読む → 変える → 同じ行の暗号文を封印し直す」ため、ここで直列にして、
+ * 編集で印が消えたり、登録で編集が消えたりしないようにする(research.md §4、plan.md T10)。
+ * 行がなければ fn を呼ばずに notFound を投げる
+ */
+export async function withLockedDiary<T>(
+  deps: Pick<AppDeps, 'db'>,
+  userId: string,
+  date: string,
+  fn: (tx: Tx, row: DiaryRow) => Promise<T>,
+): Promise<T> {
+  return deps.db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(diaries)
+      .where(and(eq(diaries.userId, userId), eq(diaries.diaryDate, date)))
+      .for('update');
+    if (!row) throw errors.notFound();
+    return fn(tx, row);
+  });
+}
+
+/**
  * 内容と画像を同じ鍵のバージョンで暗号化し直して更新する。key_version は内容と画像で共有するため、
  * 絵日記のまま画像を変えない場合も、呼び出し側が既存の画像(readImage)を渡す。
- * 画像のないスタイルでは同じ UPDATE で image_enc を NULL にする(画像の削除)
+ * 画像のないスタイルでは同じ UPDATE で image_enc を NULL にする(画像の削除)。
+ * updated_at は編集(touchUpdatedAt: true)だけで更新する。登録・解除(false)では更新しない。
+ * updated_at は絵日記の imageUrl の ?v= としてフォロワーにも渡るため、更新すると操作の時刻が分かってしまう(FR-007、plan.md T3)
  */
-export async function updateDiary(deps: Deps, row: DiaryRow, entry: DiaryEntry, favorite: boolean): Promise<DiaryRow> {
+export async function updateDiary(
+  deps: Deps,
+  row: DiaryRow,
+  entry: DiaryEntry,
+  favorite: boolean,
+  options: { touchUpdatedAt: boolean; tx?: Tx },
+): Promise<DiaryRow> {
   const sealed = seal(deps, row.id, entry, favorite);
-  const [updated] = await deps.db
+  const [updated] = await (options.tx ?? deps.db)
     .update(diaries)
-    .set({ ...sealed, updatedAt: deps.now() })
+    .set(options.touchUpdatedAt ? { ...sealed, updatedAt: deps.now() } : sealed)
     .where(eq(diaries.id, row.id))
     .returning();
   if (!updated) throw new Error('絵日記を更新できませんでした');

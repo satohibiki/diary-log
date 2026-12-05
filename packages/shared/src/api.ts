@@ -30,6 +30,9 @@ export type Diary = { date: string; body: string; author: UserSummary; favorite:
   | { style: 'line'; weather: Weather | null; imageUrl: null }
 );
 
+/** PUT /me/diaries/:date/favorite の応答(010) */
+export type FavoriteState = { favorite: boolean };
+
 export type DiaryPage = { items: Diary[]; nextCursor: string | null };
 
 export type FollowList = { approved: UserSummary[]; pending: UserSummary[] };

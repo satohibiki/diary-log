@@ -1,7 +1,7 @@
 // 絵日記のエンドポイントと画像の配信。閲覧はすべて canViewDiaries を経由する
 import { and, asc, eq, gte, lt } from 'drizzle-orm';
 import { bodyLimit } from 'hono/body-limit';
-import { diaryDateSchema, handleSchema, monthSchema, type UserSummary } from '@diary/shared';
+import { diaryDateSchema, favoriteBodySchema, handleSchema, monthSchema, type FavoriteState, type UserSummary } from '@diary/shared';
 import type { ApiApp, AppDeps } from '../app.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { diaries } from '../platform/db/schema.ts';
@@ -10,7 +10,7 @@ import { parse } from '../platform/validation.ts';
 import { findUserByHandle, findUserById, type UserRow } from '../profile/account.ts';
 import { canViewDiaries } from '../social/view-policy.ts';
 import { findDiary, readStored, readImage, toDiary } from './repository.ts';
-import { createDiaryFromForm, removeDiary, updateDiaryFromForm } from './service.ts';
+import { createDiaryFromForm, removeDiary, setFavorite, updateDiaryFromForm } from './service.ts';
 
 export const summaryOf = (user: UserRow): UserSummary => ({
   handle: user.handle,
@@ -75,6 +75,19 @@ export function diaryRoutes(api: ApiApp, deps: AppDeps): void {
     const row = await updateDiaryFromForm(deps, userId, date.data, await c.req.parseBody());
     const owner = await findUserById(deps, userId);
     return c.json(toDiary(row, readStored(deps, row), summaryOf(owner)));
+  });
+
+  /**
+   * 010: お気に入りの登録・解除。セッションの本人の日記だけを対象にし、:handle を受け取らない(FR-003a)。
+   * 判定の順序: 本文の検証(422)→ 日付の検証(404)→ 本人の行(404)。印の値で状態コード・ヘッダーを変えない(research.md §7)
+   */
+  api.put('/me/diaries/:date/favorite', full, async (c) => {
+    const body = favoriteBodySchema.safeParse(await c.req.json().catch(() => undefined));
+    if (!body.success) throw errors.validation([{ field: 'favorite', code: 'invalid' }]);
+    const date = diaryDateSchema.safeParse(c.req.param('date'));
+    if (!date.success) throw errors.notFound();
+    const favorite = await setFavorite(deps, c.get('session').userId, date.data, body.data.favorite);
+    return c.json({ favorite } satisfies FavoriteState);
   });
 
   api.delete('/me/diaries/:date', full, async (c) => {

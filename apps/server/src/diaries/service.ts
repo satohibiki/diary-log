@@ -12,7 +12,7 @@ import { isUniqueViolation } from '../platform/db/errors.ts';
 import { errors, type FieldError } from '../platform/errors.ts';
 import { processImage } from '../platform/images.ts';
 import { toFieldErrors } from '../platform/validation.ts';
-import { deleteDiary, findDiary, insertDiary, readImage, readStored, updateDiary, type DiaryEntry, type DiaryRow } from './repository.ts';
+import { deleteDiary, findDiary, insertDiary, readImage, readStored, updateDiary, withLockedDiary, type DiaryEntry, type DiaryRow } from './repository.ts';
 
 /** 世界で最も早い時刻帯(UTC+14)の今日。これより後の日付は未来とみなす(FR-012) */
 export function latestAllowedDate(now: Date): string {
@@ -87,30 +87,65 @@ export async function createDiaryFromForm(deps: AppDeps, userId: string, form: F
   }
 }
 
+/** 画像の処理の結果。ロックの前に処理しても、エラーの順序(404 → 検証 → 画像)を変えないように、失敗は値として持ち回る */
+type ProcessedImage = { image: Buffer } | { error: unknown };
+
+async function prepareImage(form: Form): Promise<ProcessedImage | null> {
+  const file = imageFile(form);
+  if (!file || textField(form, 'style') !== 'picture') return null;
+  try {
+    return { image: await processImage(Buffer.from(await file.arrayBuffer()), 'diary') };
+  } catch (error) {
+    return { error };
+  }
+}
+
 /**
  * 日記を更新する。変更後のスタイルの規則で検証する(FR-015)。
  * 保存済みの画像が消える変更(絵日記 → テキスト日記・1行日記)は discardImage=true を必須にし、同じ UPDATE で
- * image_enc を NULL にする(FR-015a、research.md §7)。422 のときは何も書き込まない
+ * image_enc を NULL にする(FR-015a、research.md §7)。422 のときは何も書き込まない。
+ * 読み込み・検証・書き込みは行ロックの中で行い、登録・解除との競合で保存済みの印を失わない(research.md §4)。
+ * 重い画像の処理(processImage)はロックの前に済ませる
  */
 export async function updateDiaryFromForm(deps: AppDeps, userId: string, date: string, form: Form): Promise<DiaryRow> {
-  const row = await findDiary(deps, userId, date);
-  if (!row) throw errors.notFound();
-  const fieldErrors: FieldError[] = [];
-  const content = validateStyledContent(form, fieldErrors);
-  const file = imageFile(form);
-  const hasSavedImage = row.imageEnc !== null;
-  if (content?.style === 'picture' && !file && !hasSavedImage) fieldErrors.push({ field: 'image', code: 'required' });
-  if (content && content.style !== 'picture' && hasSavedImage && textField(form, 'discardImage') !== 'true') {
-    fieldErrors.push({ field: 'image', code: 'discard_required' });
-  }
-  if (fieldErrors.length > 0 || !content) throw errors.validation(fieldErrors);
+  const prepared = await prepareImage(form);
+  return withLockedDiary(deps, userId, date, async (tx, row) => {
+    const fieldErrors: FieldError[] = [];
+    const content = validateStyledContent(form, fieldErrors);
+    const file = imageFile(form);
+    const hasSavedImage = row.imageEnc !== null;
+    if (content?.style === 'picture' && !file && !hasSavedImage) fieldErrors.push({ field: 'image', code: 'required' });
+    if (content && content.style !== 'picture' && hasSavedImage && textField(form, 'discardImage') !== 'true') {
+      fieldErrors.push({ field: 'image', code: 'discard_required' });
+    }
+    if (fieldErrors.length > 0 || !content) throw errors.validation(fieldErrors);
 
-  // 編集は保存済みの印を引き継ぐ(FR-008)
-  const { favorite } = readStored(deps, row);
-  if (content.style !== 'picture') return updateDiary(deps, row, { content, image: null }, favorite);
-  // 画像を変えない場合も、既存の画像を復号して同じ鍵のバージョンで暗号化し直す(key_version を共有するため。監査 M1)
-  const image = file ? await processImage(Buffer.from(await file.arrayBuffer()), 'diary') : readImage(deps, row);
-  return updateDiary(deps, row, { content, image }, favorite);
+    // 編集は保存済みの印を引き継ぐ(FR-008)。updated_at は編集で更新する
+    const { favorite } = readStored(deps, row);
+    const options = { touchUpdatedAt: true, tx };
+    if (content.style !== 'picture') return updateDiary(deps, row, { content, image: null }, favorite, options);
+    // 画像を変えない場合も、既存の画像を復号して同じ鍵のバージョンで暗号化し直す(key_version を共有するため。監査 M1)
+    if (file && !prepared) throw new Error('画像を処理していません');
+    if (prepared && 'error' in prepared) throw prepared.error;
+    const image = prepared ? prepared.image : readImage(deps, row);
+    return updateDiary(deps, row, { content, image }, favorite, options);
+  });
+}
+
+/**
+ * お気に入りを登録・解除する。状態が同じなら書き込まず、その状態を返す(冪等)。
+ * 変わるときは内容と画像を現在の鍵で封印し直すが、updated_at は更新しない(FR-007、plan.md T3)
+ */
+export async function setFavorite(deps: AppDeps, userId: string, date: string, favorite: boolean): Promise<boolean> {
+  return withLockedDiary(deps, userId, date, async (tx, row) => {
+    const stored = readStored(deps, row);
+    if (stored.favorite === favorite) return favorite;
+    const { content } = stored;
+    const entry: DiaryEntry =
+      content.style === 'picture' ? { content, image: readImage(deps, row) } : { content, image: null };
+    await updateDiary(deps, row, entry, favorite, { touchUpdatedAt: false, tx });
+    return favorite;
+  });
 }
 
 export async function removeDiary(deps: AppDeps, userId: string, date: string): Promise<void> {

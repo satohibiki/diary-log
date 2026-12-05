@@ -69,7 +69,7 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T007 [US1] 登録・解除の結合テストを新しいファイル `apps/server/tests/integration/favorites.test.ts` に書き、`apps/server/tests/integration/log-safety.test.ts` と `apps/server/tests/integration/security-headers.test.ts` にケースを追加して、失敗を確かめる(contracts/api.md の `PUT …/favorite`、research.md §4・§7、plan.md T3・T6・T9・T10・T13・T15)。
+- [x] T007 [US1] 登録・解除の結合テストを新しいファイル `apps/server/tests/integration/favorites.test.ts` に書き、`apps/server/tests/integration/log-safety.test.ts` と `apps/server/tests/integration/security-headers.test.ts` にケースを追加して、失敗を確かめる(contracts/api.md の `PUT …/favorite`、research.md §4・§7、plan.md T3・T6・T9・T10・T13・T15)。
   - `PUT /api/v1/me/diaries/:date/favorite` に `{ favorite: true }` → 200 `{ favorite: true }`。`GET /users/:handle/diaries/:date` の `favorite` が `true`。`false` で解除 → `false`(US1-1〜3)
   - 冪等: 登録済みを登録・未登録を解除しても 200 で結果の状態。そのとき `updated_at`・`content_enc` が変わらない
   - 状態が変わったとき(登録・解除の両方)、`content_enc` は封印し直されて変わるが、**`updated_at` は変わらない**。絵日記の `imageUrl`(`?v=` を含む)が、登録・解除の前後で `GET /users/:handle/diaries/:date` の応答上も同じ(T3、監査 H1、FR-007)。比較のため、編集では `updated_at` と `imageUrl` が変わることも確かめる。絵日記の画像のバイト列(閲覧用の画像のエンドポイント)と本文・天気・スタイルは元と同じ。3スタイルすべてで登録できる(US1-7)
@@ -81,17 +81,17 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
   - 競合: 同じ日記に対して「編集」と「登録」を `Promise.all` で同時に送ることを 20 回繰り返し、毎回、編集の本文と登録の印の両方が残っている(T10、research.md §4)
   - 同時の登録と解除: 同じ日記に `{ favorite: true }` と `{ favorite: false }` を `Promise.all` で同時に送ることを 20 回繰り返し、毎回どちらも 200(エラーにならない)、最終状態(`GET` の `favorite`)が `true` か `false` のどちらかで、本文・天気・スタイル・画像のバイト列が元と同じ(spec の Edge Cases「最後の操作の結果になる」、監査 L1)
   - `log-safety.test.ts`: 登録・解除(成功・422・404)で、ログに本文・印の値(`"favorite"` の文字列)が出ない(T13)
-- [ ] T008 [P] [US1] 画面の単体テストを新しいファイル `apps/web/tests/favorite-toggle.test.tsx` に書き、`apps/web/tests/diary-view.test.tsx` に追加して、失敗を確かめる(contracts/ui.md の `FavoriteToggle`・`FavoriteStar`)。
+- [x] T008 [P] [US1] 画面の単体テストを新しいファイル `apps/web/tests/favorite-toggle.test.tsx` に書き、`apps/web/tests/diary-view.test.tsx` に追加して、失敗を確かめる(contracts/ui.md の `FavoriteToggle`・`FavoriteStar`)。
   - 本人の日記では `aria-pressed` のボタン(名前「お気に入り」)が出る。他人の日記では出ない(US1-6)
   - 押すと `PUT /api/v1/me/diaries/<日付>/favorite` に `{ favorite: true }` を送り、送信中は無効。成功の応答の後に `aria-pressed="true"`・「★ お気に入り」と見出しの星マーク(`role="img"`、名前「お気に入り」)になる
   - 失敗(`ApiError` の 500、通信の切断)では表示が変わらず、エラーが表示される(楽観的な更新をしない。US1-5)
   - `me.visibility === 'public'` のときだけ注意書き「公開中は、承認済みのフォロワーにもお気に入りの星マークが表示されます。」があり、ボタンの `aria-describedby` で結ばれている(FR-013b、US1-8)
   - `favorite: false` の日記では星マークの要素が描画されない
-- [ ] T009 [US1] E2E を新しいファイル `e2e/diary-favorites.spec.ts` に書き、失敗を確かめる: 自分の日記をキーボードだけ(Tab・Enter / Space)で登録し、再読み込みしても登録済み、解除できる。オフラインで押すと失敗が表示され表示が変わらない(US1-1〜5、SC-001、SC-007)
+- [x] T009 [US1] E2E を新しいファイル `e2e/diary-favorites.spec.ts` に書き、失敗を確かめる: 自分の日記をキーボードだけ(Tab・Enter / Space)で登録し、再読み込みしても登録済み、解除できる。オフラインで押すと失敗が表示され表示が変わらない(US1-1〜5、SC-001、SC-007)
 
 ### Implementation for User Story 1
 
-- [ ] T010 [US1] サーバーの登録・解除を実装し T007 を通す。`apps/server/src/diaries/repository.ts` に `withLockedDiary`(`deps.db.transaction` と `.for('update')`、行がなければ `errors.notFound()`)を加え、`updateDiary` がトランザクションと `{ touchUpdatedAt }` を受け取れるようにする(編集は `true`、登録・解除は `false`。research.md §4)。`apps/server/src/diaries/service.ts` に `setFavorite(deps, userId, date, favorite)`(状態が同じなら書き込まない。絵日記は `readImage` の結果を渡して封印し直す)を加え、`updateDiaryFromForm` を `withLockedDiary` の中で読み込み・検証・書き込みするように変える(画像の `processImage` はロックの前)。`apps/server/src/diaries/routes.ts` に `PUT /me/diaries/:date/favorite`(本文の検証 → 日付の検証 → 本人の行、の順。research.md §7)を加える
+- [x] T010 [US1] サーバーの登録・解除を実装し T007 を通す。`apps/server/src/diaries/repository.ts` に `withLockedDiary`(`deps.db.transaction` と `.for('update')`、行がなければ `errors.notFound()`)を加え、`updateDiary` がトランザクションと `{ touchUpdatedAt }` を受け取れるようにする(編集は `true`、登録・解除は `false`。research.md §4)。`apps/server/src/diaries/service.ts` に `setFavorite(deps, userId, date, favorite)`(状態が同じなら書き込まない。絵日記は `readImage` の結果を渡して封印し直す)を加え、`updateDiaryFromForm` を `withLockedDiary` の中で読み込み・検証・書き込みするように変える(画像の `processImage` はロックの前)。`apps/server/src/diaries/routes.ts` に `PUT /me/diaries/:date/favorite`(本文の検証 → 日付の検証 → 本人の行、の順。research.md §7)を加える
 - [ ] T011 [US1] Web の部品を実装し T008・T009 を通す。新しいファイル `apps/web/src/features/diary/FavoriteStar.tsx`・`apps/web/src/features/diary/FavoriteToggle.tsx` を作り、`apps/web/src/features/diary/DiaryView.tsx` の `DiaryCard` の見出しに `FavoriteStar`、本人の操作の行に `FavoriteToggle` を置く(成功時に閲覧画面の `diary` の `favorite` を更新)。`apps/web/src/styles.css` に星と切り替えボタンのスタイル(360px で横スクロールなし)を加える
 
 **Checkpoint**: US1 が単独で動く(MVP)
