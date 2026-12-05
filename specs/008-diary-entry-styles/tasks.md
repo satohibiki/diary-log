@@ -200,39 +200,39 @@ description: "日記スタイルの切り替えの実装タスク"
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T027 [P] [US4] 共有の内容のテストを `apps/web/tests/share-content.test.ts` に追加し、失敗を確かめる(data-model.md の「共有の内容」)。
+- [X] T027 [P] [US4] 共有の内容のテストを `apps/web/tests/share-content.test.ts` に追加し、失敗を確かめる(data-model.md の「共有の内容」)。
   - `buildShareText({ date, weather: null, body })` は `2026年12月5日(土)\n\n{body}` のように天気の行を含まない。天気があるときは従来どおり
   - `layoutPage(lineCount, { picture: false })` の高さは、絵の枠の高さ(`PAGE.pictureHeight` と枠の線)を含まない。`picture: true` は従来と同じ値(既存のテストの期待値を変えない)
   - `ShareFields` の型が `author`・`imageUrl` を受け付けないことは従来どおり
-- [ ] T028 [P] [US4] `apps/web/tests/web-share.test.ts` に、`shareContent({ format: 'text', text })` が `navigator.share` を `{ text }` だけで呼び、`files`・`title`・`url` のキーを含まないケースと、`canShare({ text })` が `false` なら `UnsupportedShareError` のケースを追加し、失敗を確かめる
-- [ ] T029 [P] [US4] `apps/web/tests/share-dialog.test.tsx` に次を追加し、失敗を確かめる(contracts/editor-ui.md §5、FR-018)。
+- [X] T028 [P] [US4] `apps/web/tests/web-share.test.ts` に、`shareContent({ format: 'text', text })` が `navigator.share` を `{ text }` だけで呼び、`files`・`title`・`url` のキーを含まないケースと、`canShare({ text })` が `false` なら `UnsupportedShareError` のケースを追加し、失敗を確かめる
+- [X] T029 [P] [US4] `apps/web/tests/share-dialog.test.tsx` に次を追加し、失敗を確かめる(contracts/editor-ui.md §5、FR-018)。
   - `text`・`line` の日記では、形式が「1枚の画像」と「テキスト」の2つで、「画像とテキスト」がない(US4-1)
   - 「1枚の画像」を選んでも画像のエンドポイント(`apiBlob('/me/diaries/<date>/image')`)を呼ばない。`renderPageImage` に `image` を渡さない
   - 「テキスト」を選ぶと、テキストのプレビューだけが出て画像のプレビューがない。確定で `shareContent` が `{ format: 'text', text }` で呼ばれる。天気のない1行日記のテキストに「天気」の行がない
   - 絵日記の形式と流れは従来どおり(既存のテストを変えない)
-- [ ] T030 [P] [US4] `apps/web/tests/diary-view.test.tsx` の、画像のない日記で「共有する」を表示しないケース(T006)を、表示するケースに置き換え、失敗を確かめる。変更の理由(US4 の実装により、T006 の暫定の振る舞いを仕様どおりにする)をコミットメッセージに書く(憲章 V)
-- [ ] T031 [P] [US4] エクスポートの結合テストを `apps/server/tests/integration/export.test.ts` に追加し、失敗を確かめる(contracts/export-format.md)。
+- [X] T030 [P] [US4] `apps/web/tests/diary-view.test.tsx` の、画像のない日記で「共有する」を表示しないケース(T006)を、表示するケースに置き換え、失敗を確かめる。変更の理由(US4 の実装により、T006 の暫定の振る舞いを仕様どおりにする)をコミットメッセージに書く(憲章 V)
+- [X] T031 [P] [US4] エクスポートの結合テストを `apps/server/tests/integration/export.test.ts` に追加し、失敗を確かめる(contracts/export-format.md)。
   - manifest が `schemaVersion: 2`。各日記に `style`。`picture` だけが `image` を持ち、ZIP の `images/` に画像があるのは絵日記の日付だけ
   - 天気のない1行日記は `weather` のキーを持たない
   - 画像の削除の後(US5)に画像が含まれないことは T048 で確かめる
   - `apps/server/tests/integration/diary-style-migration.test.ts` に、`0002` の適用前に入れた旧形式の絵日記2件が、エクスポートで `style: 'picture'`・元と同じ `body`・`weather`・画像のバイト列で含まれるケースを追加する(SC-003)
-- [ ] T032 [P] [US4] インポートのテストを `apps/web/tests/import.test.ts` に追加し、失敗を確かめる(contracts/export-format.md の「インポート」、FR-014)。
+- [X] T032 [P] [US4] インポートのテストを `apps/web/tests/import.test.ts` に追加し、失敗を確かめる(contracts/export-format.md の「インポート」、FR-014)。
   - schemaVersion 1 の ZIP: すべて `style=picture` で、画像付きの作成要求になる(US4-4)
   - schemaVersion 2 の ZIP(3スタイル): `text`・`line` の要求に `image` がなく、天気のない `line` に `weather` がない。`picture` は画像付き(US4-3)
   - schemaVersion 2 の不一致の日記(`line` に `image`、`line` の改行、`line` の51文字、`text` の天気なし、`picture` の画像なし、未知の `style`)は要求を送らず、`failed` に日付と contracts/export-format.md の理由が入る。ほかの日記の取り込みは続く(US4-5)
   - schemaVersion 3、`diaries` が配列でないファイルは、従来どおり何も取り込まずにエラー
-- [ ] T033 [US4] 共有とエクスポート・インポートの E2E のケースを `e2e/diary-styles.spec.ts` に追加し、失敗を確かめる。
+- [X] T033 [US4] 共有とエクスポート・インポートの E2E のケースを `e2e/diary-styles.spec.ts` に追加し、失敗を確かめる。
   - 自分のテキスト日記の共有で「1枚の画像」と「テキスト」だけが表示される。「1枚の画像」の JPEG に、006 と同じく APP0 と `ICC_PROFILE` の APP2 以外の APPn と COM がない。`navigator.share` のスタブに渡ったテキストに ID・ニックネーム・URL がない(US4-1、US4-2)
   - 3スタイルの日記をエクスポートし、別のアカウントでインポートすると、各日記のスタイル・日付・天気・文章・画像(絵日記のみ)が一致する(US4-3、SC-004)
   - `e2e/fixtures` に置く schemaVersion 1 の ZIP(既存の形式で作ったもの)をインポートすると、すべて絵日記として取り込まれる(US4-4)
 
 ### Implementation for User Story 4
 
-- [ ] T034 [US4] `apps/web/src/features/share/share-content.ts` の `ShareFields` の `weather` を `Weather | null` にし、`buildShareText` と `layoutPage(lineCount, { picture })` を変更して T027 を通す
-- [ ] T035 [US4] `apps/web/src/features/share/render.ts` の `renderPageImage` の `image` を任意にし、ない場合は絵の枠を描かず、`layoutPage` に `picture: false` を渡す。天気が `null` なら天気欄の値を描かない(「天気」の見出しは描く)。ニックネーム・ID・URL を描かないことは従来どおり
-- [ ] T036 [US4] `apps/web/src/features/share/web-share.ts` に形式 `text`(`{ format: 'text'; text: string }`、ファイルなし)を加え、T028 を通す。`navigator.share` の直前に `canShare` を確かめ、前に `await` を置かないことは従来どおり
-- [ ] T037 [US4] `apps/web/src/features/share/ShareDialog.tsx` の引数を `Diary` 全体に戻し、`diary.style` で形式の一覧を変える。画像のない日記では画像を取得せず、「テキスト」のプレビューはテキストだけにする。T029 を通す
-- [ ] T038 [US4] `apps/web/src/features/diary/DiaryView.tsx` で、自分の日記ならスタイルにかかわらず「共有する」を表示し、T030 を通す
+- [X] T034 [US4] `apps/web/src/features/share/share-content.ts` の `ShareFields` の `weather` を `Weather | null` にし、`buildShareText` と `layoutPage(lineCount, { picture })` を変更して T027 を通す
+- [X] T035 [US4] `apps/web/src/features/share/render.ts` の `renderPageImage` の `image` を任意にし、ない場合は絵の枠を描かず、`layoutPage` に `picture: false` を渡す。天気が `null` なら天気欄の値を描かない(「天気」の見出しは描く)。ニックネーム・ID・URL を描かないことは従来どおり
+- [X] T036 [US4] `apps/web/src/features/share/web-share.ts` に形式 `text`(`{ format: 'text'; text: string }`、ファイルなし)を加え、T028 を通す。`navigator.share` の直前に `canShare` を確かめ、前に `await` を置かないことは従来どおり
+- [X] T037 [US4] `apps/web/src/features/share/ShareDialog.tsx` の引数を `Diary` 全体に戻し、`diary.style` で形式の一覧を変える。画像のない日記では画像を取得せず、「テキスト」のプレビューはテキストだけにする。T029 を通す
+- [X] T038 [US4] `apps/web/src/features/diary/DiaryView.tsx` で、自分の日記ならスタイルにかかわらず「共有する」を表示し、T030 を通す
 - [ ] T039 [US4] `apps/server/src/diaries/export.ts` を schemaVersion 2 にし、T031 を通す。画像は `picture` のときだけ ZIP に入れ、`readImage` を呼ぶ。1件ずつ読み込んでメモリの使用量を抑える方式は変えない
 - [ ] T040 [US4] 公開仕様 `docs/export-format.md` を contracts/export-format.md の内容で schemaVersion 2 に改訂する。schemaVersion 1 の形式の説明と、取り込み時に絵日記として扱うことを残す(文書のみ。TDD の対象外)
 - [ ] T041 [US4] `apps/web/src/features/profile/import.ts` を、schemaVersion 1 と 2 を受け付け、日記ごとに `diaryContentSchema` と `STYLE_RULES` で検証して取り込むように変え、T032 を通す。manifest の構造(配列、`date`、画像のパスの正規表現、件数の上限 20,000)の検証とファイルの大きさの上限は変えない。不一致の理由の文言は contracts/export-format.md のとおり

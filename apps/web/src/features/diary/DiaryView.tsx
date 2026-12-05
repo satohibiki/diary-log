@@ -78,21 +78,19 @@ export function DiaryView() {
           <button type="button" disabled={remove.pending} onClick={() => void remove.run()}>
             削除する
           </button>{' '}
-          {/* 006: 共有は自分の絵日記だけ(FR-002、FR-003)。008: 画像のない日記は US4(T038)まで出さない */}
-          {diary.style === 'picture' && (
-            <button
-              ref={shareButtonRef}
-              type="button"
-              onClick={() => {
-                setSharing(true);
-              }}
-            >
-              共有する
-            </button>
-          )}
+          {/* 006: 共有は自分の日記だけ(FR-002、FR-003)。008: スタイルにかかわらず共有できる(FR-018) */}
+          <button
+            ref={shareButtonRef}
+            type="button"
+            onClick={() => {
+              setSharing(true);
+            }}
+          >
+            共有する
+          </button>
         </p>
       )}
-      {sharing && diary?.author.handle === me.handle && diary.style === 'picture' && (
+      {sharing && diary?.author.handle === me.handle && (
         <ShareDialog
           diary={diary}
           onClose={() => {
