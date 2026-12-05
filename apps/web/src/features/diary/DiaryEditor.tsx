@@ -1,6 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
-import { BODY_MAX, graphemeLength, IMAGE_MAX_BYTES, WEATHERS, type Diary, type Weather } from '@diary/shared';
+import {
+  graphemeLength,
+  hasLineBreak,
+  IMAGE_MAX_BYTES,
+  STYLE_RULES,
+  WEATHERS,
+  type Diary,
+  type DiaryStyle,
+  type Weather,
+} from '@diary/shared';
 import { DiaryPage } from '../../components/DiaryPage.tsx';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { useMe } from '../../components/RequireAuth.tsx';
@@ -19,9 +28,15 @@ import {
 } from '../../lib/draft-store.ts';
 import { UserFacingError } from '../../lib/errors.ts';
 import { ruledHeight } from '../../lib/ruled-lines.ts';
+import { STYLE_LABELS } from '../../lib/styles.ts';
 import { WEATHER_LABELS } from '../../lib/weather.ts';
+import { StyleTabs, styleTabId } from './StyleTabs.tsx';
 
 const DRAFT_DELAY_MS = 500;
+const PANEL_ID = 'diary-style-panel';
+
+/** 1行日記に入れる文字列から改行を除く(貼り付け・ドロップ。Edge Cases) */
+const stripLineBreaks = (value: string) => value.replace(/\r\n|\r|\n/g, '');
 
 /** 新しく書く記入画面。URL が変わるたびに作り直し、URL の日付で開き直す(003 research §5) */
 export function NewDiaryEditor() {
@@ -41,10 +56,15 @@ export function DiaryEditor() {
   // 開く日付は URL だけで決め、書きかけの日付で置き換えない(003 FR-001、FR-002)
   const [initialDate] = useState(() => params.date ?? initialDiaryDate(search.get('date'), today));
   const [date, setDate] = useState(initialDate);
+  // 008: 選ばれているスタイル。タブの切り替えは style だけを変え、文章・天気・画像に触れない(FR-004)
+  const [style, setStyle] = useState<DiaryStyle>('picture');
   const [body, setBody] = useState('');
   const [weather, setWeather] = useState<Weather | ''>('');
   const [image, setImage] = useState<Blob | null>(null);
+  // 編集時の保存済みの画像。ほかのタブを選んでも保持し、絵日記に戻すと表示する(US5-5)
   const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null);
+  // 編集時の保存済みのスタイル。画像の削除の確認の要否に使う(FR-015a)
+  const [savedStyle, setSavedStyle] = useState<DiaryStyle | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
@@ -66,10 +86,15 @@ export function DiaryEditor() {
         const diary = await api<Diary>(`/users/${me.handle}/diaries/${slot}`);
         if (!state.active) return;
         setExistingImageUrl(diary.imageUrl);
+        setSavedStyle(diary.style);
+        // 保存されたスタイルのタブで開く。書きかけがあれば下で書きかけのスタイルに置き換える(FR-015)
+        setStyle(diary.style);
         setBody(diary.body);
-        setWeather(diary.weather);
+        setWeather(diary.weather ?? '');
       }
       if (draft && state.active) {
+        // 書きかけのスタイルで開く(FR-002)
+        setStyle(draft.style);
         setBody(draft.body);
         setWeather(draft.weather as Weather | '');
         setImage(draft.image);
@@ -90,7 +115,7 @@ export function DiaryEditor() {
   useEffect(() => {
     if (!loaded) return;
     const timer = setTimeout(() => {
-      const draft = { date, body, weather, image };
+      const draft = { date, style, body, weather, image };
       (editing
         ? saveDraft(me.handle, slot, draft)
         : saveNewDraft(me.handle, draft).then(async () => {
@@ -103,7 +128,7 @@ export function DiaryEditor() {
     return () => {
       clearTimeout(timer);
     };
-  }, [loaded, editing, me.handle, slot, date, body, weather, image]);
+  }, [loaded, editing, me.handle, slot, date, style, body, weather, image]);
 
   const preview = useMemo(() => (image ? URL.createObjectURL(image) : null), [image]);
   useEffect(
@@ -113,7 +138,9 @@ export function DiaryEditor() {
     [preview],
   );
 
-  const remaining = BODY_MAX - graphemeLength(body);
+  const rules = STYLE_RULES[style];
+  const remaining = rules.bodyMax - graphemeLength(body);
+  const lineBreakInLine = !rules.lineBreaks && hasLineBreak(body);
 
   // 文章欄の高さを、文章が収まる罫線の行数に合わせる(最小8行。002 FR-009)
   const bodyRef = useRef<HTMLTextAreaElement>(null);
@@ -123,7 +150,8 @@ export function DiaryEditor() {
     const fit = () => {
       try {
         el.style.height = '0px';
-        el.style.height = `${String(ruledHeight(el.scrollHeight, parseFloat(getComputedStyle(el).lineHeight)))}px`;
+        const gap = parseFloat(getComputedStyle(el).lineHeight);
+        el.style.height = `${String(ruledHeight(el.scrollHeight, gap, style === 'line' ? 1 : undefined))}px`;
       } catch (e) {
         el.style.height = '';
         setError(e);
@@ -134,7 +162,48 @@ export function DiaryEditor() {
     return () => {
       window.removeEventListener('resize', fit);
     };
-  }, [body, loaded]);
+  }, [body, loaded, style]);
+
+  // 1行日記では改行の入力を止め、貼り付け・ドロップの改行は除く(research.md §9)
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el || style !== 'line') return;
+    const onBeforeInput = (event: InputEvent) => {
+      if (event.inputType === 'insertLineBreak' || event.inputType === 'insertParagraph') event.preventDefault();
+      if (event.inputType === 'insertFromDrop' && event.dataTransfer && hasLineBreak(event.dataTransfer.getData('text/plain'))) {
+        event.preventDefault();
+        insertText(el, stripLineBreaks(event.dataTransfer.getData('text/plain')));
+      }
+    };
+    el.addEventListener('beforeinput', onBeforeInput);
+    return () => {
+      el.removeEventListener('beforeinput', onBeforeInput);
+    };
+  }, [style, loaded]);
+
+  /** 選択範囲を text で置き換え、文章の状態に反映する */
+  const insertText = (el: HTMLTextAreaElement, text: string) => {
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    const next = el.value.slice(0, start) + text + el.value.slice(end);
+    setBody(next);
+    requestAnimationFrame(() => {
+      el.setSelectionRange(start + text.length, start + text.length);
+    });
+  };
+
+  const onBodyKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Enter では改行も送信もしない。変換の確定(IME)の Enter は止めない
+    if (style === 'line' && event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault();
+  };
+
+  const onBodyPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (style !== 'line') return;
+    const text = event.clipboardData.getData('text/plain');
+    if (!hasLineBreak(text)) return;
+    event.preventDefault();
+    insertText(event.currentTarget, stripLineBreaks(text));
+  };
 
   // 日付を変えたら、書きかけを変更後の日付へ移す。変更後の日付の書きかけを置き換える前に確かめる(003 FR-005)
   const changeDate = async (next: string) => {
@@ -150,27 +219,45 @@ export function DiaryEditor() {
   };
 
   const submit = async () => {
+    // 保存時の判定(data-model.md の「保存時の判定」)
     const missing: string[] = [];
-    if (!image && !editing) missing.push('絵(画像)');
+    if (style === 'picture' && !image && !(editing && existingImageUrl)) missing.push('絵(画像)');
     if (body.trim() === '') missing.push('文章');
-    if (weather === '') missing.push('天気');
+    if (rules.weather === 'required' && weather === '') missing.push('天気');
     if (missing.length > 0) {
       setError(new UserFacingError(`次の項目を入力してください: ${missing.join('、')}`));
       return;
     }
+    if (lineBreakInLine) {
+      setError(new UserFacingError('1行日記では改行を使えません'));
+      return;
+    }
     if (remaining < 0) {
-      setError(new UserFacingError(`文章は${String(BODY_MAX)}文字までです`));
+      setError(new UserFacingError(`文章は${String(rules.bodyMax)}文字までです(${String(-remaining)}文字多い)`));
       return;
     }
     if (date > today) {
       setError(new UserFacingError('未来の日付は選べません'));
       return;
     }
+    // 保存済みの絵日記を画像のないスタイルで保存するときは、画像の削除を確かめる(FR-015a、US5-2〜US5-4)
+    const discardImage = editing && savedStyle === 'picture' && style !== 'picture';
+    if (
+      discardImage &&
+      !window.confirm(
+        `${STYLE_LABELS[style]}として保存すると、この日の絵(画像)が削除されます。削除した絵は元に戻せません。保存しますか?`,
+      )
+    ) {
+      return;
+    }
+    // 選んでいるスタイルで使う項目だけを送る(FR-005)
     const form = new FormData();
+    form.set('style', style);
     form.set('body', body);
-    form.set('weather', weather);
-    if (image) form.set('image', image, 'image');
+    if (weather !== '') form.set('weather', weather);
+    if (style === 'picture' && image) form.set('image', image, 'image');
     if (!editing) form.set('date', date);
+    if (discardImage) form.set('discardImage', 'true');
     setSaving(true);
     setError(null);
     try {
@@ -210,100 +297,127 @@ export function DiaryEditor() {
           </ul>
         </nav>
       )}
-      <DiaryPage
-        heading={<p className="diary-page__year">{date.slice(0, 4)}年</p>}
-        picture={
-          <>
-            {(preview ?? existingImageUrl) ? (
-              <img src={preview ?? existingImageUrl ?? ''} alt="選んだ絵" />
-            ) : (
-              <p className="diary-page__placeholder">絵を選んでください</p>
-            )}
-            <div className="diary-page__picture-input">
-              <label htmlFor="diary-image">絵(画像)</label>
-              <input
-                id="diary-image"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  if (file.size > IMAGE_MAX_BYTES) {
-                    setError(new UserFacingError('画像は10MB までです'));
-                    e.target.value = '';
-                    return;
-                  }
-                  setImage(file);
-                }}
-              />
-            </div>
-          </>
-        }
-        day={
-          <>
-            <label htmlFor="diary-date" className="visually-hidden">
-              日付
-            </label>
-            <span aria-hidden="true">{formatDiaryDay(date)}</span>
-            <input
-              id="diary-date"
-              type="date"
-              required
-              max={today}
-              value={date}
-              disabled={editing}
-              onClick={(e) => {
-                // 欄のどこを押しても日付の選択を開く(キーボードでは入力欄をそのまま操作できる)
-                e.currentTarget.showPicker();
-              }}
-              onChange={(e) => {
-                changeDate(e.target.value).catch((err: unknown) => {
-                  setError(err);
-                });
-              }}
-            />
-          </>
-        }
-        weather={
-          <fieldset>
-            <legend>天気</legend>
-            {WEATHERS.map((w) => (
-              <label key={w}>
+      <StyleTabs value={style} panelId={PANEL_ID} onChange={setStyle} />
+      <div role="tabpanel" id={PANEL_ID} aria-labelledby={styleTabId(style)}>
+        <DiaryPage
+          heading={<p className="diary-page__year">{date.slice(0, 4)}年</p>}
+          {...(style === 'line' ? { variant: 'line' as const } : {})}
+          picture={
+            style !== 'picture' ? undefined : <>
+              {(preview ?? existingImageUrl) ? (
+                <img src={preview ?? existingImageUrl ?? ''} alt="選んだ絵" />
+              ) : (
+                <p className="diary-page__placeholder">絵を選んでください</p>
+              )}
+              <div className="diary-page__picture-input">
+                <label htmlFor="diary-image">絵(画像)</label>
                 <input
-                  type="radio"
-                  name="weather"
-                  value={w}
-                  checked={weather === w}
-                  onChange={() => {
-                    setWeather(w);
+                  id="diary-image"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    if (file.size > IMAGE_MAX_BYTES) {
+                      setError(new UserFacingError('画像は10MB までです'));
+                      e.target.value = '';
+                      return;
+                    }
+                    setImage(file);
                   }}
                 />
-                {WEATHER_LABELS[w]}
+              </div>
+            </>
+          }
+          day={
+            <>
+              <label htmlFor="diary-date" className="visually-hidden">
+                日付
               </label>
-            ))}
-          </fieldset>
-        }
-        body={
-          <>
-            <label htmlFor="diary-body" className="visually-hidden">
-              文章
-            </label>
-            <textarea
-              id="diary-body"
-              ref={bodyRef}
-              className="ruled-text"
-              value={body}
-              aria-describedby="diary-remaining"
-              onChange={(e) => {
-                setBody(e.target.value);
-              }}
-            />
-          </>
-        }
-      />
+              <span aria-hidden="true">{formatDiaryDay(date)}</span>
+              <input
+                id="diary-date"
+                type="date"
+                required
+                max={today}
+                value={date}
+                disabled={editing}
+                onClick={(e) => {
+                  // 欄のどこを押しても日付の選択を開く(キーボードでは入力欄をそのまま操作できる)
+                  e.currentTarget.showPicker();
+                }}
+                onChange={(e) => {
+                  changeDate(e.target.value).catch((err: unknown) => {
+                    setError(err);
+                  });
+                }}
+              />
+            </>
+          }
+          weather={
+            <fieldset>
+              <legend>天気</legend>
+              {/* 1行日記では天気は任意。選んだ天気を外せるよう「なし」を出す(research.md §10) */}
+              {rules.weather === 'optional' && (
+                <label>
+                  <input
+                    type="radio"
+                    name="weather"
+                    value=""
+                    checked={weather === ''}
+                    onChange={() => {
+                      setWeather('');
+                    }}
+                  />
+                  なし
+                </label>
+              )}
+              {WEATHERS.map((w) => (
+                <label key={w}>
+                  <input
+                    type="radio"
+                    name="weather"
+                    value={w}
+                    checked={weather === w}
+                    onChange={() => {
+                      setWeather(w);
+                    }}
+                  />
+                  {WEATHER_LABELS[w]}
+                </label>
+              ))}
+            </fieldset>
+          }
+          body={
+            <>
+              <label htmlFor="diary-body" className="visually-hidden">
+                文章
+              </label>
+              <textarea
+                id="diary-body"
+                ref={bodyRef}
+                className="ruled-text"
+                value={body}
+                {...(style === 'line' ? { rows: 1 } : {})}
+                aria-describedby={lineBreakInLine ? 'diary-remaining diary-line-break' : 'diary-remaining'}
+                onChange={(e) => {
+                  setBody(e.target.value);
+                }}
+                onKeyDown={onBodyKeyDown}
+                onPaste={onBodyPaste}
+              />
+            </>
+          }
+        />
+      </div>
       <p id="diary-remaining" aria-live="polite" className={remaining < 0 ? 'error' : undefined}>
-        残り {remaining} 文字
+        {remaining < 0 ? `${String(-remaining)} 文字多い` : `残り ${String(remaining)} 文字`}
       </p>
+      {lineBreakInLine && (
+        <p id="diary-line-break" className="error">
+          {STYLE_LABELS.line}では改行を使えません
+        </p>
+      )}
 
       <p>
         <button type="submit" className="primary" disabled={saving || !loaded}>

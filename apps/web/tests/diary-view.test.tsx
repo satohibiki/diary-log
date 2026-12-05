@@ -14,6 +14,7 @@ afterEach(() => {
 
 const diary: Diary = {
   date: '2026-11-08',
+  style: 'picture',
   body: 'いちぎょうめ\n<b>にぎょうめ</b>',
   weather: 'sunny',
   imageUrl: '/api/v1/users/alice/diaries/2026-11-08/image?v=1',
@@ -57,6 +58,49 @@ describe('DiaryCard', () => {
   });
 });
 
+// 008: スタイルごとの表示(contracts/editor-ui.md §4、FR-011、FR-017)
+describe('DiaryCard styles', () => {
+  const author = diary.author;
+  const text: Diary = { date: '2026-11-09', style: 'text', body: 'てきすと\n<b>x</b>', weather: 'rainy', imageUrl: null, author };
+  const line: Diary = { date: '2026-11-10', style: 'line', body: 'いちぎょう <b>x</b>', weather: 'cloudy', imageUrl: null, author };
+  const lineNoWeather: Diary = { ...line, weather: null };
+
+  it('keeps the picture diary as before', () => {
+    const { container } = render(<DiaryCard diary={diary} />);
+    expect(container.querySelector('figure.diary-page__picture img')).not.toBeNull();
+  });
+
+  it('shows a text diary without a picture frame, with the date, weather and ruled body', () => {
+    const { container } = render(<DiaryCard diary={text} />);
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('figure')).toBeNull();
+    expect(container.querySelector('.diary-page__day')?.textContent).toBe('11月 9日(月)');
+    expect(container.querySelector('.diary-page__weather')?.textContent).toContain('雨');
+    const body = screen.getByLabelText('文章');
+    expect(body.classList.contains('ruled-text')).toBe(true);
+    expect(body.textContent).toBe('てきすと\n<b>x</b>');
+    expect(body.querySelector('b')).toBeNull();
+  });
+
+  it('shows a one line diary with the weather when it has one', () => {
+    const { container } = render(<DiaryCard diary={line} />);
+    expect(container.querySelector('article.diary-page--line')).not.toBeNull();
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.querySelector('.diary-page__weather')?.textContent).toContain('くもり');
+    expect(container.querySelector('.diary-page__weather [aria-hidden="true"]')?.textContent).toBe('☁');
+    const body = screen.getByLabelText('文章');
+    expect(body.textContent).toBe('いちぎょう <b>x</b>');
+    expect(body.querySelector('b')).toBeNull();
+  });
+
+  it('leaves the weather empty but keeps its heading for a one line diary without weather', () => {
+    const { container } = render(<DiaryCard diary={lineNoWeather} />);
+    const weather = container.querySelector('.diary-page__weather');
+    expect(weather?.textContent.trim()).toBe('天気');
+    expect(weather?.querySelector('[aria-hidden="true"]')).toBeNull();
+  });
+});
+
 // 006: 共有の操作は自分の絵日記の閲覧画面にだけ置く(FR-002、FR-003)
 describe('DiaryView share button', () => {
   function renderView(handle: string) {
@@ -87,5 +131,14 @@ describe('DiaryView share button', () => {
     renderView('bobby');
     expect(await screen.findByLabelText('文章')).toBeTruthy();
     expect(screen.queryByRole('button', { name: '共有する' })).toBeNull();
+  });
+
+  // 008 US4: 画像のない日記も、自分の日記なら共有できる(FR-018)
+  it.each(['text', 'line'] as const)('shows "共有する" on your own %s diary', async (style) => {
+    const own: Diary = { ...diary, style, weather: 'cloudy', imageUrl: null };
+    mockFetch({ '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: own } });
+    renderView('alice');
+    await userEvent.click(await screen.findByRole('button', { name: '共有する' }));
+    expect(screen.getByRole('dialog', { name: '絵日記を共有する' })).toBeTruthy();
   });
 });

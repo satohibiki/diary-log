@@ -1,5 +1,6 @@
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { insertDiary } from '../../src/diaries/repository.ts';
 import { diaries } from '../../src/platform/db/schema.ts';
 import { formatResult, verifyRestore } from '../../src/platform/db/verify-restore.ts';
 import { buildTestContext } from '../helpers/app.ts';
@@ -41,6 +42,16 @@ describe('verifyRestore', () => {
       .set({ imageEnc: sql`set_byte(${diaries.imageEnc}, 20, (get_byte(${diaries.imageEnc}, 20) + 1) % 256)` })
       .where(eq(diaries.id, first.id));
     await expect(verifyRestore(ctx.deps.db, ctx.deps.cipher)).resolves.toEqual({ diaries: 3, users: 2, failed: 1 });
+  });
+});
+
+// 008: 画像のないテキスト日記を含む復元でも、すべて復号できる
+describe('verifyRestore with diary styles', () => {
+  it('skips the image of a text diary and still decrypts everything else', async () => {
+    await seed();
+    const carol = await createUser(ctx, { handle: 'carol' });
+    await insertDiary(ctx.deps, carol.id, '2026-11-29', { content: { style: 'text', body: BODY, weather: 'cloudy' }, image: null });
+    await expect(verifyRestore(ctx.deps.db, ctx.deps.cipher)).resolves.toEqual({ diaries: 4, users: 3, failed: 0 });
   });
 });
 

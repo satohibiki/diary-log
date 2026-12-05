@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 const author = { handle: 'carol', nickname: 'きゃろる', hasAvatar: false };
-const diary = (date: string, body: string) => ({ date, body, weather: 'sunny', imageUrl: `/img/${date}`, author });
+const diary = (date: string, body: string) => ({ date, style: 'picture', body, weather: 'sunny', imageUrl: `/img/${date}`, author });
 
 function renderAt(path: string) {
   return render(
@@ -36,6 +36,33 @@ const emptyLists = {
 };
 
 describe('FeedPage', () => {
+  // 008 US3-5: 一覧でも各スタイルの見た目で表示する
+  it('shows each diary style in its own layout', async () => {
+    mockFetch({
+      '/api/v1/feed': {
+        status: 200,
+        body: {
+          items: [
+            { date: '2026-11-03', style: 'line', body: 'いちぎょう', weather: null, imageUrl: null, author },
+            { date: '2026-11-02', style: 'text', body: 'てきすと', weather: 'rainy', imageUrl: null, author },
+            diary('2026-11-01', 'えにっき'),
+          ],
+          nextCursor: null,
+        },
+      },
+    });
+    const { container } = renderAt('/feed');
+    expect(await screen.findByText('いちぎょう')).toBeTruthy();
+    const pages = [...container.querySelectorAll('article.diary-page')];
+    expect(pages).toHaveLength(3);
+    expect(pages[0]?.classList.contains('diary-page--line')).toBe(true);
+    expect(pages[0]?.querySelector('img')).toBeNull();
+    expect(pages[1]?.querySelector('img')).toBeNull();
+    expect(pages[1]?.querySelector('figure')).toBeNull();
+    expect(pages[2]?.querySelector('figure img')).not.toBeNull();
+  });
+
+
   it('shows followed users’ diaries and loads more with the cursor', async () => {
     mockFetch({
       '/api/v1/feed': { status: 200, body: { items: [diary('2026-11-03', 'みっかめ')], nextCursor: 'abc' } },

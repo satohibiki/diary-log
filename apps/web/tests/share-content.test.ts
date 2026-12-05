@@ -129,3 +129,20 @@ describe('stripJpegMetadata', () => {
     expect(() => stripJpegMetadata(new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 200, 1]))).toThrow();
   });
 });
+
+// 008: 画像のない日記の共有(data-model.md の「共有の内容」)
+describe('share content without a picture', () => {
+  it('omits the weather line when there is no weather', () => {
+    expect(buildShareText({ date: '2026-12-05', weather: null, body: 'いちぎょう' })).toBe('2026年12月5日(土)\n\nいちぎょう');
+    expect(buildShareText({ date: '2026-12-05', weather: 'sunny', body: 'x' })).toBe('2026年12月5日(土)\n天気: 晴れ\n\nx');
+  });
+
+  it('leaves the picture frame out of the page height when there is no picture', () => {
+    const withPicture = layoutPage(3, { picture: true });
+    const withoutPicture = layoutPage(3, { picture: false });
+    expect(withPicture).toEqual(layoutPage(3));
+    expect(withPicture.height - withoutPicture.height).toBe(750);
+    expect(withoutPicture.height).toBe(40 + 80 + 2 + 112 + MIN_RULED_LINES * 64 + 16 + 2 + 40);
+  });
+});
+

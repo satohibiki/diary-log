@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { canViewDiaries } from '../../src/social/view-policy.ts';
 import { buildTestContext, type TestClient } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
-import { createDiary } from '../helpers/diaries.ts';
+import { createDiary, diaryForm } from '../helpers/diaries.ts';
 import { block, createUser, follow, loginAs, type TestUser } from '../helpers/users.ts';
 
 const ctx = buildTestContext({ now: () => new Date('2027-01-01T00:00:00Z') });
@@ -103,3 +103,47 @@ describe('GET /users/:handle/diaries', () => {
     expect(((await res.json()) as Page).items.map((d) => d.body)).toEqual(['two', 'one']);
   });
 });
+
+// 008 US3-5: 3スタイルの日記が一覧に、スタイル・画像の URL・天気付きで並ぶ
+describe('diary styles in lists', () => {
+  async function seedStyles(owner: TestUser) {
+    const a = await loginAs(ctx, owner);
+    await createDiary(a, '2026-11-01', 'え');
+    expect((await a.postForm('/api/v1/me/diaries', await diaryForm({ date: '2026-11-02', style: 'text', body: 'ぶん', weather: 'rainy', image: null }))).status).toBe(201);
+    expect((await a.postForm('/api/v1/me/diaries', await diaryForm({ date: '2026-11-03', style: 'line', body: 'いち', image: null }))).status).toBe(201);
+  }
+
+  it('returns every style to approved followers in the feed and on the user page', async () => {
+    const viewer = await createUser(ctx, { handle: 'viewer' });
+    const alice = await createUser(ctx, { handle: 'alice', visibility: 'public' });
+    await follow(ctx, viewer, alice);
+    await seedStyles(alice);
+    const v = await loginAs(ctx, viewer);
+    const fromFeed = (await feed(v)).items as unknown as Record<string, unknown>[];
+    const fromUser = ((await (await v.get('/api/v1/users/alice/diaries')).json()) as { items: Record<string, unknown>[] }).items;
+    for (const items of [fromFeed, fromUser]) {
+      expect(items.map((d) => [d.date, d.style, d.weather])).toEqual([
+        ['2026-11-03', 'line', null],
+        ['2026-11-02', 'text', 'rainy'],
+        ['2026-11-01', 'picture', 'sunny'],
+      ]);
+      expect(items[0]?.imageUrl).toBeNull();
+      expect(items[1]?.imageUrl).toBeNull();
+      expect(typeof items[2]?.imageUrl).toBe('string');
+    }
+  });
+
+  it('keeps every style hidden from unapproved followers and when private', async () => {
+    const viewer = await createUser(ctx, { handle: 'viewer' });
+    const alice = await createUser(ctx, { handle: 'alice', visibility: 'private' });
+    const carol = await createUser(ctx, { handle: 'carol', visibility: 'public' });
+    await follow(ctx, viewer, alice);
+    await follow(ctx, viewer, carol, 'pending');
+    await seedStyles(alice);
+    await seedStyles(carol);
+    const v = await loginAs(ctx, viewer);
+    expect((await feed(v)).items).toEqual([]);
+    expect((await v.get('/api/v1/users/carol/diaries')).status).toBe(404);
+  });
+});
+

@@ -1,11 +1,16 @@
 // 006: 端末の共有機能(Web Share API)への受け渡し。サービスは共有先と通信しない(FR-001、FR-012、ADR-0010)
 import { UserFacingError } from '../../lib/errors.ts';
 
-/** 'page' … 1枚の画像(US1)、'photo-text' … 画像とテキスト(US2) */
-export type ShareFormat = 'page' | 'photo-text';
-
 /** 共有用の内容。ブラウザのメモリ上だけに存在し、どこにも保存しない(FR-014、data-model.md) */
-export type ShareContent = { format: ShareFormat; file: File; text?: string };
+export type ShareContent =
+  /** 1枚の画像(006 US1) */
+  | { format: 'page'; file: File }
+  /** 画像とテキスト(006 US2)。絵日記のみ */
+  | { format: 'photo-text'; file: File; text: string }
+  /** 008: テキスト。画像のない日記のみで、ファイルを渡さない */
+  | { format: 'text'; text: string };
+
+export type ShareFormat = ShareContent['format'];
 
 export const UNSUPPORTED_SHARE_MESSAGE = 'この環境では共有できません';
 const SHARE_FAILED_MESSAGE = '共有できませんでした';
@@ -34,7 +39,11 @@ export function canShareFiles(): boolean {
  */
 export async function shareContent(content: ShareContent): Promise<'shared' | 'cancelled'> {
   const data: ShareData =
-    content.format === 'photo-text' ? { files: [content.file], text: content.text ?? '' } : { files: [content.file] };
+    content.format === 'photo-text'
+      ? { files: [content.file], text: content.text }
+      : content.format === 'text'
+        ? { text: content.text }
+        : { files: [content.file] };
   if (!navigator.canShare(data)) throw new UnsupportedShareError();
   try {
     await navigator.share(data);

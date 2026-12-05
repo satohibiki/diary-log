@@ -30,4 +30,19 @@ describe('DiaryPage', () => {
     expect(page?.querySelector('.diary-page__sheet')?.textContent).not.toContain('2026年');
     expect(page?.textContent).toContain('2026年');
   });
+
+  // 008: テキスト日記・1行日記は絵の枠を描かない(FR-003、FR-011)
+  it('omits the picture frame when no picture is given', () => {
+    const { container } = render(<DiaryPage day={<span>d</span>} weather={<span>w</span>} body={<span>b</span>} />);
+    expect(container.querySelector('figure')).toBeNull();
+    expect(container.querySelector('.diary-page__picture')).toBeNull();
+    expect(container.querySelector('.diary-page__meta')).not.toBeNull();
+    expect(container.querySelector('.diary-page--line')).toBeNull();
+  });
+
+  it('marks the one line variant with a modifier class', () => {
+    const { container } = render(<DiaryPage variant="line" day={<span>d</span>} weather={<span>w</span>} body={<span>b</span>} />);
+    expect(container.querySelector('article.diary-page.diary-page--line')).not.toBeNull();
+    expect(container.querySelector('figure')).toBeNull();
+  });
 });

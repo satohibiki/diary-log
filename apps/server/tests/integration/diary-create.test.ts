@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { diaries } from '../../src/platform/db/schema.ts';
 import { buildTestContext } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
@@ -94,7 +95,8 @@ describe('POST /me/diaries', () => {
     const [row] = await ctx.deps.db.select().from(diaries);
     expect(row?.contentEnc.toString('latin1')).not.toContain('sunny');
     expect(Buffer.concat([row?.contentEnc ?? Buffer.alloc(0)]).includes(Buffer.from('ひみつ'))).toBe(false);
-    expect(row?.imageEnc.subarray(0, 4).toString('latin1')).not.toBe('RIFF');
+    expect(row?.imageEnc).toBeInstanceOf(Buffer);
+    expect(row?.imageEnc?.subarray(0, 4).toString('latin1')).not.toBe('RIFF');
   });
 
   it('requires a full session', async () => {
@@ -111,3 +113,79 @@ describe('POST /me/diaries', () => {
     expect(res.status).toBe(413);
   });
 });
+
+// 008: スタイルごとの作成(contracts/api.md、FR-005、FR-007〜FR-010、FR-017)
+describe('POST /me/diaries with styles', () => {
+  type Problem = { type: string; errors: { field: string; code: string }[] };
+  const post = async (client: Awaited<ReturnType<typeof signedIn>>['client'], fields: Parameters<typeof diaryForm>[0]) =>
+    client.postForm('/api/v1/me/diaries', await diaryForm({ date: '2026-11-07', ...fields }));
+
+  it('creates a text diary without an image', async () => {
+    const { client } = await signedIn();
+    const res = await post(client, { style: 'text', body: 'てきすと', weather: 'cloudy', image: null });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ style: 'text', body: 'てきすと', weather: 'cloudy', imageUrl: null });
+    const [row] = await ctx.deps.db.select().from(diaries);
+    expect(row?.imageEnc).toBeNull();
+  });
+
+  it.each([undefined, ''])('creates a one line diary without weather (%j)', async (weather) => {
+    const { client } = await signedIn();
+    const res = await post(client, { style: 'line', body: 'いちぎょう', ...(weather === undefined ? {} : { weather }), image: null });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ style: 'line', weather: null, imageUrl: null });
+  });
+
+  it('accepts 50 graphemes and rejects 51 for a one line diary', async () => {
+    const { client } = await signedIn();
+    const tooLong = await post(client, { style: 'line', body: '👨‍👩‍👧‍👦'.repeat(51), image: null });
+    expect(tooLong.status).toBe(422);
+    expect(((await tooLong.json()) as Problem).errors).toContainEqual({ field: 'body', code: 'too_long' });
+    expect((await post(client, { style: 'line', body: '👨‍👩‍👧‍👦'.repeat(50), image: null })).status).toBe(201);
+  });
+
+  it.each(['a\nb', 'a\r\nb'])('rejects line breaks in a one line diary (%j)', async (body) => {
+    const { client } = await signedIn();
+    const res = await post(client, { style: 'line', body, image: null });
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as Problem).errors).toContainEqual({ field: 'body', code: 'line_break' });
+  });
+
+  it('requires weather for a text diary and an image for a picture diary', async () => {
+    const { client } = await signedIn();
+    const text = await post(client, { style: 'text', body: 'a', image: null });
+    expect(text.status).toBe(422);
+    expect(((await text.json()) as Problem).errors.map((e) => e.field)).toContain('weather');
+    const picture = await post(client, { style: 'picture', body: 'a', weather: 'sunny', image: null });
+    expect(picture.status).toBe(422);
+    expect(((await picture.json()) as Problem).errors).toContainEqual({ field: 'image', code: 'required' });
+  });
+
+  it.each(['text', 'line'])('rejects an image for a %s diary without processing it (SC-005)', async (style) => {
+    const { client } = await signedIn();
+    // 壊れた画像: 処理されれば invalid-image になる
+    const res = await post(client, { style, body: 'a', weather: 'sunny', image: Buffer.from('not an image') });
+    expect(res.status).toBe(422);
+    const problem = (await res.json()) as Problem;
+    expect(problem.type).toContain('validation');
+    expect(problem.errors).toContainEqual({ field: 'image', code: 'not_allowed' });
+    expect(await ctx.deps.db.select().from(diaries)).toHaveLength(0);
+  });
+
+  it.each([null, 'photo'])('requires a known style (%j)', async (style) => {
+    const { client } = await signedIn();
+    const res = await post(client, { style, body: 'a', weather: 'sunny' });
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as Problem).errors.map((e) => e.field)).toContain('style');
+  });
+
+  it('keeps one diary per date regardless of style (FR-010)', async () => {
+    const { client, user } = await signedIn();
+    await createDiary(client, '2026-11-07');
+    const res = await post(client, { style: 'line', body: 'a', image: null });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as Problem).type).toContain('diary-exists');
+    expect(await ctx.deps.db.select().from(diaries).where(eq(diaries.userId, user.id))).toHaveLength(1);
+  });
+});
+

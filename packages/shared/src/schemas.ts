@@ -55,6 +55,47 @@ export const WEATHERS = ['sunny', 'cloudy', 'rainy', 'snowy'] as const;
 export const weatherSchema = z.enum(WEATHERS);
 export type Weather = z.infer<typeof weatherSchema>;
 
+// 008: 日記のスタイル(絵日記・テキスト日記・1行日記)。規則はこの1箇所に定義する(憲章 VII)
+export const DIARY_STYLES = ['picture', 'text', 'line'] as const;
+export const diaryStyleSchema = z.enum(DIARY_STYLES);
+export type DiaryStyle = z.infer<typeof diaryStyleSchema>;
+
+const LINE_BREAK = /[\r\n]/;
+
+export const LINE_BODY_MAX = 50;
+/** 1行日記の文章: 改行なし、1〜50書記素 */
+export const lineBodySchema = z
+  .string()
+  .refine((v) => v.trim().length > 0, { message: 'empty' })
+  .refine((v) => !LINE_BREAK.test(v), { message: 'line_break' })
+  .refine((v) => graphemeLength(v) <= LINE_BODY_MAX, { message: 'too_long' });
+
+/** 文章に改行があるか(1行日記の判定と表示で使う) */
+export function hasLineBreak(value: string): boolean {
+  return LINE_BREAK.test(value);
+}
+
+type StyleRule = {
+  image: 'required' | 'forbidden';
+  weather: 'required' | 'optional';
+  bodyMax: number;
+  lineBreaks: boolean;
+};
+
+export const STYLE_RULES = {
+  picture: { image: 'required', weather: 'required', bodyMax: BODY_MAX, lineBreaks: true },
+  text: { image: 'forbidden', weather: 'required', bodyMax: BODY_MAX, lineBreaks: true },
+  line: { image: 'forbidden', weather: 'optional', bodyMax: LINE_BODY_MAX, lineBreaks: false },
+} as const satisfies Record<DiaryStyle, StyleRule>;
+
+/** 日記の内容(スタイル・文章・天気)。天気のない1行日記は weather のキーを持たない */
+export const diaryContentSchema = z.discriminatedUnion('style', [
+  z.object({ style: z.literal('picture'), body: bodySchema, weather: weatherSchema }),
+  z.object({ style: z.literal('text'), body: bodySchema, weather: weatherSchema }),
+  z.object({ style: z.literal('line'), body: lineBodySchema, weather: weatherSchema.optional() }),
+]);
+export type DiaryContent = z.infer<typeof diaryContentSchema>;
+
 export const otpSchema = z.string().regex(/^\d{8}$/);
 
 export const emailSchema = z.email().max(254);

@@ -25,13 +25,14 @@ const { UserFacingError } = await import('../src/lib/errors.ts');
 const { UnsupportedShareError } = await import('../src/features/share/web-share.ts');
 const { ShareDialog } = await import('../src/features/share/ShareDialog.tsx');
 
-const diary: Diary = {
+const diary = {
   date: '2026-11-07',
+  style: 'picture',
   body: 'ひみつの ぶんしょう\n<b>にぎょうめ</b>',
   weather: 'sunny',
   imageUrl: '/api/v1/users/alice/diaries/2026-11-07/image?v=1',
   author: { handle: 'alice', nickname: 'ありす', hasAvatar: false },
-};
+} satisfies Diary;
 
 const pageFile = () => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], 'diary-2026-11-07.jpg', { type: 'image/jpeg' });
 
@@ -320,3 +321,46 @@ describe('ShareDialog (US3: failures and cancellation)', () => {
     expect(revoked).toEqual(created);
   });
 });
+
+// 008: 画像のない日記の共有(contracts/editor-ui.md §5、FR-018)
+describe('ShareDialog for diaries without a picture', () => {
+  const author = { handle: 'alice', nickname: 'ありす', hasAvatar: false };
+  const text: Diary = { date: '2026-11-08', style: 'text', body: 'てきすとの ぶん', weather: 'rainy', imageUrl: null, author };
+  const line: Diary = { date: '2026-11-09', style: 'line', body: 'いちぎょう', weather: null, imageUrl: null, author };
+  const open = (d: Diary) => {
+    const user = userEvent.setup();
+    render(<ShareDialog diary={d} onClose={vi.fn()} />);
+    return user;
+  };
+
+  it.each([text, line])('offers "1枚の画像" and "テキスト" only for a $style diary (US4-1)', (d) => {
+    open(d);
+    expect(screen.getByRole('button', { name: '1枚の画像' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'テキスト' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '画像とテキスト' })).toBeNull();
+    expect(screen.getByText('日付、天気、文章を1枚の画像にまとめます')).toBeTruthy();
+  });
+
+  it('renders the page image without fetching or passing a picture', async () => {
+    const user = open(text);
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    expect(apiBlob).not.toHaveBeenCalled();
+    const input = vi.mocked(renderPageImage).mock.calls[0]?.[0];
+    expect(input).toEqual({ date: '2026-11-08', weather: 'rainy', body: 'てきすとの ぶん' });
+    expect(input && 'image' in input).toBe(false);
+  });
+
+  it('previews only the text and shares it, without a weather line when there is none', async () => {
+    const user = open(line);
+    await user.click(screen.getByRole('button', { name: 'テキスト' }));
+    const preview = await screen.findByLabelText('共有するテキストのプレビュー');
+    expect(preview.textContent).toBe('2026年11月9日(月)\n\nいちぎょう');
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(apiBlob).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog').textContent).toContain('このサービスから取り消せません');
+    await user.click(screen.getByRole('button', { name: '共有する' }));
+    expect(vi.mocked(shareContent).mock.calls[0]?.[0]).toEqual({ format: 'text', text: '2026年11月9日(月)\n\nいちぎょう' });
+  });
+});
+

@@ -337,6 +337,11 @@ input[type='file'] {
   background-origin: content-box;
 }
 
+/* 008: 1行日記は罫線の最小1行。長い文章は折り返して全文を表示する(SC-006) */
+.diary-page--line .ruled-text {
+  min-height: var(--rule-gap);
+}
+
 .ruled-text:focus-visible {
   outline-offset: 4px;
 }
@@ -561,4 +566,37 @@ fieldset.visibility legend {
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-bottom: 0;
+}
+
+/* ---------- 008: 日記のスタイルのタブ ---------- */
+
+/* 360px でも3つのタブが横スクロールなしに収まるよう、等分して必要なら折り返す */
+.style-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  max-width: 36rem;
+  margin: 1rem auto 0;
+  border-bottom: 2px solid var(--line);
+}
+
+.style-tabs__tab {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0.5rem 0.25rem;
+  border-bottom: 0;
+  border-radius: 0.5rem 0.5rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.style-tabs__tab[aria-selected='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.style-tabs__tab:focus-visible {
+  outline: 3px solid var(--fg);
+  outline-offset: 2px;
 }

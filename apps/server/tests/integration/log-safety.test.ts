@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildTestContext, lastOtp } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
-import { createDiary } from '../helpers/diaries.ts';
+import { createDiary, diaryForm } from '../helpers/diaries.ts';
 import { loginWithPassword, registerUser, stepUpWithPassword } from '../helpers/flows.ts';
 
 const ctx = buildTestContext({ now: () => new Date('2027-01-01T00:00:00Z') });
@@ -49,6 +49,40 @@ describe('log safety', () => {
     const logs = ctx.logs.join('\n');
     expect(ctx.logs.length).toBeGreaterThan(0);
     for (const secret of ['ひみつの ぶんしょう', 'share-secret@example.com', image.subarray(0, 64).toString('base64'), image.subarray(0, 64).toString('hex')]) {
+      expect(logs).not.toContain(secret);
+    }
+  });
+
+  // 008 FR-016: テキスト日記・1行日記の作成と検証エラーでも文章をログに出さない
+  it('never writes the body of text and one line diaries to logs', async () => {
+    const { client } = await registerUser(ctx, 'alice', 'style-secret@example.com');
+    ctx.logs.length = 0;
+    const send = async (fields: Parameters<typeof diaryForm>[0]) =>
+      client.postForm('/api/v1/me/diaries', await diaryForm({ image: null, ...fields }));
+    expect((await send({ date: '2026-12-20', style: 'text', body: 'てきすとの ひみつ', weather: 'sunny' })).status).toBe(201);
+    expect((await send({ date: '2026-12-21', style: 'line', body: 'いちぎょうの ひみつ' })).status).toBe(201);
+    expect((await send({ date: '2026-12-22', style: 'line', body: 'かいぎょうの\nひみつ' })).status).toBe(422);
+    expect((await send({ date: '2026-12-23', style: 'line', body: `ちょうかの ひみつ${'あ'.repeat(50)}` })).status).toBe(422);
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(3);
+    for (const secret of ['てきすとの ひみつ', 'いちぎょうの ひみつ', 'かいぎょうの', 'ちょうかの ひみつ', 'style-secret@example.com']) {
+      expect(logs).not.toContain(secret);
+    }
+  });
+
+  // 008 FR-016: スタイルの変更の要求でも文章をログに出さない
+  it('never writes the body to logs when changing the style', async () => {
+    const { client } = await registerUser(ctx, 'alice', 'change-secret@example.com');
+    await createDiary(client, '2026-12-19', 'へんこうまえの ひみつ');
+    ctx.logs.length = 0;
+    const change = async (fields: Parameters<typeof diaryForm>[0]) =>
+      client.putForm('/api/v1/me/diaries/2026-12-19', await diaryForm({ image: null, ...fields }));
+    expect((await change({ style: 'line', body: 'かいぎょうの\nひみつ', discardImage: 'true' })).status).toBe(422);
+    expect((await change({ style: 'text', body: 'へんこうごの ひみつ', weather: 'sunny' })).status).toBe(422);
+    expect((await change({ style: 'text', body: 'へんこうごの ひみつ', weather: 'sunny', discardImage: 'true' })).status).toBe(200);
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(2);
+    for (const secret of ['へんこうまえの ひみつ', 'かいぎょうの', 'へんこうごの ひみつ', 'change-secret@example.com']) {
       expect(logs).not.toContain(secret);
     }
   });

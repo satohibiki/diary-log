@@ -1,8 +1,20 @@
 import type { TestClient } from './app.ts';
 import { makeImage } from './images.ts';
 
-export async function diaryForm(fields: { date?: string; body?: string; weather?: string; image?: Buffer | null; filename?: string }) {
+// 008: API の契約で style が必須になったため、既定で絵日記(picture)を送る。null なら送らない
+export async function diaryForm(fields: {
+  date?: string;
+  style?: string | null;
+  body?: string;
+  weather?: string;
+  image?: Buffer | null;
+  filename?: string;
+  discardImage?: string;
+}) {
   const form = new FormData();
+  const style = fields.style === undefined ? 'picture' : fields.style;
+  if (style !== null) form.set('style', style);
+  if (fields.discardImage !== undefined) form.set('discardImage', fields.discardImage);
   if (fields.date !== undefined) form.set('date', fields.date);
   if (fields.body !== undefined) form.set('body', fields.body);
   if (fields.weather !== undefined) form.set('weather', fields.weather);

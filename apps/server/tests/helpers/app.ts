@@ -4,20 +4,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp, type AppDeps } from '../../src/app.ts';
 import { loadConfig } from '../../src/platform/config.ts';
-import { createCipherBox } from '../../src/platform/crypto.ts';
+import { createCipherBox, type CipherBox } from '../../src/platform/crypto.ts';
 import { createLogger } from '../../src/platform/logger.ts';
 import { createMailer, type MailMessage } from '../../src/platform/mail.ts';
 import { createRateLimiter } from '../../src/platform/rate-limit.ts';
 import { createSecrets } from '../../src/platform/secrets.ts';
+import type { Db } from '../../src/platform/db/client.ts';
 import { testDb } from './db.ts';
 
 export const ORIGIN = 'https://localhost:5173';
 
 export type TestContext = ReturnType<typeof buildTestContext>;
 
-export function buildTestContext(options: { now?: () => Date; failMail?: boolean } = {}) {
+export function buildTestContext(options: { now?: () => Date; failMail?: boolean; db?: Db; cipher?: CipherBox } = {}) {
   const config = loadConfig(process.env);
-  const db = testDb();
+  const db = options.db ?? testDb();
   const outbox: MailMessage[] = [];
   const logs: string[] = [];
   const secrets = createSecrets(config.hmacSecret);
@@ -27,7 +28,7 @@ export function buildTestContext(options: { now?: () => Date; failMail?: boolean
   const deps: AppDeps = {
     config,
     db,
-    cipher: createCipherBox(config.encryptionKeys, config.activeKeyVersion),
+    cipher: options.cipher ?? createCipherBox(config.encryptionKeys, config.activeKeyVersion),
     secrets,
     mailer: createMailer(
       {

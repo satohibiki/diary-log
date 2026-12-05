@@ -39,8 +39,14 @@ export function diaryRoutes(api: ApiApp, deps: AppDeps): void {
     return { owner, row };
   };
 
-  /** 保存済みの画像(WebP、埋め込み情報は保存時に除去済み)。閲覧用と共有用で同じ応答にする */
-  const imageBytes = (row: Parameters<typeof readImage>[1]) => new Uint8Array(readImage(deps, row));
+  /**
+   * 保存済みの画像(WebP、埋め込み情報は保存時に除去済み)。閲覧用と共有用で同じ応答にする。
+   * 画像のない日記(008 のテキスト日記・1行日記)は、日記がない場合と同じ 404
+   */
+  const imageBytes = (row: Parameters<typeof readImage>[1]) => {
+    if (row.imageEnc === null) throw errors.notFound();
+    return new Uint8Array(readImage(deps, row));
+  };
 
   api.get('/me/diaries', full, async (c) => {
     const month = parse(monthSchema, c.req.query('month'));

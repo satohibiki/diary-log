@@ -20,12 +20,19 @@ export function DiaryCard({ diary }: { diary: Diary }) {
           <p>{diary.author.nickname}</p>
         </header>
       }
-      picture={<img src={diary.imageUrl} alt={`${fullDate}の絵`} />}
+      // 008: 絵の枠は絵日記だけ。1行日記は罫線1行のページ(FR-011)
+      picture={diary.style === 'picture' ? <img src={diary.imageUrl} alt={`${fullDate}の絵`} /> : undefined}
+      {...(diary.style === 'line' ? { variant: 'line' as const } : {})}
       day={formatDiaryDay(diary.date)}
       weather={
         <p className="diary-page__weather-text">
           <span className="diary-page__label">天気</span>
-          <span aria-hidden="true">{WEATHER_ICONS[diary.weather]}</span> {WEATHER_LABELS[diary.weather]}
+          {/* 天気のない1行日記は見出しだけを残し、値を空欄にする(FR-009) */}
+          {diary.weather !== null && (
+            <>
+              <span aria-hidden="true">{WEATHER_ICONS[diary.weather]}</span> {WEATHER_LABELS[diary.weather]}
+            </>
+          )}
         </p>
       }
       body={
@@ -71,7 +78,7 @@ export function DiaryView() {
           <button type="button" disabled={remove.pending} onClick={() => void remove.run()}>
             削除する
           </button>{' '}
-          {/* 006: 共有は自分の絵日記だけ(FR-002、FR-003) */}
+          {/* 006: 共有は自分の日記だけ(FR-002、FR-003)。008: スタイルにかかわらず共有できる(FR-018) */}
           <button
             ref={shareButtonRef}
             type="button"

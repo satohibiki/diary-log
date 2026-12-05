@@ -5,47 +5,76 @@ import type { Diary } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { apiBlob } from '../../lib/api-client.ts';
 import { renderPageImage, toJpeg } from './render.ts';
-import { buildShareText, shareFileName } from './share-content.ts';
+import { buildShareText, shareFileName, type ShareFields } from './share-content.ts';
 import { canShareFiles, shareContent, UnsupportedShareError, type ShareContent, type ShareFormat } from './web-share.ts';
 
 type State =
   | { kind: 'unsupported' }
   | { kind: 'choosing' }
   | { kind: 'preparing'; format: ShareFormat }
-  | { kind: 'previewing' | 'sharing'; content: ShareContent; previewUrl: string }
+  // 「テキスト」は画像のプレビューを持たない(previewUrl が null)
+  | { kind: 'previewing' | 'sharing'; content: ShareContent; previewUrl: string | null }
   | { kind: 'failed'; error: unknown };
 
 type FormatOption = {
   format: ShareFormat;
   label: string;
   description: string;
+  /** 本人限定のエンドポイントから画像を取り直す必要があるか(絵日記のみ) */
+  needsImage: boolean;
   /** 共有用の内容を作る。使うのは日付・天気・文章と、本人の画像だけ(FR-008) */
-  build: (diary: Diary, image: Blob) => Promise<ShareContent>;
+  build: (fields: ShareFields, image: Blob | null) => Promise<ShareContent>;
 };
 
-const FORMATS: FormatOption[] = [
+/** 共有に使う項目だけを取り出す(ID、ニックネーム、URL を渡さない) */
+const fieldsOf = ({ date, weather, body }: Diary): ShareFields => ({ date, weather, body });
+
+const requireImage = (image: Blob | null) => {
+  if (!image) throw new Error('共有する画像がありません');
+  return image;
+};
+
+const PICTURE_FORMATS: FormatOption[] = [
   {
     format: 'page',
     label: '1枚の画像',
     description: '絵、日付、天気、文章を1枚の画像にまとめます',
-    build: async ({ date, weather, body }, image) => ({
-      format: 'page',
-      file: await renderPageImage({ date, weather, body, image }),
-    }),
+    needsImage: true,
+    build: async (fields, image) => ({ format: 'page', file: await renderPageImage({ ...fields, image: requireImage(image) }) }),
   },
   {
     format: 'photo-text',
     label: '画像とテキスト',
     description: '絵と、日付・天気・文章のテキストを送ります',
-    build: async ({ date, weather, body }, image) => ({
+    needsImage: true,
+    build: async (fields, image) => ({
       format: 'photo-text',
-      file: await toJpeg(image, shareFileName(date)),
-      text: buildShareText({ date, weather, body }),
+      file: await toJpeg(requireImage(image), shareFileName(fields.date)),
+      text: buildShareText(fields),
     }),
   },
 ];
 
+/** 008: 画像のない日記(テキスト日記・1行日記)の形式(FR-018)。画像のエンドポイントを呼ばない */
+const TEXT_FORMATS: FormatOption[] = [
+  {
+    format: 'page',
+    label: '1枚の画像',
+    description: '日付、天気、文章を1枚の画像にまとめます',
+    needsImage: false,
+    build: async (fields) => ({ format: 'page', file: await renderPageImage(fields) }),
+  },
+  {
+    format: 'text',
+    label: 'テキスト',
+    description: '日付、天気、文章のテキストを送ります',
+    needsImage: false,
+    build: (fields) => Promise.resolve({ format: 'text', text: buildShareText(fields) }),
+  },
+];
+
 export function ShareDialog({ diary, onClose }: { diary: Diary; onClose: () => void }) {
+  const formats = diary.style === 'picture' ? PICTURE_FORMATS : TEXT_FORMATS;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const baseId = useId();
   const [state, setState] = useState<State>(() => (canShareFiles() ? { kind: 'choosing' } : { kind: 'unsupported' }));
@@ -86,10 +115,10 @@ export function ShareDialog({ diary, onClose }: { diary: Diary; onClose: () => v
     setState({ kind: 'preparing', format: option.format });
     try {
       // 画像は本人限定のエンドポイントから取り直す。削除済みなら 404 で中止する(FR-017、research.md §5)
-      const image = await apiBlob(`/me/diaries/${diary.date}/image`);
-      const content = await option.build(diary, image);
+      const image = option.needsImage ? await apiBlob(`/me/diaries/${diary.date}/image`) : null;
+      const content = await option.build(fieldsOf(diary), image);
       if (current !== generationRef.current) return;
-      const url = URL.createObjectURL(content.file);
+      const url = content.format === 'text' ? null : URL.createObjectURL(content.file);
       previewUrlRef.current = url;
       setState({ kind: 'previewing', content, previewUrl: url });
     } catch (error) {
@@ -98,7 +127,7 @@ export function ShareDialog({ diary, onClose }: { diary: Diary; onClose: () => v
     }
   };
 
-  const confirm = (content: ShareContent, url: string) => {
+  const confirm = (content: ShareContent, url: string | null) => {
     // 利用者の操作の直後に呼ぶ必要があるため、前に await を置かない(research.md §6)
     const result = shareContent(content);
     setState({ kind: 'sharing', content, previewUrl: url });
@@ -129,7 +158,7 @@ export function ShareDialog({ diary, onClose }: { diary: Diary; onClose: () => v
         <ErrorMessage error={state.error} />
       ) : (
         <ul className="share-dialog__formats">
-          {FORMATS.map((option) => (
+          {formats.map((option) => (
             <li key={option.format}>
               <button
                 type="button"
@@ -150,8 +179,10 @@ export function ShareDialog({ diary, onClose }: { diary: Diary; onClose: () => v
       {state.kind === 'preparing' && <p role="status">共有用の内容を作っています</p>}
       {(state.kind === 'previewing' || state.kind === 'sharing') && (
         <div className="share-dialog__preview">
-          <img className="share-dialog__image" src={state.previewUrl} alt="共有する画像のプレビュー" />
-          {state.content.text !== undefined && (
+          {state.previewUrl !== null && (
+            <img className="share-dialog__image" src={state.previewUrl} alt="共有する画像のプレビュー" />
+          )}
+          {state.content.format !== 'page' && (
             <p className="share-dialog__text" aria-label="共有するテキストのプレビュー">
               {state.content.text}
             </p>

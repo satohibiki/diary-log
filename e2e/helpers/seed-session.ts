@@ -93,3 +93,19 @@ export async function seedDiary(
     ),
   );
 }
+
+/** 008: 画像のないテキスト日記・1行日記を DB に直接作る(保存形式は data-model.md の「content_enc の中身」) */
+export async function seedStyledDiary(
+  user: SeededUser,
+  date: string,
+  content: { style: 'text'; body: string; weather: 'sunny' | 'cloudy' | 'rainy' | 'snowy' } | { style: 'line'; body: string; weather?: 'sunny' | 'cloudy' | 'rainy' | 'snowy' },
+): Promise<void> {
+  const id = randomUUID();
+  const sealedContent = cipher.encrypt(Buffer.from(JSON.stringify(content)), aad('diary.content', id));
+  await withClient((client) =>
+    client.query(
+      'insert into diaries (id, user_id, diary_date, content_enc, image_enc, key_version) values ($1, $2, $3, $4, null, $5)',
+      [id, user.id, date, sealedContent.ciphertext, sealedContent.keyVersion],
+    ),
+  );
+}

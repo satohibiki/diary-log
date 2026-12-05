@@ -22,13 +22,12 @@ export type Me = {
 
 export type UserSummary = { handle: string; nickname: string; hasAvatar: boolean };
 
-export type Diary = {
-  date: string;
-  body: string;
-  weather: Weather;
-  imageUrl: string;
-  author: UserSummary;
-};
+/** 008: スタイルで判別する。画像は絵日記だけが持ち、天気は1行日記でだけ null になりうる */
+export type Diary = { date: string; body: string; author: UserSummary } & (
+  | { style: 'picture'; weather: Weather; imageUrl: string }
+  | { style: 'text'; weather: Weather; imageUrl: null }
+  | { style: 'line'; weather: Weather | null; imageUrl: null }
+);
 
 export type DiaryPage = { items: Diary[]; nextCursor: string | null };
 
