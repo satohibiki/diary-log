@@ -15,8 +15,8 @@ afterAll(closeDb);
 type Manifest = { schemaVersion: number; diaries: { date: string; body: string; weather: string; image: string }[] };
 
 describe('GET /me/export', () => {
-  // 008: エクスポート形式を schemaVersion 2 に改訂したため、版の期待値を 2 にした(contracts/export-format.md)
-  it('returns a ZIP with manifest.json (schemaVersion 2) and every image', async () => {
+  // 010: エクスポート形式を schemaVersion 3 に改訂したため、版の期待値を 3 にし、各日記に favorite を加えた(contracts/export-format.md)
+  it('returns a ZIP with manifest.json (schemaVersion 3) and every image', async () => {
     const client = await loginAs(ctx, await createUser(ctx, { handle: 'alice' }));
     await createDiary(client, '2026-11-02', 'ふつかめ');
     await createDiary(client, '2026-11-01', 'ついたち');
@@ -27,7 +27,7 @@ describe('GET /me/export', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
     const files = unzipSync(new Uint8Array(await res.arrayBuffer()));
     const manifest = JSON.parse(strFromU8(files['manifest.json'] ?? new Uint8Array())) as Manifest;
-    expect(manifest.schemaVersion).toBe(2);
+    expect(manifest.schemaVersion).toBe(3);
     expect(manifest.diaries.map((d) => [d.date, d.body, d.weather])).toEqual([
       ['2026-11-01', 'ついたち', 'sunny'],
       ['2026-11-02', 'ふつかめ', 'sunny'],
@@ -66,7 +66,7 @@ describe('GET /me/export', () => {
   });
 });
 
-// 008: 3スタイルのエクスポート(contracts/export-format.md の schemaVersion 2)
+// 008: 3スタイルのエクスポート(contracts/export-format.md の schemaVersion 3。010 で favorite を加えた)
 describe('GET /me/export with diary styles', () => {
   it('exports the style of each diary and images only for picture diaries', async () => {
     const client = await loginAs(ctx, await createUser(ctx, { handle: 'alice' }));
@@ -76,12 +76,12 @@ describe('GET /me/export with diary styles', () => {
     expect((await client.postForm('/api/v1/me/diaries', await diaryForm({ date: '2026-11-04', style: 'line', body: 'なし', image: null }))).status).toBe(201);
     const files = unzipSync(new Uint8Array(await (await client.get('/api/v1/me/export')).arrayBuffer()));
     const manifest = JSON.parse(strFromU8(files['manifest.json'] ?? new Uint8Array())) as { schemaVersion: number; diaries: Record<string, unknown>[] };
-    expect(manifest.schemaVersion).toBe(2);
+    expect(manifest.schemaVersion).toBe(3);
     expect(manifest.diaries).toEqual([
-      { date: '2026-11-01', style: 'picture', body: 'え', weather: 'sunny', image: 'images/2026-11-01.webp' },
-      { date: '2026-11-02', style: 'text', body: 'ぶん', weather: 'cloudy' },
-      { date: '2026-11-03', style: 'line', body: 'いち', weather: 'sunny' },
-      { date: '2026-11-04', style: 'line', body: 'なし' },
+      { date: '2026-11-01', style: 'picture', body: 'え', weather: 'sunny', image: 'images/2026-11-01.webp', favorite: false },
+      { date: '2026-11-02', style: 'text', body: 'ぶん', weather: 'cloudy', favorite: false },
+      { date: '2026-11-03', style: 'line', body: 'いち', weather: 'sunny', favorite: false },
+      { date: '2026-11-04', style: 'line', body: 'なし', favorite: false },
     ]);
     expect(Object.keys(files).filter((name) => name.startsWith('images/'))).toEqual(['images/2026-11-01.webp']);
   });
@@ -94,8 +94,24 @@ describe('GET /me/export with diary styles', () => {
     expect((await client.putForm('/api/v1/me/diaries/2026-11-01', change)).status).toBe(200);
     const files = unzipSync(new Uint8Array(await (await client.get('/api/v1/me/export')).arrayBuffer()));
     const manifest = JSON.parse(strFromU8(files['manifest.json'] ?? new Uint8Array())) as { diaries: Record<string, unknown>[] };
-    expect(manifest.diaries).toEqual([{ date: '2026-11-01', style: 'text', body: 'もじだけ', weather: 'sunny' }]);
+    expect(manifest.diaries).toEqual([{ date: '2026-11-01', style: 'text', body: 'もじだけ', weather: 'sunny', favorite: false }]);
     expect(Object.keys(files).filter((name) => name.startsWith('images/'))).toEqual([]);
   });
-});
 
+  // 010 FR-010: お気に入りの印を含めてエクスポートする。登録日時・件数は含めない
+  it('exports favorite per diary and nothing else about it', async () => {
+    const client = await loginAs(ctx, await createUser(ctx, { handle: 'alice' }));
+    await createDiary(client, '2026-11-01', 'え');
+    await createDiary(client, '2026-11-02', 'ふつう');
+    await client.put('/api/v1/me/diaries/2026-11-01/favorite', { favorite: true });
+    const files = unzipSync(new Uint8Array(await (await client.get('/api/v1/me/export')).arrayBuffer()));
+    const raw = strFromU8(files['manifest.json'] ?? new Uint8Array());
+    const manifest = JSON.parse(raw) as { schemaVersion: number; diaries: Record<string, unknown>[]; [key: string]: unknown };
+    expect(Object.keys(manifest).sort()).toEqual(['diaries', 'exportedAt', 'schemaVersion']);
+    expect(manifest.diaries.map((d) => [d.date, d.favorite])).toEqual([
+      ['2026-11-01', true],
+      ['2026-11-02', false],
+    ]);
+    for (const d of manifest.diaries) expect(Object.keys(d).sort()).toEqual(['body', 'date', 'favorite', 'image', 'style', 'weather']);
+  });
+});

@@ -50,7 +50,7 @@ describe('verifyRestore with diary styles', () => {
   it('skips the image of a text diary and still decrypts everything else', async () => {
     await seed();
     const carol = await createUser(ctx, { handle: 'carol' });
-    await insertDiary(ctx.deps, carol.id, '2026-11-29', { content: { style: 'text', body: BODY, weather: 'cloudy' }, image: null });
+    await insertDiary(ctx.deps, carol.id, '2026-11-29', { content: { style: 'text', body: BODY, weather: 'cloudy' }, image: null }, false);
     await expect(verifyRestore(ctx.deps.db, ctx.deps.cipher)).resolves.toEqual({ diaries: 4, users: 3, failed: 0 });
   });
 });

@@ -4,6 +4,7 @@ import { accountSecurityRoutes } from './auth/account-security.ts';
 import { sessionMiddleware, type AuthEnv } from './auth/middleware.ts';
 import { authRoutes } from './auth/routes.ts';
 import { exportRoutes } from './diaries/export.ts';
+import { favoritesRoutes } from './diaries/favorites.ts';
 import { diaryRoutes } from './diaries/routes.ts';
 import { avatarRoutes } from './profile/avatar.ts';
 import { blockRoutes } from './social/blocks.ts';
@@ -71,6 +72,7 @@ const routeModules: RouteModule[] = [
   profileRoutes,
   avatarRoutes,
   diaryRoutes,
+  favoritesRoutes,
   exportRoutes,
   userRoutes,
   followRoutes,

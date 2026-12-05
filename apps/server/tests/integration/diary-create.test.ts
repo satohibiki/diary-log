@@ -38,6 +38,55 @@ describe('POST /me/diaries', () => {
     expect(body.imageUrl).toMatch(/^\/api\/v1\/users\/alice\/diaries\/2026-11-07\/image/);
   });
 
+  it('returns favorite: false for a new diary (010)', async () => {
+    const { client } = await signedIn();
+    const res = await client.postForm('/api/v1/me/diaries', await diaryForm({ date: '2026-11-07', body: 'あさ', weather: 'sunny' }));
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as Record<string, unknown>).favorite).toBe(false);
+  });
+
+  // 010 FR-010: インポート用の任意の項目 favorite
+  it('creates a favorite diary when favorite=true is sent, and not otherwise', async () => {
+    const { client } = await signedIn();
+    const form = await diaryForm({ date: '2026-11-05', body: 'あさ', weather: 'sunny' });
+    form.set('favorite', 'true');
+    const on = await client.postForm('/api/v1/me/diaries', form);
+    expect(on.status).toBe(201);
+    expect(((await on.json()) as { favorite: boolean }).favorite).toBe(true);
+    const off = await diaryForm({ date: '2026-11-06', body: 'ひる', weather: 'sunny' });
+    off.set('favorite', 'false');
+    expect(((await (await client.postForm('/api/v1/me/diaries', off)).json()) as { favorite: boolean }).favorite).toBe(false);
+    expect(((await (await client.get('/api/v1/users/alice/diaries/2026-11-05')).json()) as { favorite: boolean }).favorite).toBe(true);
+  });
+
+  it.each([
+    ['yes', 'yes'],
+    ['1', '1'],
+    ['TRUE', 'TRUE'],
+    ['a file', new File(['true'], 'favorite.txt')],
+  ])('rejects favorite=%s with 422 favorite / invalid, together with other errors', async (_name, value) => {
+    const { client } = await signedIn();
+    const form = await diaryForm({ date: '2026-11-05', body: '', weather: 'sunny' });
+    form.set('favorite', value);
+    const res = await client.postForm('/api/v1/me/diaries', form);
+    expect(res.status).toBe(422);
+    const errorList = ((await res.json()) as { errors: { field: string; code: string }[] }).errors;
+    expect(errorList).toContainEqual({ field: 'favorite', code: 'invalid' });
+    expect(errorList.length).toBeGreaterThan(1);
+    expect((await client.get('/api/v1/users/alice/diaries/2026-11-05')).status).toBe(404);
+  });
+
+  it('does not change the favorite of an existing diary when the date already exists (409)', async () => {
+    const { client } = await signedIn();
+    await createDiary(client, '2026-11-05', 'さいしょ');
+    await client.put('/api/v1/me/diaries/2026-11-05/favorite', { favorite: true });
+    const form = await diaryForm({ date: '2026-11-05', body: 'にどめ', weather: 'sunny' });
+    form.set('favorite', 'false');
+    expect((await client.postForm('/api/v1/me/diaries', form)).status).toBe(409);
+    const kept = (await (await client.get('/api/v1/users/alice/diaries/2026-11-05')).json()) as { favorite: boolean; body: string };
+    expect(kept).toMatchObject({ favorite: true, body: 'さいしょ' });
+  });
+
   it('can be read back by its owner with no-store', async () => {
     const { client } = await signedIn();
     await createDiary(client, '2026-11-01', 'きのうの にっき');

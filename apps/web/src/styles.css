@@ -387,6 +387,26 @@ label.weather-option {
   font-weight: 400;
 }
 
+.favorite-star {
+  color: var(--accent);
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+.favorite-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: center;
+  margin: 0.5rem 0;
+}
+
+.favorite-toggle__note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
 .diary-actions {
   display: flex;
   gap: 1rem;
@@ -436,6 +456,19 @@ label.weather-option {
   background: var(--accent);
   color: #fff;
   font-weight: 700;
+}
+
+.calendar-grid .favorite {
+  position: relative;
+}
+
+/* 星は日付の数字の右上に小さく置き、セルの幅を広げない(SC-006) */
+.calendar-grid .day__star {
+  position: absolute;
+  top: 0.0625rem;
+  right: 0.125rem;
+  font-size: 0.625rem;
+  line-height: 1;
 }
 
 .calendar-grid .future {

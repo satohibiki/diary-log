@@ -1,15 +1,15 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { seedDiary, seedStyledDiary, seedUser, signInAs } from './helpers/seed-session.ts';
+import { seedDiary, seedFollow, seedStyledDiary, seedUser, signInAs } from './helpers/seed-session.ts';
 import { uniqueHandle } from './helpers/auth.ts';
 
 const PUBLIC_PAGES = ['/login', '/signup', '/recover', '/privacy'];
-const PRIVATE_PAGES = ['/calendar', '/diaries/new', '/feed', '/connections', '/profile', '/settings/security'];
+const PRIVATE_PAGES = ['/calendar', '/favorites', '/diaries/new', '/feed', '/connections', '/profile', '/settings/security'];
 
 async function expectNoSeriousViolations(page: import('@playwright/test').Page) {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
-  expect(serious.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  expect(serious.map((v) => `${v.id}: ${v.help} ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([]);
 }
 
 for (const path of PUBLIC_PAGES) {
@@ -59,6 +59,85 @@ test('the diary style tabs and every style have no serious accessibility violati
   }
 });
 
+// 010 SC-006・SC-007: 切り替えボタンと注意書きのある閲覧画面、お気に入り画面、星マーク付きのカレンダー、フォロワーの星付きの一覧
+// (Firefox では、`expect(...).toBeVisible()` の直後に axe を実行するとページが落ちることがあるため、axe の前の待機は `waitFor()` を使う)
+type Page = import('@playwright/test').Page;
+
+async function expectNoHorizontalScroll(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+}
+
+async function seedFavorite(visibility: 'private' | 'public') {
+  const owner = await seedUser(uniqueHandle('a11yf'), visibility);
+  const now = new Date();
+  const last = new Date(now.getFullYear(), now.getMonth() - 1, 12);
+  const date = `${String(last.getFullYear())}-${String(last.getMonth() + 1).padStart(2, '0')}-12`;
+  await seedStyledDiary(owner, date, { style: 'text', body: 'ほしの ついた にっき', weather: 'sunny' });
+  return { owner, date, month: last.getMonth() + 1 };
+}
+
+const markFavorite = async (page: Page, date: string) => {
+  const res = await page.request.put(`/api/v1/me/diaries/${date}/favorite`, {
+    data: { favorite: true },
+    headers: { origin: 'https://localhost:5173' },
+  });
+  expect(res.status()).toBe(200);
+};
+
+test('the diary view with the favorite toggle and the follower notice has no serious violations', async ({ page, context }) => {
+  const { owner, date } = await seedFavorite('public');
+  await signInAs(context, owner);
+  await page.goto(`/users/${owner.handle}/diaries/${date}`);
+  const toggle = page.getByRole('button', { name: 'お気に入り', exact: true });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await page.getByText('公開中は、承認済みのフォロワーにもお気に入りの星マークが表示されます。').waitFor();
+  await expectNoSeriousViolations(page);
+  await expectNoHorizontalScroll(page);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expectNoSeriousViolations(page);
+});
+
+test('the favorites page has no serious violations or horizontal scroll with a favorite', async ({ page, context }) => {
+  const { owner, date } = await seedFavorite('private');
+  await signInAs(context, owner);
+  await markFavorite(page, date);
+  await page.goto('/favorites');
+  await page.getByText('ほしの ついた にっき').waitFor();
+  await expectNoSeriousViolations(page);
+  await expectNoHorizontalScroll(page);
+});
+
+test('the calendar with a star has no serious violations or horizontal scroll', async ({ page, context }) => {
+  const { owner, date, month } = await seedFavorite('private');
+  await signInAs(context, owner);
+  await markFavorite(page, date);
+  await page.goto('/calendar');
+  await page.getByRole('button', { name: '前の月' }).click();
+  await page.getByRole('link', { name: `${String(month)}月12日 絵日記あり お気に入り` }).waitFor();
+  await expectNoSeriousViolations(page);
+  await expectNoHorizontalScroll(page);
+});
+
+test('the feed with a follower’s star has no serious violations or horizontal scroll', async ({ page, context, browser }) => {
+  const { owner, date } = await seedFavorite('public');
+  const follower = await seedUser(uniqueHandle('a11yw'));
+  await seedFollow(follower, owner);
+  await signInAs(context, owner);
+  await markFavorite(page, date);
+  const other = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    await signInAs(other, follower);
+    const followerPage = await other.newPage();
+    await followerPage.goto('/feed');
+    await followerPage.getByRole('img', { name: 'お気に入り' }).waitFor();
+    await expectNoSeriousViolations(followerPage);
+    await expectNoHorizontalScroll(followerPage);
+  } finally {
+    await other.close();
+  }
+});
+
 test.describe('signed-in pages', () => {
   test.beforeEach(async ({ context }) => {
     await signInAs(context, await seedUser(uniqueHandle('a11y')));
@@ -67,7 +146,8 @@ test.describe('signed-in pages', () => {
   for (const path of PRIVATE_PAGES) {
     test(`${path} has no serious accessibility violations`, async ({ page }) => {
       await page.goto(path);
-      await expect(page.getByRole('main')).toBeVisible();
+      // Firefox では、expect(...).toBeVisible() の直後に axe を実行するとページが落ちることがあるため、waitFor() で待つ
+      await page.getByRole('main').waitFor();
       await expectNoSeriousViolations(page);
     });
   }

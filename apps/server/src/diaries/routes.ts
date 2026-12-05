@@ -1,7 +1,7 @@
 // 絵日記のエンドポイントと画像の配信。閲覧はすべて canViewDiaries を経由する
 import { and, asc, eq, gte, lt } from 'drizzle-orm';
 import { bodyLimit } from 'hono/body-limit';
-import { diaryDateSchema, handleSchema, monthSchema, type UserSummary } from '@diary/shared';
+import { diaryDateSchema, favoriteBodySchema, handleSchema, monthSchema, type CalendarMonth, type FavoriteState, type UserSummary } from '@diary/shared';
 import type { ApiApp, AppDeps } from '../app.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { diaries } from '../platform/db/schema.ts';
@@ -9,8 +9,8 @@ import { errors, problem } from '../platform/errors.ts';
 import { parse } from '../platform/validation.ts';
 import { findUserByHandle, findUserById, type UserRow } from '../profile/account.ts';
 import { canViewDiaries } from '../social/view-policy.ts';
-import { findDiary, readContent, readImage, toDiary } from './repository.ts';
-import { createDiaryFromForm, removeDiary, updateDiaryFromForm } from './service.ts';
+import { diaryListColumns, findDiary, readImage, readStored, toDiary } from './repository.ts';
+import { createDiaryFromForm, removeDiary, setFavorite, updateDiaryFromForm } from './service.ts';
 
 export const summaryOf = (user: UserRow): UserSummary => ({
   handle: user.handle,
@@ -53,19 +53,23 @@ export function diaryRoutes(api: ApiApp, deps: AppDeps): void {
     const [y, m] = month.split('-').map(Number);
     const first = `${month}-01`;
     const next = new Date(Date.UTC(y ?? 0, m ?? 1, 1)).toISOString().slice(0, 10);
+    // 印は暗号化されているため、その月の行(最大31件)を読んで復号し、お気に入りの日付を求める(research.md §8)
     const rows = await deps.db
-      .select({ date: diaries.diaryDate })
+      .select(diaryListColumns)
       .from(diaries)
       .where(and(eq(diaries.userId, c.get('session').userId), gte(diaries.diaryDate, first), lt(diaries.diaryDate, next)))
       .orderBy(asc(diaries.diaryDate));
-    return c.json({ dates: rows.map((r) => r.date) });
+    return c.json({
+      dates: rows.map((r) => r.diaryDate),
+      favoriteDates: rows.filter((r) => readStored(deps, r).favorite).map((r) => r.diaryDate),
+    } satisfies CalendarMonth);
   });
 
   api.post('/me/diaries', full, uploadLimit, async (c) => {
     const { userId } = c.get('session');
     const row = await createDiaryFromForm(deps, userId, await c.req.parseBody());
     const owner = await findUserById(deps, userId);
-    return c.json(toDiary(row, readContent(deps, row), summaryOf(owner)), 201);
+    return c.json(toDiary(row, readStored(deps, row), summaryOf(owner)), 201);
   });
 
   api.put('/me/diaries/:date', full, uploadLimit, async (c) => {
@@ -74,7 +78,20 @@ export function diaryRoutes(api: ApiApp, deps: AppDeps): void {
     if (!date.success) throw errors.notFound();
     const row = await updateDiaryFromForm(deps, userId, date.data, await c.req.parseBody());
     const owner = await findUserById(deps, userId);
-    return c.json(toDiary(row, readContent(deps, row), summaryOf(owner)));
+    return c.json(toDiary(row, readStored(deps, row), summaryOf(owner)));
+  });
+
+  /**
+   * 010: お気に入りの登録・解除。セッションの本人の日記だけを対象にし、:handle を受け取らない(FR-003a)。
+   * 判定の順序: 本文の検証(422)→ 日付の検証(404)→ 本人の行(404)。印の値で状態コード・ヘッダーを変えない(research.md §7)
+   */
+  api.put('/me/diaries/:date/favorite', full, async (c) => {
+    const body = favoriteBodySchema.safeParse(await c.req.json().catch(() => undefined));
+    if (!body.success) throw errors.validation([{ field: 'favorite', code: 'invalid' }]);
+    const date = diaryDateSchema.safeParse(c.req.param('date'));
+    if (!date.success) throw errors.notFound();
+    const favorite = await setFavorite(deps, c.get('session').userId, date.data, body.data.favorite);
+    return c.json({ favorite } satisfies FavoriteState);
   });
 
   api.delete('/me/diaries/:date', full, async (c) => {
@@ -98,7 +115,7 @@ export function diaryRoutes(api: ApiApp, deps: AppDeps): void {
 
   api.get('/users/:handle/diaries/:date', full, async (c) => {
     const { owner, row } = await viewable(c.get('session').userId, c.req.param('handle'), c.req.param('date'));
-    return c.json(toDiary(row, readContent(deps, row), summaryOf(owner)));
+    return c.json(toDiary(row, readStored(deps, row), summaryOf(owner)));
   });
 
   api.get('/users/:handle/diaries/:date/image', full, async (c) => {

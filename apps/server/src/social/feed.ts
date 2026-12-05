@@ -1,33 +1,18 @@
 // フォロー中のユーザーの絵日記の一覧と、ユーザーごとの絵日記の一覧。
 // 閲覧条件は viewableOwnerCondition を使い、ここで再定義しない(憲章の原則 VII)
 import { and, desc, eq, ne, or, lt, type SQL } from 'drizzle-orm';
-import { z } from 'zod';
-import { diaryDateSchema, type DiaryPage } from '@diary/shared';
+import type { z } from 'zod';
+import type { DiaryPage } from '@diary/shared';
 import type { ApiApp, AppDeps } from '../app.ts';
 import { requireAuth } from '../auth/middleware.ts';
+import { decodeCursor, encodeCursor, querySchema } from '../diaries/cursor.ts';
 import { summaryOf } from '../diaries/routes.ts';
-import { diaryListColumns, readContent, toDiary } from '../diaries/repository.ts';
+import { diaryListColumns, readStored, toDiary } from '../diaries/repository.ts';
 import { diaries, users } from '../platform/db/schema.ts';
 import { errors } from '../platform/errors.ts';
-import { parse, uuidSchema } from '../platform/validation.ts';
+import { parse } from '../platform/validation.ts';
 import { resolveVisibleUser } from './users.ts';
 import { canViewDiaries, viewableOwnerCondition } from './view-policy.ts';
-
-const querySchema = z.object({
-  limit: z.coerce.number().int().min(1).max(50).default(20),
-  cursor: z.string().max(200).optional(),
-});
-
-type Cursor = { date: string; id: string };
-
-const encodeCursor = (c: Cursor) => Buffer.from(`${c.date}|${c.id}`).toString('base64url');
-
-function decodeCursor(raw: string): Cursor {
-  const [date, id] = Buffer.from(raw, 'base64url').toString('utf8').split('|');
-  const parsed = z.object({ date: diaryDateSchema, id: uuidSchema }).safeParse({ date, id });
-  if (!parsed.success) throw errors.validation([{ field: 'cursor', code: 'invalid' }]);
-  return parsed.data;
-}
 
 async function page(deps: AppDeps, where: SQL, query: z.infer<typeof querySchema>): Promise<DiaryPage> {
   const cursor = query.cursor ? decodeCursor(query.cursor) : undefined;
@@ -44,7 +29,7 @@ async function page(deps: AppDeps, where: SQL, query: z.infer<typeof querySchema
   const items = rows.slice(0, query.limit);
   const last = items.at(-1);
   return {
-    items: items.map((r) => toDiary(r.diary, readContent(deps, r.diary), summaryOf(r.owner))),
+    items: items.map((r) => toDiary(r.diary, readStored(deps, r.diary), summaryOf(r.owner))),
     nextCursor: rows.length > query.limit && last ? encodeCursor({ date: last.diary.diaryDate, id: last.diary.id }) : null,
   };
 }

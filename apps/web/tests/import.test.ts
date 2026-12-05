@@ -70,8 +70,8 @@ describe('importDiaries', () => {
   it('rejects archives without a valid manifest or with another schema version', async () => {
     stubServer({});
     await expect(importDiaries(new Blob([new Uint8Array(zipSync({ 'x.txt': strToU8('x') }))]))).rejects.toBeInstanceOf(UserFacingError);
-    // 008: schemaVersion 2 を受け付けるようにしたため、対応していない版の例を 3 にした(contracts/export-format.md)
-    await expect(importDiaries(archive({ schemaVersion: 3, diaries: [] }))).rejects.toThrow('形式');
+    // 010: schemaVersion 3 を受け付けるようにしたため、対応していない版の例を 4 にした(contracts/export-format.md)
+    await expect(importDiaries(archive({ schemaVersion: 4, diaries: [] }))).rejects.toThrow('形式');
     await expect(importDiaries(archive({ schemaVersion: 1, diaries: [{ date: 'x' }] }))).rejects.toBeInstanceOf(UserFacingError);
   });
 
@@ -174,8 +174,57 @@ describe('importDiaries with diary styles', () => {
     await expect(
       importDiaries(archive({ schemaVersion: 2, diaries: [{ date: '2026-11-01', style: 'picture', body: 'x', weather: 'sunny', image: '../etc/passwd' }] })),
     ).rejects.toBeInstanceOf(UserFacingError);
-    await expect(importDiaries(archive({ schemaVersion: 3, diaries: [] }))).rejects.toBeInstanceOf(UserFacingError);
+    await expect(importDiaries(archive({ schemaVersion: 4, diaries: [] }))).rejects.toBeInstanceOf(UserFacingError);
     expect(posted).toHaveLength(0);
   });
 });
 
+// 010: schemaVersion 3(お気に入りの印)。1・2 はすべてお気に入りでない(FR-010)
+describe('importDiaries with favorites', () => {
+  const v3 = (diaries: unknown[], images: Record<string, Uint8Array> = {}) => archive({ schemaVersion: 3, diaries }, images);
+
+  it('sends favorite=true / favorite=false from a schemaVersion 3 manifest in the same create request (US5-1)', async () => {
+    const posted = stubServer({});
+    const result = await importDiaries(
+      v3(
+        [
+          { date: '2026-11-01', style: 'picture', body: 'え', weather: 'sunny', image: 'images/2026-11-01.webp', favorite: true },
+          { date: '2026-11-02', style: 'text', body: 'ぶん', weather: 'cloudy', favorite: false },
+          { date: '2026-11-03', style: 'line', body: 'いち', favorite: true },
+        ],
+        { 'images/2026-11-01.webp': webp },
+      ),
+    );
+    expect(result).toEqual({ created: 3, skipped: 0, failed: [] });
+    expect(posted.map((f) => f.get('favorite'))).toEqual(['true', 'false', 'true']);
+    expect([...(posted[2]?.keys() ?? [])].sort()).toEqual(['body', 'date', 'favorite', 'style']);
+  });
+
+  it('does not send favorite for schemaVersion 1 and 2 files (US5-2)', async () => {
+    const posted = stubServer({});
+    await importDiaries(archive({ schemaVersion: 1, diaries: [entry('2026-11-01')] }, { 'images/2026-11-01.webp': webp }));
+    await importDiaries(archive({ schemaVersion: 2, diaries: [{ date: '2026-11-02', style: 'text', body: 'ぶん', weather: 'cloudy' }] }));
+    expect(posted).toHaveLength(2);
+    for (const form of posted) expect(form.has('favorite')).toBe(false);
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['the string "true"', 'true'],
+    ['the number 1', 1],
+    ['null', null],
+  ])('skips a schemaVersion 3 diary whose favorite is %s and keeps importing the rest (US5-3)', async (_name, value) => {
+    const posted = stubServer({});
+    const broken: Record<string, unknown> = { date: '2026-11-01', style: 'text', body: 'こわれ', weather: 'sunny' };
+    if (value !== undefined) broken.favorite = value;
+    const result = await importDiaries(v3([broken, { date: '2026-11-02', style: 'text', body: 'ふつう', weather: 'sunny', favorite: true }]));
+    expect(result).toEqual({ created: 1, skipped: 0, failed: [{ date: '2026-11-01', reason: 'お気に入りの値が正しくありません' }] });
+    expect(posted.map((f) => f.get('date'))).toEqual(['2026-11-02']);
+  });
+
+  it('imports nothing for schemaVersion 4', async () => {
+    const posted = stubServer({});
+    await expect(importDiaries(archive({ schemaVersion: 4, diaries: [] }))).rejects.toBeInstanceOf(UserFacingError);
+    expect(posted).toHaveLength(0);
+  });
+});

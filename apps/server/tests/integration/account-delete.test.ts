@@ -20,6 +20,16 @@ describe('DELETE /me', () => {
   });
 
   // 004: パスワードで登録し、パスワードで本人確認をする(パスキーでの登録の経路を削除したため)。確認済みの端末も消える
+  // 010 FR-009: 退会するとお気に入りの印を含む日記の行が残らない
+  it('removes favorite diaries together with the account', async () => {
+    const { client } = await registerUser(ctx, 'alice');
+    await createDiary(client, '2026-11-01');
+    expect((await client.put('/api/v1/me/diaries/2026-11-01/favorite', { favorite: true })).status).toBe(200);
+    await stepUpWithPassword(client);
+    expect((await client.delete('/api/v1/me')).status).toBe(204);
+    expect(await ctx.deps.db.select().from(diaries)).toHaveLength(0);
+  });
+
   it('deletes all of the user’s data and signs out', async () => {
     const { client } = await registerUser(ctx, 'alice');
     expect(await ctx.deps.db.select().from(trustedDevices)).toHaveLength(1);

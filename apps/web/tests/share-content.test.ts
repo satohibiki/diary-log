@@ -96,6 +96,15 @@ describe('buildShareText', () => {
     const text = buildShareText(diary);
     for (const secret of ['alice', 'ありす', 'http', '/api/']) expect(text).not.toContain(secret);
   });
+
+  // 010 T14: お気に入りの印は共有の内容に含めない。型で受け取れないようにする
+  it('does not accept the favorite mark, so it cannot be shared (010, plan.md T14)', () => {
+    const diary = { date: '2026-11-07', weather: 'cloudy' as const, body: 'ほんぶん', favorite: true };
+    // @ts-expect-error 共有の内容は favorite を受け取らない
+    const text = buildShareText(diary);
+    expect(text).not.toContain('お気に入り');
+    expect(text).not.toContain('★');
+  });
 });
 
 // 006 T027: WebKit の canvas.toBlob は Exif(APP1)や IPTC(APP13)を書き込むため、書き出した後に取り除く(FR-009)

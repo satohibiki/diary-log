@@ -117,3 +117,9 @@ export const monthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 
 export const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+
+/** PUT /me/diaries/:date/favorite の本文。boolean 以外(文字列 'true' を含む)は拒否する(010) */
+export const favoriteBodySchema = z.strictObject({ favorite: z.boolean() });
+
+/** POST /me/diaries(multipart)の任意の項目。省略は false、'true' / 'false' 以外は拒否する(010) */
+export const favoriteFormSchema = z.enum(['true', 'false']).optional();

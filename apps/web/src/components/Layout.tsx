@@ -17,6 +17,9 @@ export function Layout() {
               <NavLink to="/calendar">カレンダー</NavLink>
             </li>
             <li>
+              <NavLink to="/favorites">お気に入り</NavLink>
+            </li>
+            <li>
               <NavLink to="/feed">みんなの日記</NavLink>
             </li>
             <li>

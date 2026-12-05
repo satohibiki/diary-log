@@ -88,7 +88,7 @@ describe('migration 0002 (diary styles)', () => {
       expect(Buffer.compare(Buffer.from(await image.arrayBuffer()), diary.image)).toBe(0);
     }
     const month = await a.get('/api/v1/me/diaries?month=2026-11');
-    expect(await month.json()).toEqual({ dates: ['2026-11-01', '2026-11-02'] });
+    expect(await month.json()).toEqual({ dates: ['2026-11-01', '2026-11-02'], favoriteDates: [] });
   });
 
   it('exports the legacy diaries as picture diaries with the same content and images (SC-003)', async () => {
@@ -116,7 +116,7 @@ describe('migration 0002 (diary styles)', () => {
     const row = rows[0];
     if (!row) throw new Error('行がありません');
     const json = JSON.parse(ctx.deps.cipher.decrypt(row.content_enc, row.key_version, aad('diary.content', diary.id)).toString('utf8')) as unknown;
-    expect(json).toEqual({ style: 'picture', body: 'かきなおした', weather: 'cloudy' });
+    expect(json).toEqual({ style: 'picture', body: 'かきなおした', weather: 'cloudy', favorite: 0 });
   });
 });
 
