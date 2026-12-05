@@ -61,7 +61,10 @@ export function DiaryEditor() {
   const [body, setBody] = useState('');
   const [weather, setWeather] = useState<Weather | ''>('');
   const [image, setImage] = useState<Blob | null>(null);
+  // 編集時の保存済みの画像。ほかのタブを選んでも保持し、絵日記に戻すと表示する(US5-5)
   const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null);
+  // 編集時の保存済みのスタイル。画像の削除の確認の要否に使う(FR-015a)
+  const [savedStyle, setSavedStyle] = useState<DiaryStyle | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
@@ -83,6 +86,9 @@ export function DiaryEditor() {
         const diary = await api<Diary>(`/users/${me.handle}/diaries/${slot}`);
         if (!state.active) return;
         setExistingImageUrl(diary.imageUrl);
+        setSavedStyle(diary.style);
+        // 保存されたスタイルのタブで開く。書きかけがあれば下で書きかけのスタイルに置き換える(FR-015)
+        setStyle(diary.style);
         setBody(diary.body);
         setWeather(diary.weather ?? '');
       }
@@ -234,6 +240,16 @@ export function DiaryEditor() {
       setError(new UserFacingError('未来の日付は選べません'));
       return;
     }
+    // 保存済みの絵日記を画像のないスタイルで保存するときは、画像の削除を確かめる(FR-015a、US5-2〜US5-4)
+    const discardImage = editing && savedStyle === 'picture' && style !== 'picture';
+    if (
+      discardImage &&
+      !window.confirm(
+        `${STYLE_LABELS[style]}として保存すると、この日の絵(画像)が削除されます。削除した絵は元に戻せません。保存しますか?`,
+      )
+    ) {
+      return;
+    }
     // 選んでいるスタイルで使う項目だけを送る(FR-005)
     const form = new FormData();
     form.set('style', style);
@@ -241,6 +257,7 @@ export function DiaryEditor() {
     if (weather !== '') form.set('weather', weather);
     if (style === 'picture' && image) form.set('image', image, 'image');
     if (!editing) form.set('date', date);
+    if (discardImage) form.set('discardImage', 'true');
     setSaving(true);
     setError(null);
     try {

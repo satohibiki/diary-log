@@ -274,7 +274,7 @@ description: "日記スタイルの切り替えの実装タスク"
 ### Implementation for User Story 5
 
 - [X] T046 [US5] `apps/server/src/diaries/service.ts` の `updateDiaryFromForm` を、変更後のスタイルの規則で検証し、`discardImage` の要否と画像の要否を判定するように変えて T043 を通す。画像の削除は `updateDiary` の同じ `UPDATE` で `image_enc` を `NULL` にする。422 のときは何も書き込まない
-- [ ] T047 [US5] `apps/web/src/features/diary/DiaryEditor.tsx` の編集で、保存されたスタイル(`savedStyle`)のタブで開き、絵日記から画像のないスタイルへの保存の前に確認し、確定時だけ `discardImage=true` を送るようにして T044 を通す。保存済みの画像の URL(`existingImageUrl`)はタブを切り替えても保持する
+- [X] T047 [US5] `apps/web/src/features/diary/DiaryEditor.tsx` の編集で、保存されたスタイル(`savedStyle`)のタブで開き、絵日記から画像のないスタイルへの保存の前に確認し、確定時だけ `discardImage=true` を送るようにして T044 を通す。保存済みの画像の URL(`existingImageUrl`)はタブを切り替えても保持する
 - [ ] T048 [US5] T045 の E2E を通す。`apps/server/tests/integration/export.test.ts` に、スタイルの変更で画像を削除した日記がエクスポートに画像なしで含まれるケースを追加し、通ることを確かめる(US5-3)
 
 **Checkpoint**: すべてのユーザーストーリーが動く
