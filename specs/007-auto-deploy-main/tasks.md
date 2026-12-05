@@ -149,7 +149,7 @@ description: "Task list for 007-auto-deploy-main"
 
 ### Implementation for User Story 2
 
-- [ ] T016 [US2] `scripts/private/auto-deploy.ts` の `check()` に失敗の経路を加え、T015 を通す。
+- [X] T016 [US2] `scripts/private/auto-deploy.ts` の `check()` に失敗の経路を加え、T015 を通す。
 - [ ] T017 [US2] `scripts/tests/auto-deploy.test.ts` に、サブコマンドの解釈と `retry` のテストを加える(失敗を確かめる)。
   - `parseCommand(argv)`: `[]` → `check`、`['status']`、`['pause']`、`['resume']`、`['retry']` → それぞれ。ほかの引数、2つ以上の引数 → `undefined`(呼び出し元が使い方を出して終了コード 2)。
   - `retry(deps)`(US2-4、FR-008): `updateState({ lastFailure: null })` を呼んでから(`rollback` の記録も消える) `check(deps)` を1回実行し、その結果を返す。`readState` が `StateError` なら書かずに `config` の失敗。

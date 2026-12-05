@@ -11,9 +11,12 @@ import {
   isAlive,
   readState,
   releaseLock,
+  StateError,
   updateState,
   type AutoDeployState,
+  type LastFailure,
   type LockResult,
+  type RollbackAfterStage,
   type StateChange,
 } from './auto-deploy-state.ts';
 import { notify, run, runCapture } from './process.ts';
@@ -58,9 +61,53 @@ export type CheckDeps = {
 
 const isSha = (value: string | undefined): value is string => value !== undefined && SHA_PATTERN.test(value);
 
+const CONFIG_NOTICE = '自動デプロイの設定を確かめてください(config)';
+const DOCKER_WAIT_MS = 15_000;
+const DOCKER_CHECKS = 13; // 15秒ごとに、合計3分まで(research.md §10)
+
+/** 状態のファイルが壊れている、または origin の URL が受け付けられない(記録できないため、直すまで毎回通知する) */
+async function failConfig(deps: CheckDeps): Promise<'failed'> {
+  deps.log('auto-deploy failed: config');
+  await deps.notify(CONFIG_NOTICE);
+  return 'failed';
+}
+
+/** 状態を読む。壊れていれば undefined(呼び出し元が config の失敗にする) */
+function tryReadState(deps: Pick<CheckDeps, 'readState'>): AutoDeployState | undefined {
+  try {
+    return deps.readState();
+  } catch (error) {
+    if (error instanceof StateError) return undefined;
+    throw error;
+  }
+}
+
+/** 失敗を記録し、通知とログを1回だけ出す。文言は固定の文字列、段階の名前、検証した SHA だけで作る(FR-006) */
+async function recordFailure(deps: CheckDeps, failure: LastFailure): Promise<'failed'> {
+  const short = failure.commit.slice(0, 7);
+  if (failure.stage === 'rollback') {
+    deps.log(`auto-deploy failed: rollback after ${failure.failedStage} ${failure.commit}`);
+  } else {
+    deps.log(`auto-deploy failed: ${failure.stage} ${failure.commit}`);
+  }
+  try {
+    deps.updateState({ lastFailure: failure });
+  } catch (error) {
+    // 記録できなくても通知は出す(次の確認で config の失敗として通知される)
+    deps.log(`warning: could not record the failure (${error instanceof Error ? error.name : 'unknown'})`);
+  }
+  await deps.notify(
+    failure.stage === 'rollback'
+      ? `自動デプロイの後に版を戻せませんでした(${failure.failedStage}、${short})`
+      : `自動デプロイに失敗しました(${failure.stage}、${short})`,
+  );
+  return 'failed';
+}
+
 /** 確認を1回行う(data-model.md の「関係」の図) */
 export async function check(deps: CheckDeps): Promise<CheckOutcome> {
-  const state = deps.readState();
+  const state = tryReadState(deps);
+  if (!state) return failConfig(deps);
   if (state.paused) {
     deps.log('paused');
     return 'paused';
@@ -72,33 +119,36 @@ export async function check(deps: CheckDeps): Promise<CheckOutcome> {
   }
   try {
     if (lock.stale) deps.log('warning: removed stale lock');
-    return await checkLocked(deps);
+    return await checkLocked(deps, state);
   } finally {
     deps.releaseLock();
   }
 }
 
-async function checkLocked(deps: CheckDeps): Promise<CheckOutcome> {
+async function checkLocked(deps: CheckDeps, state: AutoDeployState): Promise<CheckOutcome> {
+  // 戻すのに失敗した記録がある間は、本番の版が不確かなため、運営者が直して retry するまで何もしない(監査 M3)
+  if (state.lastFailure?.stage === 'rollback') return 'known-failure';
   const repo = parseRepoUrl((await deps.originUrl()) ?? '');
-  if (!repo) {
-    deps.log('auto-deploy failed: config');
-    return 'failed';
-  }
+  if (!repo) return failConfig(deps);
   if ((await deps.fetchMain()) === 'transient') {
     deps.log('transient: fetch');
     return 'transient';
   }
   const mainHead = await deps.mainHead();
-  const head = await deps.head();
-  if (!isSha(mainHead) || !isSha(head)) {
+  if (!isSha(mainHead)) {
+    // コミットに結び付けられないため記録できない
     deps.log('auto-deploy failed: checkout');
+    await deps.notify('自動デプロイに失敗しました(checkout)');
     return 'failed';
   }
+  const at = deps.now().toISOString();
+  type SimpleStage = Exclude<LastFailure['stage'], 'rollback'>;
+  const failed = (stage: SimpleStage) => recordFailure(deps, { commit: mainHead, stage, at });
+
+  const head = await deps.head();
+  if (!isSha(head)) return failed('checkout');
   if (mainHead === head) return 'up-to-date';
-  const failed = (stage: string) => {
-    deps.log(`auto-deploy failed: ${stage} ${mainHead}`);
-    return 'failed' as const;
-  };
+  if (mainHead === state.lastFailure?.commit) return 'known-failure';
   if (!(await deps.isAncestor(head, mainHead))) return failed('not-fast-forward');
 
   switch (await deps.ciResult(repo, mainHead)) {
@@ -117,15 +167,46 @@ async function checkLocked(deps: CheckDeps): Promise<CheckOutcome> {
       break;
   }
 
-  if (!(await deps.dockerReady())) return failed('docker');
+  if (!(await waitForDocker(deps))) return failed('docker');
   if (!(await deps.isClean())) return failed('clean');
   if (!(await deps.fastForward(mainHead))) return failed('checkout');
-  const result = await deps.runDeploy();
-  const output = parseDeployOutput(result.stdout);
-  if (result.code !== 0 || output.kind !== 'deployed') return failed('deploy');
-  deps.log(`deployed ${mainHead}. backup before the update: ${output.backup}`);
-  deps.updateState({ lastFailure: null });
-  return 'deployed';
+
+  let stage: SimpleStage;
+  try {
+    const result = await deps.runDeploy();
+    const output = parseDeployOutput(result.stdout);
+    if (result.code === 0 && output.kind === 'deployed') {
+      deps.log(`deployed ${mainHead}. backup before the update: ${output.backup}`);
+      deps.updateState({ lastFailure: null });
+      return 'deployed';
+    }
+    stage = output.kind === 'failed' ? output.stage : 'deploy';
+  } catch (error) {
+    // 例外の内容(出力や設定の値を含みうる)は書かず、名前だけを書く
+    deps.log(`error: ${error instanceof Error ? error.name : 'unknown'}`);
+    stage = 'deploy';
+  }
+  if (await deps.resetTo(head)) return failed(stage);
+  return recordFailure(deps, {
+    commit: mainHead,
+    stage: 'rollback',
+    // clean は早送りの前に確かめているため、deploy の中で起きた場合は不明の段階として扱う
+    failedStage: stage === 'clean' || !isRollbackAfter(stage) ? 'deploy' : stage,
+    previous: head,
+    at,
+  });
+}
+
+const isRollbackAfter = (stage: string): stage is RollbackAfterStage =>
+  ['build', 'db', 'backup', 'migrate', 'restart', 'deploy'].includes(stage);
+
+/** Docker Desktop の起動を待つ(ログインの直後の誤った失敗を防ぐ。research.md §10) */
+async function waitForDocker(deps: CheckDeps): Promise<boolean> {
+  for (let i = 0; i < DOCKER_CHECKS; i++) {
+    if (i > 0) await deps.sleep(DOCKER_WAIT_MS);
+    if (await deps.dockerReady()) return true;
+  }
+  return false;
 }
 
 /** 自動デプロイが実行する git の形(FR-011、監査 M4)。認証情報の補助と、グローバル・システムの設定を使わない */
