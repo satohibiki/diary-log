@@ -27,28 +27,30 @@ const manifestV1Schema = z.object({
     .max(MAX_DIARIES),
 });
 
-/**
- * 008 schemaVersion 2: ファイル全体の構造だけをここで確かめ、スタイルと項目の組み合わせは日記ごとに
- * checkEntry で確かめる(不一致の日記だけを取り込まない。contracts/export-format.md)
- */
-const manifestV2Schema = z.object({
-  schemaVersion: z.literal(2),
-  diaries: z
-    .array(
-      z.object({
-        date: diaryDateSchema,
-        style: z.unknown(),
-        body: z.unknown(),
-        weather: z.unknown().optional(),
-        image: imagePathSchema.optional(),
-      }),
-    )
-    .max(MAX_DIARIES),
+/** 008: ファイル全体の構造だけをここで確かめ、スタイルと項目の組み合わせは日記ごとに checkEntry で確かめる */
+const rawEntrySchema = z.object({
+  date: diaryDateSchema,
+  style: z.unknown(),
+  body: z.unknown(),
+  weather: z.unknown().optional(),
+  image: imagePathSchema.optional(),
 });
 
-const manifestSchema = z.discriminatedUnion('schemaVersion', [manifestV1Schema, manifestV2Schema]);
+/** schemaVersion 2(008): お気に入りの印はない。すべてお気に入りでない日記として取り込む(010 FR-010) */
+const manifestV2Schema = z.object({ schemaVersion: z.literal(2), diaries: z.array(rawEntrySchema).max(MAX_DIARIES) });
 
-type RawEntry = { date: string; style: unknown; body: unknown; weather?: unknown; image?: string | undefined };
+/**
+ * 010 schemaVersion 3: favorite を加えた。値は日記ごとに確かめ(checkFavorite)、不正な日記だけを取り込まない。
+ * 古いインポーターが favorite を黙って捨てないように、2 とは別のバージョンにしている(research.md §9)
+ */
+const manifestV3Schema = z.object({
+  schemaVersion: z.literal(3),
+  diaries: z.array(rawEntrySchema.extend({ favorite: z.unknown().optional() })).max(MAX_DIARIES),
+});
+
+const manifestSchema = z.discriminatedUnion('schemaVersion', [manifestV1Schema, manifestV2Schema, manifestV3Schema]);
+
+type RawEntry = { date: string; style: unknown; body: unknown; weather?: unknown; image?: string | undefined; favorite?: unknown };
 type CheckedEntry = { content: DiaryContent; image: Uint8Array | null } | { reason: string };
 
 /** 日記1件を、スタイルごとの規則(STYLE_RULES・diaryContentSchema)で確かめる */
@@ -77,6 +79,11 @@ function checkEntry(entry: RawEntry, files: Unzipped): CheckedEntry {
     return { reason: '文章が空か、長すぎます' };
   }
   return { content: content.data, image: image ?? null };
+}
+
+/** schemaVersion 3 の favorite は必ず true / false。ない・文字列・数値・null は取り込まない(US5-3、plan.md T11) */
+function checkFavorite(entry: RawEntry): { favorite: boolean } | { reason: string } {
+  return typeof entry.favorite === 'boolean' ? { favorite: entry.favorite } : { reason: 'お気に入りの値が正しくありません' };
 }
 
 export type ImportResult = { created: number; skipped: number; failed: { date: string; reason: string }[] };
@@ -110,8 +117,10 @@ export async function importDiaries(file: Blob, onProgress?: (done: number, tota
       : manifest.data.diaries;
 
   const result: ImportResult = { created: 0, skipped: 0, failed: [] };
+  const hasFavorite = manifest.data.schemaVersion === 3;
   for (const [index, entry] of entries.entries()) {
-    const checked = checkEntry(entry, files);
+    const favorite = hasFavorite ? checkFavorite(entry) : null;
+    const checked = favorite && 'reason' in favorite ? favorite : checkEntry(entry, files);
     if ('reason' in checked) {
       result.failed.push({ date: entry.date, reason: checked.reason });
       onProgress?.(index + 1, entries.length);
@@ -125,6 +134,8 @@ export async function importDiaries(file: Blob, onProgress?: (done: number, tota
     form.set('body', content.body);
     if (content.weather !== undefined) form.set('weather', content.weather);
     if (image) form.set('image', new Blob([new Uint8Array(image)], { type: 'image/webp' }), 'image.webp');
+    // 印は作成と同じ要求で送る(別の要求に分けない。途中の失敗で食い違うため)。schemaVersion 1・2 は送らない
+    if (favorite && 'favorite' in favorite) form.set('favorite', String(favorite.favorite));
     try {
       await api('/me/diaries', { method: 'POST', form });
       result.created += 1;

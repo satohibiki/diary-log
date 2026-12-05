@@ -4,6 +4,7 @@ import {
   diaryContentSchema,
   diaryDateSchema,
   diaryStyleSchema,
+  favoriteFormSchema,
   type DiaryContent,
   type DiaryStyle,
 } from '@diary/shared';
@@ -65,6 +66,12 @@ function toEntry(content: DiaryContent, image: Buffer | null): DiaryEntry | unde
   return { content, image: null };
 }
 
+/** 作成の任意の項目 favorite(インポート用)。省略は false。'true' / 'false' 以外とファイルは不正(FR-010) */
+function parseFavorite(form: Form): boolean | undefined {
+  const parsed = favoriteFormSchema.safeParse(form.favorite);
+  return parsed.success ? parsed.data === 'true' : undefined;
+}
+
 const isPicture = (style: DiaryStyle | undefined) => style === 'picture';
 
 export async function createDiaryFromForm(deps: AppDeps, userId: string, form: Form): Promise<DiaryRow> {
@@ -73,6 +80,8 @@ export async function createDiaryFromForm(deps: AppDeps, userId: string, form: F
   if (!date.success) fieldErrors.push({ field: 'date', code: 'invalid' });
   else if (date.data > latestAllowedDate(deps.now())) fieldErrors.push({ field: 'date', code: 'future' });
   const content = validateStyledContent(form, fieldErrors);
+  const favorite = parseFavorite(form);
+  if (favorite === undefined && form.favorite !== undefined) fieldErrors.push({ field: 'favorite', code: 'invalid' });
   const file = imageFile(form);
   if (isPicture(content?.style) && !file) fieldErrors.push({ field: 'image', code: 'required' });
   if (fieldErrors.length > 0 || !content || !date.success) throw errors.validation(fieldErrors);
@@ -80,7 +89,7 @@ export async function createDiaryFromForm(deps: AppDeps, userId: string, form: F
   const entry = toEntry(content, content.style === 'picture' && file ? await processImage(Buffer.from(await file.arrayBuffer()), 'diary') : null);
   if (!entry) throw errors.validation([{ field: 'image', code: 'required' }]);
   try {
-    return await insertDiary(deps, userId, date.data, entry, false);
+    return await insertDiary(deps, userId, date.data, entry, favorite ?? false);
   } catch (error) {
     if (isUniqueViolation(error)) throw errors.conflict('diary-exists', 'その日付の絵日記は既にあります');
     throw error;

@@ -21,6 +21,7 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
 - `apps/server/tests/integration/diary-style-migration.test.ts`: カレンダーの応答の厳密な比較に `favoriteDates: []` が加わるため(T018 と同じ理由。実装の途中で見つかった追加)。
 - `apps/server/tests/integration/calendar.test.ts`: 応答に `favoriteDates` が加わるため(T018)。
 - `Diary` を厳密に比べている既存のテスト(サーバーの結合、Web のフィクスチャ `apps/web/tests/helpers.ts`): `favorite` が加わるため(T006)。
+- `apps/web/tests/import.test.ts`: 対応していない版の例を 3 から 4 に変える(3 が対応する版になるため。T027)。
 - `apps/server/tests/integration/export.test.ts`: `schemaVersion` が 3 になり、各日記に `favorite` が加わるため(T026)。
 
 ## Format: `[ID] [P?] [Story] Description`
@@ -187,16 +188,16 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T026 [US5] サーバーの結合テストを `apps/server/tests/integration/export.test.ts`(`schemaVersion: 3`、各日記に `favorite`。既存の期待値の変更の理由は冒頭の記録)、`apps/server/tests/integration/diary-create.test.ts`(`favorite=true` で作成すると `favorite: true`。`'yes'`・ファイル → 422 `favorite` / `invalid`。409 の既存の日付では既存の日記の印が変わらない)、`apps/server/tests/integration/favorite-storage.test.ts`(010 より前・008 より前の行がエクスポートで `favorite: false`)に追加し、失敗を確かめる(contracts/export-format.md、FR-010)
-- [ ] T027 [P] [US5] インポートの単体テストを `apps/web/tests/import.test.ts` に追加し、失敗を確かめる: schemaVersion 3 で `favorite: true` の日記は `FormData` に `favorite=true`、`false` は `favorite=false`。1・2 のファイルは `favorite` を送らない。3 で `favorite` がない・`"true"`・`1`・`null` の日記は取り込まず「お気に入りの値が正しくありません」、残りは続ける。schemaVersion 4 は何も取り込まない(US5-1〜3、T11、T12)
+- [x] T026 [US5] サーバーの結合テストを `apps/server/tests/integration/export.test.ts`(`schemaVersion: 3`、各日記に `favorite`。既存の期待値の変更の理由は冒頭の記録)、`apps/server/tests/integration/diary-create.test.ts`(`favorite=true` で作成すると `favorite: true`。`'yes'`・ファイル → 422 `favorite` / `invalid`。409 の既存の日付では既存の日記の印が変わらない)、`apps/server/tests/integration/favorite-storage.test.ts`(010 より前・008 より前の行がエクスポートで `favorite: false`)に追加し、失敗を確かめる(contracts/export-format.md、FR-010)
+- [x] T027 [P] [US5] インポートの単体テストを `apps/web/tests/import.test.ts` に追加し、失敗を確かめる: schemaVersion 3 で `favorite: true` の日記は `FormData` に `favorite=true`、`false` は `favorite=false`。1・2 のファイルは `favorite` を送らない。3 で `favorite` がない・`"true"`・`1`・`null` の日記は取り込まず「お気に入りの値が正しくありません」、残りは続ける。schemaVersion 4 は何も取り込まない(US5-1〜3、T11、T12)
 
-- [ ] T028 [US5] E2E を `e2e/diary-favorites.spec.ts` に追加し、失敗を確かめる: エクスポート → 別の利用者でインポート → お気に入り画面とカレンダーで一致(US5-1、SC-005)
+- [x] T028 [US5] E2E を `e2e/diary-favorites.spec.ts` に追加し、失敗を確かめる: エクスポート → 別の利用者でインポート → お気に入り画面とカレンダーで一致(US5-1、SC-005)
 
 ### Implementation for User Story 5
 
-- [ ] T029 [US5] `apps/server/src/diaries/export.ts` を `schemaVersion` 3(各日記に `favorite`)にし、`apps/server/src/diaries/service.ts` の作成で `favoriteFormSchema` を検証してほかの項目のエラーと一緒に返し、`insertDiary` に渡して T026 を通す
-- [ ] T030 [US5] `apps/web/src/features/profile/import.ts` に schemaVersion 3 の manifest のスキーマと `favorite` の日記ごとの検証を加え、作成の要求に `favorite` を入れて T027・T028 を通す
-- [ ] T031 [US5] 公開仕様 `docs/export-format.md` を contracts/export-format.md のとおり schemaVersion 3 に改訂する(2・1 の節は残す。文書のみ)
+- [x] T029 [US5] `apps/server/src/diaries/export.ts` を `schemaVersion` 3(各日記に `favorite`)にし、`apps/server/src/diaries/service.ts` の作成で `favoriteFormSchema` を検証してほかの項目のエラーと一緒に返し、`insertDiary` に渡して T026 を通す
+- [x] T030 [US5] `apps/web/src/features/profile/import.ts` に schemaVersion 3 の manifest のスキーマと `favorite` の日記ごとの検証を加え、作成の要求に `favorite` を入れて T027・T028 を通す
+- [x] T031 [US5] 公開仕様 `docs/export-format.md` を contracts/export-format.md のとおり schemaVersion 3 に改訂する(2・1 の節は残す。文書のみ)
 
 **Checkpoint**: すべてのユーザーストーリーが単独で動く
 
