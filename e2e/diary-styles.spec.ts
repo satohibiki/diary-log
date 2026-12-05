@@ -313,3 +313,44 @@ test.describe('US4: share, export and import diaries without a picture', () => {
     }
   });
 });
+
+test.describe('US5: change the style of a saved diary', () => {
+  test('deletes the image only after confirming when a picture diary becomes a text diary (US5-2〜US5-4)', async ({ page }) => {
+    const date = lastMonth(18).date;
+    await seedDiary(owner, date, { body: 'えの ある にっき', weather: 'sunny' });
+    await page.goto(`/diaries/${date}/edit`);
+    await expect(page.getByLabel('文章')).toHaveValue('えの ある にっき');
+    await expect(page.getByRole('tab', { name: '絵日記' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tab', { name: 'テキスト日記' }).click();
+
+    page.once('dialog', (dialog) => void dialog.dismiss());
+    await page.getByRole('button', { name: '保存する' }).click();
+    await expect(page).toHaveURL(new RegExp(`/diaries/${date}/edit$`));
+    expect((await page.request.get(`/api/v1/users/${handle}/diaries/${date}/image`)).status()).toBe(200);
+
+    page.once('dialog', (dialog) => {
+      expect(dialog.message()).toContain('元に戻せません');
+      void dialog.accept();
+    });
+    await page.getByRole('button', { name: '保存する' }).click();
+    await expect(page).toHaveURL(new RegExp(`/users/${handle}/diaries/${date}$`));
+    await expect(page.locator('article.diary-page figure')).toHaveCount(0);
+    expect((await page.request.get(`/api/v1/users/${handle}/diaries/${date}/image`)).status()).toBe(404);
+    const { files, manifest } = await exportArchive(page);
+    expect(manifest.diaries.find((d) => d.date === date)).toMatchObject({ style: 'text' });
+    expect(files[`images/${date}.webp`]).toBeUndefined();
+  });
+
+  test('turns a one line diary into a picture diary with a new image (US5-6)', async ({ page }) => {
+    const date = lastMonth(19).date;
+    await seedStyledDiary(owner, date, { style: 'line', body: 'えを つけたい' });
+    await page.goto(`/diaries/${date}/edit`);
+    await expect(page.getByRole('tab', { name: '1行日記' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tab', { name: '絵日記' }).click();
+    await page.getByLabel('絵(画像)').setInputFiles(PHOTO);
+    await page.getByLabel('くもり').check();
+    await page.getByRole('button', { name: '保存する' }).click();
+    await expect(page).toHaveURL(new RegExp(`/users/${handle}/diaries/${date}$`));
+    await expect(page.locator('article.diary-page figure img')).toBeVisible();
+  });
+});
