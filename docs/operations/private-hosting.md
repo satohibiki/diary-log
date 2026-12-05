@@ -234,6 +234,17 @@ rclone lsl r2:diary-log-backups                          # その日のバック
 
 ## 5. 復元
 
+自動デプロイ([7](#7-自動デプロイ))を使っている場合、5.1 と 5.3 の前に一時停止し、終わった後に再開する
+(復元の作業の途中に自動の更新が割り込まないようにするため。[7.4](#74-一時停止と再開))。コマンドはデプロイ専用の
+チェックアウトで実行する。
+
+```bash
+npm run private:auto-deploy -- pause
+npm run private:auto-deploy -- status      # running: no になるまで待つ
+# ここで 5.1 または 5.3 の作業を行う
+npm run private:auto-deploy -- resume
+```
+
 ### 5.1 復元の確認(定期的に行う)
 
 本番には触れずに、別の Compose のプロジェクト `diary-restore` に復元し、すべての絵日記、画像、メールアドレスを復号
@@ -260,6 +271,8 @@ npm run private:restore -- --clean
 ### 5.3 本番を置き換える
 
 **本番のデータを消す操作を含む。** 実行の前に、最新のバックアップから 5.1 の確認が成功することを確かめる。
+自動デプロイを使っている場合は、先に `pause` して `status` で `running: no` を確かめ、最後の `private:up` の後に
+`resume` する(5 の冒頭)。
 
 ```bash
 C="docker compose -p diary-prod --env-file $HOME/.config/diary-log/production.env -f deploy/private/compose.yaml"
@@ -450,3 +463,23 @@ npm run private:auto-deploy -- retry
    `node scripts/private/deploy.ts` のプロセスを確かめる。
 3. 止める場合は、子の `deploy.ts` のプロセスに `kill <子の PID>` を送る。自動デプロイは段階 `deploy` などの失敗として
    記録し、通知する。その後、上の表の対処を行う。
+
+### 7.4 一時停止と再開
+
+復元、手での更新、障害の調査の間は、自動デプロイを一時停止する。コマンドはデプロイ専用のチェックアウトで実行する。
+
+```bash
+npm run private:auto-deploy -- pause      # 一時停止する
+npm run private:auto-deploy -- status     # auto-deploy: paused、running: no になるまで待つ
+# 復元([5](#5-復元))や手での更新([6](#6-更新))を行う
+npm run private:auto-deploy -- resume     # 再開する(次の定期の確認で、その時点の main の先頭に1回で更新する)
+```
+
+- **順番を守る**: `pause` → `status` で `running: no` になるまで待つ → 作業 → `resume`。一時停止は、すでに実行中の
+  更新を止めない。ただし、その更新の結果の書き込みで一時停止が消えることはない。
+- 一時停止の間も、手での更新(`git pull --ff-only && npm run private:deploy`)は使える。自動デプロイは、再開の後に
+  そのチェックアウトの `HEAD` を本番の版として扱う。
+- 一時停止は状態のファイルに残るため、Mac の再起動やログアウトの後も保たれる。再開を忘れないよう、作業の後に
+  `status` で `auto-deploy: enabled` を確かめる。
+- 一時停止中の `retry` は、最後の失敗の記録を消すだけで、確認はしない。
+- 一時停止の間に main に複数のコミットが入っても、再開の後は main の先頭だけを判定し、1回で更新する。

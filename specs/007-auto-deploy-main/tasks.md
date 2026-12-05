@@ -175,7 +175,7 @@ description: "Task list for 007-auto-deploy-main"
   - `status(deps)`(US3-3): contracts/operator-commands.md の「status の出力」の形の行を返す。`enabled`/`paused`、`running`(古くないロックがあれば `yes (since <startedAt>, pid <PID>)`)、`production`(`head` の先頭12文字とコミットの件名。`rollback` の記録があれば `uncertain (rollback failed; expected <previous の先頭12文字>)`)、`main (last fetched)`(`mainHead` の先頭12文字。`fetchMain` を呼ばない)、`last failure`(`none` または先頭12文字、段階、日時)、状態のファイルとログの場所。状態のファイルが壊れていれば `state file is invalid: <パス>` で失敗。
   - 一時停止の間に複数のコミットが入った後に再開した場合(US3-2): `mainHead` が最新の1つだけで判定され、`runDeploy` は1回だけ呼ばれる。
 - [X] T021 [US3] `scripts/private/auto-deploy.ts` に一時停止の判定、`pause`、`resume`、`status` を実装し、`import.meta.main` でサブコマンドを扱う(`status` のコミットの件名は `git log -1 --format=%s HEAD`)。T020 を通す。
-- [ ] T022 [US3] `docs/operations/private-hosting.md` に「7.4 一時停止と再開」を加え、5 の復元の手順(5.1 の前、5.3 の前)と 6 の手での更新の前に `npm run private:auto-deploy -- pause` を、終わった後に `resume` を書く。順番は「`pause` → `status` で `running: no` になるまで待つ → 復元や手での更新 → `resume`」とする(監査 H2。一時停止は実行中の更新を止めないが、その更新の結果で一時停止が消えることはない)。一時停止は再起動の後も保たれること(US3-4、仕様の Edge Cases の「復元の手順の実行中」)。
+- [X] T022 [US3] `docs/operations/private-hosting.md` に「7.4 一時停止と再開」を加え、5 の復元の手順(5.1 の前、5.3 の前)と 6 の手での更新の前に `npm run private:auto-deploy -- pause` を、終わった後に `resume` を書く。順番は「`pause` → `status` で `running: no` になるまで待つ → 復元や手での更新 → `resume`」とする(監査 H2。一時停止は実行中の更新を止めないが、その更新の結果で一時停止が消えることはない)。一時停止は再起動の後も保たれること(US3-4、仕様の Edge Cases の「復元の手順の実行中」)。
 
 **Checkpoint**: すべての単体テストが通り、quickstart.md の V-7 を実施できる
 
