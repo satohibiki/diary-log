@@ -4,7 +4,9 @@ import {
   createLogger,
   fetchOutcome,
   gitInvocation,
+  parseCommand,
   parseSha,
+  retry,
   type CheckDeps,
 } from '../private/auto-deploy.ts';
 import { StateError, type AutoDeployState, type StateChange } from '../private/auto-deploy-state.ts';
@@ -438,5 +440,87 @@ describe('check failures (US2)', () => {
     });
     await check(deps);
     expect([...logs, ...notices].join('\n')).not.toContain(SECRET);
+  });
+});
+
+describe('parseCommand', () => {
+  it.each([
+    [[], 'check'],
+    [['status'], 'status'],
+    [['pause'], 'pause'],
+    [['resume'], 'resume'],
+    [['retry'], 'retry'],
+  ] as const)('reads %j as %s', (argv, command) => {
+    expect(parseCommand([...argv])).toBe(command);
+  });
+
+  it.each([[['deploy']], [['--force']], [['status', 'extra']], [['retry', 'retry']], [['']]])(
+    'rejects %j',
+    (argv) => {
+      expect(parseCommand(argv)).toBeUndefined();
+    },
+  );
+});
+
+describe('retry (US2-4, FR-008)', () => {
+  const failure = { commit: MAIN, stage: 'build' as const, at: NOW.toISOString() };
+  const retryDeps = (overrides: Partial<CheckDeps> = {}, initial: Partial<AutoDeployState> = {}) => {
+    const fake = fakeDeps(overrides, initial);
+    const warnings: string[] = [];
+    return { ...fake, warnings, deps: { ...fake.deps, warn: (message: string) => warnings.push(message) } };
+  };
+
+  it('clears the last failure and then checks once', async () => {
+    const { deps, state } = retryDeps({}, { lastFailure: failure });
+    await expect(retry(deps)).resolves.toBe('deployed');
+    expect(state.writes[0]).toEqual({ lastFailure: null });
+    expect(deps.runDeploy).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns the result of the check', async () => {
+    const { deps } = retryDeps({ ciResult: () => Promise.resolve('pending' as const) }, { lastFailure: failure });
+    await expect(retry(deps)).resolves.toBe('ci-pending');
+  });
+
+  it('clears a rollback record once the operator has put the version back', async () => {
+    const { deps, state } = retryDeps(
+      {},
+      { lastFailure: { commit: MAIN, stage: 'rollback', failedStage: 'build', previous: HEAD, at: NOW.toISOString() } },
+    );
+    await expect(retry(deps)).resolves.toBe('deployed');
+    expect(state.writes[0]).toEqual({ lastFailure: null });
+  });
+
+  it('keeps a rollback record while production is still the failed commit (M5)', async () => {
+    const { deps, state, warnings, notices } = retryDeps(
+      { head: () => Promise.resolve(MAIN), mainHead: () => Promise.resolve(MAIN) },
+      { lastFailure: { commit: MAIN, stage: 'rollback', failedStage: 'build', previous: HEAD, at: NOW.toISOString() } },
+    );
+    await expect(retry(deps)).resolves.toBe('failed');
+    expect(warnings).toEqual([`production is still ${MAIN}; reset to ${HEAD} first`]);
+    expect(state.writes).toEqual([]);
+    expect(state.value.lastFailure).toMatchObject({ stage: 'rollback' });
+    expect(deps.fetchMain).not.toHaveBeenCalled();
+    expect(deps.runDeploy).not.toHaveBeenCalled();
+    expect(notices).toEqual([]);
+  });
+
+  it('keeps a rollback record when HEAD cannot be read (M5)', async () => {
+    const { deps, state, warnings } = retryDeps(
+      { head: () => Promise.resolve(undefined) },
+      { lastFailure: { commit: MAIN, stage: 'rollback', failedStage: 'build', previous: HEAD, at: NOW.toISOString() } },
+    );
+    await expect(retry(deps)).resolves.toBe('failed');
+    expect(warnings).toEqual([`production is still unknown; reset to ${HEAD} first`]);
+    expect(state.writes).toEqual([]);
+  });
+
+  it('does not write and fails as config when the state file is broken', async () => {
+    const fake = retryDeps();
+    fake.state.broken = true;
+    await expect(retry(fake.deps)).resolves.toBe('failed');
+    expect(fake.state.writes).toEqual([]);
+    expect(fake.notices).toEqual(['自動デプロイの設定を確かめてください(config)']);
+    expect(fake.logs).toEqual(['auto-deploy failed: config']);
   });
 });
