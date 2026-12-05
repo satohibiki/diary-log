@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ciResult, fetchCiResult, parseRepoUrl, SHA_PATTERN } from '../private/github-ci.ts';
+import { ciResult, fetchCiResult, parseRepoUrl, SHA_PATTERN, type FetchFn } from '../private/github-ci.ts';
 
 const SHA = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
@@ -59,7 +59,7 @@ function response(status: number, body: unknown) {
 
 describe('fetchCiResult', () => {
   it('asks GitHub without credentials for the push runs of ci.yml on main', async () => {
-    const fetchFn = vi.fn((_url: string, _init: RequestInit) =>
+    const fetchFn = vi.fn<FetchFn>(() =>
       Promise.resolve(response(200, { workflow_runs: [run('completed', 'success')], total_count: 1 })),
     );
     await expect(fetchCiResult(REPO, SHA, fetchFn)).resolves.toBe('success');

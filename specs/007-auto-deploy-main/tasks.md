@@ -66,7 +66,7 @@ description: "Task list for 007-auto-deploy-main"
   - `parseRepoUrl(url)`: `https://github.com/o/r`、`https://github.com/o/r.git` → `{ owner: 'o', repo: 'r' }`。`git@github.com:o/r.git`、`https://token@github.com/o/r.git`、`https://example.com/o/r`、`http://github.com/o/r` → `undefined`。
   - `ciResult(runs, sha)`: 判定の規則 1〜5。
   - `fetchCiResult({ owner, repo }, sha, fetchFn)`: 要求の URL が `https://api.github.com/repos/o/r/actions/workflows/ci.yml/runs?head_sha=<sha>&event=push&branch=main&per_page=100` で、`Authorization` のヘッダーを送らず、`Accept`、`X-GitHub-Api-Version`、`User-Agent` を送り、`signal` を渡すこと。応答の扱いの表(reject、403、429、503 → `transient`、404 → `invalid`、JSON でない・形が違う → `invalid`)。`sha` が `^[0-9a-f]{40}$` に合わなければ要求せずに例外を投げること。
-- [ ] T007 `scripts/private/github-ci.ts` を実装し、T006 を通す。`CiResult = 'success' | 'pending' | 'failure' | 'invalid' | 'transient'`。時間切れは `AbortSignal.timeout(30_000)`。SHA の形の正規表現は `SHA_PATTERN` として export し、ほかのモジュールもこれを使う(憲章 VII)。
+- [X] T007 `scripts/private/github-ci.ts` を実装し、T006 を通す。`CiResult = 'success' | 'pending' | 'failure' | 'invalid' | 'transient'`。時間切れは `AbortSignal.timeout(30_000)`。SHA の形の正規表現は `SHA_PATTERN` として export し、ほかのモジュールもこれを使う(憲章 VII)。
 - [ ] T008 [P] `scripts/tests/auto-deploy-state.test.ts` を書く(失敗を確かめる)。一時のディレクトリ(`mkdtemp`)の実際のファイルで検証する。
   - `readState(path)`: ファイルがなければ `{ version: 1, paused: false, lastFailure: null }`。data-model.md の「自動デプロイの状態」の制約(`version` は `1` だけ、`paused` は boolean、`lastFailure.commit` は `^[0-9a-f]{40}$`、`lastFailure.stage` は失敗の段階のいずれかで `config` 以外、`lastFailure.at` は有効な ISO 8601)に合わない場合と、JSON として読めない場合は `StateError` を投げる(既定値を返さない)。
   - `lastFailure.stage` が `rollback` のときは `failedStage` と `previous` が必須で、それ以外の段階でこの2つがあれば `StateError`。
