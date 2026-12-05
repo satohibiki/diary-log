@@ -87,7 +87,7 @@ description: "日記スタイルの切り替えの実装タスク"
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T008 [P] [US1] 作成 API の結合テストを `apps/server/tests/integration/diary-create.test.ts` に追加し、失敗を確かめる(contracts/api.md、FR-005、FR-007〜FR-010、FR-017)。
+- [X] T008 [P] [US1] 作成 API の結合テストを `apps/server/tests/integration/diary-create.test.ts` に追加し、失敗を確かめる(contracts/api.md、FR-005、FR-007〜FR-010、FR-017)。
   - `style: 'text'`・文章・天気・画像なしで 201。応答は `style: 'text'`、`imageUrl: null`。DB の `image_enc` が `NULL`
   - `style: 'line'`・天気なしで 201、`weather: null`。天気が空文字でも同じ
   - `style: 'line'` の50書記素は 201、51は 422(`body` / `too_long`)。改行(`\n`、`\r\n`)は 422(`body` / `line_break`)
@@ -96,11 +96,11 @@ description: "日記スタイルの切り替えの実装タスク"
   - `style` なし、または未知の値(`'photo'`)は 422(`style`)
   - 同じ日付に `picture` があるとき `line` で作成すると 409 `diary-exists`(FR-010)
   - `apps/server/tests/integration/log-safety.test.ts` に、`text`・`line` の作成と、検証エラー(改行・超過)の要求で、文章がログに出ないケースを追加する(FR-016)
-- [ ] T009 [P] [US1] スタイルのタブのテストを新しいファイル `apps/web/tests/style-tabs.test.tsx` に書き、失敗を確かめる(contracts/editor-ui.md §1、research.md §11、FR-006)。
+- [X] T009 [P] [US1] スタイルのタブのテストを新しいファイル `apps/web/tests/style-tabs.test.tsx` に書き、失敗を確かめる(contracts/editor-ui.md §1、research.md §11、FR-006)。
   - `role="tablist"`(名前「日記のスタイル」)の中に、「絵日記」「テキスト日記」「1行日記」の順の `role="tab"`。選ばれているタブだけ `aria-selected="true"` で `tabIndex=0`、ほかは `-1`。各タブの `aria-controls` が渡したパネルの ID
   - → / ← で次 / 前のタブへフォーカスが移り、`onChange` が呼ばれる。端で反対側へ回る。Home / End で最初 / 最後
   - クリックで `onChange` が呼ばれる
-- [ ] T010 [P] [US1] 記入画面のテストを `apps/web/tests/diary-editor.test.tsx` に追加し、失敗を確かめる(contracts/editor-ui.md §2、data-model.md の「保存時の判定」)。
+- [X] T010 [P] [US1] 記入画面のテストを `apps/web/tests/diary-editor.test.tsx` に追加し、失敗を確かめる(contracts/editor-ui.md §2、data-model.md の「保存時の判定」)。
   - 書きかけのない日付で開くと、3つのタブがあり「絵日記」が選ばれている(US1-1)
   - 「テキスト日記」: 画像の選択欄がなく、日付・天気(4つ)・罫線の文章欄がある(US1-2)。「1行日記」: 画像の選択欄がなく、天気に「なし」を含む5つの選択肢、1行の文章欄(`rows=1`)、「残り 50 文字」(US1-3)
   - 「1行日記」で51文字を入力すると「1文字多い」が示され、保存の要求が送られない。50文字は保存できる(US1-8、US1-13)。`maxlength` 属性がない
@@ -108,14 +108,14 @@ description: "日記スタイルの切り替えの実装タスク"
   - 「テキスト日記」で天気なしは「天気」の不足、文章が空白のみは「文章」の不足が示され、要求は送られない(US1-6、US1-12)。「絵日記」で画像なしは「絵(画像)」の不足(US1-7)
   - 送信内容: 「テキスト日記」は `style=text`・`body`・`weather`・`date` で、`image` を含まない(画像を選んでいた場合も。FR-005)。「1行日記」で天気が「なし」なら `weather` を含まない(US1-11)。「絵日記」は従来の項目に `style=picture`
   - 保存に失敗したとき、選んでいたタブと入力が残る(Edge Cases、001 FR-018)
-- [ ] T011 [US1] 3スタイルの記入と表示の E2E を新しいファイル `e2e/diary-styles.spec.ts` に書き、失敗を確かめる。
+- [X] T011 [US1] 3スタイルの記入と表示の E2E を新しいファイル `e2e/diary-styles.spec.ts` に書き、失敗を確かめる。
   - 記入画面を開くとタブが3つあり「絵日記」が選ばれている。「テキスト日記」で天気と文章を入れて保存すると、閲覧画面が絵の枠のないページになる(US1-4)。保存の要求(`page.on('request')`)の本文に `name="image"` がない(SC-005)
   - 別の日付で「1行日記」を選び、天気を選ばずに文章を入れて保存すると、閲覧画面で1行日記の見た目になり天気が空欄(US1-5、US1-11)。記入画面を開いてから保存まで、タブの選択と保存以外の操作は文章の入力だけ(SC-001)
   - Tab と矢印キーだけでタブを切り替えられ、選ばれているタブが `aria-selected="true"`(US1-10、SC-007)
 
 ### Implementation for User Story 1
 
-- [ ] T012 [US1] `apps/server/src/diaries/service.ts` の `createDiaryFromForm` を、`style` と `STYLE_RULES`・`diaryContentSchema` による検証にして T008 を通す。
+- [X] T012 [US1] `apps/server/src/diaries/service.ts` の `createDiaryFromForm` を、`style` と `STYLE_RULES`・`diaryContentSchema` による検証にして T008 を通す。
   - `style` を最初に検証し、不正なら `style` のエラー。`weather` の空文字は未選択として扱う
   - `STYLE_RULES[style].image === 'forbidden'` で `image` が送られていたら、`processImage` を呼ぶ前に `image` / `not_allowed`
   - 内容は `diaryContentSchema` で検証し(`line` は改行と50文字)、`insertDiary` に画像(`picture`)または `null` を渡す

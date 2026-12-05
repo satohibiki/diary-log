@@ -167,6 +167,7 @@ export function DiaryEditor() {
       return;
     }
     const form = new FormData();
+    form.set('style', 'picture');
     form.set('body', body);
     form.set('weather', weather);
     if (image) form.set('image', image, 'image');

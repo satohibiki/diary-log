@@ -56,6 +56,7 @@ export async function importDiaries(file: Blob, onProgress?: (done: number, tota
       continue;
     }
     const form = new FormData();
+    form.set('style', 'picture');
     form.set('date', entry.date);
     form.set('body', entry.body);
     form.set('weather', entry.weather);
