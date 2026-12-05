@@ -150,7 +150,7 @@ describe('PUT /me/diaries/:date with styles', () => {
     expect(Buffer.compare(Buffer.from(await (await imageOf(a)).arrayBuffer()), before)).toBe(0);
     const row = await stored();
     const json = JSON.parse(ctx.deps.cipher.decrypt(row.contentEnc, row.keyVersion, aad('diary.content', row.id)).toString('utf8')) as unknown;
-    expect(json).toEqual({ style: 'picture', body: 'ぶんだけ', weather: 'rainy' });
+    expect(json).toEqual({ style: 'picture', body: 'ぶんだけ', weather: 'rainy', favorite: 0 });
   });
 
   it('ignores discardImage=true when no image is deleted', async () => {

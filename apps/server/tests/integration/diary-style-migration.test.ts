@@ -116,7 +116,7 @@ describe('migration 0002 (diary styles)', () => {
     const row = rows[0];
     if (!row) throw new Error('行がありません');
     const json = JSON.parse(ctx.deps.cipher.decrypt(row.content_enc, row.key_version, aad('diary.content', diary.id)).toString('utf8')) as unknown;
-    expect(json).toEqual({ style: 'picture', body: 'かきなおした', weather: 'cloudy' });
+    expect(json).toEqual({ style: 'picture', body: 'かきなおした', weather: 'cloudy', favorite: 0 });
   });
 });
 
