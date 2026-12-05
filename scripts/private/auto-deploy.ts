@@ -333,12 +333,21 @@ export async function status(deps: StatusDeps): Promise<string[]> {
   ];
 }
 
-/** 自動デプロイが実行する git の形(FR-011、監査 M4)。認証情報の補助と、グローバル・システムの設定を使わない */
+/** 自動デプロイが実行する git の形(FR-011、監査 M4)。認証情報の補助、askpass、グローバル・システムの設定を使わない */
 export function gitInvocation(args: string[]): { command: 'git'; args: string[]; env: Record<string, string> } {
   return {
     command: 'git',
-    args: ['-c', 'credential.helper=', ...args],
-    env: { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
+    // credential.helper と core.askPass を空にし、リポジトリの設定からも認証情報の補助を使わない
+    args: ['-c', 'credential.helper=', '-c', 'core.askPass=', ...args],
+    env: {
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_NOSYSTEM: '1',
+      // 親(VS Code のターミナルなど)から継承した askpass を使わず、入力も求めずに失敗させる。
+      // 継承すると、書き込みの権限を持つ開発用の認証情報が GitHub に送られうる(FR-011、レビューの指摘)
+      GIT_ASKPASS: '',
+      SSH_ASKPASS: '',
+      GIT_TERMINAL_PROMPT: '0',
+    },
   };
 }
 
