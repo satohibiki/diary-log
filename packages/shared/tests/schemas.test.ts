@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BODY_MAX,
+  DIARY_STYLES,
+  LINE_BODY_MAX,
+  STYLE_RULES,
   bodySchema,
+  diaryContentSchema,
+  diaryStyleSchema,
+  lineBodySchema,
   diaryDateSchema,
   emailSchema,
   graphemeLength,
@@ -136,5 +143,84 @@ describe('passwordSchema', () => {
     const combined = 'か\u3099'.repeat(11); // NFKC で「が」11文字
     expect(issueCode(combined)).toBe('too_small');
     expect(passwordSchema.safeParse(`${combined}が`).success).toBe(true);
+  });
+});
+
+// 008: 日記のスタイルごとの規則(data-model.md の「スタイル」、research.md §5)
+describe('diary styles', () => {
+  const codes = (schema: { safeParse: (v: unknown) => { error?: { issues: { code: string; message: string }[] } } }, value: unknown) =>
+    (schema.safeParse(value).error?.issues ?? []).map((issue) => (issue.code === 'custom' ? issue.message : issue.code));
+
+  it('defines three styles in tab order', () => {
+    expect(DIARY_STYLES).toEqual(['picture', 'text', 'line']);
+  });
+
+  it.each(['picture', 'text', 'line'])('accepts the style %s', (v) => {
+    expect(ok(diaryStyleSchema, v)).toBe(true);
+  });
+
+  it.each(['photo', '', undefined, 'PICTURE'])('rejects the unknown style %s', (v) => {
+    expect(ok(diaryStyleSchema, v)).toBe(false);
+  });
+
+  describe('lineBodySchema', () => {
+    it('limits a one line diary to 50 graphemes', () => {
+      expect(LINE_BODY_MAX).toBe(50);
+      expect(ok(lineBodySchema, 'あ'.repeat(50))).toBe(true);
+      expect(ok(lineBodySchema, '👨‍👩‍👧‍👦'.repeat(50))).toBe(true);
+      expect(ok(lineBodySchema, 'か\u3099'.repeat(50))).toBe(true);
+      expect(codes(lineBodySchema, 'あ'.repeat(51))).toEqual(['too_long']);
+      expect(codes(lineBodySchema, '👨‍👩‍👧‍👦'.repeat(51))).toEqual(['too_long']);
+    });
+
+    it('rejects whitespace only as empty', () => {
+      expect(codes(lineBodySchema, '   ')).toEqual(['empty']);
+      expect(codes(lineBodySchema, '')).toEqual(['empty']);
+    });
+
+    it.each(['a\nb', 'a\rb', 'a\r\nb'])('rejects line breaks in %j', (v) => {
+      expect(codes(lineBodySchema, v)).toContain('line_break');
+    });
+  });
+
+  describe('diaryContentSchema', () => {
+    it('requires weather for picture and text', () => {
+      expect(diaryContentSchema.parse({ style: 'picture', body: 'き', weather: 'sunny' })).toEqual({
+        style: 'picture',
+        body: 'き',
+        weather: 'sunny',
+      });
+      expect(ok(diaryContentSchema, { style: 'text', body: 'き', weather: 'rainy' })).toBe(true);
+      expect(ok(diaryContentSchema, { style: 'text', body: 'き' })).toBe(false);
+      expect(ok(diaryContentSchema, { style: 'picture', body: 'き' })).toBe(false);
+    });
+
+    it('makes weather optional for a one line diary and omits the key', () => {
+      const parsed = diaryContentSchema.parse({ style: 'line', body: 'き' });
+      expect(parsed).toEqual({ style: 'line', body: 'き' });
+      expect('weather' in parsed).toBe(false);
+      expect(ok(diaryContentSchema, { style: 'line', body: 'き', weather: 'snowy' })).toBe(true);
+    });
+
+    it('limits picture and text to BODY_MAX and allows line breaks', () => {
+      expect(ok(diaryContentSchema, { style: 'text', body: `${'あ'.repeat(399)}\n`, weather: 'sunny' })).toBe(true);
+      expect(codes(diaryContentSchema, { style: 'text', body: 'あ'.repeat(401), weather: 'sunny' })).toEqual(['too_long']);
+    });
+
+    it('applies the one line rules to line', () => {
+      expect(codes(diaryContentSchema, { style: 'line', body: 'a\nb' })).toContain('line_break');
+      expect(codes(diaryContentSchema, { style: 'line', body: 'あ'.repeat(51) })).toEqual(['too_long']);
+    });
+
+    it('rejects unknown styles and markup is only text', () => {
+      expect(ok(diaryContentSchema, { style: 'photo', body: 'き', weather: 'sunny' })).toBe(false);
+      expect(diaryContentSchema.parse({ style: 'line', body: '<b>x</b>' }).body).toBe('<b>x</b>');
+    });
+  });
+
+  it('defines image and weather rules per style in one place', () => {
+    expect(STYLE_RULES.picture).toMatchObject({ image: 'required', weather: 'required', bodyMax: BODY_MAX });
+    expect(STYLE_RULES.text).toMatchObject({ image: 'forbidden', weather: 'required', bodyMax: BODY_MAX });
+    expect(STYLE_RULES.line).toMatchObject({ image: 'forbidden', weather: 'optional', bodyMax: LINE_BODY_MAX });
   });
 });
