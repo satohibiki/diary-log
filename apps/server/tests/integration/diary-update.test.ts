@@ -35,6 +35,13 @@ describe('PUT /me/diaries/:date', () => {
     expect(Buffer.from(after).equals(Buffer.from(before))).toBe(true);
   });
 
+  it('returns favorite: false for an updated diary (010)', async () => {
+    const { a } = await setup();
+    const res = await a.putForm('/api/v1/me/diaries/2026-11-01', await diaryForm({ body: 'かきなおし', weather: 'rainy', image: null }));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Record<string, unknown>).favorite).toBe(false);
+  });
+
   it('replaces the image when one is sent', async () => {
     const { a } = await setup();
     await a.putForm('/api/v1/me/diaries/2026-11-01', await diaryForm({ body: 'x', weather: 'sunny', image: await makeImage('png', 300, 100) }));

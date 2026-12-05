@@ -38,6 +38,13 @@ describe('POST /me/diaries', () => {
     expect(body.imageUrl).toMatch(/^\/api\/v1\/users\/alice\/diaries\/2026-11-07\/image/);
   });
 
+  it('returns favorite: false for a new diary (010)', async () => {
+    const { client } = await signedIn();
+    const res = await client.postForm('/api/v1/me/diaries', await diaryForm({ date: '2026-11-07', body: 'あさ', weather: 'sunny' }));
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as Record<string, unknown>).favorite).toBe(false);
+  });
+
   it('can be read back by its owner with no-store', async () => {
     const { client } = await signedIn();
     await createDiary(client, '2026-11-01', 'きのうの にっき');
