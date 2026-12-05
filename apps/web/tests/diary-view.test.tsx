@@ -143,3 +143,57 @@ describe('DiaryView share button', () => {
     expect(screen.getByRole('dialog', { name: '絵日記を共有する' })).toBeTruthy();
   });
 });
+
+// 010: お気に入り(contracts/ui.md の FavoriteToggle・FavoriteStar)
+describe('DiaryView favorite', () => {
+  function renderView(handle: string) {
+    return render(
+      <MemoryRouter initialEntries={[`/users/${handle}/diaries/2026-11-08`]}>
+        <Routes>
+          <Route path="/users/:handle/diaries/:date" element={<DiaryView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it('shows the toggle on your own diary, and the star appears after a successful press', async () => {
+    mockFetch({
+      '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: diary },
+      'PUT /api/v1/me/diaries/2026-11-08/favorite': { status: 200, body: { favorite: true } },
+    });
+    renderView('alice');
+    const toggle = await screen.findByRole('button', { name: 'お気に入り' });
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByRole('img', { name: 'お気に入り' })).toBeNull();
+    await userEvent.click(toggle);
+    expect((await screen.findByRole('button', { name: 'お気に入り' })).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('img', { name: 'お気に入り' }).textContent).toBe('★');
+  });
+
+  it('shows no toggle but the star on a followed user’s favorite diary (US1-6)', async () => {
+    const other: Diary = { ...diary, author: { handle: 'bobby', nickname: 'ぼび', hasAvatar: false }, favorite: true };
+    mockFetch({ '/api/v1/users/bobby/diaries/2026-11-08': { status: 200, body: other } });
+    renderView('bobby');
+    expect(await screen.findByLabelText('文章')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'お気に入り' })).toBeNull();
+    expect(screen.getByRole('img', { name: 'お気に入り' })).toBeTruthy();
+  });
+
+  it('shows the follower notice on your own diary only while public (US1-8)', async () => {
+    const note = '公開中は、承認済みのフォロワーにもお気に入りの星マークが表示されます。';
+    mockFetch({ '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: diary } });
+    const { unmount } = renderView('alice');
+    await screen.findByRole('button', { name: 'お気に入り' });
+    expect(screen.queryByText(note)).toBeNull();
+    unmount();
+    const original = me.visibility;
+    me.visibility = 'public';
+    try {
+      renderView('alice');
+      await screen.findByRole('button', { name: 'お気に入り' });
+      expect(screen.getByText(note)).toBeTruthy();
+    } finally {
+      me.visibility = original;
+    }
+  });
+});
