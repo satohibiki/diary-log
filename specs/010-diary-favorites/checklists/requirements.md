@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,4 +31,5 @@
 
 ## Notes
 
-- [NEEDS CLARIFICATION] が2件残っている(FR-003a: 他の利用者の日記のお気に入り登録、FR-013: フォロワーへの星マークの表示)。プロダクトの方向性に関わるため、Issue で人間に質問中。回答後に spec.md を更新してから `/speckit-plan` に進む。
+- 2026-12-06: 人間の回答(Q1: A 自分の日記のみ、Q2: B 承認済みフォロワーに星マークを見せる)を反映し、[NEEDS CLARIFICATION] を解消した。Q2 は憲章 II・III と照合し、衝突しないことを spec.md の Clarifications と「扱うデータと憲章 II・III との関係」に記録した。
+- すべての項目が合格。`/speckit-plan` に進める。
