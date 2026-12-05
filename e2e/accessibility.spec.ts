@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { seedDiary, seedUser, signInAs } from './helpers/seed-session.ts';
+import { seedDiary, seedStyledDiary, seedUser, signInAs } from './helpers/seed-session.ts';
 import { uniqueHandle } from './helpers/auth.ts';
 
 const PUBLIC_PAGES = ['/login', '/signup', '/recover', '/privacy'];
@@ -26,6 +26,37 @@ test('the diary page has no serious accessibility violations, including color co
   await page.goto(`/users/${owner.handle}/diaries/2026-10-03`);
   await expect(page.getByLabel('文章')).toBeVisible();
   await expectNoSeriousViolations(page);
+});
+
+// 008 SC-007: 記入画面の3つのタブの状態と、3スタイルの表示画面
+test('the diary style tabs and every style have no serious accessibility violations', async ({ page, context, browserName }) => {
+  const owner = await seedUser(uniqueHandle('a11ys'));
+  await seedDiary(owner, '2026-10-04', { body: 'えにっき', weather: 'sunny' });
+  await seedStyledDiary(owner, '2026-10-05', { style: 'text', body: 'てきすとにっき', weather: 'cloudy' });
+  await seedStyledDiary(owner, '2026-10-06', { style: 'line', body: 'いちぎょうにっき' });
+  await signInAs(context, owner);
+
+  await page.goto('/diaries/new?date=2026-10-07');
+  await expect(page.getByRole('button', { name: '保存する' })).toBeEnabled();
+  for (const name of ['絵日記', 'テキスト日記', '1行日記']) {
+    await page.getByRole('tab', { name }).click();
+    await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+    await expectNoSeriousViolations(page);
+  }
+  // キーボードだけでタブの列から欄の領域へ移れる
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+  await page.getByRole('tab', { name: '1行日記' }).focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.getByRole('tab', { name: 'テキスト日記' })).toBeFocused();
+  await page.keyboard.press(tab);
+  await expect(page.getByRole('tab', { name: 'テキスト日記' })).not.toBeFocused();
+  await expect(page.getByRole('tabpanel')).toContainText('天気');
+
+  for (const date of ['2026-10-04', '2026-10-05', '2026-10-06']) {
+    await page.goto(`/users/${owner.handle}/diaries/${date}`);
+    await expect(page.getByLabel('文章')).toBeVisible();
+    await expectNoSeriousViolations(page);
+  }
 });
 
 test.describe('signed-in pages', () => {

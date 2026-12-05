@@ -285,9 +285,9 @@ description: "日記スタイルの切り替えの実装タスク"
 
 **Purpose**: アクセシビリティ、画面幅、暗号化と既存データの最終確認
 
-- [ ] T049 [P] `e2e/accessibility.spec.ts` に、記入画面の3つのタブの状態と、3スタイルの表示画面で、`@axe-core/playwright` の WCAG 2.1 AA の違反がないケースを追加し、通ることを確かめる(必要なら `apps/web/src/styles.css` を直す)。WebKit のキーボード操作は既存のテストと同じく `Alt+Tab` を使う(SC-007)
-- [ ] T050 [P] `e2e/diary-styles.spec.ts` に、幅 360px で3スタイルの記入画面(1行日記の50文字、テキスト日記の400文字)に横スクロールがないケースを追加し、通ることを確かめる(SC-006、Edge Cases「画面の幅より長い1行日記」)
-- [ ] T051 [P] `e2e/diary-styles.spec.ts` に、文章が `<img src=x onerror=alert(1)>` のテキスト日記・1行日記が、記入画面・表示・共有のテキストで文字としてだけ扱われ、ダイアログ(`alert`)が開かないケースを追加し、通ることを確かめる(FR-017、Edge Cases)
+- [X] T049 [P] `e2e/accessibility.spec.ts` に、記入画面の3つのタブの状態と、3スタイルの表示画面で、`@axe-core/playwright` の WCAG 2.1 AA の違反がないケースを追加し、通ることを確かめる(必要なら `apps/web/src/styles.css` を直す)。WebKit のキーボード操作は既存のテストと同じく `Alt+Tab` を使う(SC-007)
+- [X] T050 [P] `e2e/diary-styles.spec.ts` に、幅 360px で3スタイルの記入画面(1行日記の50文字、テキスト日記の400文字)に横スクロールがないケースを追加し、通ることを確かめる(SC-006、Edge Cases「画面の幅より長い1行日記」)
+- [X] T051 [P] `e2e/diary-styles.spec.ts` に、文章が `<img src=x onerror=alert(1)>` のテキスト日記・1行日記が、記入画面・表示・共有のテキストで文字としてだけ扱われ、ダイアログ(`alert`)が開かないケースを追加し、通ることを確かめる(FR-017、Edge Cases)
 - [ ] T052 ADR-0011 に「実装結果」の節を追加し、実装で決定から変わった点(なければ「決定どおり実装した」)を記録する(文書のみ)
 - [ ] T053 `npm run verify`(型検査、lint、テスト、`npm audit`、secretlint)、`npm run test:e2e`(Chromium と WebKit)、`npm run verify:encryption` を実行し、すべて通ることを確かめる。quickstart.md §2(既存データでの動作確認)と §3 の手動の確認の結果を Issue に記録する
 

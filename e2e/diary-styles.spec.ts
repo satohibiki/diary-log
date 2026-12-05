@@ -354,3 +354,63 @@ test.describe('US5: change the style of a saved diary', () => {
     await expect(page.locator('article.diary-page figure img')).toBeVisible();
   });
 });
+
+test.describe('polish', () => {
+  // SC-006、Edge Cases「画面の幅より長い1行日記」
+  test('fits every style of the editor into 360px without horizontal scrolling', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto('/diaries/new?date=2026-11-20');
+    await expect(page.getByRole('button', { name: '保存する' })).toBeEnabled();
+    await page.getByRole('tab', { name: '1行日記' }).click();
+    await page.getByLabel('文章').fill('あ'.repeat(50));
+    await expectNoHorizontalScroll(page);
+    await page.getByRole('tab', { name: 'テキスト日記' }).click();
+    await page.getByLabel('文章').fill('い'.repeat(400));
+    await expectNoHorizontalScroll(page);
+    await page.getByRole('tab', { name: '絵日記' }).click();
+    await expectNoHorizontalScroll(page);
+    const tabs = page.getByRole('tab');
+    for (let i = 0; i < 3; i += 1) {
+      const box = await tabs.nth(i).boundingBox();
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(360);
+    }
+  });
+
+  // FR-017: 文章のマークアップは文字としてだけ扱う
+  test('treats markup in text and one line diaries as plain text everywhere', async ({ page }) => {
+    const markup = '<img src=x onerror=alert(1)>';
+    let dialogs = 0;
+    page.on('dialog', (dialog) => {
+      dialogs += 1;
+      void dialog.dismiss();
+    });
+    await stubShare(page);
+    const sentTexts: (string | undefined)[] = [];
+    for (const [date, style] of [
+      ['2026-11-21', 'テキスト日記'],
+      ['2026-11-22', '1行日記'],
+    ] as const) {
+      await page.goto(`/diaries/new?date=${date}`);
+      await page.getByRole('tab', { name: style }).click();
+      if (style === 'テキスト日記') await page.getByLabel('晴れ').check();
+      await page.getByLabel('文章').fill(markup);
+      await expect(page.getByLabel('文章')).toHaveValue(markup);
+      await page.getByRole('button', { name: '保存する' }).click();
+      await expect(page).toHaveURL(new RegExp(`/users/${handle}/diaries/${date}$`));
+      await expect(page.getByLabel('文章')).toHaveText(markup);
+      await expect(page.locator('article.diary-page img')).toHaveCount(0);
+
+      await page.getByRole('button', { name: '共有する' }).click();
+      const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+      await dialog.getByRole('button', { name: 'テキスト' }).click();
+      await expect(dialog.getByLabel('共有するテキストのプレビュー')).toContainText(markup);
+      await expect(dialog.locator('img')).toHaveCount(0);
+      await dialog.getByRole('button', { name: '共有する' }).click();
+      await expect(dialog).toBeHidden();
+      // ページを移ると記録が初期化されるため、日記ごとに取り出す
+      sentTexts.push(...(await shares(page)).map((s) => s.text));
+    }
+    expect(sentTexts.map((text) => text?.endsWith(markup))).toEqual([true, true]);
+    expect(dialogs).toBe(0);
+  });
+});
