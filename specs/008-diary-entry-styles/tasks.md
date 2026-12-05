@@ -163,7 +163,7 @@ description: "日記スタイルの切り替えの実装タスク"
 
 - [X] T019 [US2] `apps/web/src/lib/draft-store.ts` の `Draft` に `style` を加え、読み込み時に `diaryStyleSchema` で検証(なければ `'picture'`、未知の値は例外)して T016 を通す。IndexedDB のバージョンとキーは変えない
 - [X] T020 [US2] `apps/web/src/features/diary/DiaryEditor.tsx` で、書きかけの保存・読み込みに `style` を含め、書きかけのスタイルで開くようにして T017 を通す。切り替えでは `body`・`weather`・`image` に触れない
-- [ ] T021 [US2] T018 の E2E を通す
+- [X] T021 [US2] T018 の E2E を通す
 
 **Checkpoint**: US1 と US2 で、新しく書く流れ(P1)がすべて動く
 
@@ -236,7 +236,7 @@ description: "日記スタイルの切り替えの実装タスク"
 - [X] T039 [US4] `apps/server/src/diaries/export.ts` を schemaVersion 2 にし、T031 を通す。画像は `picture` のときだけ ZIP に入れ、`readImage` を呼ぶ。1件ずつ読み込んでメモリの使用量を抑える方式は変えない
 - [X] T040 [US4] 公開仕様 `docs/export-format.md` を contracts/export-format.md の内容で schemaVersion 2 に改訂する。schemaVersion 1 の形式の説明と、取り込み時に絵日記として扱うことを残す(文書のみ。TDD の対象外)
 - [X] T041 [US4] `apps/web/src/features/profile/import.ts` を、schemaVersion 1 と 2 を受け付け、日記ごとに `diaryContentSchema` と `STYLE_RULES` で検証して取り込むように変え、T032 を通す。manifest の構造(配列、`date`、画像のパスの正規表現、件数の上限 20,000)の検証とファイルの大きさの上限は変えない。不一致の理由の文言は contracts/export-format.md のとおり
-- [ ] T042 [US4] T033 の E2E を通す。schemaVersion 1 の ZIP のフィクスチャを `e2e/fixtures/export-v1.zip` として追加する(画像はテスト用の単色の画像にし、個人の情報を含めない)
+- [X] T042 [US4] T033 の E2E を通す。schemaVersion 1 の ZIP のフィクスチャを `e2e/fixtures/export-v1.zip` として追加する(画像はテスト用の単色の画像にし、個人の情報を含めない)
 
 **Checkpoint**: 画像のない日記を共有でき、3スタイルの全データを往復でき、旧形式のファイルも取り込める
 

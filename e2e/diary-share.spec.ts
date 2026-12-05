@@ -334,8 +334,10 @@ test.describe('extreme inputs', () => {
     return readJpeg(Buffer.from(share?.files[0]?.base64 ?? '', 'base64'));
   }
 
-  test('shares a body of 400 newlines within the canvas area limit', async ({ page }) => {
-    await seedDiary(user, DATE, { body: '\n'.repeat(400), weather: 'snowy' });
+  // 008: 読み込み時に内容を検証するようになったため、作成 API では保存できない空白だけの文章(改行400個)を、
+  // 同じく400行になる「改行399個と1文字」に変えた(極端な行数の確認という目的は変えない)
+  test('shares a body of 400 lines within the canvas area limit', async ({ page }) => {
+    await seedDiary(user, DATE, { body: `${'\n'.repeat(399)}あ`, weather: 'snowy' });
     const jpeg = await shareOnePage(page);
     expect(jpeg.width * jpeg.height).toBeLessThanOrEqual(16_777_216);
     expect(jpeg.width).toBeLessThan(1080);
