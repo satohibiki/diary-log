@@ -53,7 +53,7 @@ description: "Task list for 007-auto-deploy-main"
   - `deployedLine(backup)` が `deployed. backup before the update: <backup>` を、`failedLine(stage)` が `deploy failed: <stage>` を返す。
   - `parseDeployOutput(stdout)` が、複数の行を含む出力から、`deployedLine` の行があれば `{ kind: 'deployed', backup }`、`failedLine` の行があれば `{ kind: 'failed', stage }`(`stage` は `clean`、`build`、`db`、`backup`、`migrate`、`restart` のいずれか。ほかの値は `unknown`)、どちらもなければ `{ kind: 'unknown' }` を返す。行の前後の空白と、ほかの行(docker の出力)を無視する。
   - `deploy()` のログが `deployedLine` と `failedLine` の結果と一致する(形を1か所で定義していることの確認)。
-- [ ] T003 `scripts/private/deploy.ts` に `DeployStage` の型、`deployedLine`、`failedLine`、`parseDeployOutput` を加えて export し、`deploy()` の中のログもそれを使う。`deploy()` の動作、出力、終了コードは変えない(FR-005)。T002 を通す。
+- [X] T003 `scripts/private/deploy.ts` に `DeployStage` の型、`deployedLine`、`failedLine`、`parseDeployOutput` を加えて export し、`deploy()` の中のログもそれを使う。`deploy()` の動作、出力、終了コードは変えない(FR-005)。T002 を通す。
 - [ ] T004 [P] `scripts/tests/process.test.ts` を書く(失敗を確かめる)。`scripts/private/process.ts` の `runCapture` を、実際の子のプロセス(`process.execPath` と `-e` のスクリプト)で検証する(監査 H3)。
   - 子の標準出力を `stdout` として返し、同じ内容が親の標準出力にも流れる(テストでは `process.stdout.write` を spy する)。子の標準エラーは親の標準エラーに流れ、`stdout` に含まれない。
   - 終了コード 0 と 3 をそのまま `code` に返す。

@@ -17,9 +17,39 @@ export type DeployDeps = {
   log: (line: string) => void;
 };
 
+/** private:deploy が失敗を示す段階(出力の行 `deploy failed: <段階>` に出る) */
+export const DEPLOY_STAGES = ['clean', 'build', 'db', 'backup', 'migrate', 'restart'] as const;
+export type DeployStage = (typeof DEPLOY_STAGES)[number];
+
+// 出力の行の形は、自動デプロイ(auto-deploy.ts)が解釈するため、ここだけで定義する(憲章 VII)
+const DEPLOYED_PREFIX = 'deployed. backup before the update: ';
+const FAILED_PREFIX = 'deploy failed: ';
+
+export const deployedLine = (backup: string) => `${DEPLOYED_PREFIX}${backup}`;
+export const failedLine = (stage: DeployStage) => `${FAILED_PREFIX}${stage}`;
+
+export type DeployOutput = { kind: 'deployed'; backup: string } | { kind: 'failed'; stage: DeployStage } | { kind: 'unknown' };
+
+const isDeployStage = (value: string): value is DeployStage => (DEPLOY_STAGES as readonly string[]).includes(value);
+
+/** private:deploy の標準出力から結果の行を探す。ほかの行(docker の出力など)は無視する */
+export function parseDeployOutput(stdout: string): DeployOutput {
+  for (const raw of stdout.split('\n')) {
+    const line = raw.trim();
+    if (line.startsWith(DEPLOYED_PREFIX)) {
+      const backup = line.slice(DEPLOYED_PREFIX.length);
+      if (backup !== '') return { kind: 'deployed', backup };
+    } else if (line.startsWith(FAILED_PREFIX)) {
+      const stage = line.slice(FAILED_PREFIX.length);
+      if (isDeployStage(stage)) return { kind: 'failed', stage };
+    }
+  }
+  return { kind: 'unknown' };
+}
+
 export async function deploy(deps: DeployDeps): Promise<number> {
-  const failed = (stage: string) => {
-    deps.log(`deploy failed: ${stage}`);
+  const failed = (stage: DeployStage) => {
+    deps.log(failedLine(stage));
     return 1;
   };
   if (!(await deps.isClean())) return failed('clean');
@@ -34,7 +64,7 @@ export async function deploy(deps: DeployDeps): Promise<number> {
   }
   if (!(await deps.migrate())) return failed('migrate');
   if (!(await deps.restartApp())) return failed('restart');
-  deps.log(`deployed. backup before the update: ${backup}`);
+  deps.log(deployedLine(backup));
   return 0;
 }
 
