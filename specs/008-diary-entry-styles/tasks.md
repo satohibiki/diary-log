@@ -141,19 +141,19 @@ description: "日記スタイルの切り替えの実装タスク"
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T016 [P] [US2] 書きかけのテストを `apps/web/tests/draft-store.test.ts` に追加し、失敗を確かめる(data-model.md の「書きかけ」、research.md §13)。
+- [X] T016 [P] [US2] 書きかけのテストを `apps/web/tests/draft-store.test.ts` に追加し、失敗を確かめる(data-model.md の「書きかけ」、research.md §13)。
   - `saveNewDraft` / `loadNewDraft` と `saveDraft` / `loadDraft` で `style` が保たれる。画像のないスタイルを選んでいても `image` が保たれる
   - `style` のない書きかけ(この機能の追加前の値を IndexedDB に直接入れる)は `style: 'picture'` として読める
   - `style` が未知の値の書きかけは、読み込みが失敗(例外)になり、書きかけは消えない
   - スタイルだけを変えた書きかけ(文章・天気・画像が空)は保持しない(`isEmptyDraft` は変えない)
   - `migrateLegacyNewDraft`(003)で移した書きかけも `style: 'picture'` として読める
-- [ ] T017 [P] [US2] 切り替えの保持のテストを `apps/web/tests/diary-editor.test.tsx` に追加し、失敗を確かめる(FR-004、SC-002)。
+- [X] T017 [P] [US2] 切り替えの保持のテストを `apps/web/tests/diary-editor.test.tsx` に追加し、失敗を確かめる(FR-004、SC-002)。
   - 「絵日記」で画像・文章・天気を入れ、「テキスト日記」→「1行日記」→「絵日記」と切り替えると、画像のプレビュー・文章・天気がそのまま(US2-1)。切り替えで API の要求が送られない(Edge Cases)
   - 「絵日記」で改行を含む200文字を入れ「1行日記」へ切り替えると、文章欄の値が変わらず、改行の案内と「150文字多い」が示され、保存の要求が送られない(US2-3)
   - 「1行日記」で天気なしの文章を入れ「テキスト日記」に切り替えて保存すると、文章は残り「天気」の不足が示される(US2-6)
   - 「1行日記」で書きかけを保持してから画面を作り直すと、「1行日記」のタブが選ばれた状態で文章が戻る(US2-4、FR-002)
   - 保存に成功すると、その日付の書きかけが消える(`loadNewDraft` が `null`。US2-5)
-- [ ] T018 [US2] 切り替えの保持の E2E のケースを `e2e/diary-styles.spec.ts` に追加し、失敗を確かめる。
+- [X] T018 [US2] 切り替えの保持の E2E のケースを `e2e/diary-styles.spec.ts` に追加し、失敗を確かめる。
   - 「絵日記」で画像・天気・文章を入れ、全タブを切り替えて戻ると、すべて残っている(US2-1)
   - 「絵日記」で画像を選んでから「テキスト日記」で保存すると、要求に画像がなく、エクスポートにも画像がない(US2-2、SC-005)
   - 「1行日記」で書きかけのまま再読み込みすると、「1行日記」のタブで書きかけが戻る。保存後に IndexedDB の該当キーがない(US2-4、US2-5)
@@ -161,7 +161,7 @@ description: "日記スタイルの切り替えの実装タスク"
 
 ### Implementation for User Story 2
 
-- [ ] T019 [US2] `apps/web/src/lib/draft-store.ts` の `Draft` に `style` を加え、読み込み時に `diaryStyleSchema` で検証(なければ `'picture'`、未知の値は例外)して T016 を通す。IndexedDB のバージョンとキーは変えない
+- [X] T019 [US2] `apps/web/src/lib/draft-store.ts` の `Draft` に `style` を加え、読み込み時に `diaryStyleSchema` で検証(なければ `'picture'`、未知の値は例外)して T016 を通す。IndexedDB のバージョンとキーは変えない
 - [ ] T020 [US2] `apps/web/src/features/diary/DiaryEditor.tsx` で、書きかけの保存・読み込みに `style` を含め、書きかけのスタイルで開くようにして T017 を通す。切り替えでは `body`・`weather`・`image` に触れない
 - [ ] T021 [US2] T018 の E2E を通す
 

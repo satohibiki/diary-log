@@ -1,8 +1,13 @@
 // 記入中の内容を IndexedDB に一時保持する(001 FR-017)。保存の完了時とログアウト時に消去する
 // 新しく書く絵日記の書きかけは日付ごとに保持する(003、ADR-0007)
-import { diaryDateSchema } from '@diary/shared';
+import { diaryDateSchema, diaryStyleSchema, type DiaryStyle } from '@diary/shared';
 
-export type Draft = { date: string; body: string; weather: string; image: Blob | null };
+/**
+ * 書きかけ。008: 選んでいたスタイルを持つ。保存時に style を省くと、この機能の追加前の書きかけと同じく
+ * 絵日記として読み込む。読み込んだ書きかけは必ず style を持つ
+ */
+export type Draft = { date: string; style?: DiaryStyle; body: string; weather: string; image: Blob | null };
+export type LoadedDraft = Draft & { style: DiaryStyle };
 
 const DB_NAME = 'diary-drafts';
 const STORE = 'drafts';
@@ -53,8 +58,18 @@ async function toStored(draft: Draft): Promise<Stored> {
   return { ...draft, image };
 }
 
-function fromStored(stored: Stored): Draft {
-  return { ...stored, image: stored.image ? new Blob([stored.image.data], { type: stored.image.type }) : null };
+/**
+ * 保持した値を書きかけに戻す。style のない値(008 の追加前)は絵日記とし、未知の値は読み込みの失敗にする。
+ * 失敗しても書きかけは消さない(憲章 VIII)
+ */
+function fromStored(stored: Stored): LoadedDraft {
+  const style = diaryStyleSchema.safeParse(stored.style ?? 'picture');
+  if (!style.success) throw new Error('書きかけのスタイルを読み取れませんでした');
+  return {
+    ...stored,
+    style: style.data,
+    image: stored.image ? new Blob([stored.image.data], { type: stored.image.type }) : null,
+  };
 }
 
 /** 文章が空白のみ、天気が未選択、絵がない書きかけ */
@@ -68,7 +83,7 @@ export async function saveDraft(user: string, slot: string, draft: Draft): Promi
   await run('readwrite', (store) => store.put(stored, key(user, slot)));
 }
 
-export async function loadDraft(user: string, slot: string): Promise<Draft | null> {
+export async function loadDraft(user: string, slot: string): Promise<LoadedDraft | null> {
   const stored = await run<Stored | undefined>('readonly', (store) => store.get(key(user, slot)) as IDBRequest<Stored | undefined>);
   return stored ? fromStored(stored) : null;
 }
@@ -87,7 +102,7 @@ export async function saveNewDraft(user: string, draft: Draft): Promise<void> {
   await run('readwrite', (store) => store.put(stored, newKey(user, draft.date)));
 }
 
-export async function loadNewDraft(user: string, date: string): Promise<Draft | null> {
+export async function loadNewDraft(user: string, date: string): Promise<LoadedDraft | null> {
   const stored = await run<Stored | undefined>('readonly', (store) => store.get(newKey(user, date)) as IDBRequest<Stored | undefined>);
   return stored ? fromStored(stored) : null;
 }
