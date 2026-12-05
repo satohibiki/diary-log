@@ -21,7 +21,8 @@ const COLORS = {
 const FONT_FAMILY = `"Klee One", "Hiragino Maru Gothic ProN", "Yu Gothic", "Noto Sans CJK JP", sans-serif`;
 const font = (size: number) => `${String(size)}px ${FONT_FAMILY}`;
 
-type PageInput = ShareFields & { image: Blob };
+/** 008: 画像のない日記(テキスト日記・1行日記)は image を渡さず、絵の枠のないページにする */
+type PageInput = ShareFields & { image?: Blob };
 
 function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   const ctx = canvas.getContext('2d');
@@ -55,24 +56,26 @@ async function failsAsUserFacing<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /**
- * 絵日記のページを1枚の JPEG にする(US1)。描くのは日付・天気・文章と絵だけで、
+ * 日記のページを1枚の JPEG にする(US1)。描くのは日付・天気・文章と絵(絵日記のみ)だけで、
  * ニックネーム、ID、プロフィール画像、URL、サービス名は描かない(FR-008)
  */
 export function renderPageImage({ date, weather, body, image }: PageInput): Promise<File> {
   return failsAsUserFacing(async () => {
     const heading = formatJapaneseDate(date);
     const day = formatDiaryDay(date);
-    const weatherText = `${WEATHER_ICONS[weather]} ${WEATHER_LABELS[weather]}`;
+    // 天気のない1行日記は天気欄の値を描かない(「天気」の見出しは描く)
+    const weatherText = weather === null ? '' : `${WEATHER_ICONS[weather]} ${WEATHER_LABELS[weather]}`;
     // 書体を読み込めないまま代わりの書体で黙って描かない(憲章 VIII)。失敗は利用者に知らせる
     await document.fonts.load(font(PAGE.font), `${heading}${day}天気${weatherText}${body}`);
 
-    const bitmap = await createImageBitmap(image);
+    const bitmap = image ? await createImageBitmap(image) : null;
     try {
       const canvas = document.createElement('canvas');
       let ctx = context2d(canvas);
       ctx.font = font(PAGE.font);
       const lines = wrapText(body, TEXT_WIDTH, (text) => ctx.measureText(text).width);
-      const layout = layoutPage(lines.length);
+      const pictureHeight = bitmap ? PAGE.pictureHeight : 0;
+      const layout = layoutPage(lines.length, { picture: bitmap !== null });
       canvas.width = layout.pixelWidth;
       canvas.height = layout.pixelHeight;
       // 寸法を変えると状態が初期化されるため、取り直してから縮小率を設定する
@@ -93,24 +96,28 @@ export function renderPageImage({ date, weather, body, image }: PageInput): Prom
       const top = PAGE.outer + PAGE.heading;
       const width = PAGE.pictureWidth;
       const pictureTop = top + PAGE.border;
-      const metaTop = pictureTop + PAGE.pictureHeight;
+      const metaTop = pictureTop + pictureHeight;
       const bodyTop = metaTop + PAGE.meta;
-      const sheetHeight = PAGE.border * 2 + PAGE.pictureHeight + PAGE.meta + layout.ruledLines * PAGE.lineHeight + PAGE.bottom;
+      const sheetHeight = PAGE.border * 2 + pictureHeight + PAGE.meta + layout.ruledLines * PAGE.lineHeight + PAGE.bottom;
       ctx.fillStyle = COLORS.paper;
       ctx.fillRect(x, top, width, sheetHeight);
 
-      // 絵(4:3 の枠に、縦横比を保って切り取らずに収める)
-      const fit = Math.min(width / bitmap.width, PAGE.pictureHeight / bitmap.height);
-      const drawWidth = bitmap.width * fit;
-      const drawHeight = bitmap.height * fit;
-      ctx.drawImage(bitmap, x + (width - drawWidth) / 2, pictureTop + (PAGE.pictureHeight - drawHeight) / 2, drawWidth, drawHeight);
+      // 絵(4:3 の枠に、縦横比を保って切り取らずに収める)。画像のない日記は絵の枠を描かない
+      if (bitmap) {
+        const fit = Math.min(width / bitmap.width, PAGE.pictureHeight / bitmap.height);
+        const drawWidth = bitmap.width * fit;
+        const drawHeight = bitmap.height * fit;
+        ctx.drawImage(bitmap, x + (width - drawWidth) / 2, pictureTop + (PAGE.pictureHeight - drawHeight) / 2, drawWidth, drawHeight);
+      }
 
-      // 区切りの線
+      // 区切りの線(絵の枠の下の線は、絵があるときだけ)
       ctx.strokeStyle = COLORS.line;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(x, metaTop + 0.5);
-      ctx.lineTo(x + width, metaTop + 0.5);
+      if (bitmap) {
+        ctx.moveTo(x, metaTop + 0.5);
+        ctx.lineTo(x + width, metaTop + 0.5);
+      }
       ctx.moveTo(x, bodyTop - 0.5);
       ctx.lineTo(x + width, bodyTop - 0.5);
       ctx.stroke();
@@ -126,7 +133,7 @@ export function renderPageImage({ date, weather, body, image }: PageInput): Prom
       ctx.lineTo(divider + 0.5, bodyTop);
       ctx.stroke();
       ctx.fillText('天気', divider + PAGE.textPadding, metaMiddle);
-      ctx.fillText(weatherText, divider + PAGE.textPadding * 2 + ctx.measureText('天気').width, metaMiddle);
+      if (weatherText !== '') ctx.fillText(weatherText, divider + PAGE.textPadding * 2 + ctx.measureText('天気').width, metaMiddle);
 
       // 点線の罫線と文章。文字の下端を罫線に合わせる
       const left = x + PAGE.textPadding;
@@ -152,7 +159,7 @@ export function renderPageImage({ date, weather, body, image }: PageInput): Prom
 
       return await canvasToJpeg(canvas, 0.9, shareFileName(date));
     } finally {
-      bitmap.close();
+      bitmap?.close();
     }
   });
 }
