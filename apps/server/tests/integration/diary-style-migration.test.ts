@@ -76,7 +76,9 @@ describe('migration 0002 (diary styles)', () => {
     for (const diary of legacy) {
       const res = await a.get(`/api/v1/users/alice/diaries/${diary.date}`);
       expect(res.status).toBe(200);
-      const json = (await res.json()) as { body: string; weather: string };
+      const json = (await res.json()) as { style: string; body: string; weather: string; imageUrl: unknown };
+      expect(json.style).toBe('picture');
+      expect(typeof json.imageUrl).toBe('string');
       expect(json.body).toBe(diary.body);
       expect(json.weather).toBe(diary.weather);
       const image = await a.get(`/api/v1/users/alice/diaries/${diary.date}/image`);
