@@ -1,5 +1,6 @@
 // 008 FR-013、SC-003、憲章 IV: 0002 の適用前に保存した日記が、適用後も同じ内容で扱えること
 import { randomUUID } from 'node:crypto';
+import { strFromU8, unzipSync } from 'fflate';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { aad } from '../../src/platform/crypto.ts';
@@ -88,4 +89,17 @@ describe('migration 0002 (diary styles)', () => {
     const month = await a.get('/api/v1/me/diaries?month=2026-11');
     expect(await month.json()).toEqual({ dates: ['2026-11-01', '2026-11-02'] });
   });
+
+  it('exports the legacy diaries as picture diaries with the same content and images (SC-003)', async () => {
+    const a = await loginAs(ctx, alice);
+    const files = unzipSync(new Uint8Array(await (await a.get('/api/v1/me/export')).arrayBuffer()));
+    const manifest = JSON.parse(strFromU8(files['manifest.json'] ?? new Uint8Array())) as {
+      diaries: { date: string; style: string; body: string; weather: string; image: string }[];
+    };
+    expect(manifest.diaries.map((d) => [d.date, d.style, d.body, d.weather])).toEqual(legacy.map((d) => [d.date, 'picture', d.body, d.weather]));
+    for (const [i, d] of manifest.diaries.entries()) {
+      expect(Buffer.compare(Buffer.from(files[d.image] ?? new Uint8Array()), legacy[i]?.image ?? Buffer.alloc(0))).toBe(0);
+    }
+  });
 });
+

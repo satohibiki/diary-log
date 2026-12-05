@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { uniqueHandle } from './helpers/auth.ts';
+import { readJpeg, shares, stubShare } from './helpers/share.ts';
 import { seedDiary, seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 
 
@@ -241,6 +242,74 @@ test.describe('US3: read diaries of every style', () => {
       await page.goto(`/users/${handle}/diaries/${date}`);
       await expect(page.locator('article.diary-page')).toBeVisible();
       await expectNoHorizontalScroll(page);
+    }
+  });
+});
+
+test.describe('US4: share, export and import diaries without a picture', () => {
+  test('shares a text diary as one page image or as text only (US4-1, US4-2)', async ({ page }) => {
+    await stubShare(page);
+    const date = lastMonth(14).date;
+    await seedStyledDiary(owner, date, { style: 'text', body: 'てきすとを きょうゆう', weather: 'cloudy' });
+    await page.goto(`/users/${handle}/diaries/${date}`);
+    await page.getByRole('button', { name: '共有する' }).click();
+    const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+    await expect(dialog.getByRole('button')).toHaveText(['1枚の画像', 'テキスト', 'やめる']);
+
+    await dialog.getByRole('button', { name: '1枚の画像' }).click();
+    await expect(dialog.getByRole('img', { name: '共有する画像のプレビュー' })).toBeVisible();
+    await dialog.getByRole('button', { name: '共有する' }).click();
+    await expect(dialog).toBeHidden();
+    const [pageShare] = await shares(page);
+    expect(pageShare?.keys).toEqual(['files']);
+    expect(readJpeg(Buffer.from(pageShare?.files[0]?.base64 ?? '', 'base64')).metadata).toEqual([]);
+
+    await page.getByRole('button', { name: '共有する' }).click();
+    await dialog.getByRole('button', { name: 'テキスト' }).click();
+    await expect(dialog.getByLabel('共有するテキストのプレビュー')).toBeVisible();
+    await expect(dialog.getByRole('img')).toHaveCount(0);
+    await dialog.getByRole('button', { name: '共有する' }).click();
+    await expect(dialog).toBeHidden();
+    const textShare = (await shares(page))[1];
+    expect(textShare?.keys).toEqual(['text']);
+    expect(textShare?.text).toContain('てきすとを きょうゆう');
+    for (const secret of [handle, 'http', '/api/']) expect(textShare?.text).not.toContain(secret);
+  });
+
+  test('round-trips every style through export and import (US4-3, SC-004)', async ({ page, browser }) => {
+    const picture = lastMonth(15).date;
+    const text = lastMonth(16).date;
+    const line = lastMonth(17).date;
+    await seedDiary(owner, picture, { body: 'えの にっき', weather: 'sunny' });
+    await seedStyledDiary(owner, text, { style: 'text', body: 'てきすとの にっき', weather: 'rainy' });
+    await seedStyledDiary(owner, line, { style: 'line', body: 'いちぎょうの にっき' });
+    await page.goto('/profile');
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'すべての絵日記をエクスポート' }).click();
+    const path = await (await download).path();
+
+    const other = await browser.newContext({ ignoreHTTPSErrors: true });
+    const otherHandle = uniqueHandle('imp');
+    await signInAs(other, await seedUser(otherHandle));
+    const otherPage = await other.newPage();
+    await otherPage.goto('/profile');
+    await otherPage.getByLabel('エクスポートしたファイルからインポート').setInputFiles(path);
+    await expect(otherPage.getByRole('status')).toContainText('取り込み: 3 件');
+    const read = async (date: string) => (await otherPage.request.get(`/api/v1/users/${otherHandle}/diaries/${date}`)).json() as Promise<Record<string, unknown>>;
+    expect(await read(picture)).toMatchObject({ style: 'picture', body: 'えの にっき', weather: 'sunny' });
+    expect(await read(text)).toMatchObject({ style: 'text', body: 'てきすとの にっき', weather: 'rainy', imageUrl: null });
+    expect(await read(line)).toMatchObject({ style: 'line', body: 'いちぎょうの にっき', weather: null, imageUrl: null });
+    await other.close();
+  });
+
+  test('imports a schemaVersion 1 export as picture diaries (US4-4)', async ({ page }) => {
+    await page.goto('/profile');
+    await page.getByLabel('エクスポートしたファイルからインポート').setInputFiles('e2e/fixtures/export-v1.zip');
+    await expect(page.getByRole('status')).toContainText('取り込み: 2 件');
+    for (const date of ['2026-10-01', '2026-10-02']) {
+      const diary = (await (await page.request.get(`/api/v1/users/${handle}/diaries/${date}`)).json()) as Record<string, unknown>;
+      expect(diary.style).toBe('picture');
+      expect(typeof diary.imageUrl).toBe('string');
     }
   });
 });

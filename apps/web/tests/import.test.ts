@@ -70,7 +70,8 @@ describe('importDiaries', () => {
   it('rejects archives without a valid manifest or with another schema version', async () => {
     stubServer({});
     await expect(importDiaries(new Blob([new Uint8Array(zipSync({ 'x.txt': strToU8('x') }))]))).rejects.toBeInstanceOf(UserFacingError);
-    await expect(importDiaries(archive({ schemaVersion: 2, diaries: [] }))).rejects.toThrow('形式');
+    // 008: schemaVersion 2 を受け付けるようにしたため、対応していない版の例を 3 にした(contracts/export-format.md)
+    await expect(importDiaries(archive({ schemaVersion: 3, diaries: [] }))).rejects.toThrow('形式');
     await expect(importDiaries(archive({ schemaVersion: 1, diaries: [{ date: 'x' }] }))).rejects.toBeInstanceOf(UserFacingError);
   });
 
@@ -80,3 +81,101 @@ describe('importDiaries', () => {
     expect(result.failed).toEqual([{ date: '2026-11-01', reason: '画像がありません' }]);
   });
 });
+
+// 008: schemaVersion 1 と 2 の取り込み(contracts/export-format.md の「インポート」、FR-014)
+describe('importDiaries with diary styles', () => {
+  it('imports every schemaVersion 1 diary as a picture diary with its image (US4-4)', async () => {
+    const posted = stubServer({});
+    const result = await importDiaries(
+      archive({ schemaVersion: 1, diaries: [entry('2026-11-01'), entry('2026-11-02')] }, {
+        'images/2026-11-01.webp': webp,
+        'images/2026-11-02.webp': webp,
+      }),
+    );
+    expect(result).toEqual({ created: 2, skipped: 0, failed: [] });
+    for (const form of posted) {
+      expect(form.get('style')).toBe('picture');
+      expect(form.get('image')).toBeInstanceOf(Blob);
+    }
+  });
+
+  it('imports each style of schemaVersion 2 with only the fields it uses (US4-3)', async () => {
+    const posted = stubServer({});
+    const result = await importDiaries(
+      archive(
+        {
+          schemaVersion: 2,
+          diaries: [
+            { date: '2026-11-01', style: 'picture', body: 'え', weather: 'sunny', image: 'images/2026-11-01.webp' },
+            { date: '2026-11-02', style: 'text', body: 'ぶん', weather: 'cloudy' },
+            { date: '2026-11-03', style: 'line', body: 'いち', weather: 'rainy' },
+            { date: '2026-11-04', style: 'line', body: 'なし' },
+          ],
+        },
+        { 'images/2026-11-01.webp': webp },
+      ),
+    );
+    expect(result).toEqual({ created: 4, skipped: 0, failed: [] });
+    const [picture, text, line, lineWithoutWeather] = posted;
+    expect(picture?.get('style')).toBe('picture');
+    expect(picture?.get('image')).toBeInstanceOf(Blob);
+    expect([...(text?.keys() ?? [])].sort()).toEqual(['body', 'date', 'style', 'weather']);
+    expect(text?.get('style')).toBe('text');
+    expect(line?.get('weather')).toBe('rainy');
+    expect(line?.has('image')).toBe(false);
+    expect([...(lineWithoutWeather?.keys() ?? [])].sort()).toEqual(['body', 'date', 'style']);
+  });
+
+  it('skips mismatched diaries with a reason and keeps importing the rest (US4-5)', async () => {
+    const posted = stubServer({});
+    const result = await importDiaries(
+      archive(
+        {
+          schemaVersion: 2,
+          diaries: [
+            { date: '2026-11-01', style: 'line', body: 'いち', image: 'images/2026-11-01.webp' },
+            { date: '2026-11-02', style: 'line', body: 'いち\nに' },
+            { date: '2026-11-03', style: 'line', body: 'あ'.repeat(51) },
+            { date: '2026-11-04', style: 'text', body: 'ぶん' },
+            { date: '2026-11-05', style: 'picture', body: 'え', weather: 'sunny' },
+            { date: '2026-11-06', style: 'photo', body: 'え', weather: 'sunny' },
+            { date: '2026-11-07', style: 'picture', body: 'え', weather: 'sunny', image: 'images/2026-11-07.webp' },
+            { date: '2026-11-08', style: 'text', body: '', weather: 'sunny' },
+            { date: '2026-11-09', style: 'line', body: 'いち', weather: null },
+            { date: '2026-11-10', style: 'text', body: 'ぶん', weather: 'stormy' },
+            { date: '2026-11-11', style: 'text', body: 'のこり', weather: 'sunny' },
+          ],
+        },
+        { 'images/2026-11-01.webp': webp },
+      ),
+    );
+    expect(result.failed).toEqual([
+      { date: '2026-11-01', reason: 'このスタイルの日記に画像は含められません' },
+      { date: '2026-11-02', reason: '1行日記の文章に改行があります' },
+      { date: '2026-11-03', reason: '文章が空か、長すぎます' },
+      { date: '2026-11-04', reason: '天気がありません' },
+      { date: '2026-11-05', reason: '画像がありません' },
+      { date: '2026-11-06', reason: '日記のスタイルが不明です' },
+      { date: '2026-11-07', reason: '画像がありません' },
+      { date: '2026-11-08', reason: '文章が空か、長すぎます' },
+      // L1: weather の null は「天気なし」とみなさず、値の不正として取り込まない(キー自体を持たないのが正しい形)
+      { date: '2026-11-09', reason: '天気の値が正しくありません' },
+      { date: '2026-11-10', reason: '天気の値が正しくありません' },
+    ]);
+    expect(result.created).toBe(1);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]?.get('body')).toBe('のこり');
+  });
+
+  it('imports nothing when the structure of a schemaVersion 2 manifest is invalid', async () => {
+    const posted = stubServer({});
+    await expect(importDiaries(archive({ schemaVersion: 2, diaries: {} }))).rejects.toBeInstanceOf(UserFacingError);
+    await expect(importDiaries(archive({ schemaVersion: 2, diaries: [{ date: '2026-13-01', style: 'text', body: 'x', weather: 'sunny' }] }))).rejects.toBeInstanceOf(UserFacingError);
+    await expect(
+      importDiaries(archive({ schemaVersion: 2, diaries: [{ date: '2026-11-01', style: 'picture', body: 'x', weather: 'sunny', image: '../etc/passwd' }] })),
+    ).rejects.toBeInstanceOf(UserFacingError);
+    await expect(importDiaries(archive({ schemaVersion: 3, diaries: [] }))).rejects.toBeInstanceOf(UserFacingError);
+    expect(posted).toHaveLength(0);
+  });
+});
+

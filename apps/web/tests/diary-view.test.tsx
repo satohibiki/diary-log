@@ -133,12 +133,12 @@ describe('DiaryView share button', () => {
     expect(screen.queryByRole('button', { name: '共有する' })).toBeNull();
   });
 
-  // 008: US4 の実装(T038)までは、画像のない日記に「共有する」を出さない(画像の取得が 404 になるため)
-  it('does not show "共有する" on your own diary without a picture yet', async () => {
-    const text: Diary = { ...diary, style: 'text', imageUrl: null };
-    mockFetch({ '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: text } });
+  // 008 US4: 画像のない日記も、自分の日記なら共有できる(FR-018)
+  it.each(['text', 'line'] as const)('shows "共有する" on your own %s diary', async (style) => {
+    const own: Diary = { ...diary, style, weather: 'cloudy', imageUrl: null };
+    mockFetch({ '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: own } });
     renderView('alice');
-    expect(await screen.findByRole('link', { name: '編集する' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '共有する' })).toBeNull();
+    await userEvent.click(await screen.findByRole('button', { name: '共有する' }));
+    expect(screen.getByRole('dialog', { name: '絵日記を共有する' })).toBeTruthy();
   });
 });

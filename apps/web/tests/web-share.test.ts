@@ -89,3 +89,23 @@ describe('shareContent', () => {
     expect(share).toHaveBeenCalledTimes(1);
   });
 });
+
+// 008: 画像のない日記の「テキスト」(contracts/editor-ui.md §5)
+describe('shareContent text', () => {
+  it('passes only the text (no files, title or url)', async () => {
+    const share = vi.fn<(data: ShareData) => Promise<void>>(() => Promise.resolve());
+    const canShare = vi.fn<(data: ShareData) => boolean>(() => true);
+    stubNavigator(share, canShare);
+    await expect(shareContent({ format: 'text', text: '2026年12月5日(土)\n\nいちぎょう' })).resolves.toBe('shared');
+    expect(Object.keys(share.mock.calls[0]?.[0] ?? {})).toEqual(['text']);
+    expect(canShare.mock.calls[0]?.[0]).toEqual({ text: '2026年12月5日(土)\n\nいちぎょう' });
+  });
+
+  it('throws UnsupportedShareError when the text cannot be shared', async () => {
+    const share = vi.fn(() => Promise.resolve());
+    stubNavigator(share, vi.fn(() => false));
+    await expect(shareContent({ format: 'text', text: 'x' })).rejects.toBeInstanceOf(UnsupportedShareError);
+    expect(share).not.toHaveBeenCalled();
+  });
+});
+
