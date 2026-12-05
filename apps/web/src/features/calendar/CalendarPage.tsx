@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { CalendarMonth } from '@diary/shared';
 import { Link, useSearchParams } from 'react-router';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { useMe } from '../../components/RequireAuth.tsx';
@@ -33,11 +34,13 @@ export function CalendarPage() {
   const requested = search.get('month');
   const month = requested && /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) && requested <= currentMonth ? requested : currentMonth;
   const [dates, setDates] = useState<Set<string> | null>(null);
+  const [favoriteDates, setFavoriteDates] = useState<Set<string>>(() => new Set());
 
   const load = useAction(
     useCallback(async (target: string) => {
       setDates(null);
-      const res = await api<{ dates: string[] }>(`/me/diaries?month=${target}`);
+      const res = await api<CalendarMonth>(`/me/diaries?month=${target}`);
+      setFavoriteDates(new Set(res.favoriteDates));
       setDates(new Set(res.dates));
     }, []),
   );
@@ -90,7 +93,7 @@ export function CalendarPage() {
               <tr key={week.find((d) => d !== null) ?? 'empty'}>
                 {week.map((date, i) => (
                   <td key={date ?? `blank-${String(i)}`}>
-                    {date && <DayCell date={date} today={today} has={dates.has(date)} handle={me.handle} />}
+                    {date && <DayCell date={date} today={today} has={dates.has(date)} favorite={favoriteDates.has(date)} handle={me.handle} />}
                   </td>
                 ))}
               </tr>
@@ -102,13 +105,19 @@ export function CalendarPage() {
   );
 }
 
-function DayCell({ date, today, has, handle }: { date: string; today: string; has: boolean; handle: string }) {
+function DayCell({ date, today, has, favorite, handle }: { date: string; today: string; has: boolean; favorite: boolean; handle: string }) {
   const [, mm, dd] = date.split('-').map(Number);
   const label = `${String(mm)}月${String(dd)}日`;
   if (has) {
     return (
-      <Link className="day has-diary" to={`/users/${handle}/diaries/${date}`} aria-label={`${label} 絵日記あり`}>
+      <Link
+        className={favorite ? 'day has-diary favorite' : 'day has-diary'}
+        to={`/users/${handle}/diaries/${date}`}
+        aria-label={favorite ? `${label} 絵日記あり お気に入り` : `${label} 絵日記あり`}
+      >
         {dd}
+        {/* 色に頼らず記号で示し、読み上げは aria-label が伝える(FR-006) */}
+        {favorite && <span className="day__star" aria-hidden="true">★</span>}
       </Link>
     );
   }

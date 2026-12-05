@@ -88,7 +88,7 @@ describe('migration 0002 (diary styles)', () => {
       expect(Buffer.compare(Buffer.from(await image.arrayBuffer()), diary.image)).toBe(0);
     }
     const month = await a.get('/api/v1/me/diaries?month=2026-11');
-    expect(await month.json()).toEqual({ dates: ['2026-11-01', '2026-11-02'] });
+    expect(await month.json()).toEqual({ dates: ['2026-11-01', '2026-11-02'], favoriteDates: [] });
   });
 
   it('exports the legacy diaries as picture diaries with the same content and images (SC-003)', async () => {

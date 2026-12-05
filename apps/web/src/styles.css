@@ -458,6 +458,19 @@ label.weather-option {
   font-weight: 700;
 }
 
+.calendar-grid .favorite {
+  position: relative;
+}
+
+/* 星は日付の数字の右上に小さく置き、セルの幅を広げない(SC-006) */
+.calendar-grid .day__star {
+  position: absolute;
+  top: 0.0625rem;
+  right: 0.125rem;
+  font-size: 0.625rem;
+  line-height: 1;
+}
+
 .calendar-grid .future {
   color: var(--muted);
 }

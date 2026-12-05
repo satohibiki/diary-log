@@ -30,6 +30,9 @@ export type Diary = { date: string; body: string; author: UserSummary; favorite:
   | { style: 'line'; weather: Weather | null; imageUrl: null }
 );
 
+/** GET /me/diaries?month= の応答(010)。favoriteDates は dates の部分集合で、どちらも日付の古い順 */
+export type CalendarMonth = { dates: string[]; favoriteDates: string[] };
+
 /** PUT /me/diaries/:date/favorite の応答(010) */
 export type FavoriteState = { favorite: boolean };
 

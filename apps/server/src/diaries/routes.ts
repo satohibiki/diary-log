@@ -1,7 +1,7 @@
 // 絵日記のエンドポイントと画像の配信。閲覧はすべて canViewDiaries を経由する
 import { and, asc, eq, gte, lt } from 'drizzle-orm';
 import { bodyLimit } from 'hono/body-limit';
-import { diaryDateSchema, favoriteBodySchema, handleSchema, monthSchema, type FavoriteState, type UserSummary } from '@diary/shared';
+import { diaryDateSchema, favoriteBodySchema, handleSchema, monthSchema, type CalendarMonth, type FavoriteState, type UserSummary } from '@diary/shared';
 import type { ApiApp, AppDeps } from '../app.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { diaries } from '../platform/db/schema.ts';
@@ -9,7 +9,7 @@ import { errors, problem } from '../platform/errors.ts';
 import { parse } from '../platform/validation.ts';
 import { findUserByHandle, findUserById, type UserRow } from '../profile/account.ts';
 import { canViewDiaries } from '../social/view-policy.ts';
-import { findDiary, readStored, readImage, toDiary } from './repository.ts';
+import { diaryListColumns, findDiary, readImage, readStored, toDiary } from './repository.ts';
 import { createDiaryFromForm, removeDiary, setFavorite, updateDiaryFromForm } from './service.ts';
 
 export const summaryOf = (user: UserRow): UserSummary => ({
@@ -53,12 +53,16 @@ export function diaryRoutes(api: ApiApp, deps: AppDeps): void {
     const [y, m] = month.split('-').map(Number);
     const first = `${month}-01`;
     const next = new Date(Date.UTC(y ?? 0, m ?? 1, 1)).toISOString().slice(0, 10);
+    // 印は暗号化されているため、その月の行(最大31件)を読んで復号し、お気に入りの日付を求める(research.md §8)
     const rows = await deps.db
-      .select({ date: diaries.diaryDate })
+      .select(diaryListColumns)
       .from(diaries)
       .where(and(eq(diaries.userId, c.get('session').userId), gte(diaries.diaryDate, first), lt(diaries.diaryDate, next)))
       .orderBy(asc(diaries.diaryDate));
-    return c.json({ dates: rows.map((r) => r.date) });
+    return c.json({
+      dates: rows.map((r) => r.diaryDate),
+      favoriteDates: rows.filter((r) => readStored(deps, r).favorite).map((r) => r.diaryDate),
+    } satisfies CalendarMonth);
   });
 
   api.post('/me/diaries', full, uploadLimit, async (c) => {

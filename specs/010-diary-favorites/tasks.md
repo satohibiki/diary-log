@@ -18,6 +18,7 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
 **既存のテストの変更(憲章 V の記録)**: 契約の変更に合わせて、次の既存テストの期待値を変える。期待値は緩めず、新しい項目を厳密に加える。理由はコミットメッセージにも書く。
 - `apps/server/tests/integration/diary-update.test.ts`・`diary-style-migration.test.ts`: 編集後に復号した保存 JSON の厳密な比較に `favorite: 0` が加わるため(T004。実装の途中で見つかった追加)。
 - `apps/server/tests/integration/diary-style-storage.test.ts`: 保存する JSON に `favorite: 0` が加わり、読み込みの関数が `readStored`(`{ content, favorite }`)になるため(T003)。
+- `apps/server/tests/integration/diary-style-migration.test.ts`: カレンダーの応答の厳密な比較に `favoriteDates: []` が加わるため(T018 と同じ理由。実装の途中で見つかった追加)。
 - `apps/server/tests/integration/calendar.test.ts`: 応答に `favoriteDates` が加わるため(T018)。
 - `Diary` を厳密に比べている既存のテスト(サーバーの結合、Web のフィクスチャ `apps/web/tests/helpers.ts`): `favorite` が加わるため(T006)。
 - `apps/server/tests/integration/export.test.ts`: `schemaVersion` が 3 になり、各日記に `favorite` が加わるため(T026)。
@@ -138,14 +139,14 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T017 [P] [US3] カレンダーの Web の単体テストを `apps/web/tests/calendar.test.tsx` に追加し、失敗を確かめる(contracts/ui.md の「カレンダー」): `favoriteDates` の日のリンクに `★` とクラス `favorite`、`aria-label` が「… 絵日記あり お気に入り」。ほかの日記の日は従来どおり。月の移動で読み込み直した `favoriteDates` が反映される
-- [ ] T018 [US3] カレンダーの結合テストを `apps/server/tests/integration/calendar.test.ts` に追加し、既存の期待値に `favoriteDates: []` を加えて(理由は冒頭の記録)、失敗を確かめる: 登録した日付だけが `favoriteDates` に古い順で入り、`dates` の部分集合。解除で消え、`dates` には残る。ほかの利用者のお気に入りが入らない(SC-003、plan.md T5)。あわせて `apps/server/tests/integration/log-safety.test.ts` に、`GET /me/diaries?month=`(成功・不正な月の 422)でログに本文・印の値・`favoriteDates` の日付が出ないケースを追加する(FR-014、plan.md T13、監査 M1)
-- [ ] T019 [US3] E2E を `e2e/diary-favorites.spec.ts`(または既存の `e2e/calendar.spec.ts`)に追加し、失敗を確かめる: 星マークの日付を選ぶと閲覧画面。360px で横スクロールなし(US3-2、US3-6、SC-006)
+- [x] T017 [P] [US3] カレンダーの Web の単体テストを `apps/web/tests/calendar.test.tsx` に追加し、失敗を確かめる(contracts/ui.md の「カレンダー」): `favoriteDates` の日のリンクに `★` とクラス `favorite`、`aria-label` が「… 絵日記あり お気に入り」。ほかの日記の日は従来どおり。月の移動で読み込み直した `favoriteDates` が反映される
+- [x] T018 [US3] カレンダーの結合テストを `apps/server/tests/integration/calendar.test.ts` に追加し、既存の期待値に `favoriteDates: []` を加えて(理由は冒頭の記録)、失敗を確かめる: 登録した日付だけが `favoriteDates` に古い順で入り、`dates` の部分集合。解除で消え、`dates` には残る。ほかの利用者のお気に入りが入らない(SC-003、plan.md T5)。あわせて `apps/server/tests/integration/log-safety.test.ts` に、`GET /me/diaries?month=`(成功・不正な月の 422)でログに本文・印の値・`favoriteDates` の日付が出ないケースを追加する(FR-014、plan.md T13、監査 M1)
+- [x] T019 [US3] E2E を `e2e/diary-favorites.spec.ts`(または既存の `e2e/calendar.spec.ts`)に追加し、失敗を確かめる: 星マークの日付を選ぶと閲覧画面。360px で横スクロールなし(US3-2、US3-6、SC-006)
 
 ### Implementation for User Story 3
 
-- [ ] T020 [US3] `packages/shared/src/api.ts` に `CalendarMonth` を加え、`apps/server/src/diaries/routes.ts` の `GET /me/diaries` で、その月の行を `diaryListColumns` で読み `readStored` で `favoriteDates` を求めて返し、T018 を通す
-- [ ] T021 [US3] `apps/web/src/features/calendar/CalendarPage.tsx` で `CalendarMonth` を読み、`DayCell` に星マークとラベルを加え、`apps/web/src/styles.css` に星の配置(セルの幅を広げない)を加えて T017・T019 を通す
+- [x] T020 [US3] `packages/shared/src/api.ts` に `CalendarMonth` を加え、`apps/server/src/diaries/routes.ts` の `GET /me/diaries` で、その月の行を `diaryListColumns` で読み `readStored` で `favoriteDates` を求めて返し、T018 を通す
+- [x] T021 [US3] `apps/web/src/features/calendar/CalendarPage.tsx` で `CalendarMonth` を読み、`DayCell` に星マークとラベルを加え、`apps/web/src/styles.css` に星の配置(セルの幅を広げない)を加えて T017・T019 を通す
 
 **Checkpoint**: US1〜US3 がそれぞれ単独で動く
 
