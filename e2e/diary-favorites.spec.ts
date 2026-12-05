@@ -123,3 +123,28 @@ test.describe('US2: favorites page', () => {
     await expect(page).toHaveURL(/\/login/);
   });
 });
+
+test.describe('US3: calendar star', () => {
+  test('marks only the favorite date, opens it, and does not scroll horizontally (US3-2, US3-6, SC-006)', async ({ page }) => {
+    const days = [20, 21, 22].map(lastMonth);
+    for (const [i, { date }] of days.entries()) await seedStyledDiary(owner, date, { style: 'line', body: `かれんだー${String(i)}` });
+    const target = days[1];
+    if (!target) throw new Error('日付がありません');
+    await page.goto(`/users/${handle}/diaries/${target.date}`);
+    await page.getByRole('button', { name: 'お気に入り', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'お気に入り', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+    await page.goto('/calendar');
+    await page.getByRole('button', { name: '前の月' }).click();
+    const star = page.getByRole('link', { name: `${String(target.month)}月21日 絵日記あり お気に入り` });
+    await expect(star).toBeVisible();
+    await expect(star).toContainText('★');
+    await expect(page.getByRole('link', { name: `${String(target.month)}月20日 絵日記あり`, exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: `${String(target.month)}月22日 絵日記あり`, exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+
+    await star.click();
+    await expect(page.getByText('かれんだー1')).toBeVisible();
+    await expect(page.getByRole('img', { name: 'お気に入り' })).toBeVisible();
+  });
+});

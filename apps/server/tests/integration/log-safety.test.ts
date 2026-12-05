@@ -123,6 +123,22 @@ describe('log safety', () => {
     }
   });
 
+  // 010 FR-014: カレンダーの取得で、本文・印の値・お気に入りの日付をログに出さない
+  it('never writes the body, the favorite value or favorite dates to logs when loading the calendar', async () => {
+    const { client } = await registerUser(ctx, 'alice', 'cal-secret@example.com');
+    await createDiary(client, '2026-12-15', 'かれんだーの ひみつの ぶんしょう');
+    await client.put('/api/v1/me/diaries/2026-12-15/favorite', { favorite: true });
+    ctx.logs.length = 0;
+    const ok = await client.get('/api/v1/me/diaries?month=2026-12');
+    expect(await ok.json()).toEqual({ dates: ['2026-12-15'], favoriteDates: ['2026-12-15'] });
+    expect((await client.get('/api/v1/me/diaries?month=2026-13')).status).toBe(422);
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(1);
+    for (const secret of ['ひみつの ぶんしょう', '"favorite"', 'favoriteDates', '2026-12-15', 'month=', 'cal-secret@example.com']) {
+      expect(logs).not.toContain(secret);
+    }
+  });
+
   // 004 SC-005: パスワードはログにもメールにも出ない
   it('never writes passwords to logs or emails', async () => {
     const password = 'log-secret-passphrase-2026';

@@ -17,7 +17,7 @@ describe('GET /me/diaries?month=', () => {
     const res = await alice.get('/api/v1/me/diaries?month=2026-11');
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(await res.json()).toEqual({ dates: ['2026-11-01', '2026-11-15', '2026-11-30'] });
+    expect(await res.json()).toEqual({ dates: ['2026-11-01', '2026-11-15', '2026-11-30'], favoriteDates: [] });
   });
 
   // 008 US3-1、FR-012: スタイルにかかわらず日記のある日として返し、スタイルは含めない
@@ -29,14 +29,44 @@ describe('GET /me/diaries?month=', () => {
     const line = await diaryForm({ date: '2026-11-03', style: 'line', body: 'いち', image: null });
     expect((await alice.postForm('/api/v1/me/diaries', line)).status).toBe(201);
     const res = await alice.get('/api/v1/me/diaries?month=2026-11');
-    expect(await res.json()).toEqual({ dates: ['2026-11-01', '2026-11-02', '2026-11-03'] });
+    expect(await res.json()).toEqual({ dates: ['2026-11-01', '2026-11-02', '2026-11-03'], favoriteDates: [] });
   });
 
   it('does not include other users’ diaries', async () => {
     const alice = await loginAs(ctx, await createUser(ctx, { handle: 'alice' }));
     const bob = await loginAs(ctx, await createUser(ctx, { handle: 'bobby' }));
     await createDiary(bob, '2026-11-02');
-    expect(await (await alice.get('/api/v1/me/diaries?month=2026-11')).json()).toEqual({ dates: [] });
+    expect(await (await alice.get('/api/v1/me/diaries?month=2026-11')).json()).toEqual({ dates: [], favoriteDates: [] });
+  });
+
+  // 010 SC-003: お気に入りの日だけが favoriteDates に古い順で入り、dates の部分集合になる
+  it('returns favoriteDates as an oldest-first subset of dates and drops unregistered ones', async () => {
+    const alice = await loginAs(ctx, await createUser(ctx, { handle: 'alice' }));
+    for (const date of ['2026-10-31', '2026-11-01', '2026-11-15', '2026-11-30', '2026-12-01']) await createDiary(alice, date);
+    for (const date of ['2026-11-30', '2026-11-01', '2026-10-31', '2026-12-01']) {
+      expect((await alice.put(`/api/v1/me/diaries/${date}/favorite`, { favorite: true })).status).toBe(200);
+    }
+    expect(await (await alice.get('/api/v1/me/diaries?month=2026-11')).json()).toEqual({
+      dates: ['2026-11-01', '2026-11-15', '2026-11-30'],
+      favoriteDates: ['2026-11-01', '2026-11-30'],
+    });
+    await alice.put('/api/v1/me/diaries/2026-11-01/favorite', { favorite: false });
+    expect(await (await alice.get('/api/v1/me/diaries?month=2026-11')).json()).toEqual({
+      dates: ['2026-11-01', '2026-11-15', '2026-11-30'],
+      favoriteDates: ['2026-11-30'],
+    });
+  });
+
+  it('does not include other users’ favorites in favoriteDates (plan.md T5)', async () => {
+    const alice = await loginAs(ctx, await createUser(ctx, { handle: 'alice' }));
+    const bobUser = await createUser(ctx, { handle: 'bobby', visibility: 'public' });
+    const bob = await loginAs(ctx, bobUser);
+    await createDiary(alice, '2026-11-02');
+    await createDiary(bob, '2026-11-02');
+    await createDiary(bob, '2026-11-03');
+    await bob.put('/api/v1/me/diaries/2026-11-02/favorite', { favorite: true });
+    await bob.put('/api/v1/me/diaries/2026-11-03/favorite', { favorite: true });
+    expect(await (await alice.get('/api/v1/me/diaries?month=2026-11')).json()).toEqual({ dates: ['2026-11-02'], favoriteDates: [] });
   });
 
   it.each(['2026-13', '2026-1', 'abc', ''])('rejects the month %s with 422', async (month) => {
