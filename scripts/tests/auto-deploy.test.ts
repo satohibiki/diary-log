@@ -8,7 +8,7 @@ import {
   type CheckDeps,
 } from '../private/auto-deploy.ts';
 import { StateError, type AutoDeployState, type StateChange } from '../private/auto-deploy-state.ts';
-import { deployedLine } from '../private/deploy.ts';
+import { deployedLine, failedLine } from '../private/deploy.ts';
 
 // 開発用の作業ディレクトリに触れないこと(US1-5)は、CheckDeps にその場所を渡す手段がないことで構造的に保証する。
 // git はすべてデプロイ専用のチェックアウト(カレントディレクトリ)で実行される
@@ -18,6 +18,7 @@ const MAIN = '2'.repeat(40);
 const NOW = new Date('2026-12-05T09:00:00.000Z');
 const BACKUP = 'diary-2026-12-05T180000+0900.dump.age';
 const REPO_URL = 'https://github.com/o/r.git';
+const SECRET = 'SECRET-VALUE';
 
 /** 状態の偽物。実装(auto-deploy-state.ts)と同じく、書く直前に最新の値を読み直して1項目だけを変える */
 function stateStore(initial: Partial<AutoDeployState> = {}) {
@@ -223,5 +224,219 @@ describe('parseSha', () => {
 
   it.each(['', 'main', 'A'.repeat(40), '1'.repeat(39), `${MAIN} extra`])('rejects %j', (text) => {
     expect(parseSha(text)).toBeUndefined();
+  });
+});
+
+describe('check failures (US2)', () => {
+  const notice = (stage: string) => `自動デプロイに失敗しました(${stage}、${MAIN.slice(0, 7)})`;
+  const recorded = (stage: string) => ({ lastFailure: { commit: MAIN, stage, at: NOW.toISOString() } });
+
+  it.each(['build', 'db', 'backup', 'migrate', 'restart'] as const)(
+    'rolls back, records and notifies once when the deploy fails at %s (US2-1, US2-5)',
+    async (stage) => {
+      const { deps, logs, notices, state } = fakeDeps({
+        runDeploy: vi.fn(() => Promise.resolve({ code: 1, stdout: `docker output\n${failedLine(stage)}\n` })),
+      });
+      await expect(check(deps)).resolves.toBe('failed');
+      expect(deps.resetTo).toHaveBeenCalledWith(HEAD);
+      expect(state.writes).toEqual([recorded(stage)]);
+      expect(notices).toEqual([notice(stage)]);
+      expect(logs).toEqual([`auto-deploy failed: ${stage} ${MAIN}`]);
+    },
+  );
+
+  it('uses the deploy stage when the output has no stage line', async () => {
+    const { deps, logs, notices, state } = fakeDeps({ runDeploy: () => Promise.resolve({ code: 1, stdout: 'x\n' }) });
+    await expect(check(deps)).resolves.toBe('failed');
+    expect(deps.resetTo).toHaveBeenCalledWith(HEAD);
+    expect(state.writes).toEqual([recorded('deploy')]);
+    expect(notices).toEqual([notice('deploy')]);
+    expect(logs).toEqual([`auto-deploy failed: deploy ${MAIN}`]);
+  });
+
+  it('uses the deploy stage when the deploy exits with 0 without the success line', async () => {
+    const { deps, state } = fakeDeps({ runDeploy: () => Promise.resolve({ code: 0, stdout: 'done\n' }) });
+    await expect(check(deps)).resolves.toBe('failed');
+    expect(deps.resetTo).toHaveBeenCalledWith(HEAD);
+    expect(state.writes).toEqual([recorded('deploy')]);
+  });
+
+  it('treats an exception from the deploy as the deploy stage, logging only its name', async () => {
+    const { deps, logs, notices, state } = fakeDeps({
+      runDeploy: () => Promise.reject(new TypeError(`spawn failed ${SECRET}`)),
+    });
+    await expect(check(deps)).resolves.toBe('failed');
+    expect(deps.resetTo).toHaveBeenCalledWith(HEAD);
+    expect(state.writes).toEqual([recorded('deploy')]);
+    expect(notices).toEqual([notice('deploy')]);
+    expect(logs).toContain('error: TypeError');
+    expect(logs).toContain(`auto-deploy failed: deploy ${MAIN}`);
+    expect(logs.join('\n')).not.toContain(SECRET);
+  });
+
+  it('does nothing for the commit that failed last time (US2-2)', async () => {
+    const { deps, logs, notices, state } = fakeDeps(
+      {},
+      { lastFailure: { commit: MAIN, stage: 'build', at: NOW.toISOString() } },
+    );
+    await expect(check(deps)).resolves.toBe('known-failure');
+    expect(deps.isAncestor).not.toHaveBeenCalled();
+    expect(deps.ciResult).not.toHaveBeenCalled();
+    expect(deps.runDeploy).not.toHaveBeenCalled();
+    expect(notices).toEqual([]);
+    expect(logs).toEqual([]);
+    expect(state.writes).toEqual([]);
+  });
+
+  it('tries a new commit after a failed one (US2-3)', async () => {
+    const { deps, state } = fakeDeps({}, { lastFailure: { commit: '3'.repeat(40), stage: 'build', at: NOW.toISOString() } });
+    await expect(check(deps)).resolves.toBe('deployed');
+    expect(deps.runDeploy).toHaveBeenCalledTimes(1);
+    expect(state.value.lastFailure).toBeNull();
+  });
+
+  it('does not update when the production version is not an ancestor of main (FR-003)', async () => {
+    const { deps, notices, state } = fakeDeps({ isAncestor: vi.fn(() => Promise.resolve(false)) });
+    await expect(check(deps)).resolves.toBe('failed');
+    expect(deps.ciResult).not.toHaveBeenCalled();
+    expect(deps.fastForward).not.toHaveBeenCalled();
+    expect(state.writes).toEqual([recorded('not-fast-forward')]);
+    expect(notices).toEqual([notice('not-fast-forward')]);
+  });
+
+  it('waits up to 3 minutes for Docker and then fails at the docker stage', async () => {
+    const { deps, notices, state } = fakeDeps({ dockerReady: vi.fn(() => Promise.resolve(false)) });
+    await expect(check(deps)).resolves.toBe('failed');
+    expect(deps.dockerReady).toHaveBeenCalledTimes(13);
+    expect(deps.sleep).toHaveBeenCalledTimes(12);
+    expect(deps.sleep).toHaveBeenCalledWith(15_000);
+    expect(deps.fastForward).not.toHaveBeenCalled();
+    expect(state.writes).toEqual([recorded('docker')]);
+    expect(notices).toEqual([notice('docker')]);
+  });
+
+  it('continues once Docker becomes ready', async () => {
+    let calls = 0;
+    const { deps } = fakeDeps({ dockerReady: vi.fn(() => Promise.resolve(++calls >= 3)) });
+    await expect(check(deps)).resolves.toBe('deployed');
+    expect(deps.dockerReady).toHaveBeenCalledTimes(3);
+    expect(deps.sleep).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails at the clean stage when the deploy checkout has changes', async () => {
+    const { deps, state } = fakeDeps({ isClean: () => Promise.resolve(false) });
+    await expect(check(deps)).resolves.toBe('failed');
+    expect(deps.fastForward).not.toHaveBeenCalled();
+    expect(state.writes).toEqual([recorded('clean')]);
+  });
+
+  it('fails at the checkout stage when the fast-forward fails, without rolling back', async () => {
+    const { deps, state } = fakeDeps({ fastForward: vi.fn(() => Promise.resolve(false)) });
+    await expect(check(deps)).resolves.toBe('failed');
+    expect(deps.runDeploy).not.toHaveBeenCalled();
+    expect(deps.resetTo).not.toHaveBeenCalled();
+    expect(state.writes).toEqual([recorded('checkout')]);
+  });
+
+  it('fails at the checkout stage when HEAD is not a SHA', async () => {
+    const { deps, notices, state } = fakeDeps({ head: () => Promise.resolve(undefined) });
+    await expect(check(deps)).resolves.toBe('failed');
+    expect(deps.ciResult).not.toHaveBeenCalled();
+    expect(state.writes).toEqual([recorded('checkout')]);
+    expect(notices).toEqual([notice('checkout')]);
+  });
+
+  it('fails at the checkout stage without a record when the head of main is not a SHA', async () => {
+    const { deps, logs, notices, state } = fakeDeps({ mainHead: () => Promise.resolve('not-a-sha') });
+    await expect(check(deps)).resolves.toBe('failed');
+    expect(deps.ciResult).not.toHaveBeenCalled();
+    expect(state.writes).toEqual([]);
+    expect(notices).toEqual(['自動デプロイに失敗しました(checkout)']);
+    expect(logs).toEqual(['auto-deploy failed: checkout']);
+  });
+
+  it('fails at the ci stage when the CI response is invalid', async () => {
+    const { deps, state } = fakeDeps({ ciResult: () => Promise.resolve('invalid' as const) });
+    await expect(check(deps)).resolves.toBe('failed');
+    expect(deps.runDeploy).not.toHaveBeenCalled();
+    expect(state.writes).toEqual([recorded('ci')]);
+  });
+
+  it('records a rollback failure when the version cannot be put back (M3)', async () => {
+    const { deps, logs, notices, state } = fakeDeps({
+      runDeploy: () => Promise.resolve({ code: 1, stdout: `${failedLine('migrate')}\n` }),
+      resetTo: vi.fn(() => Promise.resolve(false)),
+    });
+    await expect(check(deps)).resolves.toBe('failed');
+    expect(state.writes).toEqual([
+      {
+        lastFailure: { commit: MAIN, stage: 'rollback', failedStage: 'migrate', previous: HEAD, at: NOW.toISOString() },
+      },
+    ]);
+    expect(notices).toEqual([`自動デプロイの後に版を戻せませんでした(migrate、${MAIN.slice(0, 7)})`]);
+    expect(logs).toEqual([`auto-deploy failed: rollback after migrate ${MAIN}`]);
+  });
+
+  it('records the deploy stage when the rollback fails after a clean failure inside the deploy', async () => {
+    const { deps, state } = fakeDeps({
+      runDeploy: () => Promise.resolve({ code: 1, stdout: `${failedLine('clean')}\n` }),
+      resetTo: () => Promise.resolve(false),
+    });
+    await check(deps);
+    expect(state.value.lastFailure).toMatchObject({ stage: 'rollback', failedStage: 'deploy' });
+  });
+
+  it('stays silent and does nothing while a rollback failure is recorded, even if HEAD equals main', async () => {
+    const { deps, logs, notices, state } = fakeDeps(
+      { mainHead: () => Promise.resolve(MAIN), head: () => Promise.resolve(MAIN) },
+      {
+        lastFailure: { commit: MAIN, stage: 'rollback', failedStage: 'build', previous: HEAD, at: NOW.toISOString() },
+      },
+    );
+    await expect(check(deps)).resolves.toBe('known-failure');
+    expect(deps.fetchMain).not.toHaveBeenCalled();
+    expect(deps.ciResult).not.toHaveBeenCalled();
+    expect(deps.runDeploy).not.toHaveBeenCalled();
+    expect(notices).toEqual([]);
+    expect(logs).toEqual([]);
+    expect(state.writes).toEqual([]);
+  });
+
+  it.each([
+    ['success', { code: 0, stdout: deployedLine(BACKUP) }, 'deployed'],
+    ['failure', { code: 1, stdout: failedLine('build') }, 'failed'],
+  ] as const)('keeps a pause made during the deploy (%s, H2)', async (_label, result, outcome) => {
+    const fake = fakeDeps();
+    fake.deps.runDeploy = () => {
+      // 更新の途中で運営者が pause する
+      fake.state.value = { ...fake.state.value, paused: true };
+      return Promise.resolve(result);
+    };
+    await expect(check(fake.deps)).resolves.toBe(outcome);
+    expect(fake.state.value.paused).toBe(true);
+  });
+
+  it.each([
+    ['the state file is broken', (fake: ReturnType<typeof fakeDeps>) => (fake.state.broken = true)],
+    [
+      'origin is not an accepted URL',
+      (fake: ReturnType<typeof fakeDeps>) => (fake.deps.originUrl = () => Promise.resolve('git@github.com:o/r.git')),
+    ],
+  ])('notifies a config failure every time when %s, without writing the state (L4)', async (_label, breakIt) => {
+    const fake = fakeDeps();
+    breakIt(fake);
+    for (let i = 0; i < 2; i++) await expect(check(fake.deps)).resolves.toBe('failed');
+    expect(fake.notices).toEqual(['自動デプロイの設定を確かめてください(config)', '自動デプロイの設定を確かめてください(config)']);
+    expect(fake.logs).toEqual(['auto-deploy failed: config', 'auto-deploy failed: config']);
+    expect(fake.state.writes).toEqual([]);
+    expect(fake.deps.fetchMain).not.toHaveBeenCalled();
+  });
+
+  it('never writes the deploy output to the log or the notification', async () => {
+    const { deps, logs, notices } = fakeDeps({
+      runDeploy: () => Promise.resolve({ code: 1, stdout: `${SECRET}\n${failedLine('build')}\n` }),
+    });
+    await check(deps);
+    expect([...logs, ...notices].join('\n')).not.toContain(SECRET);
   });
 });

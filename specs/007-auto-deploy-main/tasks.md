@@ -132,7 +132,7 @@ description: "Task list for 007-auto-deploy-main"
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T015 [US2] `scripts/tests/auto-deploy.test.ts` に、失敗の経路のテストを加える(失敗を確かめる)。
+- [X] T015 [US2] `scripts/tests/auto-deploy.test.ts` に、失敗の経路のテストを加える(失敗を確かめる)。
   - **deploy の段階の失敗**(US2-1、US2-5): `runDeploy` が終了コード 1 と `failedLine(stage)` を返したら(`build`、`db`、`backup`、`migrate`、`restart` の each)、`resetTo(前の HEAD)` を呼び、`lastFailure = { commit: sha, stage, at: now().toISOString() }` を書き、`notify('自動デプロイに失敗しました(<stage>、<SHA の先頭7文字>)')` を1回、ログ `auto-deploy failed: <stage> <SHA>`、`failed`。
   - 段階の行がない終了コード 1 → 段階 `deploy`。`runDeploy` が例外 → 段階 `deploy` で同じ処理(例外は握りつぶさずログに名前だけ書く)。
   - **known-failure**(US2-2): `mainHead == lastFailure.commit` なら、`isAncestor`、`ciResult`、`runDeploy`、`notify` を呼ばず、ログを書かず、`known-failure`。
