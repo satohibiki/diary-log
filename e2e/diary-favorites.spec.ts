@@ -1,7 +1,7 @@
 // 010: 日記のお気に入り(登録・解除、お気に入り画面、カレンダー、フォロワーの表示、エクスポート・インポート)
 import { expect, test, type Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
-import { seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
+import { seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 
 let handle: string;
 let owner: SeededUser;
@@ -146,5 +146,55 @@ test.describe('US3: calendar star', () => {
     await star.click();
     await expect(page.getByText('かれんだー1')).toBeVisible();
     await expect(page.getByRole('img', { name: 'お気に入り' })).toBeVisible();
+  });
+});
+
+test.describe('US4: follower sees the star', () => {
+  test('shows the star to an approved follower, drops it on unregister, and hides everything when private (US4-1、US4-4、US4-5)', async ({ page, context, browser }) => {
+    const publicOwner = await seedUser(uniqueHandle('pub'), 'public');
+    const follower = await seedUser(uniqueHandle('flw'), 'private');
+    await seedFollow(follower, publicOwner);
+    const { date } = lastMonth(16);
+    await seedStyledDiary(publicOwner, date, { style: 'line', body: 'こうかいの にっき' });
+
+    // A: 自分の日記をお気に入りに登録し、公開中の注意書きを確かめる
+    await signInAs(context, publicOwner);
+    await page.goto(`/users/${publicOwner.handle}/diaries/${date}`);
+    await expect(page.getByText('公開中は、承認済みのフォロワーにもお気に入りの星マークが表示されます。')).toBeVisible();
+    await page.getByRole('button', { name: 'お気に入り', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'お気に入り', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+    // B: フォロワーの画面で星マークが見え、切り替えボタンはない
+    const followerContext = await browser.newContext({ ignoreHTTPSErrors: true });
+    try {
+      await signInAs(followerContext, follower);
+      const b = await followerContext.newPage();
+      await b.goto('/feed');
+      await expect(b.getByText('こうかいの にっき')).toBeVisible();
+      await expect(b.getByRole('img', { name: 'お気に入り' })).toBeVisible();
+      await expect(b.getByRole('button', { name: 'お気に入り', exact: true })).toHaveCount(0);
+
+      // A が解除 → B の再読み込みで消える
+      await page.getByRole('button', { name: 'お気に入り', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'お気に入り', exact: true })).toHaveAttribute('aria-pressed', 'false');
+      await b.reload();
+      await expect(b.getByText('こうかいの にっき')).toBeVisible();
+      await expect(b.getByRole('img', { name: 'お気に入り' })).toHaveCount(0);
+
+      // 再び登録して A が非公開に切り替える → B から日記が見えない
+      await page.getByRole('button', { name: 'お気に入り', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'お気に入り', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await page.goto('/profile');
+      page.once('dialog', (dialog) => void dialog.accept());
+      await page.getByRole('radio', { name: /公開しない/ }).click();
+      await expect(page.getByRole('radio', { name: /公開しない/ })).toBeChecked();
+      await b.reload();
+      await expect(b.getByText('こうかいの にっき')).toHaveCount(0);
+      await b.goto(`/users/${publicOwner.handle}/diaries/${date}`);
+      await expect(b.getByText('こうかいの にっき')).toHaveCount(0);
+      await expect(b.getByRole('img', { name: 'お気に入り' })).toHaveCount(0);
+    } finally {
+      await followerContext.close();
+    }
   });
 });

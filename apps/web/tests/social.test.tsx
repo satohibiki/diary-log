@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 const author = { handle: 'carol', nickname: 'きゃろる', hasAvatar: false };
-const diary = (date: string, body: string) => ({ date, style: 'picture', body, weather: 'sunny', imageUrl: `/img/${date}`, author });
+const diary = (date: string, body: string, favorite = false) => ({ date, style: 'picture', body, weather: 'sunny', imageUrl: `/img/${date}`, author, favorite });
 
 function renderAt(path: string) {
   return render(
@@ -82,6 +82,23 @@ describe('FeedPage', () => {
     renderAt('/feed');
     expect(await screen.findByText('みっかめ')).toBeTruthy();
     expect(screen.queryByText('この日記を開く')).toBeNull();
+  });
+
+  // 010 US4-3: フォロワーには相手のお気に入りの星マークだけが見え、切り替えボタンはない
+  it('shows a star on a followed user’s favorite diary and no toggle button', async () => {
+    mockFetch({
+      '/api/v1/feed': {
+        status: 200,
+        body: { items: [diary('2026-11-03', 'おきにいり', true), diary('2026-11-02', 'ふつう')], nextCursor: null },
+      },
+    });
+    const { container } = renderAt('/feed');
+    expect(await screen.findByText('おきにいり')).toBeTruthy();
+    expect(screen.getAllByRole('img', { name: 'お気に入り' })).toHaveLength(1);
+    const pages = [...container.querySelectorAll('article.diary-page')];
+    expect(pages[0]?.querySelector('.favorite-star')).not.toBeNull();
+    expect(pages[1]?.querySelector('.favorite-star')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'お気に入り' })).toBeNull();
   });
 
   it('explains what to do when the feed is empty', async () => {
