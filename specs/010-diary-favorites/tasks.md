@@ -207,7 +207,7 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
 
 - [x] T032 [P] `e2e/accessibility.spec.ts` に、お気に入り画面、星マーク付きのカレンダー、切り替えボタンと注意書きのある閲覧画面、フォロワーの星付きの一覧を加え、axe の違反がないこと、360px で横スクロールがないことを確かめる(SC-006、SC-007、WCAG 2.1 AA)
 - [x] T033 [P] プライバシーの説明 `apps/web/src/features/legal/PrivacyPage.tsx` の公開範囲の節に「公開中は、承認済みのフォロワーにお気に入りの星マークも表示されます。お気に入りの一覧や件数はフォロワーに表示されません。」、共有の節に「お気に入りの印は共有の内容に含めません。」を加え、`apps/web/tests/privacy.test.tsx` に文言の確認を先に追加する(憲章 III の趣旨。FR-013b の補足)
-- [ ] T034 quickstart.md の §2(既存データでの確認)・§3〜§6 を手動で実行し、`npm run verify`・`npm run verify:encryption` が通ることを確かめ、結果を ADR-0012 の「実装結果」節に記録する(決定を変えた点があれば新しい ADR にする)。§6 の計測(日記 3,650 件で `GET /me/favorites` の最初のページの応答時間)も記録する。目標の 1 秒は見積もり(plan.md の Performance Goals)であり、超えた場合は合否ではなく ADR-0012 の見直しの材料として Spec Lead に報告する(監査 L3)
+- [x] T034 quickstart.md の §2(既存データでの確認)・§3〜§6 を手動で実行し、`npm run verify`・`npm run verify:encryption` が通ることを確かめ、結果を ADR-0012 の「実装結果」節に記録する(決定を変えた点があれば新しい ADR にする)。§6 の計測(日記 3,650 件で `GET /me/favorites` の最初のページの応答時間)も記録する。目標の 1 秒は見積もり(plan.md の Performance Goals)であり、超えた場合は合否ではなく ADR-0012 の見直しの材料として Spec Lead に報告する(監査 L3)
 
 ---
 
