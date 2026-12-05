@@ -49,7 +49,7 @@ description: "Task list for 007-auto-deploy-main"
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T002 [P] `scripts/tests/deploy.test.ts` に、出力の行の定義と解釈のテストを加える(失敗を確かめる)。既存のテストは変えない。
+- [X] T002 [P] `scripts/tests/deploy.test.ts` に、出力の行の定義と解釈のテストを加える(失敗を確かめる)。既存のテストは変えない。
   - `deployedLine(backup)` が `deployed. backup before the update: <backup>` を、`failedLine(stage)` が `deploy failed: <stage>` を返す。
   - `parseDeployOutput(stdout)` が、複数の行を含む出力から、`deployedLine` の行があれば `{ kind: 'deployed', backup }`、`failedLine` の行があれば `{ kind: 'failed', stage }`(`stage` は `clean`、`build`、`db`、`backup`、`migrate`、`restart` のいずれか。ほかの値は `unknown`)、どちらもなければ `{ kind: 'unknown' }` を返す。行の前後の空白と、ほかの行(docker の出力)を無視する。
   - `deploy()` のログが `deployedLine` と `failedLine` の結果と一致する(形を1か所で定義していることの確認)。
