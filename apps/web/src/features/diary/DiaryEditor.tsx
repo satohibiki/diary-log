@@ -87,6 +87,8 @@ export function DiaryEditor() {
         setWeather(diary.weather ?? '');
       }
       if (draft && state.active) {
+        // 書きかけのスタイルで開く(FR-002)
+        setStyle(draft.style);
         setBody(draft.body);
         setWeather(draft.weather as Weather | '');
         setImage(draft.image);
@@ -107,7 +109,7 @@ export function DiaryEditor() {
   useEffect(() => {
     if (!loaded) return;
     const timer = setTimeout(() => {
-      const draft = { date, body, weather, image };
+      const draft = { date, style, body, weather, image };
       (editing
         ? saveDraft(me.handle, slot, draft)
         : saveNewDraft(me.handle, draft).then(async () => {
@@ -120,7 +122,7 @@ export function DiaryEditor() {
     return () => {
       clearTimeout(timer);
     };
-  }, [loaded, editing, me.handle, slot, date, body, weather, image]);
+  }, [loaded, editing, me.handle, slot, date, style, body, weather, image]);
 
   const preview = useMemo(() => (image ? URL.createObjectURL(image) : null), [image]);
   useEffect(

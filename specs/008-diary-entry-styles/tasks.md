@@ -162,7 +162,7 @@ description: "日記スタイルの切り替えの実装タスク"
 ### Implementation for User Story 2
 
 - [X] T019 [US2] `apps/web/src/lib/draft-store.ts` の `Draft` に `style` を加え、読み込み時に `diaryStyleSchema` で検証(なければ `'picture'`、未知の値は例外)して T016 を通す。IndexedDB のバージョンとキーは変えない
-- [ ] T020 [US2] `apps/web/src/features/diary/DiaryEditor.tsx` で、書きかけの保存・読み込みに `style` を含め、書きかけのスタイルで開くようにして T017 を通す。切り替えでは `body`・`weather`・`image` に触れない
+- [X] T020 [US2] `apps/web/src/features/diary/DiaryEditor.tsx` で、書きかけの保存・読み込みに `style` を含め、書きかけのスタイルで開くようにして T017 を通す。切り替えでは `body`・`weather`・`image` に触れない
 - [ ] T021 [US2] T018 の E2E を通す
 
 **Checkpoint**: US1 と US2 で、新しく書く流れ(P1)がすべて動く
