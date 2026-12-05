@@ -198,3 +198,44 @@ test.describe('US4: follower sees the star', () => {
     }
   });
 });
+
+test.describe('US5: export and import', () => {
+  test('round-trips favorites to another account and shows them on the favorites page and the calendar (US5-1, SC-005)', async ({ page, browser }) => {
+    const [a, b, c] = [23, 24, 25].map(lastMonth);
+    if (!a || !b || !c) throw new Error('日付がありません');
+    await seedStyledDiary(owner, a.date, { style: 'text', body: 'ほぞんの いち', weather: 'sunny' });
+    await seedStyledDiary(owner, b.date, { style: 'line', body: 'ほぞんの に' });
+    await seedStyledDiary(owner, c.date, { style: 'text', body: 'ほぞんの さん', weather: 'rainy' });
+    for (const target of [a, c]) {
+      await page.goto(`/users/${handle}/diaries/${target.date}`);
+      await page.getByRole('button', { name: 'お気に入り', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'お気に入り', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    }
+
+    await page.goto('/profile');
+    const download = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'すべての絵日記をエクスポート' }).click();
+    const path = await (await download).path();
+
+    const other = await browser.newContext({ ignoreHTTPSErrors: true });
+    try {
+      await signInAs(other, await seedUser(uniqueHandle('imp')));
+      const otherPage = await other.newPage();
+      await otherPage.goto('/profile');
+      await otherPage.getByLabel('エクスポートしたファイルからインポート').setInputFiles(path);
+      await expect(otherPage.getByRole('status')).toContainText('取り込み: 3 件');
+
+      await otherPage.goto('/calendar');
+      await otherPage.getByRole('button', { name: '前の月' }).click();
+      await expect(otherPage.getByRole('link', { name: `${String(a.month)}月23日 絵日記あり お気に入り` })).toBeVisible();
+      await expect(otherPage.getByRole('link', { name: `${String(a.month)}月25日 絵日記あり お気に入り` })).toBeVisible();
+      await expect(otherPage.getByRole('link', { name: `${String(a.month)}月24日 絵日記あり`, exact: true })).toBeVisible();
+
+      await otherPage.getByRole('link', { name: 'お気に入り', exact: true }).click();
+      await expect(otherPage.getByRole('heading', { level: 1, name: 'お気に入り' })).toBeVisible();
+      expect(await otherPage.locator('article.diary-page .ruled-text').allTextContents()).toEqual(['ほぞんの さん', 'ほぞんの いち']);
+    } finally {
+      await other.close();
+    }
+  });
+});

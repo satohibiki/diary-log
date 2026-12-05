@@ -8,7 +8,8 @@ import { diaries } from '../../src/platform/db/schema.ts';
 import { buildTestContext } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { makeImage } from '../helpers/images.ts';
-import { createUser, type TestUser } from '../helpers/users.ts';
+import { strFromU8, unzipSync } from 'fflate';
+import { createUser, loginAs, type TestUser } from '../helpers/users.ts';
 
 const ctx = buildTestContext();
 beforeEach(resetDb);
@@ -94,6 +95,19 @@ describe('favorite storage', () => {
     const after = await ctx.deps.db.select().from(diaries);
     expect(after).toHaveLength(3);
     for (const row of after) expect(row.contentEnc.equals(before.get(row.id) ?? Buffer.alloc(0))).toBe(true);
+  });
+
+  // 010 FR-010・FR-011: 010 より前・008 より前の行もエクスポートでは favorite: false になる
+  it('exports pre-010 and pre-008 rows with favorite: false', async () => {
+    const alice = await createUser(ctx, { handle: 'alice' });
+    await insertRaw(alice, '2026-11-01', { style: 'text', body: 'ぶん', weather: 'cloudy' }, null);
+    await insertRaw(alice, '2026-11-02', { body: 'むかし', weather: 'rainy' }, await makeImage('webp'));
+    const files = unzipSync(new Uint8Array(await (await (await loginAs(ctx, alice)).get('/api/v1/me/export')).arrayBuffer()));
+    const manifest = JSON.parse(strFromU8(files['manifest.json'] ?? new Uint8Array())) as { diaries: { date: string; favorite: boolean; style: string }[] };
+    expect(manifest.diaries.map((d) => [d.date, d.style, d.favorite])).toEqual([
+      ['2026-11-01', 'text', false],
+      ['2026-11-02', 'picture', false],
+    ]);
   });
 
   it.each([
