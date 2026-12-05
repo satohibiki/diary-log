@@ -23,7 +23,8 @@ export type Me = {
 export type UserSummary = { handle: string; nickname: string; hasAvatar: boolean };
 
 /** 008: スタイルで判別する。画像は絵日記だけが持ち、天気は1行日記でだけ null になりうる */
-export type Diary = { date: string; body: string; author: UserSummary } & (
+/** 010: favorite は閲覧を許可された日記1件ごとの印(件数・集約は返さない。FR-013a) */
+export type Diary = { date: string; body: string; author: UserSummary; favorite: boolean } & (
   | { style: 'picture'; weather: Weather; imageUrl: string }
   | { style: 'text'; weather: Weather; imageUrl: null }
   | { style: 'line'; weather: Weather | null; imageUrl: null }

@@ -54,8 +54,8 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
   - 010 より前の JSON(`{ style, body, weather }`)と 008 より前の JSON(`{ body, weather }`)を既存の暗号化の方法(`aad('diary.content', id)`)で直接入れた行が `favorite: false` で読め、読み込みの前後で `content_enc` のバイト列が変わらない(FR-011、research.md §3)
   - `favorite` が `true`、`"1"`、`null`、`2` の JSON、`style` なしで `favorite` ありの JSON は、内容を含まない固定のメッセージの例外になる(憲章 VIII)
 - [x] T004 `apps/server/src/diaries/repository.ts` で `readContent` を `readStored`(`StoredDiary = { content, favorite }`)に置き換え、旧形式と `favorite` の解釈をこの1箇所にまとめる。`seal`・`insertDiary`・`updateDiary` に `favorite: boolean` を加え、`0` / `1` で必ず書き込む。呼び出し側(`apps/server/src/diaries/routes.ts`、`service.ts`、`export.ts`、`apps/server/src/social/feed.ts`、`apps/server/src/platform/db/verify-restore.ts` で内容を読む箇所があれば)を追従させ、作成は `false`、編集は保存済みの `favorite` を引き継ぐ。T003 を通す(応答の形はまだ変えない)
-- [ ] T005 [P] 応答の `favorite` のテストを `apps/server/tests/integration/diary-create.test.ts`(201 の `favorite: false`)、`apps/server/tests/integration/diary-update.test.ts`(200 の `favorite: false`)、`apps/server/tests/integration/feed.test.ts`(一覧の各項目に `favorite` がある)に追加し、失敗を確かめる(contracts/api.md の「共通」)
-- [ ] T006 `packages/shared/src/api.ts` の `Diary` に `favorite: boolean` を加え、`apps/server/src/diaries/repository.ts` の `toDiary(row, stored, author)` で `stored.favorite` を写す(印を外に出す唯一の場所。research.md §5)。型の追従として、Web のフィクスチャ `apps/web/tests/helpers.ts` と、`Diary` を作っている既存のテストに `favorite: false` を加える(理由は冒頭の記録)。T005 を通す
+- [x] T005 [P] 応答の `favorite` のテストを `apps/server/tests/integration/diary-create.test.ts`(201 の `favorite: false`)、`apps/server/tests/integration/diary-update.test.ts`(200 の `favorite: false`)、`apps/server/tests/integration/feed.test.ts`(一覧の各項目に `favorite` がある)に追加し、失敗を確かめる(contracts/api.md の「共通」)
+- [x] T006 `packages/shared/src/api.ts` の `Diary` に `favorite: boolean` を加え、`apps/server/src/diaries/repository.ts` の `toDiary(row, stored, author)` で `stored.favorite` を写す(印を外に出す唯一の場所。research.md §5)。型の追従として、Web のフィクスチャ `apps/web/tests/helpers.ts` と、`Diary` を作っている既存のテストに `favorite: false` を加える(理由は冒頭の記録)。T005 を通す
 
 **Checkpoint**: 印を暗号化して保存・読み込みでき、既存データは `favorite: false` で読め、`Diary` 応答に `favorite` が入る
 
