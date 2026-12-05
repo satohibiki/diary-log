@@ -250,7 +250,7 @@ description: "日記スタイルの切り替えの実装タスク"
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T043 [P] [US5] 編集 API の結合テストを `apps/server/tests/integration/diary-update.test.ts` に追加し、失敗を確かめる(contracts/api.md の PUT、FR-015、FR-015a)。
+- [X] T043 [P] [US5] 編集 API の結合テストを `apps/server/tests/integration/diary-update.test.ts` に追加し、失敗を確かめる(contracts/api.md の PUT、FR-015、FR-015a)。
   - `picture` を `style=text` で、`discardImage` なしで更新すると 422(`image` / `discard_required`)で、保存済みの内容と画像のバイト列が変わらない
   - `discardImage=true` 付きなら 200、`style: 'text'`、`imageUrl: null`。DB の `image_enc` が `NULL`、画像のエンドポイントが 404(US5-3)
   - `style=line` への変更でも同じ。文章に改行がある・51文字なら 422 で何も変わらない(US5-7)
@@ -260,20 +260,20 @@ description: "日記スタイルの切り替えの実装タスク"
   - `text` / `line` の更新で `image` を送ると 422(`image` / `not_allowed`)
   - `apps/server/tests/integration/log-safety.test.ts` に、スタイルの変更の要求で文章がログに出ないケースを追加する
   - `apps/server/tests/integration/diary-style-migration.test.ts` に、`0002` の適用前に入れた旧形式の絵日記を `PUT`(`style: 'picture'`、画像なし)で文章だけ更新すると、画像のバイト列はそのままで、内容の JSON が `style: 'picture'` 付きになるケースを追加する(FR-013)
-- [ ] T044 [P] [US5] 編集画面のテストを `apps/web/tests/diary-editor.test.tsx` に追加し、失敗を確かめる(contracts/editor-ui.md §3)。
+- [X] T044 [P] [US5] 編集画面のテストを `apps/web/tests/diary-editor.test.tsx` に追加し、失敗を確かめる(contracts/editor-ui.md §3)。
   - 保存済みの `line` を編集で開くと「1行日記」のタブが選ばれ、ほかのタブにも切り替えられる(US5-1)。編集の書きかけがあれば書きかけのスタイルで開く
   - 保存済みの絵日記で「テキスト日記」にして保存すると、`window.confirm` が「削除」と「元に戻せません」を含む文言で呼ばれる(US5-2)。確定すると `PUT` の本文に `style=text` と `discardImage=true` があり `image` がない(US5-3)
   - `window.confirm` で取り消すと `PUT` が送られず、タブ・文章・天気、保存済みの画像の表示が変わらない(US5-4)
   - 「テキスト日記」に切り替えてから「絵日記」に戻すと、保存済みの画像が表示され、保存時に `window.confirm` が呼ばれない(US5-5)
   - 保存済みの `text` で「絵日記」にして画像なしで保存すると、「絵(画像)」の不足が示され要求が送られない(US5-6)
   - 改行を含む `text` を「1行日記」にすると、文章が変わらず改行の案内が示され保存できない(US5-7)。天気なしの `line` を「テキスト日記」にすると「天気」の不足(US5-8)
-- [ ] T045 [US5] スタイルの変更の E2E のケースを `e2e/diary-styles.spec.ts` に追加し、失敗を確かめる。
+- [X] T045 [US5] スタイルの変更の E2E のケースを `e2e/diary-styles.spec.ts` に追加し、失敗を確かめる。
   - 保存済みの絵日記を「テキスト日記」にして保存し、確認ダイアログで取り消すと、閲覧画面の画像が残る。もう一度保存して確定すると、テキスト日記になり、画像の URL が 404、エクスポートに画像がない(US5-2〜US5-4)
   - 1行日記を「絵日記」にして画像を選んで保存すると、絵日記として表示される(US5-6 の正常系)
 
 ### Implementation for User Story 5
 
-- [ ] T046 [US5] `apps/server/src/diaries/service.ts` の `updateDiaryFromForm` を、変更後のスタイルの規則で検証し、`discardImage` の要否と画像の要否を判定するように変えて T043 を通す。画像の削除は `updateDiary` の同じ `UPDATE` で `image_enc` を `NULL` にする。422 のときは何も書き込まない
+- [X] T046 [US5] `apps/server/src/diaries/service.ts` の `updateDiaryFromForm` を、変更後のスタイルの規則で検証し、`discardImage` の要否と画像の要否を判定するように変えて T043 を通す。画像の削除は `updateDiary` の同じ `UPDATE` で `image_enc` を `NULL` にする。422 のときは何も書き込まない
 - [ ] T047 [US5] `apps/web/src/features/diary/DiaryEditor.tsx` の編集で、保存されたスタイル(`savedStyle`)のタブで開き、絵日記から画像のないスタイルへの保存の前に確認し、確定時だけ `discardImage=true` を送るようにして T044 を通す。保存済みの画像の URL(`existingImageUrl`)はタブを切り替えても保持する
 - [ ] T048 [US5] T045 の E2E を通す。`apps/server/tests/integration/export.test.ts` に、スタイルの変更で画像を削除した日記がエクスポートに画像なしで含まれるケースを追加し、通ることを確かめる(US5-3)
 

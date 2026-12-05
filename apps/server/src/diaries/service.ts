@@ -87,16 +87,26 @@ export async function createDiaryFromForm(deps: AppDeps, userId: string, form: F
   }
 }
 
+/**
+ * 日記を更新する。変更後のスタイルの規則で検証する(FR-015)。
+ * 保存済みの画像が消える変更(絵日記 → テキスト日記・1行日記)は discardImage=true を必須にし、同じ UPDATE で
+ * image_enc を NULL にする(FR-015a、research.md §7)。422 のときは何も書き込まない
+ */
 export async function updateDiaryFromForm(deps: AppDeps, userId: string, date: string, form: Form): Promise<DiaryRow> {
   const row = await findDiary(deps, userId, date);
   if (!row) throw errors.notFound();
   const fieldErrors: FieldError[] = [];
   const content = validateStyledContent(form, fieldErrors);
-  // スタイルの変更は US5(T046)で扱う。それまでは絵日記のままの更新だけを受け付ける
-  if (content && content.style !== 'picture') fieldErrors.push({ field: 'style', code: 'invalid_value' });
-  if (fieldErrors.length > 0 || content?.style !== 'picture') throw errors.validation(fieldErrors);
   const file = imageFile(form);
-  // 画像を変えない場合も、既存の画像を復号して同じ鍵のバージョンで暗号化し直す(key_version を共有するため)
+  const hasSavedImage = row.imageEnc !== null;
+  if (content?.style === 'picture' && !file && !hasSavedImage) fieldErrors.push({ field: 'image', code: 'required' });
+  if (content && content.style !== 'picture' && hasSavedImage && textField(form, 'discardImage') !== 'true') {
+    fieldErrors.push({ field: 'image', code: 'discard_required' });
+  }
+  if (fieldErrors.length > 0 || !content) throw errors.validation(fieldErrors);
+
+  if (content.style !== 'picture') return updateDiary(deps, row, { content, image: null });
+  // 画像を変えない場合も、既存の画像を復号して同じ鍵のバージョンで暗号化し直す(key_version を共有するため。監査 M1)
   const image = file ? await processImage(Buffer.from(await file.arrayBuffer()), 'diary') : readImage(deps, row);
   return updateDiary(deps, row, { content, image });
 }
