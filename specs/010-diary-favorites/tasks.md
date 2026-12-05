@@ -106,7 +106,7 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T012 [US2] お気に入り一覧の結合テストを `apps/server/tests/integration/favorites.test.ts` に追加し、`apps/server/tests/integration/account-delete.test.ts`・`apps/server/tests/integration/log-safety.test.ts` にケースを追加して、失敗を確かめる(contracts/api.md の `GET /me/favorites`、research.md §6、plan.md T4)。
+- [x] T012 [US2] お気に入り一覧の結合テストを `apps/server/tests/integration/favorites.test.ts` に追加し、`apps/server/tests/integration/account-delete.test.ts`・`apps/server/tests/integration/log-safety.test.ts` にケースを追加して、失敗を確かめる(contracts/api.md の `GET /me/favorites`、research.md §6、plan.md T4)。
   - `GET /api/v1/me/favorites` が本人のお気に入りの日記だけを `(date DESC)` で返し、各項目が `favorite: true`。お気に入りでない日記・他の利用者(相手を承認済みでフォローしていても)のお気に入りが入らない(SC-002)
   - 走査の区切り(100件)をまたぐ: リポジトリの関数で日記を 230 件作り、お気に入りを古い側に散らばらせて、`limit=2` でカーソルをたどると漏れ・重複なく全件が順に返り、最後の `nextCursor` が `null`
   - お気に入りがない → `{ items: [], nextCursor: null }`。不正なカーソル → 422 `cursor` / `invalid`。`limit=51` → 422。未ログイン → 401
@@ -114,17 +114,17 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
   - 解除・削除した日記が一覧から消える(US2-4、US2-5)
   - `account-delete.test.ts`: 退会後に、退会した利用者の日記の行(印を含む)が残らない(FR-009)
   - `apps/server/tests/integration/log-safety.test.ts`: `GET /me/favorites`(成功・不正なカーソルの 422・読み込みの失敗)で、ログに本文・印の値(`"favorite"` の文字列)・お気に入りの日付が出ない(FR-014、plan.md T13、監査 M1)
-- [ ] T013 [P] [US2] 画面の単体テストを新しいファイル `apps/web/tests/favorites-page.test.tsx` に書き、`apps/web/tests/app-shell.test.tsx`・`apps/web/tests/social.test.tsx` に追加して、失敗を確かめる(contracts/ui.md の「お気に入り画面」「共通メニュー」)。
+- [x] T013 [P] [US2] 画面の単体テストを新しいファイル `apps/web/tests/favorites-page.test.tsx` に書き、`apps/web/tests/app-shell.test.tsx`・`apps/web/tests/social.test.tsx` に追加して、失敗を確かめる(contracts/ui.md の「お気に入り画面」「共通メニュー」)。
   - 共通メニューに「お気に入り」(`/favorites`)がある
   - `/favorites` が `/me/favorites` を読み、各日記を `DiaryCard` で表示し、「この日記を開く」のリンクが `/users/<handle>/diaries/<日付>` を指す
   - 空のとき、空の文言が出る。読み込みの失敗ではエラーが出て、空の文言が出ない(US2-3、US2-7)
   - `DiaryList` の `linkToView` を指定しない画面(みんなの日記・ユーザーページ)には「この日記を開く」が出ない
-- [ ] T014 [US2] E2E を `e2e/diary-favorites.spec.ts` に追加し、失敗を確かめる: 3件のうち2件を登録し、**キーボードだけ**(マウス・`page.click`・`page.goto('/favorites')` を使わず、`Tab`・`Enter` のみ)で、共通メニューの「お気に入り」にフォーカスして開き、2件だけが新しい順に表示されること、「この日記を開く」にフォーカスして `Enter` で閲覧画面へ移ること、閲覧画面の切り替えボタンで解除して(`Space`)お気に入り画面に戻ると消えることを確かめる(SC-007、監査 M2)。未ログインで `/favorites` を開くとログイン画面(US2-1〜6)
+- [x] T014 [US2] E2E を `e2e/diary-favorites.spec.ts` に追加し、失敗を確かめる: 3件のうち2件を登録し、**キーボードだけ**(マウス・`page.click`・`page.goto('/favorites')` を使わず、`Tab`・`Enter` のみ)で、共通メニューの「お気に入り」にフォーカスして開き、2件だけが新しい順に表示されること、「この日記を開く」にフォーカスして `Enter` で閲覧画面へ移ること、閲覧画面の切り替えボタンで解除して(`Space`)お気に入り画面に戻ると消えることを確かめる(SC-007、監査 M2)。未ログインで `/favorites` を開くとログイン画面(US2-1〜6)
 
 ### Implementation for User Story 2
 
-- [ ] T015 [US2] サーバーのお気に入り一覧を実装し T012 を通す。`apps/server/src/social/feed.ts` の `querySchema`・`encodeCursor`・`decodeCursor` を新しいファイル `apps/server/src/diaries/cursor.ts` へ移して両方から使い(`/feed` の動作は変えない。既存の `feed.test.ts` が通ること)、新しいファイル `apps/server/src/diaries/favorites.ts` に `GET /me/favorites`(本人の日記を `diaryListColumns` で 100 件ずつ新しい順に読み、`readStored` で絞り込む)を実装し、`apps/server/src/app.ts` に登録する
-- [ ] T016 [US2] Web のお気に入り画面を実装し T013・T014 を通す。`apps/web/src/features/social/DiaryList.tsx` に任意の `linkToView` を加え、新しいファイル `apps/web/src/features/favorites/FavoritesPage.tsx` を作り、`apps/web/src/routes.tsx` に `/favorites`、`apps/web/src/components/Layout.tsx` のメニューに「お気に入り」(カレンダーの次)を加える
+- [x] T015 [US2] サーバーのお気に入り一覧を実装し T012 を通す。`apps/server/src/social/feed.ts` の `querySchema`・`encodeCursor`・`decodeCursor` を新しいファイル `apps/server/src/diaries/cursor.ts` へ移して両方から使い(`/feed` の動作は変えない。既存の `feed.test.ts` が通ること)、新しいファイル `apps/server/src/diaries/favorites.ts` に `GET /me/favorites`(本人の日記を `diaryListColumns` で 100 件ずつ新しい順に読み、`readStored` で絞り込む)を実装し、`apps/server/src/app.ts` に登録する
+- [x] T016 [US2] Web のお気に入り画面を実装し T013・T014 を通す。`apps/web/src/features/social/DiaryList.tsx` に任意の `linkToView` を加え、新しいファイル `apps/web/src/features/favorites/FavoritesPage.tsx` を作り、`apps/web/src/routes.tsx` に `/favorites`、`apps/web/src/components/Layout.tsx` のメニューに「お気に入り」(カレンダーの次)を加える
 
 **Checkpoint**: US1・US2 がそれぞれ単独で動く
 

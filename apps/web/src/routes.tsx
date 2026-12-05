@@ -6,6 +6,7 @@ import { SignupPage } from './features/auth/SignupPage.tsx';
 import { SecuritySettings } from './features/auth/SecuritySettings.tsx';
 import { DiaryEditor, NewDiaryEditor } from './features/diary/DiaryEditor.tsx';
 import { DiaryView } from './features/diary/DiaryView.tsx';
+import { FavoritesPage } from './features/favorites/FavoritesPage.tsx';
 import { CalendarPage } from './features/calendar/CalendarPage.tsx';
 import { ProfilePage } from './features/profile/ProfilePage.tsx';
 import { ConnectionsPage } from './features/social/ConnectionsPage.tsx';
@@ -27,6 +28,7 @@ export const publicRoutes: RouteDef[] = [
 export const routes: RouteDef[] = [
   { path: '/', element: <Navigate to="/calendar" replace /> },
   { path: '/calendar', element: <CalendarPage /> },
+  { path: '/favorites', element: <FavoritesPage /> },
   { path: '/profile', element: <ProfilePage /> },
   { path: '/feed', element: <FeedPage /> },
   { path: '/connections', element: <ConnectionsPage /> },
