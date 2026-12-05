@@ -5,6 +5,10 @@ import {
   fetchOutcome,
   gitInvocation,
   parseCommand,
+  pause,
+  resume,
+  status,
+  type StatusDeps,
   parseSha,
   retry,
   type CheckDeps,
@@ -522,5 +526,158 @@ describe('retry (US2-4, FR-008)', () => {
     expect(fake.state.writes).toEqual([]);
     expect(fake.notices).toEqual(['自動デプロイの設定を確かめてください(config)']);
     expect(fake.logs).toEqual(['auto-deploy failed: config']);
+  });
+});
+
+describe('pause (US3)', () => {
+  it('does nothing while paused, without taking the lock or fetching (US3-1)', async () => {
+    const { deps, logs } = fakeDeps({}, { paused: true });
+    await expect(check(deps)).resolves.toBe('paused');
+    expect(deps.acquireLock).not.toHaveBeenCalled();
+    expect(deps.fetchMain).not.toHaveBeenCalled();
+    expect(logs).toEqual(['paused']);
+  });
+
+  it('reads paused again after taking the lock, so a pause just before it is respected (L5)', async () => {
+    const fake = fakeDeps();
+    fake.deps.acquireLock = vi.fn(() => {
+      // 状態を読んでからロックを取るまでの間に、運営者が pause した
+      fake.state.value = { ...fake.state.value, paused: true };
+      return { acquired: true as const, stale: false };
+    });
+    await expect(check(fake.deps)).resolves.toBe('paused');
+    expect(fake.deps.fetchMain).not.toHaveBeenCalled();
+    expect(fake.deps.releaseLock).toHaveBeenCalledTimes(1);
+    expect(fake.logs).toEqual(['paused']);
+  });
+
+  const commandDeps = (initial: Partial<AutoDeployState> = {}) => {
+    const fake = fakeDeps({}, initial);
+    const warnings: string[] = [];
+    return {
+      ...fake,
+      warnings,
+      deps: { ...fake.deps, warn: (message: string) => warnings.push(message), statePath: '/state.json' },
+    };
+  };
+
+  it.each([
+    ['pause', pause, true],
+    ['resume', resume, false],
+  ] as const)('%s changes only paused (FR-009)', (_label, command, paused) => {
+    const failure = { commit: MAIN, stage: 'build' as const, at: NOW.toISOString() };
+    const { deps, state } = commandDeps({ paused: !paused, lastFailure: failure });
+    expect(command(deps)).toBe(0);
+    expect(state.writes).toEqual([{ paused }]);
+    expect(state.value).toEqual({ version: 1, paused, lastFailure: failure });
+  });
+
+  it.each([
+    ['pause', pause],
+    ['resume', resume],
+  ] as const)('%s fails without writing when the state file is broken', (_label, command) => {
+    const { deps, state, warnings } = commandDeps();
+    state.broken = true;
+    expect(command(deps)).toBe(1);
+    expect(state.writes).toEqual([]);
+    expect(warnings).toEqual([expect.stringContaining('state file is invalid: /state.json')]);
+  });
+
+  it('retry while paused only clears the failure and does not check', async () => {
+    const fake = fakeDeps({}, { paused: true, lastFailure: { commit: MAIN, stage: 'build', at: NOW.toISOString() } });
+    const deps = { ...fake.deps, warn: vi.fn() };
+    await expect(retry(deps)).resolves.toBe('paused');
+    expect(fake.state.value).toEqual({ version: 1, paused: true, lastFailure: null });
+    expect(deps.fetchMain).not.toHaveBeenCalled();
+    expect(deps.acquireLock).not.toHaveBeenCalled();
+  });
+
+  it('updates once to the latest commit after resuming, whatever was merged while paused (US3-2)', async () => {
+    const fake = fakeDeps({}, { paused: true });
+    await expect(check(fake.deps)).resolves.toBe('paused');
+    fake.state.value = { ...fake.state.value, paused: false };
+    await expect(check(fake.deps)).resolves.toBe('deployed');
+    expect(fake.deps.ciResult).toHaveBeenCalledTimes(1);
+    expect(fake.deps.ciResult).toHaveBeenCalledWith(expect.anything(), MAIN);
+    expect(fake.deps.fastForward).toHaveBeenCalledWith(MAIN);
+    expect(fake.deps.runDeploy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('status (US3-3)', () => {
+  const statusDeps = (overrides: Partial<StatusDeps> = {}, initial: Partial<AutoDeployState> = {}) => {
+    const { readState } = (() => {
+      const fake = fakeDeps({}, initial);
+      return fake.deps;
+    })();
+    const deps: StatusDeps = {
+      readState,
+      readLock: () => undefined,
+      lockActive: () => true,
+      head: () => Promise.resolve(HEAD),
+      headSubject: () => Promise.resolve('feat: add something (007)'),
+      mainHead: () => Promise.resolve(MAIN),
+      statePath: '~/.config/diary-log/auto-deploy.json',
+      logPath: '~/Library/Logs/diary-log/auto-deploy.log',
+      ...overrides,
+    };
+    return deps;
+  };
+
+  it('shows that it is enabled and idle, with the versions and no failure', async () => {
+    await expect(status(statusDeps())).resolves.toEqual([
+      'auto-deploy: enabled',
+      'running: no',
+      `production: ${HEAD.slice(0, 12)} feat: add something (007)`,
+      `main (last fetched): ${MAIN.slice(0, 12)}`,
+      'last failure: none',
+      'state file: ~/.config/diary-log/auto-deploy.json',
+      'log: ~/Library/Logs/diary-log/auto-deploy.log',
+    ]);
+  });
+
+  it('shows a pause, a running check and the last failure', async () => {
+    const lines = await status(
+      statusDeps(
+        { readLock: () => ({ pid: 4321, startedAt: '2026-12-05T08:55:00.000Z' }) },
+        { paused: true, lastFailure: { commit: MAIN, stage: 'migrate', at: NOW.toISOString() } },
+      ),
+    );
+    expect(lines).toContain('auto-deploy: paused');
+    expect(lines).toContain('running: yes (since 2026-12-05T08:55:00.000Z, pid 4321)');
+    expect(lines).toContain(`last failure: ${MAIN.slice(0, 12)} migrate at ${NOW.toISOString()}`);
+  });
+
+  it('does not show a stale lock as running', async () => {
+    const lines = await status(
+      statusDeps({ readLock: () => ({ pid: 4321, startedAt: '2026-12-05T08:55:00.000Z' }), lockActive: () => false }),
+    );
+    expect(lines).toContain('running: no');
+  });
+
+  it('shows that the production version is uncertain after a failed rollback (M3)', async () => {
+    const lines = await status(
+      statusDeps(
+        {},
+        { lastFailure: { commit: MAIN, stage: 'rollback', failedStage: 'restart', previous: HEAD, at: NOW.toISOString() } },
+      ),
+    );
+    expect(lines).toContain(`production: uncertain (rollback failed; expected ${HEAD.slice(0, 12)})`);
+    expect(lines).toContain(`last failure: ${MAIN.slice(0, 12)} rollback after restart at ${NOW.toISOString()}`);
+  });
+
+  it('shows unknown when git cannot tell the versions', async () => {
+    const lines = await status(statusDeps({ head: () => Promise.resolve(undefined), mainHead: () => Promise.resolve(undefined) }));
+    expect(lines).toContain('production: unknown');
+    expect(lines).toContain('main (last fetched): unknown');
+  });
+
+  it('fails with StateError when the state file is broken', async () => {
+    const deps = statusDeps({
+      readState: () => {
+        throw new StateError('/state.json');
+      },
+    });
+    await expect(status(deps)).rejects.toThrow('state file is invalid: /state.json');
   });
 });

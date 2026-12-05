@@ -168,7 +168,7 @@ description: "Task list for 007-auto-deploy-main"
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T020 [US3] `scripts/tests/auto-deploy.test.ts` に、一時停止と状態の表示のテストを加える(失敗を確かめる)。
+- [X] T020 [US3] `scripts/tests/auto-deploy.test.ts` に、一時停止と状態の表示のテストを加える(失敗を確かめる)。
   - `check()`(US3-1): `paused` が真なら、`acquireLock` と `fetchMain` を呼ばず、ログ `paused`、`paused`。
   - `pause(deps)`、`resume(deps)`(FR-009): `updateState({ paused })` だけを呼び、`lastFailure` を渡さない。`StateError` なら書かずに失敗(終了コード 1)。
   - `retry(deps)` が一時停止中は、`lastFailure` を消すだけで `check` の確認をせず `paused` を返す。
