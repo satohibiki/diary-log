@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  自動デプロイの launchd のジョブ(007-auto-deploy-main、contracts/operator-commands.md、research.md §1、§2)。
+  5分ごとと、ログインの時に npm run private:auto-deploy を実行する。main の先頭が本番の版と異なり、CI に成功していれば、
+  既存の更新の手順(private:deploy)で本番を更新する。前の実行が終わっていない間、launchd は同じジョブを重ねて起動しない。
+
+  使い方:
+    1. このファイルを ~/Library/LaunchAgents/com.diary-log.auto-deploy.plist にコピーする。
+    2. コピーしたファイルの <デプロイ専用のチェックアウトの絶対パス> と <ホーム> を置き換える
+       (このファイルは置き換え用の値のまま残す)。
+         <デプロイ専用のチェックアウトの絶対パス>: デプロイ専用のチェックアウト(既定 ~/diary-log-deploy)で `pwd` を実行した結果
+         <ホーム>: `echo $HOME` の結果
+       開発用の作業ディレクトリを指定しない(開発中のブランチや未コミットの変更が本番に反映されるのを防ぐ。FR-004)。
+    3. mkdir -p ~/Library/Logs/diary-log
+    4. launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.diary-log.auto-deploy.plist
+  止める: launchctl bootout gui/$(id -u)/com.diary-log.auto-deploy
+  すぐに確認する: launchctl kickstart gui/$(id -u)/com.diary-log.auto-deploy
+
+  zsh -l で起動し、Node と Docker Desktop の docker に PATH を通す。
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.diary-log.auto-deploy</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/zsh</string>
+    <string>-lc</string>
+    <string>cd '&lt;デプロイ専用のチェックアウトの絶対パス&gt;' &amp;&amp; npm run --silent private:auto-deploy</string>
+  </array>
+  <key>StartInterval</key>
+  <integer>300</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>&lt;ホーム&gt;/Library/Logs/diary-log/auto-deploy.log</string>
+  <key>StandardErrorPath</key>
+  <string>&lt;ホーム&gt;/Library/Logs/diary-log/auto-deploy.log</string>
+</dict>
+</plist>
