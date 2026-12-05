@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { readImage, readStored } from '../../src/diaries/repository.ts';
+import { insertDiary, readImage, readStored } from '../../src/diaries/repository.ts';
 import { aad } from '../../src/platform/crypto.ts';
 import { diaries } from '../../src/platform/db/schema.ts';
 import { buildTestContext, type TestClient } from '../helpers/app.ts';
@@ -304,5 +304,90 @@ describe('PUT /me/diaries/:date/favorite', () => {
         expect(readImage(ctx.deps, row).equals(image)).toBe(true);
       }
     });
+  });
+});
+
+type FavoritePage = { items: { date: string; favorite: boolean; body: string }[]; nextCursor: string | null };
+
+const favoritesPage = async (client: TestClient, query = '') => {
+  const res = await client.get(`/api/v1/me/favorites${query}`);
+  expect(res.status).toBe(200);
+  expect(res.headers.get('cache-control')).toBe('no-store');
+  return (await res.json()) as FavoritePage;
+};
+
+describe('GET /me/favorites (US2)', () => {
+  it('lists only my favorite diaries, newest first, never other users’ (SC-002)', async () => {
+    const { alice, bob, a, b } = await setup();
+    await follow(ctx, bob, alice);
+    for (const date of ['2026-11-01', '2026-11-02', '2026-11-03']) await createDiary(a, date, `a${date}`);
+    await createDiary(b, '2026-11-02', 'bobの にっき');
+    await favorite(a, '2026-11-01', true);
+    await favorite(a, '2026-11-03', true);
+    await favorite(b, '2026-11-02', true);
+
+    const mine = await favoritesPage(a);
+    expect(mine.items.map((d) => d.date)).toEqual(['2026-11-03', '2026-11-01']);
+    expect(mine.items.every((d) => d.favorite)).toBe(true);
+    expect(mine.nextCursor).toBeNull();
+    // 承認済みでフォローしている相手(alice)のお気に入りは、bob の一覧に入らない
+    expect((await favoritesPage(b)).items.map((d) => d.body)).toEqual(['bobの にっき']);
+  });
+
+  it('returns only items and nextCursor (no counts)', async () => {
+    const { a } = await setup();
+    await createDiary(a, '2026-11-01');
+    await favorite(a, '2026-11-01', true);
+    expect(Object.keys(await favoritesPage(a)).sort()).toEqual(['items', 'nextCursor']);
+  });
+
+  it('returns an empty page when there are no favorites', async () => {
+    const { a } = await setup();
+    await createDiary(a, '2026-11-01');
+    expect(await favoritesPage(a)).toEqual({ items: [], nextCursor: null });
+  });
+
+  it('follows the cursor across the scan batches of 100 without gaps or duplicates', async () => {
+    const { alice, a } = await setup();
+    const start = Date.UTC(2026, 0, 1);
+    const dates = Array.from({ length: 230 }, (_, i) => new Date(start + i * 86_400_000).toISOString().slice(0, 10));
+    // お気に入りは古い側に散らばらせる(新しい側の100件の走査には1件も入らない)
+    const favoriteIndexes = new Set([0, 3, 60, 120, 129, 130]);
+    for (const [i, date] of dates.entries()) {
+      await insertDiary(ctx.deps, alice.id, date, { content: { style: 'line', body: `d${String(i)}` }, image: null }, favoriteIndexes.has(i));
+    }
+    const expected = [...favoriteIndexes].sort((x, y) => y - x).map((i) => dates[i]);
+
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    for (let guard = 0; guard < 20; guard++) {
+      const page: FavoritePage = await favoritesPage(a, `?limit=2${cursor ? `&cursor=${cursor}` : ''}`);
+      seen.push(...page.items.map((d) => d.date));
+      cursor = page.nextCursor;
+      if (cursor === null) break;
+    }
+    expect(seen).toEqual(expected);
+    expect(cursor).toBeNull();
+  });
+
+  it('rejects an invalid cursor and a too large limit with 422, and requires a login', async () => {
+    const { a } = await setup();
+    const bad = await a.get('/api/v1/me/favorites?cursor=xxxx');
+    expect(bad.status).toBe(422);
+    expect(((await bad.json()) as { errors: unknown }).errors).toEqual([{ field: 'cursor', code: 'invalid' }]);
+    expect((await a.get('/api/v1/me/favorites?limit=51')).status).toBe(422);
+    expect((await ctx.client().get('/api/v1/me/favorites')).status).toBe(401);
+  });
+
+  it('drops unregistered and deleted diaries from the list (US2-4、US2-5)', async () => {
+    const { a } = await setup();
+    await createDiary(a, '2026-11-01');
+    await createDiary(a, '2026-11-02');
+    await favorite(a, '2026-11-01', true);
+    await favorite(a, '2026-11-02', true);
+    expect((await favoritesPage(a)).items).toHaveLength(2);
+    await favorite(a, '2026-11-01', false);
+    await a.delete('/api/v1/me/diaries/2026-11-02');
+    expect(await favoritesPage(a)).toEqual({ items: [], nextCursor: null });
   });
 });

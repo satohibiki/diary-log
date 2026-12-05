@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildTestContext, lastOtp } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
@@ -99,6 +100,25 @@ describe('log safety', () => {
     const logs = ctx.logs.join('\n');
     expect(ctx.logs.length).toBeGreaterThan(3);
     for (const secret of ['ひみつの ぶんしょう', 'おきにいりの ひみつ', '"favorite"', 'fav-secret@example.com']) {
+      expect(logs).not.toContain(secret);
+    }
+  });
+
+  // 010 FR-014: お気に入り一覧の取得で、本文・印の値・お気に入りの日付をログに出さない
+  it('never writes the body, the favorite value or favorite dates to logs when listing favorites', async () => {
+    const { client } = await registerUser(ctx, 'alice', 'list-secret@example.com');
+    await createDiary(client, '2026-12-17', 'いちらんの ひみつの ぶんしょう');
+    await client.put('/api/v1/me/diaries/2026-12-17/favorite', { favorite: true });
+    ctx.logs.length = 0;
+    expect((await client.get('/api/v1/me/favorites')).status).toBe(200);
+    expect((await client.get('/api/v1/me/favorites?cursor=xxxx')).status).toBe(422);
+    // 読み込みの失敗(内容が不正な行)
+    await createDiary(client, '2026-12-16', 'こわれる ぶんしょう');
+    await ctx.deps.db.execute(sql`UPDATE diaries SET content_enc = '\\x00'::bytea WHERE diary_date = '2026-12-16'`);
+    expect((await client.get('/api/v1/me/favorites')).status).toBe(500);
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(2);
+    for (const secret of ['ひみつの ぶんしょう', 'こわれる ぶんしょう', '"favorite"', '2026-12-17', 'list-secret@example.com']) {
       expect(logs).not.toContain(secret);
     }
   });
