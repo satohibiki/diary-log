@@ -35,7 +35,7 @@ description: "Task list for 007-auto-deploy-main"
 
 **Purpose**: 判断の記録
 
-- [ ] T001 ADR を `docs/adr/0011-auto-deploy-by-polling.md` に、`docs/adr/0009-private-hosting-with-tailscale.md` と同じ形式(Status、Date、背景、決定、検討した代替案、影響)で書く。内容は research.md §1〜§16。ADR-0009 は書き換えない。
+- [X] T001 ADR を `docs/adr/0011-auto-deploy-by-polling.md` に、`docs/adr/0009-private-hosting-with-tailscale.md` と同じ形式(Status、Date、背景、決定、検討した代替案、影響)で書く。内容は research.md §1〜§16。ADR-0009 は書き換えない。
   - 背景: main へのマージが増え、手での更新を忘れて本番が古い版のまま残る(spec.md の概要)。
   - 決定: launchd の5分ごとの確認(取りに行く方式)、認証なしの HTTPS の clone と fetch(`credential.helper=` を空にし、`GIT_CONFIG_GLOBAL=/dev/null`、`GIT_CONFIG_NOSYSTEM=1` でグローバルとシステムの git の設定を読ませない)、認証なしの GitHub の API で `ci.yml` の `push` の実行を確かめる、デプロイ専用のチェックアウト、早送りだけ、新しい版の `deploy.ts` を子のプロセスで実行、失敗したコミットの記録と1回だけの通知、戻すのに失敗した場合の `rollback` の記録、一時停止(状態は読み直してから1項目だけ書く)、ロック(PID と作成の時刻)、Docker の起動の待ち(3分)、`private:deploy` に時間切れを設けないこと、main のブランチの保護、main へのマージは運営者だけが内容を確かめてから行う運用のルール、本番の操作と毎時のバックアップのジョブをデプロイ専用のチェックアウトで行うこと。
   - 代替案: self-hosted runner、Webhook と Funnel、常駐のプロセス、`git worktree`、開発用の作業ディレクトリでの `git pull`、Check Runs の API、Combined Status の API、`gh` の CLI、Octokit、本番の版の別の記録。
