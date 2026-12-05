@@ -63,7 +63,7 @@ AAD は既存どおり `diary.content:<diary id>`。鍵のバージョンは行�
 - 内容(`DiaryContent`)と印(`boolean`)を受け取り、`{ ...content, favorite: 0 | 1 }` を封印する。
 - 同じ行の暗号文(内容、絵日記なら画像)をすべて現在の鍵で封印し直し、`key_version` をそろえる(ADR-0002)。
 - 編集・登録・解除は `withLockedDiary`(`SELECT … FOR UPDATE` のトランザクション)の中で行う(research.md §4)。
-- `updated_at` は編集・登録・解除のどれでも更新する。冪等な登録・解除(状態が変わらない)では書き込まない。
+- `updated_at` は**編集だけ**で更新する。登録・解除では内容と画像を封印し直すが、`updated_at` は元の値のままにする(`updateDiary` の `{ touchUpdatedAt: false }`)。`updated_at` は絵日記の `imageUrl` の `?v=` としてフォロワーにも渡るため、操作の時刻を渡さないようにする(research.md §4、FR-007)。冪等な登録・解除(状態が変わらない)では書き込まない。
 
 ## repository の型(サーバー内部)
 
@@ -73,7 +73,7 @@ type StoredDiary = { content: DiaryContent; favorite: boolean };
 
 readStored(deps, row): StoredDiary          // readContent を置き換える(旧形式の解釈はここだけ)
 insertDiary(deps, userId, date, entry, favorite): DiaryRow
-updateDiary(deps, row, entry, favorite): DiaryRow   // tx を受け取れるようにする
+updateDiary(deps, row, entry, favorite, { touchUpdatedAt }): DiaryRow   // tx を受け取れるようにする。編集は true、登録・解除は false
 withLockedDiary(deps, userId, date, fn: (tx, row) => Promise<T>): Promise<T>  // 行がなければ fn を呼ばずに notFound を投げる
 toDiary(row, stored, author): Diary         // favorite を写す唯一の場所
 ```

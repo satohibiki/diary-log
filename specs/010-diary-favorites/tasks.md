@@ -71,13 +71,14 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
 - [ ] T007 [US1] 登録・解除の結合テストを新しいファイル `apps/server/tests/integration/favorites.test.ts` に書き、`apps/server/tests/integration/log-safety.test.ts` と `apps/server/tests/integration/security-headers.test.ts` にケースを追加して、失敗を確かめる(contracts/api.md の `PUT …/favorite`、research.md §4・§7、plan.md T3・T6・T9・T10・T13・T15)。
   - `PUT /api/v1/me/diaries/:date/favorite` に `{ favorite: true }` → 200 `{ favorite: true }`。`GET /users/:handle/diaries/:date` の `favorite` が `true`。`false` で解除 → `false`(US1-1〜3)
   - 冪等: 登録済みを登録・未登録を解除しても 200 で結果の状態。そのとき `updated_at`・`content_enc` が変わらない
-  - 状態が変わったときは `updated_at` と `content_enc` が変わる(T3)。絵日記の画像のバイト列(閲覧用の画像のエンドポイント)と本文・天気・スタイルは元と同じ。3スタイルすべてで登録できる(US1-7)
+  - 状態が変わったとき(登録・解除の両方)、`content_enc` は封印し直されて変わるが、**`updated_at` は変わらない**。絵日記の `imageUrl`(`?v=` を含む)が、登録・解除の前後で `GET /users/:handle/diaries/:date` の応答上も同じ(T3、監査 H1、FR-007)。比較のため、編集では `updated_at` と `imageUrl` が変わることも確かめる。絵日記の画像のバイト列(閲覧用の画像のエンドポイント)と本文・天気・スタイルは元と同じ。3スタイルすべてで登録できる(US1-7)
   - 008 より前の形式の行(T003 と同じ方法で直接入れる)を登録すると、現在の形式で封印し直され、内容・画像が元と一致する
   - 本文の検証: `{}`、`{ favorite: 'true' }`、余分なキー → 422 `favorite` / `invalid`。存在しない日付・削除済みの日付・不正な形式の日付 → 404 で、3つの応答の状態コード・本文・`content-type` が同一。B が「A の日記がある日付で、B の日記がない日付」に PUT → 同じ 404 で、A の印は変わらない(T6、T9、FR-003a)
   - 状態コードとヘッダーが、登録と解除で同じ(印の値で変わらない。T6)
   - 未ログイン → 401。Origin が違う → 403(`security-headers.test.ts`、T15)
   - 編集で印が保たれる: お気に入りの日記を `PUT /me/diaries/:date` で本文の変更・スタイルの変更(絵日記 → テキスト日記、`discardImage=true`)をしても `favorite: true`(FR-008)。公開設定の変更でも変わらない
   - 競合: 同じ日記に対して「編集」と「登録」を `Promise.all` で同時に送ることを 20 回繰り返し、毎回、編集の本文と登録の印の両方が残っている(T10、research.md §4)
+  - 同時の登録と解除: 同じ日記に `{ favorite: true }` と `{ favorite: false }` を `Promise.all` で同時に送ることを 20 回繰り返し、毎回どちらも 200(エラーにならない)、最終状態(`GET` の `favorite`)が `true` か `false` のどちらかで、本文・天気・スタイル・画像のバイト列が元と同じ(spec の Edge Cases「最後の操作の結果になる」、監査 L1)
   - `log-safety.test.ts`: 登録・解除(成功・422・404)で、ログに本文・印の値(`"favorite"` の文字列)が出ない(T13)
 - [ ] T008 [P] [US1] 画面の単体テストを新しいファイル `apps/web/tests/favorite-toggle.test.tsx` に書き、`apps/web/tests/diary-view.test.tsx` に追加して、失敗を確かめる(contracts/ui.md の `FavoriteToggle`・`FavoriteStar`)。
   - 本人の日記では `aria-pressed` のボタン(名前「お気に入り」)が出る。他人の日記では出ない(US1-6)
@@ -89,7 +90,7 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
 
 ### Implementation for User Story 1
 
-- [ ] T010 [US1] サーバーの登録・解除を実装し T007 を通す。`apps/server/src/diaries/repository.ts` に `withLockedDiary`(`deps.db.transaction` と `.for('update')`、行がなければ `errors.notFound()`)を加え、`updateDiary` がトランザクションを受け取れるようにする。`apps/server/src/diaries/service.ts` に `setFavorite(deps, userId, date, favorite)`(状態が同じなら書き込まない。絵日記は `readImage` の結果を渡して封印し直す)を加え、`updateDiaryFromForm` を `withLockedDiary` の中で読み込み・検証・書き込みするように変える(画像の `processImage` はロックの前)。`apps/server/src/diaries/routes.ts` に `PUT /me/diaries/:date/favorite`(本文の検証 → 日付の検証 → 本人の行、の順。research.md §7)を加える
+- [ ] T010 [US1] サーバーの登録・解除を実装し T007 を通す。`apps/server/src/diaries/repository.ts` に `withLockedDiary`(`deps.db.transaction` と `.for('update')`、行がなければ `errors.notFound()`)を加え、`updateDiary` がトランザクションと `{ touchUpdatedAt }` を受け取れるようにする(編集は `true`、登録・解除は `false`。research.md §4)。`apps/server/src/diaries/service.ts` に `setFavorite(deps, userId, date, favorite)`(状態が同じなら書き込まない。絵日記は `readImage` の結果を渡して封印し直す)を加え、`updateDiaryFromForm` を `withLockedDiary` の中で読み込み・検証・書き込みするように変える(画像の `processImage` はロックの前)。`apps/server/src/diaries/routes.ts` に `PUT /me/diaries/:date/favorite`(本文の検証 → 日付の検証 → 本人の行、の順。research.md §7)を加える
 - [ ] T011 [US1] Web の部品を実装し T008・T009 を通す。新しいファイル `apps/web/src/features/diary/FavoriteStar.tsx`・`apps/web/src/features/diary/FavoriteToggle.tsx` を作り、`apps/web/src/features/diary/DiaryView.tsx` の `DiaryCard` の見出しに `FavoriteStar`、本人の操作の行に `FavoriteToggle` を置く(成功時に閲覧画面の `diary` の `favorite` を更新)。`apps/web/src/styles.css` に星と切り替えボタンのスタイル(360px で横スクロールなし)を加える
 
 **Checkpoint**: US1 が単独で動く(MVP)
@@ -104,19 +105,20 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T012 [US2] お気に入り一覧の結合テストを `apps/server/tests/integration/favorites.test.ts` に追加し、`apps/server/tests/integration/account-delete.test.ts` にケースを追加して、失敗を確かめる(contracts/api.md の `GET /me/favorites`、research.md §6、plan.md T4)。
+- [ ] T012 [US2] お気に入り一覧の結合テストを `apps/server/tests/integration/favorites.test.ts` に追加し、`apps/server/tests/integration/account-delete.test.ts`・`apps/server/tests/integration/log-safety.test.ts` にケースを追加して、失敗を確かめる(contracts/api.md の `GET /me/favorites`、research.md §6、plan.md T4)。
   - `GET /api/v1/me/favorites` が本人のお気に入りの日記だけを `(date DESC)` で返し、各項目が `favorite: true`。お気に入りでない日記・他の利用者(相手を承認済みでフォローしていても)のお気に入りが入らない(SC-002)
   - 走査の区切り(100件)をまたぐ: リポジトリの関数で日記を 230 件作り、お気に入りを古い側に散らばらせて、`limit=2` でカーソルをたどると漏れ・重複なく全件が順に返り、最後の `nextCursor` が `null`
   - お気に入りがない → `{ items: [], nextCursor: null }`。不正なカーソル → 422 `cursor` / `invalid`。`limit=51` → 422。未ログイン → 401
   - 応答のキーが `items` と `nextCursor` だけ(件数・合計がない。T4)
   - 解除・削除した日記が一覧から消える(US2-4、US2-5)
   - `account-delete.test.ts`: 退会後に、退会した利用者の日記の行(印を含む)が残らない(FR-009)
+  - `apps/server/tests/integration/log-safety.test.ts`: `GET /me/favorites`(成功・不正なカーソルの 422・読み込みの失敗)で、ログに本文・印の値(`"favorite"` の文字列)・お気に入りの日付が出ない(FR-014、plan.md T13、監査 M1)
 - [ ] T013 [P] [US2] 画面の単体テストを新しいファイル `apps/web/tests/favorites-page.test.tsx` に書き、`apps/web/tests/app-shell.test.tsx`・`apps/web/tests/social.test.tsx` に追加して、失敗を確かめる(contracts/ui.md の「お気に入り画面」「共通メニュー」)。
   - 共通メニューに「お気に入り」(`/favorites`)がある
   - `/favorites` が `/me/favorites` を読み、各日記を `DiaryCard` で表示し、「この日記を開く」のリンクが `/users/<handle>/diaries/<日付>` を指す
   - 空のとき、空の文言が出る。読み込みの失敗ではエラーが出て、空の文言が出ない(US2-3、US2-7)
   - `DiaryList` の `linkToView` を指定しない画面(みんなの日記・ユーザーページ)には「この日記を開く」が出ない
-- [ ] T014 [US2] E2E を `e2e/diary-favorites.spec.ts` に追加し、失敗を確かめる: 3件のうち2件を登録し、メニューからお気に入り画面を開いて2件だけが新しい順、選ぶと閲覧画面、解除して戻ると消える。未ログインで `/favorites` を開くとログイン画面(US2-1〜6)
+- [ ] T014 [US2] E2E を `e2e/diary-favorites.spec.ts` に追加し、失敗を確かめる: 3件のうち2件を登録し、**キーボードだけ**(マウス・`page.click`・`page.goto('/favorites')` を使わず、`Tab`・`Enter` のみ)で、共通メニューの「お気に入り」にフォーカスして開き、2件だけが新しい順に表示されること、「この日記を開く」にフォーカスして `Enter` で閲覧画面へ移ること、閲覧画面の切り替えボタンで解除して(`Space`)お気に入り画面に戻ると消えることを確かめる(SC-007、監査 M2)。未ログインで `/favorites` を開くとログイン画面(US2-1〜6)
 
 ### Implementation for User Story 2
 
@@ -136,7 +138,7 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
 ### Tests for User Story 3 ⚠️
 
 - [ ] T017 [P] [US3] カレンダーの Web の単体テストを `apps/web/tests/calendar.test.tsx` に追加し、失敗を確かめる(contracts/ui.md の「カレンダー」): `favoriteDates` の日のリンクに `★` とクラス `favorite`、`aria-label` が「… 絵日記あり お気に入り」。ほかの日記の日は従来どおり。月の移動で読み込み直した `favoriteDates` が反映される
-- [ ] T018 [US3] カレンダーの結合テストを `apps/server/tests/integration/calendar.test.ts` に追加し、既存の期待値に `favoriteDates: []` を加えて(理由は冒頭の記録)、失敗を確かめる: 登録した日付だけが `favoriteDates` に古い順で入り、`dates` の部分集合。解除で消え、`dates` には残る。ほかの利用者のお気に入りが入らない(SC-003、plan.md T5)
+- [ ] T018 [US3] カレンダーの結合テストを `apps/server/tests/integration/calendar.test.ts` に追加し、既存の期待値に `favoriteDates: []` を加えて(理由は冒頭の記録)、失敗を確かめる: 登録した日付だけが `favoriteDates` に古い順で入り、`dates` の部分集合。解除で消え、`dates` には残る。ほかの利用者のお気に入りが入らない(SC-003、plan.md T5)。あわせて `apps/server/tests/integration/log-safety.test.ts` に、`GET /me/diaries?month=`(成功・不正な月の 422)でログに本文・印の値・`favoriteDates` の日付が出ないケースを追加する(FR-014、plan.md T13、監査 M1)
 - [ ] T019 [US3] E2E を `e2e/diary-favorites.spec.ts`(または既存の `e2e/calendar.spec.ts`)に追加し、失敗を確かめる: 星マークの日付を選ぶと閲覧画面。360px で横スクロールなし(US3-2、US3-6、SC-006)
 
 ### Implementation for User Story 3
@@ -162,6 +164,8 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
   - B の `/me/favorites`・`/me/diaries?month=` に A の日記・日付が入らない(US4-7、T4、T5)
   - 本人以外が呼べる応答のキーが契約どおり: `DiaryPage` は `items`・`nextCursor` だけ、`Diary` のキーは 008 のキーと `favorite` だけ(件数・合計・集約がない)
   - A の閲覧できない日記(存在しない日付)と、閲覧できない相手の日記(非公開)の 404 の本文が同一(T6)
+  - A が絵日記を登録・解除しても、B が `/feed`・`/users/a/diaries`・`/users/a/diaries/:date` で受け取る `imageUrl`(`?v=` を含む)が前後で同じ。変わるのは `favorite` だけ(T3、監査 H1)
+  - A が非公開の間に日記を登録し、公開に戻すと、B の次の要求で `favorite: true` が見える(spec の Edge Cases、監査 L2)
 - [ ] T023 [P] [US4] Web の単体テストを `apps/web/tests/social.test.tsx` と `apps/web/tests/diary-view.test.tsx` に追加し、`apps/web/tests/share-content.test.ts` に型のテスト(`// @ts-expect-error` で `buildShareText` などに `favorite` を含む値を渡す)を追加して、失敗を確かめる: フォロワーの一覧・閲覧画面で、相手のお気に入りに星マークがあり、切り替えボタンはない(US4-3)。共有の内容に印が入らない(T14)
 - [ ] T024 [US4] E2E を `e2e/diary-favorites.spec.ts` に追加し、失敗を確かめる: A が公開・B を承認、B の画面で星マーク。A が解除 → B の再読み込みで消える。A が非公開 → B から A の日記が見えない(US4-1、US4-4、US4-5)
 
@@ -200,7 +204,7 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
 
 - [ ] T032 [P] `e2e/accessibility.spec.ts` に、お気に入り画面、星マーク付きのカレンダー、切り替えボタンと注意書きのある閲覧画面、フォロワーの星付きの一覧を加え、axe の違反がないこと、360px で横スクロールがないことを確かめる(SC-006、SC-007、WCAG 2.1 AA)
 - [ ] T033 [P] プライバシーの説明 `apps/web/src/features/legal/PrivacyPage.tsx` の公開範囲の節に「公開中は、承認済みのフォロワーにお気に入りの星マークも表示されます。お気に入りの一覧や件数はフォロワーに表示されません。」、共有の節に「お気に入りの印は共有の内容に含めません。」を加え、`apps/web/tests/privacy.test.tsx` に文言の確認を先に追加する(憲章 III の趣旨。FR-013b の補足)
-- [ ] T034 quickstart.md の §2(既存データでの確認)・§3〜§5 を手動で実行し、`npm run verify`・`npm run verify:encryption` が通ることを確かめ、結果を ADR-0012 の「実装結果」節に記録する(決定を変えた点があれば新しい ADR にする)
+- [ ] T034 quickstart.md の §2(既存データでの確認)・§3〜§6 を手動で実行し、`npm run verify`・`npm run verify:encryption` が通ることを確かめ、結果を ADR-0012 の「実装結果」節に記録する(決定を変えた点があれば新しい ADR にする)。§6 の計測(日記 3,650 件で `GET /me/favorites` の最初のページの応答時間)も記録する。目標の 1 秒は見積もり(plan.md の Performance Goals)であり、超えた場合は合否ではなく ADR-0012 の見直しの材料として Spec Lead に報告する(監査 L3)
 
 ---
 
