@@ -92,7 +92,7 @@ description: "日記のお気に入り登録・お気に入り一覧・カレン
 ### Implementation for User Story 1
 
 - [x] T010 [US1] サーバーの登録・解除を実装し T007 を通す。`apps/server/src/diaries/repository.ts` に `withLockedDiary`(`deps.db.transaction` と `.for('update')`、行がなければ `errors.notFound()`)を加え、`updateDiary` がトランザクションと `{ touchUpdatedAt }` を受け取れるようにする(編集は `true`、登録・解除は `false`。research.md §4)。`apps/server/src/diaries/service.ts` に `setFavorite(deps, userId, date, favorite)`(状態が同じなら書き込まない。絵日記は `readImage` の結果を渡して封印し直す)を加え、`updateDiaryFromForm` を `withLockedDiary` の中で読み込み・検証・書き込みするように変える(画像の `processImage` はロックの前)。`apps/server/src/diaries/routes.ts` に `PUT /me/diaries/:date/favorite`(本文の検証 → 日付の検証 → 本人の行、の順。research.md §7)を加える
-- [ ] T011 [US1] Web の部品を実装し T008・T009 を通す。新しいファイル `apps/web/src/features/diary/FavoriteStar.tsx`・`apps/web/src/features/diary/FavoriteToggle.tsx` を作り、`apps/web/src/features/diary/DiaryView.tsx` の `DiaryCard` の見出しに `FavoriteStar`、本人の操作の行に `FavoriteToggle` を置く(成功時に閲覧画面の `diary` の `favorite` を更新)。`apps/web/src/styles.css` に星と切り替えボタンのスタイル(360px で横スクロールなし)を加える
+- [x] T011 [US1] Web の部品を実装し T008・T009 を通す。新しいファイル `apps/web/src/features/diary/FavoriteStar.tsx`・`apps/web/src/features/diary/FavoriteToggle.tsx` を作り、`apps/web/src/features/diary/DiaryView.tsx` の `DiaryCard` の見出しに `FavoriteStar`、本人の操作の行に `FavoriteToggle` を置く(成功時に閲覧画面の `diary` の `favorite` を更新)。`apps/web/src/styles.css` に星と切り替えボタンのスタイル(360px で横スクロールなし)を加える
 
 **Checkpoint**: US1 が単独で動く(MVP)
 

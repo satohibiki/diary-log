@@ -8,6 +8,8 @@ import { api } from '../../lib/api-client.ts';
 import { formatDiaryDay, formatJapaneseDate } from '../../lib/dates.ts';
 import { useAction } from '../../lib/use-action.ts';
 import { ShareDialog } from '../share/ShareDialog.tsx';
+import { FavoriteStar } from './FavoriteStar.tsx';
+import { FavoriteToggle } from './FavoriteToggle.tsx';
 import { WEATHER_ICONS, WEATHER_LABELS } from '../../lib/weather.ts';
 
 export function DiaryCard({ diary }: { diary: Diary }) {
@@ -17,6 +19,7 @@ export function DiaryCard({ diary }: { diary: Diary }) {
       heading={
         <header className="diary-page__heading">
           <h2>{fullDate}</h2>
+          <FavoriteStar favorite={diary.favorite} />
           <p>{diary.author.nickname}</p>
         </header>
       }
@@ -72,6 +75,16 @@ export function DiaryView() {
     <>
       <ErrorMessage error={load.error} />
       {diary && <DiaryCard diary={diary} />}
+      {diary?.author.handle === me.handle && (
+        <FavoriteToggle
+          date={date}
+          favorite={diary.favorite}
+          visibility={me.visibility}
+          onChange={(favorite) => {
+            setDiary({ ...diary, favorite });
+          }}
+        />
+      )}
       {diary?.author.handle === me.handle && (
         <p className="diary-actions">
           <Link to={`/diaries/${date}/edit`}>編集する</Link>{' '}

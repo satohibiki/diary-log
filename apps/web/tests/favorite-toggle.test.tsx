@@ -45,7 +45,7 @@ describe('FavoriteToggle', () => {
     renderToggle({ onChange });
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'お気に入り' }));
-    expect((screen.getByRole('button', { name: 'お気に入り' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'お気に入り' }).disabled).toBe(true);
     expect(onChange).not.toHaveBeenCalled();
     release();
     await waitFor(() => {
@@ -53,8 +53,8 @@ describe('FavoriteToggle', () => {
     });
     expect(calls).toHaveLength(1);
     expect(calls[0]?.init?.method).toBe('PUT');
-    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ favorite: true });
-    expect((screen.getByRole('button', { name: 'お気に入り' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(JSON.parse(calls[0]?.init?.body as string)).toEqual({ favorite: true });
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'お気に入り' }).disabled).toBe(false);
   });
 
   it('sends favorite: false when it is already on', async () => {
@@ -65,7 +65,7 @@ describe('FavoriteToggle', () => {
     await waitFor(() => {
       expect(onChange).toHaveBeenCalledWith(false);
     });
-    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ favorite: false });
+    expect(JSON.parse(calls[0]?.init?.body as string)).toEqual({ favorite: false });
   });
 
   it('can be operated with the keyboard (Enter and Space)', async () => {
