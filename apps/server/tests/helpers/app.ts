@@ -9,15 +9,16 @@ import { createLogger } from '../../src/platform/logger.ts';
 import { createMailer, type MailMessage } from '../../src/platform/mail.ts';
 import { createRateLimiter } from '../../src/platform/rate-limit.ts';
 import { createSecrets } from '../../src/platform/secrets.ts';
+import type { Db } from '../../src/platform/db/client.ts';
 import { testDb } from './db.ts';
 
 export const ORIGIN = 'https://localhost:5173';
 
 export type TestContext = ReturnType<typeof buildTestContext>;
 
-export function buildTestContext(options: { now?: () => Date; failMail?: boolean } = {}) {
+export function buildTestContext(options: { now?: () => Date; failMail?: boolean; db?: Db } = {}) {
   const config = loadConfig(process.env);
-  const db = testDb();
+  const db = options.db ?? testDb();
   const outbox: MailMessage[] = [];
   const logs: string[] = [];
   const secrets = createSecrets(config.hmacSecret);
