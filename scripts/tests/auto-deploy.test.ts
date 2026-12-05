@@ -1,3 +1,8 @@
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   check,
@@ -15,6 +20,7 @@ import {
 } from '../private/auto-deploy.ts';
 import { StateError, type AutoDeployState, type StateChange } from '../private/auto-deploy-state.ts';
 import { deployedLine, failedLine } from '../private/deploy.ts';
+import { runCapture } from '../private/process.ts';
 
 // 開発用の作業ディレクトリに触れないこと(US1-5)は、CheckDeps にその場所を渡す手段がないことで構造的に保証する。
 // git はすべてデプロイ専用のチェックアウト(カレントディレクトリ)で実行される
@@ -187,12 +193,59 @@ describe('check (US1)', () => {
 });
 
 describe('gitInvocation', () => {
-  it('disables credential helpers and the global and system git configuration (FR-011, M4)', () => {
+  it('disables credential helpers, askpass prompts and the global and system git configuration (FR-011, M4)', () => {
     expect(gitInvocation(['fetch', '--quiet', 'origin', 'main'])).toEqual({
       command: 'git',
-      args: ['-c', 'credential.helper=', 'fetch', '--quiet', 'origin', 'main'],
-      env: { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
+      args: ['-c', 'credential.helper=', '-c', 'core.askPass=', 'fetch', '--quiet', 'origin', 'main'],
+      env: {
+        GIT_CONFIG_GLOBAL: '/dev/null',
+        GIT_CONFIG_NOSYSTEM: '1',
+        // 親(VS Code のターミナルなど)から継承した askpass で、開発用の認証情報が送られないようにする
+        GIT_ASKPASS: '',
+        SSH_ASKPASS: '',
+        GIT_TERMINAL_PROMPT: '0',
+      },
     });
+  });
+
+  it('never runs an askpass program inherited from the parent, even when the server asks for credentials', async () => {
+    // 認証を求める(401)だけのサーバー。実際の git で確かめる(レビューの必須の指摘)
+    const dir = mkdtempSync(join(tmpdir(), 'auto-deploy-askpass-'));
+    const marker = join(dir, 'askpass-called');
+    const askpass = join(dir, 'askpass.sh');
+    writeFileSync(askpass, `#!/bin/sh\ntouch '${marker}'\necho secret-token\n`, { mode: 0o700 });
+    const requests: (string | undefined)[] = [];
+    const server = createServer((request, response) => {
+      requests.push(request.headers.authorization);
+      response.writeHead(401, { 'WWW-Authenticate': 'Basic realm="test"' }).end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    const inherited = { GIT_ASKPASS: process.env.GIT_ASKPASS, SSH_ASKPASS: process.env.SSH_ASKPASS };
+    process.env.GIT_ASKPASS = askpass;
+    process.env.SSH_ASKPASS = askpass;
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const invocation = gitInvocation(['ls-remote', `http://127.0.0.1:${String(port)}/o/r.git`]);
+      const result = await runCapture(invocation.command, invocation.args, {
+        cwd: dir,
+        env: invocation.env,
+        timeoutMs: 10_000,
+      });
+      expect(result.code).not.toBe(0);
+      expect(result.timedOut).toBe(false);
+      expect(existsSync(marker)).toBe(false);
+      expect(requests.length).toBeGreaterThan(0);
+      expect(requests.every((header) => header === undefined)).toBe(true);
+    } finally {
+      vi.restoreAllMocks();
+      for (const [key, value] of Object.entries(inherited)) {
+        if (value === undefined) Reflect.deleteProperty(process.env, key);
+        else process.env[key] = value;
+      }
+      await new Promise((resolve) => server.close(resolve));
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
