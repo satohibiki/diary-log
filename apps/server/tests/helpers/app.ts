@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp, type AppDeps } from '../../src/app.ts';
 import { loadConfig } from '../../src/platform/config.ts';
-import { createCipherBox } from '../../src/platform/crypto.ts';
+import { createCipherBox, type CipherBox } from '../../src/platform/crypto.ts';
 import { createLogger } from '../../src/platform/logger.ts';
 import { createMailer, type MailMessage } from '../../src/platform/mail.ts';
 import { createRateLimiter } from '../../src/platform/rate-limit.ts';
@@ -16,7 +16,7 @@ export const ORIGIN = 'https://localhost:5173';
 
 export type TestContext = ReturnType<typeof buildTestContext>;
 
-export function buildTestContext(options: { now?: () => Date; failMail?: boolean; db?: Db } = {}) {
+export function buildTestContext(options: { now?: () => Date; failMail?: boolean; db?: Db; cipher?: CipherBox } = {}) {
   const config = loadConfig(process.env);
   const db = options.db ?? testDb();
   const outbox: MailMessage[] = [];
@@ -28,7 +28,7 @@ export function buildTestContext(options: { now?: () => Date; failMail?: boolean
   const deps: AppDeps = {
     config,
     db,
-    cipher: createCipherBox(config.encryptionKeys, config.activeKeyVersion),
+    cipher: options.cipher ?? createCipherBox(config.encryptionKeys, config.activeKeyVersion),
     secrets,
     mailer: createMailer(
       {

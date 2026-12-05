@@ -5,6 +5,7 @@ import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { aad } from '../../src/platform/crypto.ts';
 import { buildTestContext, type TestContext } from '../helpers/app.ts';
+import { diaryForm } from '../helpers/diaries.ts';
 import { makeImage } from '../helpers/images.ts';
 import { migrateAll, migrateUpTo, migrationDatabaseUrl, openDb, recreateDatabase } from '../helpers/migrations.ts';
 import { createUser, loginAs, type TestUser } from '../helpers/users.ts';
@@ -100,6 +101,22 @@ describe('migration 0002 (diary styles)', () => {
     for (const [i, d] of manifest.diaries.entries()) {
       expect(Buffer.compare(Buffer.from(files[d.image] ?? new Uint8Array()), legacy[i]?.image ?? Buffer.alloc(0))).toBe(0);
     }
+  });
+
+  // 最後に実行する(行を書き換えるため)
+  it('updates the body of a legacy diary, keeping its image and writing the style (FR-013)', async () => {
+    const a = await loginAs(ctx, alice);
+    const diary = legacy[0];
+    if (!diary) throw new Error('旧形式の日記がありません');
+    const form = await diaryForm({ style: 'picture', body: 'かきなおした', weather: 'cloudy', image: null });
+    expect((await a.putForm(`/api/v1/me/diaries/${diary.date}`, form)).status).toBe(200);
+    const image = await a.get(`/api/v1/users/alice/diaries/${diary.date}/image`);
+    expect(Buffer.compare(Buffer.from(await image.arrayBuffer()), diary.image)).toBe(0);
+    const { rows } = await pool.query<{ content_enc: Buffer; key_version: number }>('SELECT content_enc, key_version FROM diaries WHERE id = $1', [diary.id]);
+    const row = rows[0];
+    if (!row) throw new Error('行がありません');
+    const json = JSON.parse(ctx.deps.cipher.decrypt(row.content_enc, row.key_version, aad('diary.content', diary.id)).toString('utf8')) as unknown;
+    expect(json).toEqual({ style: 'picture', body: 'かきなおした', weather: 'cloudy' });
   });
 });
 

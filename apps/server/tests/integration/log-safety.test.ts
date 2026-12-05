@@ -70,6 +70,23 @@ describe('log safety', () => {
     }
   });
 
+  // 008 FR-016: スタイルの変更の要求でも文章をログに出さない
+  it('never writes the body to logs when changing the style', async () => {
+    const { client } = await registerUser(ctx, 'alice', 'change-secret@example.com');
+    await createDiary(client, '2026-12-19', 'へんこうまえの ひみつ');
+    ctx.logs.length = 0;
+    const change = async (fields: Parameters<typeof diaryForm>[0]) =>
+      client.putForm('/api/v1/me/diaries/2026-12-19', await diaryForm({ image: null, ...fields }));
+    expect((await change({ style: 'line', body: 'かいぎょうの\nひみつ', discardImage: 'true' })).status).toBe(422);
+    expect((await change({ style: 'text', body: 'へんこうごの ひみつ', weather: 'sunny' })).status).toBe(422);
+    expect((await change({ style: 'text', body: 'へんこうごの ひみつ', weather: 'sunny', discardImage: 'true' })).status).toBe(200);
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(2);
+    for (const secret of ['へんこうまえの ひみつ', 'かいぎょうの', 'へんこうごの ひみつ', 'change-secret@example.com']) {
+      expect(logs).not.toContain(secret);
+    }
+  });
+
   // 004 SC-005: パスワードはログにもメールにも出ない
   it('never writes passwords to logs or emails', async () => {
     const password = 'log-secret-passphrase-2026';
