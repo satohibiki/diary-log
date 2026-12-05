@@ -401,3 +401,52 @@ npm run private:auto-deploy -- status                         # enabled、last f
 | `warning: removed stale lock` | 異常終了や再起動で残ったロックを消した |
 | `paused` | 一時停止中 |
 | `auto-deploy failed: <段階> <SHA>` | 失敗した([7.3](#73-失敗に気付くやり直す)) |
+
+### 7.3 失敗に気付く、やり直す
+
+- 失敗すると、macOS の通知「自動デプロイに失敗しました(<段階>、<SHA の先頭7文字>)」が出る。ログに
+  `auto-deploy failed: <段階> <SHA>` が残る。`private:deploy` の出力も同じログに残る。
+- 同じコミットについての通知は1回だけ。失敗したコミットは、main に新しいコミットが入るか、`retry` するまで試さない。
+- 段階 `backup` の失敗では、既存のバックアップの通知「バックアップに失敗しました(<段階>)」も別に出る(通知が2つ)。
+- 一時的な失敗(GitHub に到達できない、API の上限や障害、fetch の60秒の時間切れ)は通知されず、ログに
+  `transient: ...` だけが残る。次の確認で自動で再び試す。長く続く場合は、`status` の `production` と
+  `main (last fetched)` の違いと、ログで気付く。
+- CI が失敗したコミットは更新しない(通知もしない)。ログに `CI failed: <SHA>` が残る。CI を再実行して成功すれば、
+  次の確認で反映される。
+
+原因を直したら、デプロイ専用のチェックアウトで `retry` する。最後の失敗の記録を消して、すぐに1回確認する。
+
+```bash
+cd ~/diary-log-deploy
+npm run private:auto-deploy -- status   # last failure の段階を確かめる
+npm run private:auto-deploy -- retry
+```
+
+| 段階 | 状態 | 対処 |
+|---|---|---|
+| `checkout` | git の操作(`rev-parse`、早送り)に失敗した。本番は前の版のまま | デプロイ専用のチェックアウトで `git status` と `git log -1` を確かめ、直してから `retry` |
+| `not-fast-forward` | 本番の版が main の先頭の祖先でない(main の履歴が書き換えられた)。更新していない | GitHub で main の履歴を確かめる。正しい場合だけ、手で `git reset --keep origin/main` などで合わせ、[6](#6-更新) の手順で更新する |
+| `ci` | CI の結果の応答の形が正しくない、または API が 404 を返した。更新していない | リポジトリが公開のままか、`ci.yml` の名前が変わっていないかを確かめてから `retry` |
+| `docker` | 3分待っても Docker Desktop が使えなかった。更新していない | Docker Desktop を起動してから `retry` |
+| `clean` | デプロイ専用のチェックアウトに未コミットの変更がある。更新していない | `git status` で確かめ、変更を戻してから `retry`(このチェックアウトは手で編集しない) |
+| `build` | イメージを作れなかった。`app` は古い版のまま。チェックアウトは前の版に戻した | ログのエラーの出力を確かめる。直す変更を main にマージすると、新しいコミットで自動で試す |
+| `db` | DB が起動しなかった。チェックアウトは前の版に戻した | Docker Desktop と `docker ps` を確かめてから `retry` |
+| `backup` | 更新の前のバックアップを作れなかった。マイグレーションは実行されていない | [3.2](#32-失敗に気付く) の表で原因を確かめ、直してから `retry` |
+| `migrate` | マイグレーションに失敗した。`app` は古い版のまま動いている | ログを確かめる。必要なら [5.2](#52-更新の失敗から戻す)。直す変更を main にマージするか、原因を直して `retry` |
+| `restart` | マイグレーションは済んでいる(DB は新しい版の形)が、新しい版の `app` を起動できなかった。チェックアウトは前の版に戻した | `docker logs diary-prod-app-1` を確かめ、原因を直して `retry`(適用済みのマイグレーションは飛ばされる) |
+| `deploy` | `private:deploy` が段階を示さずに失敗した、または起動できなかった。チェックアウトは前の版に戻した | ログの `private:deploy` の出力を確かめてから `retry` |
+| `rollback` | 上のいずれかで失敗した後、チェックアウトを前の版に戻せなかった。本番の版は不確か。記録がある間、確認は何もしない | 通知は「自動デプロイの後に版を戻せませんでした(<元の段階>、<SHA>)」。デプロイ専用のチェックアウトで `git status` を確かめ、`status` が示す `expected` の版に `git reset --keep <expected の版>` で戻してから `retry`。戻さずに `retry` すると、`production is still <SHA>; reset to <版> first` と表示されて記録は消えない |
+| `config` | 状態のファイルが壊れている、または `origin` の URL が `https://github.com/<owner>/<repo>(.git)` の形でない。何もしていない | **直すまで5分ごと(1時間に12回)に通知される。** `status` が `state file is invalid: <パス>` を示す場合は、そのファイルを直すか消す(消すと一時停止と最後の失敗の記録も消える)。URL の場合は `git remote set-url origin https://github.com/<owner>/<repo>.git` |
+
+**更新が固まった場合**
+
+`status` の `running: yes (since <時刻>, pid <PID>)` が長く(30分以上など)続く場合は、`docker build` やマイグレーションが
+固まっているおそれがある。自動デプロイは `private:deploy` に時間切れを設けていない(マイグレーションの途中で止めると
+データを壊すおそれがあるため)。
+
+1. ログ(`tail -n 50 ~/Library/Logs/diary-log/auto-deploy.log`)で、どの段階で止まっているかを確かめる。
+   マイグレーション(`migrate`)の途中なら、止めずに待つ方を優先する。
+2. `ps -o pid,ppid,command -p <PID>` と `pgrep -P <PID> -fl` で、`status` の PID と、その子の
+   `node scripts/private/deploy.ts` のプロセスを確かめる。
+3. 止める場合は、子の `deploy.ts` のプロセスに `kill <子の PID>` を送る。自動デプロイは段階 `deploy` などの失敗として
+   記録し、通知する。その後、上の表の対処を行う。
