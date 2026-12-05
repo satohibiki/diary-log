@@ -129,3 +129,69 @@ describe('migrateLegacyNewDraft', () => {
     expect(await loadDraft('bobby', 'new')).not.toBeNull();
   });
 });
+
+// 008: 書きかけに選んでいたスタイルを保持する(data-model.md の「書きかけ」、research.md §13)
+describe('draft store with styles', () => {
+  /** IndexedDB に値を直接書き込む(この機能の追加前の書きかけや、不正な値を作るため) */
+  function putRaw(key: string, value: unknown): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open('diary-drafts', 1);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction('drafts', 'readwrite');
+        tx.objectStore('drafts').put(value, key);
+        tx.oncomplete = () => {
+          db.close();
+          resolve();
+        };
+        tx.onerror = () => {
+          reject(tx.error ?? new Error('put failed'));
+        };
+      };
+      request.onerror = () => {
+        reject(request.error ?? new Error('open failed'));
+      };
+    });
+  }
+
+  it('keeps the style of new and edit drafts', async () => {
+    await saveNewDraft('alice', { date: '2026-11-07', style: 'line', body: 'いち', weather: '', image: null });
+    await saveDraft('alice', '2026-11-01', { date: '2026-11-01', style: 'text', body: 'ぶん', weather: 'rainy', image: null });
+    expect(await loadNewDraft('alice', '2026-11-07')).toMatchObject({ style: 'line', body: 'いち' });
+    expect(await loadDraft('alice', '2026-11-01')).toMatchObject({ style: 'text', body: 'ぶん' });
+  });
+
+  it('keeps the image while a style without images is selected', async () => {
+    const image = new Blob(['img'], { type: 'image/png' });
+    await saveNewDraft('alice', { date: '2026-11-07', style: 'text', body: 'ぶん', weather: 'sunny', image });
+    const draft = await loadNewDraft('alice', '2026-11-07');
+    expect(draft?.style).toBe('text');
+    expect(draft?.image).toBeInstanceOf(Blob);
+  });
+
+  it('reads a draft saved before styles existed as a picture diary', async () => {
+    await putRaw('alice:new:2026-11-07', { date: '2026-11-07', body: 'まえの', weather: 'sunny', image: null });
+    expect(await loadNewDraft('alice', '2026-11-07')).toMatchObject({ style: 'picture', body: 'まえの' });
+  });
+
+  it('fails to load a draft with an unknown style and keeps it', async () => {
+    await putRaw('alice:new:2026-11-07', { date: '2026-11-07', style: 'photo', body: 'のこす', weather: '', image: null });
+    await expect(loadNewDraft('alice', '2026-11-07')).rejects.toThrow();
+    await putRaw('alice:2026-11-01', { date: '2026-11-01', style: 'photo', body: 'のこす', weather: '', image: null });
+    await expect(loadDraft('alice', '2026-11-01')).rejects.toThrow();
+    expect(await listNewDraftDates('alice')).toEqual(['2026-11-07']);
+  });
+
+  it('does not keep a draft that only changed the style', async () => {
+    await saveNewDraft('alice', { date: '2026-11-07', style: 'line', body: '', weather: '', image: null });
+    expect(await listNewDraftDates('alice')).toEqual([]);
+    expect(isEmptyDraft({ date: '2026-11-07', style: 'line', body: ' ', weather: '', image: null })).toBe(true);
+  });
+
+  it('reads a migrated legacy draft as a picture diary', async () => {
+    await putRaw('alice:new', { date: '2026-11-08', body: 'まえの', weather: 'cloudy', image: null });
+    await migrateLegacyNewDraft('alice');
+    expect(await loadNewDraft('alice', '2026-11-08')).toMatchObject({ style: 'picture', body: 'まえの' });
+  });
+});
+
