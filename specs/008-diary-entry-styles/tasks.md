@@ -233,7 +233,7 @@ description: "日記スタイルの切り替えの実装タスク"
 - [X] T036 [US4] `apps/web/src/features/share/web-share.ts` に形式 `text`(`{ format: 'text'; text: string }`、ファイルなし)を加え、T028 を通す。`navigator.share` の直前に `canShare` を確かめ、前に `await` を置かないことは従来どおり
 - [X] T037 [US4] `apps/web/src/features/share/ShareDialog.tsx` の引数を `Diary` 全体に戻し、`diary.style` で形式の一覧を変える。画像のない日記では画像を取得せず、「テキスト」のプレビューはテキストだけにする。T029 を通す
 - [X] T038 [US4] `apps/web/src/features/diary/DiaryView.tsx` で、自分の日記ならスタイルにかかわらず「共有する」を表示し、T030 を通す
-- [ ] T039 [US4] `apps/server/src/diaries/export.ts` を schemaVersion 2 にし、T031 を通す。画像は `picture` のときだけ ZIP に入れ、`readImage` を呼ぶ。1件ずつ読み込んでメモリの使用量を抑える方式は変えない
+- [X] T039 [US4] `apps/server/src/diaries/export.ts` を schemaVersion 2 にし、T031 を通す。画像は `picture` のときだけ ZIP に入れ、`readImage` を呼ぶ。1件ずつ読み込んでメモリの使用量を抑える方式は変えない
 - [ ] T040 [US4] 公開仕様 `docs/export-format.md` を contracts/export-format.md の内容で schemaVersion 2 に改訂する。schemaVersion 1 の形式の説明と、取り込み時に絵日記として扱うことを残す(文書のみ。TDD の対象外)
 - [ ] T041 [US4] `apps/web/src/features/profile/import.ts` を、schemaVersion 1 と 2 を受け付け、日記ごとに `diaryContentSchema` と `STYLE_RULES` で検証して取り込むように変え、T032 を通す。manifest の構造(配列、`date`、画像のパスの正規表現、件数の上限 20,000)の検証とファイルの大きさの上限は変えない。不一致の理由の文言は contracts/export-format.md のとおり
 - [ ] T042 [US4] T033 の E2E を通す。schemaVersion 1 の ZIP のフィクスチャを `e2e/fixtures/export-v1.zip` として追加する(画像はテスト用の単色の画像にし、個人の情報を含めない)

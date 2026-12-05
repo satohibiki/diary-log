@@ -6,7 +6,11 @@ import { requireAuth } from '../auth/middleware.ts';
 import { diaries } from '../platform/db/schema.ts';
 import { readContent, readImage } from './repository.ts';
 
-export const EXPORT_SCHEMA_VERSION = 1;
+/** 008: スタイルを加えたため 2(contracts/export-format.md)。インポートは 1 も受け付ける */
+export const EXPORT_SCHEMA_VERSION = 2;
+
+/** manifest の日記。画像は絵日記だけ、天気のない1行日記は weather のキーを持たない */
+type ManifestEntry = { date: string; style: string; body: string; weather?: string; image?: string };
 
 export function exportRoutes(api: ApiApp, deps: AppDeps): void {
   api.get('/me/export', requireAuth('full'), async (c) => {
@@ -28,17 +32,21 @@ export function exportRoutes(api: ApiApp, deps: AppDeps): void {
           if (final) controller.close();
         });
         try {
-          const entries: { date: string; body: string; weather: string | undefined; image: string }[] = [];
+          const entries: ManifestEntry[] = [];
           // 1件ずつ読み込み、メモリの使用量を抑える
           for (const { id } of dates) {
             const [row] = await deps.db.select().from(diaries).where(eq(diaries.id, id));
             if (!row) continue;
             const content = readContent(deps, row);
-            const path = `images/${row.diaryDate}.webp`;
-            const file = new ZipPassThrough(path);
-            zip.add(file);
-            file.push(new Uint8Array(readImage(deps, row)), true);
-            entries.push({ date: row.diaryDate, body: content.body, weather: content.weather, image: path });
+            const entry: ManifestEntry = { date: row.diaryDate, ...content };
+            if (content.style === 'picture') {
+              const path = `images/${row.diaryDate}.webp`;
+              const file = new ZipPassThrough(path);
+              zip.add(file);
+              file.push(new Uint8Array(readImage(deps, row)), true);
+              entry.image = path;
+            }
+            entries.push(entry);
           }
           const manifest = new ZipDeflate('manifest.json');
           zip.add(manifest);
