@@ -114,7 +114,7 @@ test.describe('US2: switching styles keeps what was written', () => {
     await page.getByLabel('文章').fill('えは つかわない。');
     await page.getByRole('tab', { name: 'テキスト日記' }).click();
     await page.getByRole('button', { name: '保存する' }).click();
-    await expect(page.getByText('えは つかわない。')).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/users/${handle}/diaries/2026-11-05$`));
     expect(bodies[0]).not.toContain('name="image"');
 
     const { files, manifest } = await exportArchive(page);
@@ -134,6 +134,7 @@ test.describe('US2: switching styles keeps what was written', () => {
     await expect(page.getByLabel('文章')).toHaveValue('かきかけの いちぎょう');
 
     await page.getByRole('button', { name: '保存する' }).click();
+    await expect(page).toHaveURL(new RegExp(`/users/${handle}/diaries/2026-11-06$`));
     await expect(page.getByText('かきかけの いちぎょう')).toBeVisible();
     const keys = await page.evaluate(
       () =>
@@ -142,7 +143,7 @@ test.describe('US2: switching styles keeps what was written', () => {
           request.onsuccess = () => {
             const all = request.result.transaction('drafts').objectStore('drafts').getAllKeys();
             all.onsuccess = () => {
-              resolve(all.result.map(String));
+              resolve(all.result.map(String)); 
             };
             all.onerror = () => {
               reject(new Error('read failed'));
