@@ -63,15 +63,18 @@ export type PageLayout = {
   pixelHeight: number;
 };
 
-/** 文章の行数から「1枚の画像」の寸法を決める。面積が上限を超える場合は全体を同じ比率で縮小する */
-export function layoutPage(lineCount: number): PageLayout {
+/**
+ * 文章の行数から「1枚の画像」の寸法を決める。面積が上限を超える場合は全体を同じ比率で縮小する。
+ * 008: 画像のない日記(picture: false)は絵の枠の高さを含めない
+ */
+export function layoutPage(lineCount: number, { picture }: { picture: boolean } = { picture: true }): PageLayout {
   const ruledLines = Math.max(MIN_RULED_LINES, lineCount);
   const width = PAGE.width;
   const height =
     PAGE.outer * 2 +
     PAGE.heading +
     PAGE.border * 2 +
-    PAGE.pictureHeight +
+    (picture ? PAGE.pictureHeight : 0) +
     PAGE.meta +
     ruledLines * PAGE.lineHeight +
     PAGE.bottom;
@@ -92,14 +95,18 @@ export function layoutPage(lineCount: number): PageLayout {
  * 共有に使う絵日記の項目は日付・天気・文章だけ。author や imageUrl を持つ値(Diary そのもの)は型で受け付けず、
  * ID、ニックネーム、URL が入る余地をなくす(FR-008)
  */
-export type ShareFields = { date: string; weather: Weather; body: string; author?: never; imageUrl?: never };
+export type ShareFields = { date: string; weather: Weather | null; body: string; author?: never; imageUrl?: never };
 
 /** 共有するファイルの名前。日付以外の情報を含めない(data-model.md) */
 export const shareFileName = (date: string) => `diary-${date}.jpg`;
 
-/** 「画像とテキスト」のテキスト。文章は加工もエスケープもせず、平文として渡す(FR-007、US2-5) */
+/**
+ * 「画像とテキスト」「テキスト」のテキスト。文章は加工もエスケープもせず、平文として渡す(FR-007、US2-5)。
+ * 008: 天気のない1行日記は天気の行を含めない
+ */
 export function buildShareText({ date, weather, body }: ShareFields): string {
-  return `${formatJapaneseDate(date)}\n天気: ${WEATHER_LABELS[weather]}\n\n${body}`;
+  const weatherLine = weather === null ? '' : `\n天気: ${WEATHER_LABELS[weather]}`;
+  return `${formatJapaneseDate(date)}${weatherLine}\n\n${body}`;
 }
 
 // JPEG のマーカー。APP0(JFIF)と、APP2 のうち ICC の色情報(ICC_PROFILE)は画像の表示に使うため残す
