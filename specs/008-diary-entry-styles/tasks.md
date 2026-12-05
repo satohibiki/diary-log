@@ -127,7 +127,7 @@ description: "日記スタイルの切り替えの実装タスク"
   - 残り文字数は `STYLE_RULES[style].bodyMax` から計算し、超過時は「n 文字多い」。改行がある1行日記は「1行日記では改行を使えません」を `aria-describedby` で示す
   - 天気の「なし」(値 `''`)は `line` のときだけ表示する
   - 保存時の判定と送信内容は data-model.md の「保存時の判定」のとおり(US5 の確認と `discardImage` は T047 で追加)
-- [ ] T015 [US1] T011 の E2E を通す。通らない場合は `apps/web/src/styles.css` などを直す
+- [X] T015 [US1] T011 の E2E を通す。通らない場合は `apps/web/src/styles.css` などを直す
 
 **Checkpoint**: 3つのスタイルで新しく書いて保存でき、そのスタイルで表示される(MVP)
 
