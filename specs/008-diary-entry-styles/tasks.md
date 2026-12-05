@@ -38,12 +38,12 @@ description: "日記スタイルの切り替えの実装タスク"
 
 **⚠️ CRITICAL**: このフェーズが終わるまで、ユーザーストーリーの作業を始めない
 
-- [ ] T001 [P] スタイルの規則のテストを `packages/shared/tests/schemas.test.ts` に追加し、失敗を確かめる(data-model.md の「スタイル」、research.md §5)。
+- [X] T001 [P] スタイルの規則のテストを `packages/shared/tests/schemas.test.ts` に追加し、失敗を確かめる(data-model.md の「スタイル」、research.md §5)。
   - `DIARY_STYLES` が `['picture', 'text', 'line']`。`diaryStyleSchema` は未知の値(`'photo'`、`''`、`undefined`)を拒否する
   - `LINE_BODY_MAX === 50`。`lineBodySchema`: 50書記素(絵文字・結合文字を含む)は通り、51は `too_long`。空白のみは `empty`。`\n`、`\r`、`\r\n` を含むと `line_break`
   - `diaryContentSchema`: `{ style: 'picture' | 'text', body: 1〜400, weather: 必須 }`、`{ style: 'line', body: lineBodySchema, weather: 任意 }`。`text` で `weather` なしは失敗、`line` で `weather` なしは成功し、出力に `weather` のキーを持たない。`text` の401文字は `too_long`(上限は `BODY_MAX` と同じ値。FR-007)
   - `STYLE_RULES`: `picture` は `image: 'required'`・`weather: 'required'`、`text` は `image: 'forbidden'`・`weather: 'required'`、`line` は `image: 'forbidden'`・`weather: 'optional'`。`STYLE_RULES.text.bodyMax === BODY_MAX`、`STYLE_RULES.line.bodyMax === LINE_BODY_MAX`
-- [ ] T002 `packages/shared/src/schemas.ts` に `DIARY_STYLES`、`diaryStyleSchema`、`type DiaryStyle`、`LINE_BODY_MAX = 50`、`lineBodySchema`、`STYLE_RULES`、`diaryContentSchema` を追加し、`packages/shared/src/index.ts` から公開して T001 を通す。テキスト日記の上限は `BODY_MAX` を参照し、数値を二重に書かない(憲章 VII)
+- [X] T002 `packages/shared/src/schemas.ts` に `DIARY_STYLES`、`diaryStyleSchema`、`type DiaryStyle`、`LINE_BODY_MAX = 50`、`lineBodySchema`、`STYLE_RULES`、`diaryContentSchema` を追加し、`packages/shared/src/index.ts` から公開して T001 を通す。テキスト日記の上限は `BODY_MAX` を参照し、数値を二重に書かない(憲章 VII)
 - [ ] T003 [P] マイグレーションの結合テストを新しいファイル `apps/server/tests/integration/diary-style-migration.test.ts` と、補助 `apps/server/tests/helpers/migrations.ts` に書き、失敗を確かめる(FR-013、SC-003、research.md §3、憲章 IV)。
   - 補助: `DATABASE_URL` の名前に `_migration` を付けた別のデータベースを作り直し(`global-setup.ts` と同じく名前が `_test` で終わることを確かめる)、`apps/server/drizzle` の `0000`・`0001` と、その2件だけの `meta/_journal.json` を一時フォルダーに写して `migrate()` に渡す関数と、全件を適用する関数
   - `0001` まで適用したデータベースに、既存の暗号化の方法(`aad('diary.content', id)` に `{ body, weather }` の JSON、`aad('diary.image', id)` に WebP)で旧形式の絵日記を2件(うち1件は改行を含む400文字)入れる
