@@ -87,7 +87,7 @@ description: "Task list for 007-auto-deploy-main"
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T010 [US1] `scripts/tests/auto-deploy.test.ts` を書く(失敗を確かめる)。`scripts/private/auto-deploy.ts` の `check(deps): Promise<CheckOutcome>` を、偽物の `deps` で検証する。`deps` は次を持つ: `readState`、`updateState`(`{ paused }` か `{ lastFailure }` の一方だけを渡す)、`acquireLock`、`releaseLock`、`originUrl`、`fetchMain`(`'ok' | 'transient'`)、`head`、`mainHead`、`isAncestor(ancestor, descendant)`、`ciResult(repo, sha)`、`dockerReady`、`sleep(ms)`、`isClean`、`fastForward(sha)`、`resetTo(sha)`、`runDeploy`(`{ code, stdout }`)、`log`、`notify`、`now`。
+- [X] T010 [US1] `scripts/tests/auto-deploy.test.ts` を書く(失敗を確かめる)。`scripts/private/auto-deploy.ts` の `check(deps): Promise<CheckOutcome>` を、偽物の `deps` で検証する。`deps` は次を持つ: `readState`、`updateState`(`{ paused }` か `{ lastFailure }` の一方だけを渡す)、`acquireLock`、`releaseLock`、`originUrl`、`fetchMain`(`'ok' | 'transient'`)、`head`、`mainHead`、`isAncestor(ancestor, descendant)`、`ciResult(repo, sha)`、`dockerReady`、`sleep(ms)`、`isClean`、`fastForward(sha)`、`resetTo(sha)`、`runDeploy`(`{ code, stdout }`)、`log`、`notify`、`now`。
   - **up-to-date**(US1-4): `mainHead == head` なら、`ciResult`、`runDeploy`、`notify` を呼ばず、ログを書かず、`up-to-date`。
   - **ci-pending**(US1-2): `ciResult` が `pending` なら更新せず、ログ `waiting for CI: <SHA>`、`ci-pending`。
   - **ci-failed**(US1-3): `failure` なら更新も通知もせず、ログ `CI failed: <SHA>`、`ci-failed`。
