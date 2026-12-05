@@ -19,13 +19,13 @@ function lastMonth(day: number) {
 }
 
 /** Tab だけで、名前のついた要素にフォーカスを移す(マウスと直接の移動を使わない。SC-007) */
-async function tabTo(page: Page, name: string, role: 'button' | 'link') {
-  const target = page.getByRole(role, { name, exact: true });
+async function tabTo(page: Page, name: string | RegExp, role: 'button' | 'link') {
+  const target = typeof name === 'string' ? page.getByRole(role, { name, exact: true }) : page.getByRole(role, { name }).first();
   for (let i = 0; i < 40; i++) {
     await page.keyboard.press('Tab');
     if (await target.evaluate((el) => el === document.activeElement)) return;
   }
-  throw new Error(`Tab で「${name}」に到達できませんでした`);
+  throw new Error(`Tab で「${String(name)}」に到達できませんでした`);
 }
 
 test.describe('US1: register and unregister', () => {
@@ -67,5 +67,59 @@ test.describe('US1: register and unregister', () => {
     await expect(page.getByRole('button', { name: 'お気に入り', exact: true })).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByRole('img', { name: 'お気に入り' })).toHaveCount(0);
     await context.setOffline(false);
+  });
+});
+
+test.describe('US2: favorites page', () => {
+  test('lists only the favorites newest first and opens them, with the keyboard only (SC-007)', async ({ page }) => {
+    const days = [12, 13, 14].map(lastMonth);
+    for (const [i, { date }] of days.entries()) await seedStyledDiary(owner, date, { style: 'line', body: `にっき${String(i)}` });
+    // 1件目と3件目を登録する(閲覧画面を開くところまでは URL で移動してよい)
+    for (const i of [0, 2]) {
+      await page.goto(`/users/${handle}/diaries/${days[i]?.date ?? ''}`);
+      await expect(page.getByText(`にっき${String(i)}`)).toBeVisible();
+      await tabTo(page, 'お気に入り', 'button');
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('button', { name: 'お気に入り', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    }
+
+    // ここからはキーボードだけ: 共通メニューの「お気に入り」を開く
+    await tabTo(page, 'お気に入り', 'link');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 1, name: 'お気に入り' })).toBeVisible();
+    await expect(page.getByText('にっき0')).toBeVisible();
+    await expect(page.getByText('にっき2')).toBeVisible();
+    await expect(page.getByText('にっき1')).toHaveCount(0);
+    const order = await page.locator('article.diary-page .ruled-text').allTextContents();
+    expect(order).toEqual(['にっき2', 'にっき0']);
+
+    await tabTo(page, /の日記を開く$/, 'link');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('にっき2')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'お気に入り', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+    // 閲覧画面で解除し(Space)、お気に入り画面に戻ると消えている
+    await tabTo(page, 'お気に入り', 'button');
+    await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: 'お気に入り', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await tabTo(page, 'お気に入り', 'link');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 1, name: 'お気に入り' })).toBeVisible();
+    await expect(page.getByText('にっき0')).toBeVisible();
+    await expect(page.getByText('にっき2')).toHaveCount(0);
+  });
+
+  test('shows the empty text when there are no favorites', async ({ page }) => {
+    await seedStyledDiary(owner, lastMonth(15).date, { style: 'line', body: 'ふつうの にっき' });
+    await page.goto('/calendar');
+    await tabTo(page, 'お気に入り', 'link');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('お気に入りの日記はまだありません。日記を開いて「お気に入りに登録」を押すと、ここに表示されます。')).toBeVisible();
+  });
+
+  test('redirects to the login page when signed out (US2-6)', async ({ page, context }) => {
+    await context.clearCookies();
+    await page.goto('/favorites');
+    await expect(page).toHaveURL(/\/login/);
   });
 });

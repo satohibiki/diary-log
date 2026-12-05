@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Layout } from '../src/components/Layout.tsx';
 import { RequireAuth, useMe } from '../src/components/RequireAuth.tsx';
 import { ErrorMessage } from '../src/components/ErrorMessage.tsx';
 import { ApiError } from '../src/lib/api-client.ts';
@@ -67,5 +68,26 @@ describe('ErrorMessage', () => {
   it('renders nothing without an error', () => {
     const { container } = render(<ErrorMessage error={null} />);
     expect(container.textContent).toBe('');
+  });
+});
+
+// 010: 共通メニューに「お気に入り」(contracts/ui.md)
+describe('Layout menu', () => {
+  it('has the favorites link right after the calendar', () => {
+    render(
+      <MemoryRouter initialEntries={['/favorites']}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/favorites" element={<p>本体</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    const links = screen.getAllByRole('link', { name: /.+/ }).filter((l) => l.closest('nav'));
+    const names = links.map((l) => l.textContent);
+    expect(names.indexOf('お気に入り')).toBe(names.indexOf('カレンダー') + 1);
+    const favorites = screen.getByRole('link', { name: 'お気に入り' });
+    expect(favorites.getAttribute('href')).toBe('/favorites');
+    expect(favorites.getAttribute('aria-current')).toBe('page');
   });
 });
