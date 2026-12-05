@@ -197,11 +197,24 @@ describe('acquireLock', () => {
     expect(readLock(lockPath)?.pid).toBe(100);
   });
 
-  it('removes the lock on release', () => {
+  it('removes its own lock on release', () => {
     acquireLock(lockPath, options());
-    releaseLock(lockPath);
+    releaseLock(lockPath, 100);
     expect(existsSync(lockPath)).toBe(false);
     expect(readLock(lockPath)).toBeUndefined();
+  });
+
+  it('does not remove a lock that another run took over (review suggestion 2)', () => {
+    const other = { pid: 200, startedAt: '2026-12-05T09:59:00.000Z' };
+    write(lockPath, other);
+    releaseLock(lockPath, 100);
+    expect(readLock(lockPath)).toEqual(other);
+  });
+
+  it('does nothing on release when there is no lock', () => {
+    expect(() => {
+      releaseLock(lockPath, 100);
+    }).not.toThrow();
   });
 });
 
