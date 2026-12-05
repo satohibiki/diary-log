@@ -179,14 +179,14 @@ description: "日記スタイルの切り替えの実装タスク"
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T022 [P] [US3] `apps/server/tests/integration/calendar.test.ts` に、同じ月の別々の日付に `picture`・`text`・`line` があるとき、`GET /me/diaries?month=` が3つの日付をすべて返し、スタイルを含めないケースを追加する(US3-1、FR-012)
-- [ ] T023 [P] [US3] `apps/server/tests/integration/feed.test.ts` に、公開中の利用者の3スタイルの日記が、承認済みのフォロワーの `GET /feed` と `GET /users/:handle/diaries` で `style`・`imageUrl`(`text`・`line` は `null`)・`weather`(天気なしの `line` は `null`)付きで返るケースと、非公開・未承認では従来どおり見えないケースを追加する(US3-5)
-- [ ] T024 [P] [US3] `apps/web/tests/social.test.tsx` に、一覧(`DiaryList`)が3スタイルの日記をそれぞれの見た目(`text`・`line` は `img` なし)で表示するケースを追加する(US3-5)
-- [ ] T025 [US3] `e2e/diary-styles.spec.ts` に、3スタイルの日記がある月のカレンダーで3日とも日記がある日として示され、各日付を開くとそのスタイルの見た目(US3-1〜US3-3)、承認済みのフォロワーのみんなの日記の一覧とユーザーページでも同じ見た目(US3-5)、幅 360px で3スタイルの表示画面に横スクロールがない(SC-006)ケースを追加する
+- [X] T022 [P] [US3] `apps/server/tests/integration/calendar.test.ts` に、同じ月の別々の日付に `picture`・`text`・`line` があるとき、`GET /me/diaries?month=` が3つの日付をすべて返し、スタイルを含めないケースを追加する(US3-1、FR-012)
+- [X] T023 [P] [US3] `apps/server/tests/integration/feed.test.ts` に、公開中の利用者の3スタイルの日記が、承認済みのフォロワーの `GET /feed` と `GET /users/:handle/diaries` で `style`・`imageUrl`(`text`・`line` は `null`)・`weather`(天気なしの `line` は `null`)付きで返るケースと、非公開・未承認では従来どおり見えないケースを追加する(US3-5)
+- [X] T024 [P] [US3] `apps/web/tests/social.test.tsx` に、一覧(`DiaryList`)が3スタイルの日記をそれぞれの見た目(`text`・`line` は `img` なし)で表示するケースを追加する(US3-5)
+- [X] T025 [US3] `e2e/diary-styles.spec.ts` に、3スタイルの日記がある月のカレンダーで3日とも日記がある日として示され、各日付を開くとそのスタイルの見た目(US3-1〜US3-3)、承認済みのフォロワーのみんなの日記の一覧とユーザーページでも同じ見た目(US3-5)、幅 360px で3スタイルの表示画面に横スクロールがない(SC-006)ケースを追加する
 
 ### Implementation for User Story 3
 
-- [ ] T026 [US3] T022〜T025 を実行し、通ることを確かめる。通らない場合は原因の箇所(`apps/server/src/social/feed.ts`、`apps/web/src/features/calendar/CalendarPage.tsx`、`apps/web/src/styles.css` など)を直して通す
+- [X] T026 [US3] T022〜T025 を実行し、通ることを確かめる。通らない場合は原因の箇所(`apps/server/src/social/feed.ts`、`apps/web/src/features/calendar/CalendarPage.tsx`、`apps/web/src/styles.css` など)を直して通す
 
 **Checkpoint**: 3スタイルの日記と既存の絵日記を、すべての閲覧画面で読み返せる
 

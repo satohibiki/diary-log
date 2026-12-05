@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildTestContext } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
-import { createDiary } from '../helpers/diaries.ts';
+import { createDiary, diaryForm } from '../helpers/diaries.ts';
 import { createUser, loginAs } from '../helpers/users.ts';
 
 const ctx = buildTestContext({ now: () => new Date('2027-01-01T00:00:00Z') });
@@ -18,6 +18,18 @@ describe('GET /me/diaries?month=', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(await res.json()).toEqual({ dates: ['2026-11-01', '2026-11-15', '2026-11-30'] });
+  });
+
+  // 008 US3-1、FR-012: スタイルにかかわらず日記のある日として返し、スタイルは含めない
+  it('returns the dates of diaries of every style without their style', async () => {
+    const alice = await loginAs(ctx, await createUser(ctx, { handle: 'alice' }));
+    await createDiary(alice, '2026-11-01');
+    const text = await diaryForm({ date: '2026-11-02', style: 'text', body: 'ぶん', weather: 'cloudy', image: null });
+    expect((await alice.postForm('/api/v1/me/diaries', text)).status).toBe(201);
+    const line = await diaryForm({ date: '2026-11-03', style: 'line', body: 'いち', image: null });
+    expect((await alice.postForm('/api/v1/me/diaries', line)).status).toBe(201);
+    const res = await alice.get('/api/v1/me/diaries?month=2026-11');
+    expect(await res.json()).toEqual({ dates: ['2026-11-01', '2026-11-02', '2026-11-03'] });
   });
 
   it('does not include other users’ diaries', async () => {

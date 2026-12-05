@@ -3,16 +3,30 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { uniqueHandle } from './helpers/auth.ts';
-import { seedUser, signInAs } from './helpers/seed-session.ts';
+import { seedDiary, seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 
 
 const PHOTO = 'e2e/fixtures/photo-with-gps.jpg';
 
 let handle: string;
+let owner: SeededUser;
 test.beforeEach(async ({ context }) => {
   handle = uniqueHandle('sty');
-  await signInAs(context, await seedUser(handle));
+  owner = await seedUser(handle, 'public');
+  await signInAs(context, owner);
 });
+
+/** 先月の日付(カレンダーで「前の月」に表示される) */
+function lastMonth(day: number) {
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth() - 1, day);
+  return { date: `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`, month: d.getMonth() + 1 };
+}
+
+/** 横スクロールが起きていない */
+async function expectNoHorizontalScroll(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+}
 
 /** 日記の作成の要求の本文を記録する */
 function recordCreateRequests(page: Page) {
@@ -166,5 +180,67 @@ test.describe('US2: switching styles keeps what was written', () => {
     await page.getByRole('tab', { name: 'テキスト日記' }).click();
     await expect(page.getByLabel('文章')).toHaveValue('つながらなくても のこる');
     await context.setOffline(false);
+  });
+});
+
+test.describe('US3: read diaries of every style', () => {
+  async function seedThreeStyles() {
+    const picture = lastMonth(10);
+    const text = lastMonth(11);
+    const line = lastMonth(12);
+    await seedDiary(owner, picture.date, { body: 'えにっきです', weather: 'sunny' });
+    await seedStyledDiary(owner, text.date, { style: 'text', body: 'てきすとにっきです', weather: 'rainy' });
+    await seedStyledDiary(owner, line.date, { style: 'line', body: 'いちぎょうにっきです' });
+    return { picture, text, line };
+  }
+
+  test('marks every style on the calendar and opens each in its own layout (US3-1〜US3-3)', async ({ page }) => {
+    const { picture, text, line } = await seedThreeStyles();
+    await page.goto('/calendar');
+    await page.getByRole('button', { name: '前の月' }).click();
+    for (const day of [10, 11, 12]) {
+      await expect(page.getByRole('link', { name: `${String(picture.month)}月${String(day)}日 絵日記あり` })).toBeVisible();
+    }
+    await page.getByRole('link', { name: `${String(picture.month)}月10日 絵日記あり` }).click();
+    await expect(page.locator('article.diary-page figure img')).toBeVisible();
+
+    await page.goto(`/users/${handle}/diaries/${text.date}`);
+    await expect(page.getByText('てきすとにっきです')).toBeVisible();
+    await expect(page.locator('article.diary-page figure')).toHaveCount(0);
+
+    await page.goto(`/users/${handle}/diaries/${line.date}`);
+    await expect(page.getByText('いちぎょうにっきです')).toBeVisible();
+    await expect(page.locator('article.diary-page--line')).toBeVisible();
+    await expect(page.locator('.diary-page__weather')).toHaveText('天気');
+  });
+
+  test('shows every style to an approved follower in the feed and on the user page (US3-5)', async ({ browser }) => {
+    await seedThreeStyles();
+    const viewer = await seedUser(uniqueHandle('vie'));
+    await seedFollow(viewer, owner);
+    const context = await browser.newContext({ ignoreHTTPSErrors: true });
+    await signInAs(context, viewer);
+    const page = await context.newPage();
+    for (const path of ['/feed', `/users/${handle}`]) {
+      await page.goto(path);
+      await expect(page.getByText('いちぎょうにっきです')).toBeVisible();
+      await expect(page.getByText('てきすとにっきです')).toBeVisible();
+      await expect(page.getByText('えにっきです')).toBeVisible();
+      await expect(page.locator('article.diary-page--line')).toHaveCount(1);
+      await expect(page.locator('article.diary-page figure')).toHaveCount(1);
+    }
+    await context.close();
+  });
+
+  test('shows every style without horizontal scrolling at 360px (SC-006)', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    const { picture, text } = await seedThreeStyles();
+    const longLine = lastMonth(13);
+    await seedStyledDiary(owner, longLine.date, { style: 'line', body: 'あ'.repeat(50), weather: 'cloudy' });
+    for (const date of [picture.date, text.date, longLine.date]) {
+      await page.goto(`/users/${handle}/diaries/${date}`);
+      await expect(page.locator('article.diary-page')).toBeVisible();
+      await expectNoHorizontalScroll(page);
+    }
   });
 });
