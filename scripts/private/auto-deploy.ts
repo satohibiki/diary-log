@@ -209,6 +209,49 @@ async function waitForDocker(deps: CheckDeps): Promise<boolean> {
   return false;
 }
 
+export type Command = 'check' | 'status' | 'pause' | 'resume' | 'retry';
+const COMMANDS: readonly string[] = ['status', 'pause', 'resume', 'retry'] satisfies Command[];
+
+/** 引数を解釈する。受け付けるのは、なし、status、pause、resume、retry だけ(外部から入る値の検証。憲章 I) */
+export function parseCommand(argv: string[]): Command | undefined {
+  if (argv.length === 0) return 'check';
+  const [command] = argv;
+  if (argv.length !== 1 || command === undefined || !COMMANDS.includes(command)) return undefined;
+  return command as Command;
+}
+
+export const USAGE = 'usage: npm run private:auto-deploy [-- status | pause | resume | retry]';
+
+export type RetryDeps = CheckDeps & {
+  /** 運営者への説明を標準エラーに出す */
+  warn: (message: string) => void;
+};
+
+/**
+ * 最後の失敗の記録を消してから、確認を1回行う(US2-4、FR-008)。
+ * rollback の記録は、本番の版が戻すはずだった版に直っている場合だけ消す。直さずに消すと、失敗したコミットのまま
+ * 次の確認が up-to-date で黙って終わってしまう(監査 M5)
+ */
+export async function retry(deps: RetryDeps): Promise<CheckOutcome> {
+  const state = tryReadState(deps);
+  if (!state) return failConfig(deps);
+  const failure = state.lastFailure;
+  if (failure?.stage === 'rollback') {
+    const head = await deps.head();
+    if (head !== failure.previous) {
+      deps.warn(`production is still ${head ?? 'unknown'}; reset to ${failure.previous} first`);
+      return 'failed';
+    }
+  }
+  try {
+    deps.updateState({ lastFailure: null });
+  } catch (error) {
+    if (error instanceof StateError) return failConfig(deps);
+    throw error;
+  }
+  return check(deps);
+}
+
 /** 自動デプロイが実行する git の形(FR-011、監査 M4)。認証情報の補助と、グローバル・システムの設定を使わない */
 export function gitInvocation(args: string[]): { command: 'git'; args: string[]; env: Record<string, string> } {
   return {
@@ -319,7 +362,17 @@ function realDeps(paths: ReturnType<typeof autoDeployPaths>): CheckDeps {
 }
 
 if (import.meta.main) {
-  const paths = autoDeployPaths(homedir());
-  const outcome = await check(realDeps(paths));
-  process.exitCode = outcome === 'failed' ? 1 : 0;
+  const command = parseCommand(process.argv.slice(2));
+  if (!command) {
+    process.stderr.write(`${USAGE}\n`);
+    process.exitCode = 2;
+  } else {
+    const paths = autoDeployPaths(homedir());
+    const deps = realDeps(paths);
+    const warn = (message: string) => process.stderr.write(`${message}\n`);
+    if (command === 'check' || command === 'retry') {
+      const outcome = command === 'check' ? await check(deps) : await retry({ ...deps, warn });
+      process.exitCode = outcome === 'failed' ? 1 : 0;
+    }
+  }
 }
