@@ -92,3 +92,46 @@
 |---|---|---|---|
 | 本番の構成が動いている状態で、`docker compose up -d` と `npm run dev` が起動し、開発環境に本番の絵日記が現れない | | | |
 | `npm run test:e2e` が成功する | | | |
+
+## 007 自動デプロイ
+
+`specs/007-auto-deploy-main/quickstart.md` のセットアップと検証 V-1〜V-9 の結果を記録する。手順の詳細は quickstart.md と
+[private-hosting.md の 7](./private-hosting.md#7-自動デプロイ) を参照。記録に、実際の tailnet 名、IP アドレス、鍵を書かない。
+この検証での main へのマージは、すべて運営者が内容を確かめてから行う。
+
+### 開発の環境で確かめたこと(2026-12-05)
+
+本番の Mac ではなく、一時のディレクトリの clone と一時の `HOME` で確かめた。`private:deploy` は実行していない。
+
+| 確かめたこと | 結果 |
+|---|---|
+| 単体テスト(`scripts/tests/` の auto-deploy、auto-deploy-state、github-ci、process、deploy)が成功する | OK |
+| `HEAD` が main と同じ clone で、確認が何もせず終了コード 0 で終わり、ロックが残らない | OK |
+| `status`、`pause`、`resume`、`retry` が状態のファイル(権限 600)を読み書きし、ログに時刻付きの行が残る | OK |
+| 状態のファイルが壊れていると、`status` が `state file is invalid: <パス>` を示して終了コード 1 | OK |
+| 不正な引数で使い方を示し、終了コード 2 | OK |
+| グローバルの設定の `url."git@github.com:".insteadOf` があっても、自動デプロイの git(`GIT_CONFIG_GLOBAL=/dev/null`)では `origin` が HTTPS のまま | OK |
+| `plutil -lint deploy/private/com.diary-log.auto-deploy.plist` | OK |
+
+### セットアップ
+
+| 確かめること | 日付 | 結果 | 備考 |
+|---|---|---|---|
+| main のブランチの保護(PR の必須、`verify` の必須、強制 push と削除の禁止)を設定した | | | |
+| デプロイ専用のチェックアウトの `origin` が `https://github.com/...` で、`private:deploy` が成功した | | | |
+| 自動デプロイのジョブを登録し、`status` が `enabled`、`last failure: none` を示す | | | |
+| バックアップのジョブがデプロイ専用のチェックアウトを指し(`launchctl print`)、`backup.log` に `backup created` か `backup exists` が出る | | | |
+
+### V-1〜V-9
+
+| 確かめること | 日付 | 結果 | 備考 |
+|---|---|---|---|
+| V-1 マージから CI の成功の後10分以内に更新され、ログに `deployed <SHA>. backup before the update: ...` があり、R2 にそのバックアップがある(SC-001、SC-003) | | | |
+| V-2 開発用の作業ディレクトリのブランチ、`HEAD`、未コミットの変更が変わらない(SC-005) | | | |
+| V-3 CI の実行中は `waiting for CI` で待ち、新しいコミットがなければ何もしない(SC-002) | | | |
+| V-4 Docker を止めると通知が1回だけ出て、同じコミットでは繰り返さず、`retry` で更新される(SC-004) | | | |
+| V-5 失敗の後に新しいコミットが来ると、`retry` なしで試す | | | |
+| V-6 早送りできない場合は更新せず、`not-fast-forward` の通知が1回だけ出る | | | |
+| V-7 一時停止の間は更新せず、更新の途中の `pause` も消えず、再起動の後も保たれ、手での更新ができ、再開の後に1回で最新に更新される(SC-006) | | | |
+| V-8 更新の間の `retry` は `skipped: another run in progress`。ネットワークがないと `transient` で通知しない | | | |
+| V-9 スリープからの復帰とログインの後に反映される。ログに秘密の値がない。待ち受けがない。デプロイ専用のチェックアウトに認証情報の設定がない。グローバルの `insteadOf` があっても HTTPS で fetch する | | | |

@@ -183,7 +183,7 @@ description: "Task list for 007-auto-deploy-main"
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T023 [P] `docs/operations/release-checklist.md` に「007 自動デプロイ」の節を加え、quickstart.md の V-1〜V-9 の確かめることを表(確かめること、日付、結果、備考)にする。
+- [X] T023 [P] `docs/operations/release-checklist.md` に「007 自動デプロイ」の節を加え、quickstart.md の V-1〜V-9 の確かめることを表(確かめること、日付、結果、備考)にする。
 - [ ] T024 `npm run verify`(型検査、lint、テスト、脆弱性検査、秘密情報の検査)を実行し、すべて成功することを確かめる。`scripts/private/*.ts` と `scripts/tests/*.ts` が型検査の対象に含まれることを確かめる。問題があれば修正してコミットする。
 - [ ] T025 (運営者) GitHub の main のブランチの保護を設定し、本番の Mac で quickstart.md のセットアップと V-1〜V-9 を行い、結果を `docs/operations/release-checklist.md` に記録する。
 
