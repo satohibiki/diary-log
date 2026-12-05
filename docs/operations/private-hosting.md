@@ -7,6 +7,8 @@
 - 本番の Compose: `deploy/private/compose.yaml`(プロジェクト名 `diary-prod`)。直接ではなく `npm run private:*` から使う
 - 実際の tailnet 名、IP アドレス、ドメイン名、鍵を、リポジトリのファイルに書かない
 - 本番の DB や鍵に直接触れたら、[production-access.md](./production-access.md) に記録する
+- 自動デプロイ(007)を使い始めたら、本番の操作(`npm run private:*`)とバックアップのジョブは、開発用の作業ディレクトリ
+  ではなくデプロイ専用のチェックアウトで行う([7.1](#71-準備))
 
 ## 1. 初回のセットアップ
 
@@ -277,10 +279,20 @@ npm run private:up
 
 ## 6. 更新
 
+通常は、main にマージされ CI に成功した変更が自動で反映される([7. 自動デプロイ](#7-自動デプロイ))。手で更新する場合は、
+デプロイ専用のチェックアウトで次の順に行う(自動デプロイの更新と重ならないようにするため。pause と resume の詳細は
+[7.4](#74-一時停止と再開))。
+
 ```bash
-git switch main && git pull
+cd ~/diary-log-deploy
+npm run private:auto-deploy -- pause
+npm run private:auto-deploy -- status      # running: no になるまで待つ
+git pull --ff-only
 npm run private:deploy
+npm run private:auto-deploy -- resume
 ```
+
+自動デプロイを使っていない場合は、`git switch main && git pull --ff-only && npm run private:deploy` だけでよい。
 
 `private:deploy` は、作業ツリーの確認、イメージの作成、DB の起動、更新の前のバックアップ、マイグレーション、`app` の
 起動し直しの順に行い、どこかで失敗したら止まる。
@@ -295,3 +307,97 @@ npm run private:deploy
 | `restart` | 新しい版の起動に失敗した。`docker logs diary-prod-app-1` を確かめる |
 
 成功すると、更新の前のバックアップの名前が表示される。
+
+## 7. 自動デプロイ
+
+main にマージされ、CI(`ci.yml` の main への push の実行)がすべて成功した変更を、運営者の操作なしで本番に反映する。
+本番の Mac の launchd が5分ごとと、ログインの時に GitHub に確かめに行き、新しいコミットがあれば `private:deploy` と
+同じ手順で更新する。外から本番の Mac に入る経路は作らない。判断の理由は
+[ADR-0011](../adr/0011-auto-deploy-by-polling.md)、設計は `specs/007-auto-deploy-main/` を参照。
+
+- 更新は、本番の版が main の先頭の祖先である場合(早送り)だけ行う。
+- GitHub には認証なしでアクセスする(公開のリポジトリの読み取りだけ)。書き込みの権限を持つ認証情報は使わない。
+- Mac がスリープ、停止、ログアウトしている間は反映されない。復帰やログインの後の最初の確認で反映される。
+
+### 7.1 準備
+
+**マージの運用のルール(必ず守る)**
+
+- main へのマージは、**運営者だけが、変更の内容を確かめてから行う。エージェントは main にマージしない。**
+- 自動デプロイを有効にすると、main にマージされたコードは人の操作なしで本番の Mac で動く。新しい版の `deploy.ts` は
+  運営者の権限で動くため、`production.env` と鍵にも届く。
+- エージェントは運営者の GitHub の認証情報を使うため、技術的にはマージでき、下のブランチの保護でも止められない。
+  そのため、このルールで守る(残るリスクは ADR-0011 の「影響」)。
+
+**GitHub の main のブランチの保護**
+
+リポジトリの Settings → Branches(または Rules → Rulesets)で、`main` に次を設定する。
+
+- マージの前に PR を必須にする
+- ステータスチェック `verify`(CI)の成功を必須にする
+- 強制 push を禁止する
+- ブランチの削除を禁止する
+
+**デプロイ専用のチェックアウトの作成**
+
+開発用の作業ディレクトリとは別の場所に、認証なしの HTTPS で clone する。開発用の作業ディレクトリの中や下に置かない。
+このチェックアウトに認証情報を設定しない。
+
+```bash
+git clone https://github.com/<owner>/<repo>.git ~/diary-log-deploy
+cd ~/diary-log-deploy
+git remote get-url origin       # https://github.com/<owner>/<repo>.git であること(SSH の URL は受け付けない)
+npm run private:deploy          # 本番をこのチェックアウトの版にそろえる(バックアップも作られる)
+```
+
+このチェックアウトのファイルを手で編集しない(未コミットの変更があると、自動デプロイは段階 `clean` で止まる)。
+
+**本番の操作の場所を移す**
+
+開発用の作業ディレクトリはフィーチャーブランチ(レビュー前のコード)を開いていることが多い。そこから本番の操作を行うと、
+main にない運用のスクリプトが本番の鍵と DB に触れる。そのため、次をデプロイ専用のチェックアウトで行う。
+
+- [1.7](#17-起動)、[3](#3-バックアップ)、[5](#5-復元)、[6](#6-更新) の `npm run private:*`
+- [3.1](#31-launchd-のジョブの登録) のバックアップのジョブ。登録し直して、そこから動くことを確かめる。
+
+```bash
+launchctl bootout gui/$(id -u)/com.diary-log.backup
+# ~/Library/LaunchAgents/com.diary-log.backup.plist の cd の先を、デプロイ専用のチェックアウトの絶対パスに直す
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.diary-log.backup.plist
+launchctl print gui/$(id -u)/com.diary-log.backup | grep -A3 arguments   # デプロイ専用のチェックアウトを指すこと
+launchctl kickstart gui/$(id -u)/com.diary-log.backup
+tail -n 3 ~/Library/Logs/diary-log/backup.log   # 実行した時刻の backup created(その日のものがあれば backup exists)
+```
+
+開発用の作業ディレクトリからの `npm run private:*` も、これまでどおり動く。
+
+### 7.2 定期的な確認の登録と解除
+
+`deploy/private/com.diary-log.auto-deploy.plist` の冒頭の手順のとおりに登録する。**失敗の通知(7.3)を読んでから登録する。**
+
+```bash
+cd ~/diary-log-deploy
+cp deploy/private/com.diary-log.auto-deploy.plist ~/Library/LaunchAgents/
+# コピーしたファイルの <デプロイ専用のチェックアウトの絶対パス> と <ホーム> を置き換える(開発用の作業ディレクトリを指定しない)
+mkdir -p ~/Library/Logs/diary-log
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.diary-log.auto-deploy.plist
+launchctl kickstart gui/$(id -u)/com.diary-log.auto-deploy   # すぐに1回確認する
+npm run private:auto-deploy -- status                         # enabled、last failure: none
+```
+
+- 解除: `launchctl bootout gui/$(id -u)/com.diary-log.auto-deploy`
+- ログ: `~/Library/Logs/diary-log/auto-deploy.log`(各行の先頭に時刻。`private:deploy` の出力も同じログに残る)
+- 状態: `~/.config/diary-log/auto-deploy.json`(権限 600。一時停止と最後の失敗だけを持つ)
+- デプロイ専用のチェックアウトを移動したら、plist のパスも直して登録し直す。
+
+| ログの行 | 意味 |
+|---|---|
+| (何も書かない) | main の先頭が本番の版と同じ、または最後に失敗したコミットと同じ |
+| `waiting for CI: <SHA>` | CI が実行中、または結果がまだない。次の確認で再び確かめる |
+| `CI failed: <SHA>` | CI が失敗した。更新しない(通知もしない) |
+| `transient: fetch`、`transient: ci` | GitHub に到達できない、API の上限や障害。次の確認で再び試す(通知しない) |
+| `deployed <SHA>. backup before the update: <名前>` | 更新した。`<名前>` は更新の前のバックアップ |
+| `skipped: another run in progress` | 前の確認がまだ動いている |
+| `warning: removed stale lock` | 異常終了や再起動で残ったロックを消した |
+| `paused` | 一時停止中 |
+| `auto-deploy failed: <段階> <SHA>` | 失敗した([7.3](#73-失敗に気付くやり直す)) |
