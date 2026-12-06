@@ -93,7 +93,7 @@ test.describe('US1: bottom toolbar', () => {
     await expectAboveToolbar(page, save);
     await save.click({ trial: true });
 
-    // お気に入りの一覧と同じ「もっと見る」を持つ一覧
+    // 日記の一覧の末尾の「もっと見る」(みんなの日記・お気に入り・新しい反応と同じ部品)
     await page.goto(`/users/${user.handle}`);
     const more = page.getByRole('button', { name: 'もっと見る' });
     await expect(more).toBeVisible();
