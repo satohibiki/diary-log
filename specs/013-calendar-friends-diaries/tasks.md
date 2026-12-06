@@ -133,7 +133,7 @@ description: "カレンダーから「みんなの日記」を見る の実装�
 
 ### カレンダーの画面(テスト → 実装)
 
-- [ ] T015 [US2] `apps/web/tests/calendar.test.tsx` にテストを追加する(失敗を確認してコミット):
+- [x] T015 [US2] `apps/web/tests/calendar.test.tsx` にテストを追加する(失敗を確認してコミット):
   - 模擬の応答の `followingDates` に応じて、自分だけ・両方・みんなだけ・どちらもない日のセルが、contracts/ui.md の要素・クラス・`aria-label`・リンク先になる。両方とみんなだけの日に `•` の印(`aria-hidden`)、お気に入りの日に `★`(US2-1〜US2-6)
   - みんなだけの日のリンクが `/users/<me>/diaries/<日付>`、どちらもない日は `/diaries/new?date=<日付>`(FR-011、FR-012、US1-7)
   - 未来の日付に `followingDates` が含まれても印・リンクがない
