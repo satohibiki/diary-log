@@ -316,3 +316,37 @@ test.describe('US6: new reactions', () => {
     }
   });
 });
+
+test.describe('US7: after unfollowing', () => {
+  test('keeps the comment for the owner and shows the writer the same page as a missing diary', async ({ browser, context, page }) => {
+    const w = await world(browser, context, page);
+    const t = await withThirdFollower(browser, w);
+    try {
+      await w.followerPage.goto(viewPath(w.owner));
+      await w.followerPage.getByLabel('コメントを書く').fill('フォローを やめても のこる');
+      await w.followerPage.getByRole('button', { name: '投稿する' }).click();
+      await expect(w.followerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('フォローを やめても のこる');
+
+      // B がフォローを解除する
+      const res = await w.followerPage.request.delete(`/api/v1/users/${w.owner.handle}/follow`, { headers: { origin: 'https://localhost:5173' } });
+      expect(res.status()).toBe(204);
+
+      // 本人と他のフォロワーには、コメントが残っている
+      for (const p of [w.ownerPage, t.thirdPage]) {
+        await p.goto(viewPath(w.owner));
+        await expect(p.getByRole('list', { name: 'コメント一覧' })).toContainText('フォローを やめても のこる');
+      }
+
+      // B が URL を直接開くと、存在しない日記と同じ表示になり、コメントの欄も出ない
+      await w.followerPage.goto(viewPath(w.owner));
+      await expect(w.followerPage.getByRole('alert')).toContainText('見つかりません');
+      await expect(w.followerPage.getByText('フォローを やめても のこる')).toHaveCount(0);
+      await expect(w.followerPage.getByRole('heading', { name: 'コメント' })).toHaveCount(0);
+      await w.followerPage.goto(`/users/${w.owner.handle}/diaries/2026-01-01`);
+      await expect(w.followerPage.getByRole('alert')).toContainText('見つかりません');
+    } finally {
+      await t.close();
+      await w.close();
+    }
+  });
+});

@@ -251,7 +251,7 @@ description: "フォロー中メンバーの公開日記への「いいね」・
   - A が退会 → A の日記の反応がすべて 0 件(カスケード)。A が他の日記に付けた反応も 0 件
   - A が日記を削除 → その日記の反応が 0 件(FR-011)
 - [x] T043 [US7] `apps/server/src/profile/routes.ts` の退会の処理に、同じトランザクションで「反応が付いている日記ごとに退会する利用者の `author_tag` を計算して削除する」処理を加える(関数は `apps/server/src/reactions/repository.ts` に置く)。T042 を通す
-- [ ] T044 [US7] `e2e/diary-reactions.spec.ts` に追加: B がフォローを解除した後、A の画面に B のコメントが残り、B が URL を直接開くと存在しない日記と同じ表示(US7-1、US7-2)
+- [x] T044 [US7] `e2e/diary-reactions.spec.ts` に追加: B がフォローを解除した後、A の画面に B のコメントが残り、B が URL を直接開くと存在しない日記と同じ表示(US7-1、US7-2)
 
 **Checkpoint**: すべてのユーザーストーリーが動く
 
