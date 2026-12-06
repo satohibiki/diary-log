@@ -83,8 +83,8 @@ description: "カレンダーから「みんなの日記」を見る の実装�
   - 本人の画面で自分の日記が 404、日付が未来 → 「この日の日記を書く」を出さず、今までのエラー
   - 本人の画面で自分の日記が 500 → エラーを出し、「この日の日記を書く」を出さない(脅威 T10)
   - 他人の画面の 404 は今までどおりエラー
-- [ ] T007 [P] [US1] `apps/web/src/features/social/FriendsDiaries.tsx` を新規作成する: `date` を受け取り、`<section aria-labelledby>` + `h2`「みんなの日記」+ `DiaryList path={`/feed?date=${date}`} likes linkToView empty="この日のみんなの日記はありません。"`(contracts/ui.md)
-- [ ] T008 [US1] `apps/web/src/features/diary/DiaryView.tsx` を変更する: `isSelf`(URL の `:handle` が本人)かつ `:date` が `diaryDateSchema` に合うとき、画面の最後に `FriendsDiaries` を置く。`isSelf` で日記の取得が 404 かつ `:date <= todayLocal()` のときは、エラーの代わりに「この日の日記を書く」を出す(data-model.md「日付の画面の状態」)。T006 を通す
+- [x] T007 [P] [US1] `apps/web/src/features/social/FriendsDiaries.tsx` を新規作成する: `date` を受け取り、`<section aria-labelledby>` + `h2`「みんなの日記」+ `DiaryList path={`/feed?date=${date}`} likes linkToView empty="この日のみんなの日記はありません。"`(contracts/ui.md)
+- [x] T008 [US1] `apps/web/src/features/diary/DiaryView.tsx` を変更する: `isSelf`(URL の `:handle` が本人)かつ `:date` が `diaryDateSchema` に合うとき、画面の最後に `FriendsDiaries` を置く。`isSelf` で日記の取得が 404 かつ `:date <= todayLocal()` のときは、エラーの代わりに「この日の日記を書く」を出す(data-model.md「日付の画面の状態」)。T006 を通す
 
 **Checkpoint**: URL で日付の画面を開けば、自分の日記とみんなの日記を読める(MVP)。カレンダーからの経路は US2 で整える。
 

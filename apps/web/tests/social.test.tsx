@@ -369,6 +369,6 @@ describe('DiaryList with a query in path (013)', () => {
     });
     renderList('/feed');
     await userEvent.click(await screen.findByRole('button', { name: 'もっと見る' }));
-    await waitFor(() => expect(calls.map((c) => c.url)).toEqual(['/api/v1/feed', '/api/v1/feed?cursor=abc']));
+    await waitFor(() => { expect(calls.map((c) => c.url)).toEqual(['/api/v1/feed', '/api/v1/feed?cursor=abc']); });
   });
 });

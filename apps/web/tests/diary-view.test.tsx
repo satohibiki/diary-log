@@ -108,7 +108,10 @@ describe('DiaryView share button', () => {
   }
 
   it('shows "共有する" next to edit and delete on your own diary and opens the share dialog', async () => {
-    mockFetch({ '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: diary } });
+    mockFetch({
+      '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: diary },
+      '/api/v1/feed?date=2026-11-08': { status: 200, body: { items: [], nextCursor: null } },
+    });
     renderView('alice');
     const share = await screen.findByRole('button', { name: '共有する' });
     const actions = share.closest('.diary-actions');
@@ -130,7 +133,10 @@ describe('DiaryView share button', () => {
   // 008 US4: 画像のない日記も、自分の日記なら共有できる(FR-018)
   it.each(['text', 'line'] as const)('shows "共有する" on your own %s diary', async (style) => {
     const own: Diary = { ...diary, style, weather: 'cloudy', imageUrl: null };
-    mockFetch({ '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: own } });
+    mockFetch({
+      '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: own },
+      '/api/v1/feed?date=2026-11-08': { status: 200, body: { items: [], nextCursor: null } },
+    });
     renderView('alice');
     await userEvent.click(await screen.findByRole('button', { name: '共有する' }));
     expect(screen.getByRole('dialog', { name: '絵日記を共有する' })).toBeTruthy();
@@ -146,6 +152,7 @@ describe('DiaryView favorite', () => {
   it('shows the toggle on your own diary, and the star appears after a successful press', async () => {
     mockFetch({
       '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: diary },
+      '/api/v1/feed?date=2026-11-08': { status: 200, body: { items: [], nextCursor: null } },
       'PUT /api/v1/me/diaries/2026-11-08/favorite': { status: 200, body: { favorite: true } },
     });
     renderView('alice');
@@ -168,7 +175,10 @@ describe('DiaryView favorite', () => {
 
   it('shows the follower notice on your own diary only while public (US1-8)', async () => {
     const note = '公開中は、承認済みのフォロワーにもお気に入りの星マークが表示されます。';
-    mockFetch({ '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: diary } });
+    mockFetch({
+      '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: diary },
+      '/api/v1/feed?date=2026-11-08': { status: 200, body: { items: [], nextCursor: null } },
+    });
     const { unmount } = renderView('alice');
     await screen.findByRole('button', { name: 'お気に入り' });
     expect(screen.queryByText(note)).toBeNull();
