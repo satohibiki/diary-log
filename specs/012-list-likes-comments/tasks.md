@@ -97,7 +97,7 @@ description: "一覧での「いいね」と閲覧画面へのコメント導線
 
 ### Tests for User Story 2
 
-- [ ] T010 [US2] `apps/web/tests/social.test.tsx` のテストを変更・追加する(失敗を確認してコミット。既存の期待値の変更は冒頭の記録のとおり):
+- [x] T010 [US2] `apps/web/tests/social.test.tsx` のテストを変更・追加する(失敗を確認してコミット。既存の期待値の変更は冒頭の記録のとおり):
   - `FeedPage`・`UserPage` の各項目に「この日記を開く」リンクがあり、`href` が `/users/<handle>/diaries/<date>`、名前が `この日記を開く(<ニックネーム>さんの<日付>の日記)`、見える文字が「この日記を開く」(FR-003、US2-1、US2-3)
   - リンクを選ぶと閲覧画面のルートに移る(US2-1)
   - 本人のユーザーページでも「この日記を開く」がある(US2-5)
@@ -105,7 +105,7 @@ description: "一覧での「いいね」と閲覧画面へのコメント導線
 
 ### Implementation for User Story 2
 
-- [ ] T011 [US2] `apps/web/src/features/social/DiaryList.tsx` で、`likes` が `true` の一覧のリンクの名前にニックネームを加え、`FeedPage.tsx`・`UserPage.tsx` で `linkToView` を指定する(contracts/ui.md、research.md §5)。T010 を通す
+- [x] T011 [US2] `apps/web/src/features/social/DiaryList.tsx` で、`likes` が `true` の一覧のリンクの名前にニックネームを加え、`FeedPage.tsx`・`UserPage.tsx` で `linkToView` を指定する(contracts/ui.md、research.md §5)。T010 を通す
 
 **Checkpoint**: 一覧から閲覧画面へ移り、そこでコメントできる(閲覧画面の機能は 011 のまま)。
 

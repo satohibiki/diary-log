@@ -64,8 +64,12 @@ export function DiaryList({ path, empty, notFound, linkToView = false, likes = f
           )}
           {linkToView && (
             <p>
-              {/* 見える文字(この日記を開く)を名前に含める(WCAG 2.5.3)。どの日記かは日付で伝える */}
-              <Link to={`/users/${d.author.handle}/diaries/${d.date}`} aria-label={`この日記を開く(${formatJapaneseDate(d.date)})`}>
+              {/* 見える文字(この日記を開く)を名前に含める(WCAG 2.5.3)。どの日記かは日付(一覧では書き手のニックネームも)で伝える */}
+              <Link to={`/users/${d.author.handle}/diaries/${d.date}`} aria-label={
+                  likes
+                    ? `この日記を開く(${d.author.nickname}さんの${formatJapaneseDate(d.date)}の日記)`
+                    : `この日記を開く(${formatJapaneseDate(d.date)})`
+                }>
                 この日記を開く
               </Link>
             </p>
