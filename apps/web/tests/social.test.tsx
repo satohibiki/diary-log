@@ -326,4 +326,16 @@ describe('likes on the lists (012)', () => {
     expect(calls.map((c) => c.url)).toEqual(['/api/v1/feed']);
     expect(calls.some((c) => c.url.includes('/reactions/read'))).toBe(false);
   });
+
+  // US3-2: 一覧を開いた後に権限がなくなった日記への「いいね」は、見つからないエラーになり、状態は変わらない
+  it('shows not-found and keeps the state when the like is rejected with 404 (US3-2)', async () => {
+    mockFetch({
+      '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ', true)], nextCursor: null } },
+      [`PUT ${likePath('2026-11-03')}`]: { status: 404, body: { type: 'not-found', title: '見つかりません', status: 404 } },
+    });
+    renderAt('/feed');
+    await userEvent.click(await screen.findByRole('button', { name: likeName('2026-11-03') }));
+    expect((await screen.findByRole('alert')).textContent).toBe('見つかりません');
+    expect(screen.getByRole('button', { name: likeName('2026-11-03') }).getAttribute('aria-pressed')).toBe('true');
+  });
 });
