@@ -297,3 +297,96 @@ describe('write guards', () => {
     }
   });
 });
+
+// US7: フォロー関係が終わった後も、それまでの反応は残る。書き手は閲覧・取り消し・削除できない(FR-013)
+describe('after the relationship ends (US7、FR-013、SC-006)', () => {
+  type Author = { nickname: string };
+  type LikeResult = { items: { author: Author }[]; liked: boolean };
+  type CommentResult = { items: { id: string; body: string; author: Author; canDelete: boolean }[] };
+
+  async function reacted() {
+    const w = await setup();
+    const fiona = await createUser(ctx, { handle: 'fiona', nickname: 'フィオナ' });
+    await follow(ctx, fiona, w.alice);
+    const f = await loginAs(ctx, fiona);
+    expect((await w.b.put(`${base('alice', DATE)}/like`, { liked: true })).status).toBe(200);
+    const created = await w.b.post(`${base('alice', DATE)}/comments`, { body: 'のこる こめんと' });
+    expect(created.status).toBe(201);
+    const commentId = ((await created.json()) as { id: string }).id;
+    return { ...w, f, fiona, commentId };
+  }
+
+  const likes = async (c: TestClient) => (await (await c.get(`${base('alice', DATE)}/likes`)).json()) as LikeResult;
+  const comments = async (c: TestClient) => (await (await c.get(`${base('alice', DATE)}/comments`)).json()) as CommentResult;
+
+  const endings: [string, (w: Awaited<ReturnType<typeof reacted>>) => Promise<unknown>][] = [
+    ['the follower unfollows', (w) => w.b.delete('/api/v1/users/alice/follow')],
+    ['the owner removes the follower', (w) => w.a.delete('/api/v1/me/followers/bobby')],
+    ['the owner blocks the follower', (w) => w.a.put('/api/v1/me/blocks/bobby')],
+  ];
+
+  it.each(endings)('keeps the reactions for the owner and other followers when %s, and the writer can do nothing (US7-1、US7-2)', async (_name, end) => {
+    const w = await reacted();
+    await end(w);
+    for (const viewer of [w.a, w.f]) {
+      expect((await likes(viewer)).items.map((i) => i.author.nickname)).toEqual(['bobby']);
+      expect((await comments(viewer)).items.map((i) => i.body)).toEqual(['のこる こめんと']);
+    }
+    // 書き手は、閲覧も、取り消しも、削除も、新しい操作もできない(どれも存在しない日記と同じ 404)
+    expect((await w.b.get(`${base('alice', DATE)}/likes`)).status).toBe(404);
+    expect((await w.b.get(`${base('alice', DATE)}/comments`)).status).toBe(404);
+    expect((await w.b.put(`${base('alice', DATE)}/like`, { liked: false })).status).toBe(404);
+    expect((await w.b.delete(`${base('alice', DATE)}/comments/${w.commentId}`)).status).toBe(404);
+    expect((await w.b.post(`${base('alice', DATE)}/comments`, { body: 'もういちど' })).status).toBe(404);
+    // 取り消そうとしても、反応は残る
+    expect((await likes(w.a)).items).toHaveLength(1);
+    expect((await comments(w.a)).items).toHaveLength(1);
+  });
+
+  it('lets the owner delete the comment of a writer who is no longer a follower (US7-3)', async () => {
+    const w = await reacted();
+    await w.a.put('/api/v1/me/blocks/bobby');
+    const mine = (await comments(w.a)).items[0];
+    expect(mine?.canDelete).toBe(true);
+    expect((await w.a.delete(`${base('alice', DATE)}/comments/${w.commentId}`)).status).toBe(204);
+    expect((await comments(w.f)).items).toEqual([]);
+  });
+
+  it('still shows the writer’s reactions to other followers when the owner blocks the writer, unless they block each other (US7-6)', async () => {
+    const w = await reacted();
+    await w.a.put('/api/v1/me/blocks/bobby');
+    expect((await comments(w.f)).items.map((c) => c.body)).toEqual(['のこる こめんと']);
+    expect((await likes(w.f)).items).toHaveLength(1);
+  });
+
+  it('lets the writer see, withdraw and delete their reactions again after the owner approves a new follow request (US7-5)', async () => {
+    const w = await reacted();
+    expect((await w.b.delete('/api/v1/users/alice/follow')).status).toBe(204);
+    expect((await w.b.get(`${base('alice', DATE)}/likes`)).status).toBe(404);
+    expect((await w.b.post('/api/v1/users/alice/follow')).status).toBeLessThan(300);
+    expect((await w.b.get(`${base('alice', DATE)}/likes`)).status).toBe(404);
+    expect((await w.a.post('/api/v1/me/followers/bobby/approve')).status).toBeLessThan(300);
+
+    const mine = await likes(w.b);
+    expect(mine.liked).toBe(true);
+    expect((await comments(w.b)).items[0]?.canDelete).toBe(true);
+    expect((await w.b.put(`${base('alice', DATE)}/like`, { liked: false })).status).toBe(200);
+    expect((await w.b.delete(`${base('alice', DATE)}/comments/${w.commentId}`)).status).toBe(204);
+    expect((await likes(w.a)).items).toEqual([]);
+    expect((await comments(w.a)).items).toEqual([]);
+  });
+
+  it('keeps the reactions when the owner switches to private and back (FR-010、Edge Cases)', async () => {
+    const w = await reacted();
+    expect((await w.a.patch('/api/v1/me', { visibility: 'private' })).status).toBe(200);
+    expect((await w.f.get(`${base('alice', DATE)}/likes`)).status).toBe(404);
+    expect((await w.b.get(`${base('alice', DATE)}/comments`)).status).toBe(404);
+    // 本人は非公開の間も見える
+    expect((await comments(w.a)).items).toHaveLength(1);
+    expect((await w.a.patch('/api/v1/me', { visibility: 'public' })).status).toBe(200);
+    for (const viewer of [w.b, w.f]) {
+      expect((await likes(viewer)).items.map((i) => i.author.nickname)).toEqual(['bobby']);
+      expect((await comments(viewer)).items.map((c) => c.body)).toEqual(['のこる こめんと']);
+    }
+  });
+});
