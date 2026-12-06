@@ -11,7 +11,7 @@ import type { UserRow } from '../profile/account.ts';
 
 type Deps = Pick<AppDeps, 'db' | 'cipher' | 'secrets'>;
 /** トランザクション内の DB(Db と同じ select・insert・delete を持つ) */
-type Executor = Pick<Db, 'select' | 'insert' | 'update' | 'delete'>;
+type Executor = Pick<Db, 'select' | 'selectDistinct' | 'insert' | 'update' | 'delete'>;
 export type LikeRow = typeof diaryLikes.$inferSelect;
 export type CommentRow = typeof diaryComments.$inferSelect;
 
@@ -198,4 +198,21 @@ export async function markRead(deps: Deps, diaryId: string, ids: readonly string
       await tx.update(diaryComments).set(seal(deps, 'diary.comment', diaryId, row.id, content)).where(eq(diaryComments.id, row.id));
     }
   });
+}
+
+/**
+ * 退会する利用者が、他の日記に付けた「いいね」・コメントをすべて削除する(FR-012)。書き手は暗号化されているため、
+ * 反応が付いている日記ごとに、その利用者の仮名(日記ごとに異なる)を計算して一致する行を削除する(research.md §5)。
+ * 利用者の行を削除する前に、同じトランザクションの中で呼ぶ。自分の日記への反応は、日記の削除のカスケードで消える
+ */
+export async function deleteReactionsBy(deps: Pick<AppDeps, 'secrets'>, userId: string, db: Executor): Promise<void> {
+  const diaryIds = new Set([
+    ...(await db.selectDistinct({ diaryId: diaryLikes.diaryId }).from(diaryLikes)).map((r) => r.diaryId),
+    ...(await db.selectDistinct({ diaryId: diaryComments.diaryId }).from(diaryComments)).map((r) => r.diaryId),
+  ]);
+  for (const diaryId of diaryIds) {
+    const tag = authorTag(deps, diaryId, userId);
+    await db.delete(diaryLikes).where(and(eq(diaryLikes.diaryId, diaryId), eq(diaryLikes.authorTag, tag)));
+    await db.delete(diaryComments).where(and(eq(diaryComments.diaryId, diaryId), eq(diaryComments.authorTag, tag)));
+  }
 }

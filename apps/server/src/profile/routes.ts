@@ -7,6 +7,7 @@ import { requireAuth, requireStepUp } from '../auth/middleware.ts';
 import { createSessionStore } from '../auth/session.ts';
 import { emailOtps, users } from '../platform/db/schema.ts';
 import { parseJson } from '../platform/validation.ts';
+import { deleteReactionsBy } from '../reactions/repository.ts';
 import { findUserById, toMe } from './account.ts';
 
 const patchSchema = z
@@ -32,10 +33,12 @@ export function profileRoutes(api: ApiApp, deps: AppDeps): void {
     return c.json(toMe(deps, await findUserById(deps, userId)));
   });
 
-  // 退会: 絵日記、画像、プロフィール、メールアドレス、パスキー、フォロー関係、セッションを削除する(FR-007)
+  // 退会: 絵日記、画像、プロフィール、メールアドレス、パスキー、フォロー関係、セッション、「いいね」・コメントを削除する(FR-007)
   api.delete('/me', full, requireStepUp(deps), async (c) => {
     const { userId } = c.get('session');
     await deps.db.transaction(async (tx) => {
+      // 他の日記に付けた「いいね」・コメントを削除する(自分の日記への反応は日記のカスケードで消える。011 FR-012)
+      await deleteReactionsBy(deps, userId, tx);
       await tx.delete(emailOtps).where(eq(emailOtps.subjectId, userId));
       await tx.delete(users).where(eq(users.id, userId));
     });

@@ -243,14 +243,14 @@ description: "フォロー中メンバーの公開日記への「いいね」・
 
 ### Tests for User Story 7 ⚠️
 
-- [ ] T042 [US7] 関係の終了と退会の結合テストを `apps/server/tests/integration/reactions-access.test.ts` と `apps/server/tests/integration/account-delete.test.ts` に追加し、失敗を確かめる(FR-012、FR-013、plan.md T5・T20、SC-006、SC-012)。
+- [x] T042 [US7] 関係の終了と退会の結合テストを `apps/server/tests/integration/reactions-access.test.ts` と `apps/server/tests/integration/account-delete.test.ts` に追加し、失敗を確かめる(FR-012、FR-013、plan.md T5・T20、SC-006、SC-012)。
   - B の反応の後、B のフォロー解除・A による削除・A によるブロックのそれぞれで、A と F の `GET …/likes`・`…/comments` に B の反応が残る(US7-1)。B の取得・`PUT …/like`・`DELETE …/comments/:id` は 404(US7-2)。A は B のコメントを削除できる(US7-3)
   - A が B をブロックした後も、F と B の間にブロックがなければ F に B の反応が見える(US7-6)
   - B が再申請し A が承認 → B は自分の「いいね」を `liked: true` と見て外せ、自分のコメントを削除できる(US7-5)
   - B が退会 → B が A の日記に付けた「いいね」・コメントの行が 0 件。A の日記の他の人の反応は残る(US7-4)
   - A が退会 → A の日記の反応がすべて 0 件(カスケード)。A が他の日記に付けた反応も 0 件
   - A が日記を削除 → その日記の反応が 0 件(FR-011)
-- [ ] T043 [US7] `apps/server/src/profile/routes.ts` の退会の処理に、同じトランザクションで「反応が付いている日記ごとに退会する利用者の `author_tag` を計算して削除する」処理を加える(関数は `apps/server/src/reactions/repository.ts` に置く)。T042 を通す
+- [x] T043 [US7] `apps/server/src/profile/routes.ts` の退会の処理に、同じトランザクションで「反応が付いている日記ごとに退会する利用者の `author_tag` を計算して削除する」処理を加える(関数は `apps/server/src/reactions/repository.ts` に置く)。T042 を通す
 - [ ] T044 [US7] `e2e/diary-reactions.spec.ts` に追加: B がフォローを解除した後、A の画面に B のコメントが残り、B が URL を直接開くと存在しない日記と同じ表示(US7-1、US7-2)
 
 **Checkpoint**: すべてのユーザーストーリーが動く
