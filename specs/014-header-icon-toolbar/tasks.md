@@ -40,7 +40,7 @@ description: "ヘッダーのアイコン化と、画面下部ツールバー(�
 
 **Purpose**: 件数を返すサーバーの API と、応答の型を用意する(US2 の前提。US1・US3 とは独立して進められる)。
 
-- [ ] T002 `packages/shared/src/api.ts` に `UnreadCount = { count: number }` を JSDoc(本人専用・0 以上の整数・上限で丸めない・保存しない)つきで追加する(contracts/api.md)。型の追加だけで動作を変えないため TDD の対象外(憲章 V)
+- [x] T002 `packages/shared/src/api.ts` に `UnreadCount = { count: number }` を JSDoc(本人専用・0 以上の整数・上限で丸めない・保存しない)つきで追加する(contracts/api.md)。型の追加だけで動作を変えないため TDD の対象外(憲章 V)
 - [ ] T003 `apps/server/tests/integration/reactions-unread.test.ts` に `describe('GET /me/reactions/unread-count (014)')` を追加し、`apps/server/tests/integration/log-safety.test.ts` の未読のケースに新しいエンドポイントの呼び出しを加える(失敗を確認してコミット):
   - B が日記1に「いいね」1件・コメント2件、日記2に「いいね」1件 → A の `count` が 4(1件ずつ数える。日記の件数ではない。FR-008、US2-1)
   - 未読がない → `{ count: 0 }`(US2-2)

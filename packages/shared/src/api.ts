@@ -65,6 +65,12 @@ export type Like = { id: string; author: ReactionAuthor };
 export type LikeList = { items: Like[]; liked: boolean; canLike: boolean };
 export type LikeState = { liked: boolean };
 
+/**
+ * 014: GET /me/reactions/unread-count の応答。本人専用で、本人の日記に他人が付けた未読の「いいね」・コメントの件数の合計。
+ * 0 以上の整数で、上限で丸めない(表示の「99+」は画面で決める)。サーバーにも端末にも保存しない
+ */
+export type UnreadCount = { count: number };
+
 /** canDelete: 書き手が自分、または閲覧者が日記の本人 */
 export type Comment = { id: string; body: string; author: ReactionAuthor; canDelete: boolean };
 export type CommentPage = { items: Comment[]; nextCursor: string | null };
