@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CommentPage, LikeList } from '@diary/shared';
 import { ReactionsPanel } from '../src/features/reactions/ReactionsPanel.tsx';
+import { UnreadProvider } from '../src/features/reactions/unread.tsx';
 import { mockFetch as rawMockFetch, renderRoutes } from './helpers.ts';
 
 afterEach(() => {
@@ -222,5 +223,101 @@ describe('ReactionsPanel for the owner and load failures', () => {
     await screen.findByRole('heading', { name: 'コメント' });
     expect(document.body.textContent).not.toMatch(/@|bobby|alice/);
     expect(document.body.innerHTML).not.toMatch(/bobby|alice@/);
+  });
+});
+
+// US6-3: 本人の画面を開くと、表示した反応が既読になる(監査 M1: 表示していない反応は既読にしない)
+describe('ReactionsPanel marks the shown reactions as read for the owner', () => {
+  const READ = `/api/v1/me/diaries/2026-12-01/reactions/read`;
+  const UNREAD = '/api/v1/me/reactions/unread?limit=1';
+  const owned = (id: string, body: string) => ({ id, body, author: { nickname: 'ぼび', avatarUrl: null, isMe: false }, canDelete: true });
+  const commentPage = (items: ReturnType<typeof owned>[], nextCursor: string | null = null): CommentPage => ({ items, nextCursor });
+  const renderOwner = (isOwner: boolean) =>
+    renderRoutes(
+      [
+        {
+          path: '/',
+          element: (
+            <UnreadProvider>
+              <ReactionsPanel handle="alice" date="2026-12-01" isOwner={isOwner} />
+            </UnreadProvider>
+          ),
+        },
+      ],
+      ['/'],
+    );
+  const posts = (calls: { url: string; init: RequestInit | undefined }[]) => calls.filter((c) => c.init?.method === 'POST' && c.url === READ);
+
+  it('sends the ids of the shown likes and comments once, then checks the mark again (US6-3)', async () => {
+    const calls = mockFetch({
+      [`GET ${BASE}/likes`]: { status: 200, body: likeList({ canLike: false, liked: false }) },
+      [`GET ${BASE}/comments`]: { status: 200, body: commentPage([owned('c1', 'いち'), owned('c2', 'に')]) },
+      [`POST ${READ}`]: { status: 204 },
+      [UNREAD]: { status: 200, body: { items: [], nextCursor: null } },
+    });
+    renderOwner(true);
+    await screen.findByRole('heading', { name: 'コメント' });
+    await waitFor(() => {
+      expect(posts(calls)).toHaveLength(1);
+    });
+    expect(JSON.parse(posts(calls)[0]?.init?.body as string)).toEqual({ ids: ['like-1', 'like-2', 'c1', 'c2'] });
+    // 既読化の後に、共通メニューの印を確認し直す(最初の確認と合わせて2回)
+    await waitFor(() => {
+      expect(calls.filter((c) => c.url === UNREAD)).toHaveLength(2);
+    });
+    expect(calls.map((c) => c.url).indexOf(READ)).toBeGreaterThan(calls.map((c) => c.url).indexOf(`${BASE}/comments`));
+  });
+
+  it('sends only the newly shown ids when 「もっと見る」 adds comments', async () => {
+    const calls = mockFetch({
+      [`GET ${BASE}/likes`]: { status: 200, body: likeList({ canLike: false, items: [], liked: false }) },
+      [`GET ${BASE}/comments`]: { status: 200, body: commentPage([owned('c1', 'いち')], 'n1') },
+      [`GET ${BASE}/comments?cursor=n1`]: { status: 200, body: commentPage([owned('c2', 'に')]) },
+      [`POST ${READ}`]: { status: 204 },
+      [UNREAD]: { status: 200, body: { items: [], nextCursor: null } },
+    });
+    renderOwner(true);
+    await userEvent.click(await screen.findByRole('button', { name: 'もっと見る' }));
+    await screen.findByText('に');
+    await waitFor(() => {
+      expect(posts(calls)).toHaveLength(2);
+    });
+    expect(posts(calls).map((c) => JSON.parse(c.init?.body as string))).toEqual([{ ids: ['c1'] }, { ids: ['c2'] }]);
+  });
+
+  it('does not send anything when there are no reactions', async () => {
+    const calls = mockFetch({
+      [`GET ${BASE}/likes`]: { status: 200, body: likeList({ canLike: false, items: [], liked: false }) },
+      [`GET ${BASE}/comments`]: { status: 200, body: NO_COMMENTS },
+      [UNREAD]: { status: 200, body: { items: [], nextCursor: null } },
+    });
+    renderOwner(true);
+    await screen.findByText('まだコメントはありません');
+    expect(posts(calls)).toHaveLength(0);
+  });
+
+  it('never sends it for a follower’s screen (US6-3)', async () => {
+    const calls = mockFetch({
+      [`GET ${BASE}/likes`]: { status: 200, body: likeList() },
+      [`GET ${BASE}/comments`]: { status: 200, body: commentPage([owned('c1', 'いち')]) },
+      [UNREAD]: { status: 200, body: { items: [], nextCursor: null } },
+    });
+    renderOwner(false);
+    await screen.findByRole('heading', { name: 'コメント' });
+    expect(posts(calls)).toHaveLength(0);
+    expect(calls.some((c) => c.url.includes('/reactions/read'))).toBe(false);
+  });
+
+  it('shows an error without changing the display when marking as read fails (憲章 VIII)', async () => {
+    mockFetch({
+      [`GET ${BASE}/likes`]: { status: 200, body: likeList({ canLike: false, liked: false }) },
+      [`GET ${BASE}/comments`]: { status: 200, body: commentPage([owned('c1', 'いち')]) },
+      [`POST ${READ}`]: { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } },
+      [UNREAD]: { status: 200, body: { items: [], nextCursor: null } },
+    });
+    renderOwner(true);
+    expect((await screen.findByRole('alert')).textContent).toBe('新しい反応の印を更新できませんでした');
+    expect(screen.getByText('いち')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'いいね' })).toBeTruthy();
   });
 });

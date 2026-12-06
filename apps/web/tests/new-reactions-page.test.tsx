@@ -1,0 +1,61 @@
+// 011 US6: 新しい反応の画面(contracts/ui.md の NewReactionsPage)
+import { screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Diary } from '@diary/shared';
+import { NewReactionsPage } from '../src/features/reactions/NewReactionsPage.tsx';
+import { mockFetch, renderRoutes } from './helpers.ts';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const diary = (date: string, body: string): Diary => ({
+  date,
+  style: 'text',
+  body,
+  weather: 'sunny',
+  imageUrl: null,
+  author: { handle: 'alice', nickname: 'ありす', hasAvatar: false },
+  favorite: false,
+});
+
+const renderPage = () => renderRoutes([{ path: '/reactions', element: <NewReactionsPage /> }], ['/reactions']);
+
+describe('NewReactionsPage', () => {
+  it('lists the diaries with new reactions, newest first, each with a link to open it (US6-2)', async () => {
+    mockFetch({
+      '/api/v1/me/reactions/unread': { status: 200, body: { items: [diary('2026-12-02', 'ふつかめ'), diary('2026-12-01', 'いちにちめ')], nextCursor: null } },
+    });
+    renderPage();
+    expect((await screen.findByRole('heading', { level: 1, name: '新しい反応' })).tagName).toBe('H1');
+    expect(await screen.findByText('ふつかめ')).toBeTruthy();
+    expect(screen.getByText('いちにちめ')).toBeTruthy();
+    const links = screen.getAllByRole('link', { name: /この日記を開く/ });
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/users/alice/diaries/2026-12-02', '/users/alice/diaries/2026-12-01']);
+    // 件数は表示しない
+    expect(document.body.textContent).not.toMatch(/\d+\s*件/);
+  });
+
+  it('says there is nothing new when the list is empty (US6-8)', async () => {
+    mockFetch({ '/api/v1/me/reactions/unread': { status: 200, body: { items: [], nextCursor: null } } });
+    renderPage();
+    expect(await screen.findByText('新しい「いいね」やコメントはありません')).toBeTruthy();
+  });
+
+  it('shows the error, not the empty message, when loading fails (US6-7)', async () => {
+    mockFetch({ '/api/v1/me/reactions/unread': { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } } });
+    renderPage();
+    expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラーが発生しました');
+    expect(screen.queryByText('新しい「いいね」やコメントはありません')).toBeNull();
+  });
+
+  it('reads the list again each time the screen is opened (US6-3)', async () => {
+    const calls = mockFetch({ '/api/v1/me/reactions/unread': { status: 200, body: { items: [], nextCursor: null } } });
+    const first = renderPage();
+    await screen.findByText('新しい「いいね」やコメントはありません');
+    first.unmount();
+    renderPage();
+    await screen.findByText('新しい「いいね」やコメントはありません');
+    expect(calls.filter((c) => c.url === '/api/v1/me/reactions/unread')).toHaveLength(2);
+  });
+});
