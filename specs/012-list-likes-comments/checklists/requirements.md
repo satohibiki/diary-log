@@ -1,4 +1,4 @@
-# Specification Quality Checklist: みんなの日記一覧・ユーザー別日記一覧での「いいね」・コメント
+# Specification Quality Checklist: みんなの日記一覧・ユーザー別日記一覧での「いいね」と、閲覧画面へのコメント導線
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-06
@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,5 +31,5 @@
 
 ## Notes
 
-- Q1(一覧でのコメントの表示・投稿の範囲)は人間の回答待ち。回答後に FR-003 と、B・C の場合は User Story 2・3、FR-003〜FR-006、SC-002・SC-005 を書き換え、本チェックリストを再検証する。
+- Q1 は人間の回答 B(一覧は「いいね」のみ、コメントは閲覧画面)で解消。B に合わせて User Story・FR・SC を書き換え、再検証した。
 - 画面のパス(`/feed` など)は既存画面の特定のための参照であり、実装方式の指定ではない。
