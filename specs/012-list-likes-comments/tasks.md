@@ -119,11 +119,11 @@ description: "一覧での「いいね」と閲覧画面へのコメント導線
 
 ### Tests for User Story 3(回帰のテスト)
 
-- [ ] T012 [US3] `apps/server/tests/integration/list-likes.test.ts` に回帰のテストを追加する:
+- [x] T012 [US3] `apps/server/tests/integration/list-likes.test.ts` に回帰のテストを追加する:
   - B が一覧を取得した後に、A の非公開化・B のフォロー解除・A による B のフォロワー削除・どちらかの向きのブロック・日記の削除のそれぞれの直後に、一覧の項目の `handle`・`date` で `PUT …/like`(付ける・外す)を送ると、存在しない利用者・日付への応答と状態コード・本文・ヘッダーが同じ 404 になり、「いいね」の行が増減しない(FR-005、US3-1、SC-004)
   - フォローしていない C が直接 `PUT …/like` を送ると同じ 404(US3-3)
   - 同じ利用者が、閲覧画面に当たる日記と一覧に当たる別の日記を混ぜて `PUT …/like` を 30 回送ると、31 回目が 429(閲覧画面と一覧の合算。011 FR-018、脅威 T4)
-- [ ] T013 [US3] `apps/web/tests/social.test.tsx` に、一覧の「いいね」が 404 を受けたとき、`role="alert"` で「見つかりません」が表示され、`aria-pressed` が操作前のままになるテストを追加する(US3-2)。T009 の実装で通る回帰のテストとして置く(通らなければ失敗を確かめ、`DiaryList.tsx` を直す)
+- [x] T013 [US3] `apps/web/tests/social.test.tsx` に、一覧の「いいね」が 404 を受けたとき、`role="alert"` で「見つかりません」が表示され、`aria-pressed` が操作前のままになるテストを追加する(US3-2)。T009 の実装で通る回帰のテストとして置く(通らなければ失敗を確かめ、`DiaryList.tsx` を直す)
 
 **Checkpoint**: 入口が増えても、許可の範囲と回数制限は 011 から広がらない。
 

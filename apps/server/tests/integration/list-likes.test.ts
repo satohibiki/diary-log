@@ -170,3 +170,85 @@ describe('list responses carry only the viewer’s like state (US1、FR-002、FR
     expect(await unread()).toEqual([DATES[0]]);
   });
 });
+
+// ---- T012: 入口が増えても、許可の範囲と回数制限は 011 から広がらない(回帰) ----
+type Shape = { status: number; body: string; headers: [string, string][] };
+async function shape(res: Response): Promise<Shape> {
+  const headers = [...res.headers.entries()].filter(([k]) => k !== 'date').sort(([x], [y]) => x.localeCompare(y));
+  return { status: res.status, body: await res.text(), headers };
+}
+
+describe('liking from a stale list is rejected like a missing diary (US3、FR-005、SC-004)', () => {
+  const likeOf = (c: Awaited<ReturnType<typeof loginAs>>, handle: string, date: string, liked: boolean) =>
+    c.put(`/api/v1/users/${handle}/diaries/${date}/like`, { liked });
+  const likeCount = async () => (await ctx.deps.db.select().from(diaryLikes)).length;
+
+  async function expectRejected(viewer: Awaited<ReturnType<typeof loginAs>>, item: { handle: string; date: string }) {
+    const before = await likeCount();
+    const missing = await shape(await likeOf(viewer, 'nobody', item.date, true));
+    const missingDate = await shape(await likeOf(viewer, item.handle, '2020-01-01', true));
+    for (const liked of [true, false]) {
+      const denied = await shape(await likeOf(viewer, item.handle, item.date, liked));
+      expect(denied.status).toBe(404);
+      expect(denied).toEqual(missing);
+      expect(denied).toEqual(missingDate);
+    }
+    expect(await likeCount()).toBe(before);
+  }
+
+  async function listItem() {
+    const w = await setupList();
+    const page = await listed(w.b, '/api/v1/feed');
+    const first = page.items[0];
+    if (!first) throw new Error('一覧が空です');
+    return { ...w, item: { handle: first.author.handle, date: first.date } };
+  }
+
+  it('after the owner becomes private', async () => {
+    const { a, b, item } = await listItem();
+    expect((await a.patch('/api/v1/me', { visibility: 'private' })).status).toBe(200);
+    await expectRejected(b, item);
+  });
+
+  it('after the viewer unfollows', async () => {
+    const { b, item } = await listItem();
+    expect((await b.delete('/api/v1/users/alice/follow')).status).toBe(204);
+    await expectRejected(b, item);
+  });
+
+  it('after the owner removes the viewer from the followers', async () => {
+    const { a, b, item } = await listItem();
+    expect((await a.delete('/api/v1/me/followers/bobby')).status).toBe(204);
+    await expectRejected(b, item);
+  });
+
+  it('after a block in either direction', async () => {
+    const w = await listItem();
+    await block(ctx, w.alice, w.bobby);
+    await expectRejected(w.b, w.item);
+    await ctx.deps.db.execute(sql`DELETE FROM blocks`);
+    await block(ctx, w.dora, w.alice);
+    await expectRejected(w.d, w.item);
+  });
+
+  it('after the diary is deleted', async () => {
+    const { a, b, item } = await listItem();
+    expect((await a.delete(`/api/v1/me/diaries/${item.date}`)).status).toBe(204);
+    await expectRejected(b, item);
+  });
+
+  it('for a user who never followed, with the same 404', async () => {
+    const { item } = await listItem();
+    const carol = await createUser(ctx, { handle: 'carol' });
+    await expectRejected(await loginAs(ctx, carol), item);
+  });
+
+  it('counts list and view likes together toward the 30 per minute limit (T4)', async () => {
+    const { b } = await setupList();
+    for (let i = 0; i < 30; i += 1) {
+      const res = await likeOf(b, 'alice', DATES[i % 3] ?? DATES[0], i % 2 === 0);
+      expect(res.status).toBe(200);
+    }
+    expect((await likeOf(b, 'alice', DATES[0], true)).status).toBe(429);
+  });
+});
