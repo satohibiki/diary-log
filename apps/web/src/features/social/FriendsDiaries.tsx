@@ -6,8 +6,9 @@ import { DiaryList } from './DiaryList.tsx';
  */
 export function FriendsDiaries({ date }: { date: string }) {
   return (
-    <section className="friends-diaries" aria-labelledby="friends-diaries-heading">
-      <h2 id="friends-diaries-heading">みんなの日記</h2>
+    // aria-labelledby で見出しを参照すると、Firefox の axe がページごと落ちる(Page crashed)ため、名前は aria-label で付ける
+    <section className="friends-diaries" aria-label="みんなの日記">
+      <h2>みんなの日記</h2>
       <DiaryList path={`/feed?date=${date}`} likes linkToView empty="この日のみんなの日記はありません。" />
     </section>
   );
