@@ -118,7 +118,7 @@ description: "フォロー中メンバーの公開日記への「いいね」・
   - 一覧にニックネームとアバターが出て、`isMe` に「(あなた)」。0件で「まだ「いいね」はありません」。読み込みの失敗で「まだ」と出さずエラー(US5-2、US5-3)
   - キーボード(Tab・Enter・Space)で切り替えられる(US1-5)
 - [x] T020 [US1] 新しいファイル `apps/web/src/features/reactions/LikeButton.tsx`・`ReactionsPanel.tsx` を作り(この時点では「いいね」の部分だけ)、`apps/web/src/features/diary/DiaryView.tsx` に置き、`apps/web/src/styles.css` に見た目を加える。T019 を通す
-- [ ] T021 [US1] E2E を新しいファイル `e2e/diary-reactions.spec.ts` に書く: B が A の日記に「いいね」を付け外しし、A の画面で B のニックネームが見える。キーボードだけで操作できる(US1-1〜5)
+- [x] T021 [US1] E2E を新しいファイル `e2e/diary-reactions.spec.ts` に書く: B が A の日記に「いいね」を付け外しし、A の画面で B のニックネームが見える。キーボードだけで操作できる(US1-1〜5)
 
 **Checkpoint**: MVP。「いいね」を付け外しでき、本人と他のフォロワーに見える
 
