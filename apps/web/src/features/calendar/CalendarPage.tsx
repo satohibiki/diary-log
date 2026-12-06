@@ -6,6 +6,7 @@ import { useMe } from '../../components/RequireAuth.tsx';
 import { api } from '../../lib/api-client.ts';
 import { todayLocal } from '../../lib/dates.ts';
 import { useAction } from '../../lib/use-action.ts';
+import { dayState } from './day-state.ts';
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -35,12 +36,15 @@ export function CalendarPage() {
   const month = requested && /^\d{4}-(0[1-9]|1[0-2])$/.test(requested) && requested <= currentMonth ? requested : currentMonth;
   const [dates, setDates] = useState<Set<string> | null>(null);
   const [favoriteDates, setFavoriteDates] = useState<Set<string>>(() => new Set());
+  // 013: 閲覧を許可されたフォロー中の人の日記がある日付(書いた人・件数は持たない)
+  const [followingDates, setFollowingDates] = useState<Set<string>>(() => new Set());
 
   const load = useAction(
     useCallback(async (target: string) => {
       setDates(null);
       const res = await api<CalendarMonth>(`/me/diaries?month=${target}`);
       setFavoriteDates(new Set(res.favoriteDates));
+      setFollowingDates(new Set(res.followingDates));
       setDates(new Set(res.dates));
     }, []),
   );
@@ -93,7 +97,16 @@ export function CalendarPage() {
               <tr key={week.find((d) => d !== null) ?? 'empty'}>
                 {week.map((date, i) => (
                   <td key={date ?? `blank-${String(i)}`}>
-                    {date && <DayCell date={date} today={today} has={dates.has(date)} favorite={favoriteDates.has(date)} handle={me.handle} />}
+                    {date && (
+                      <DayCell
+                        date={date}
+                        today={today}
+                        own={dates.has(date)}
+                        following={followingDates.has(date)}
+                        favorite={favoriteDates.has(date)}
+                        handle={me.handle}
+                      />
+                    )}
                   </td>
                 ))}
               </tr>
@@ -101,36 +114,57 @@ export function CalendarPage() {
           </tbody>
         </table>
       )}
+      {dates && <Legend />}
     </section>
   );
 }
 
-function DayCell({ date, today, has, favorite, handle }: { date: string; today: string; has: boolean; favorite: boolean; handle: string }) {
-  const [, mm, dd] = date.split('-').map(Number);
-  const label = `${String(mm)}月${String(dd)}日`;
-  if (has) {
+/** 色だけに頼らない説明(FR-008)。見本は読み上げず、説明の文字だけを読ませる */
+function Legend() {
+  return (
+    <ul className="calendar-legend">
+      <li>
+        <span className="legend-sample day has-diary" aria-hidden="true" /> 自分の日記がある日
+      </li>
+      <li>
+        <span className="legend-sample day following-only" aria-hidden="true" /> みんなの日記だけがある日
+      </li>
+      <li>• みんなの日記もある</li>
+      <li>★ お気に入り</li>
+    </ul>
+  );
+}
+
+/** 見た目・読み上げ・リンク先は dayState が決める。ここは描画だけを行う */
+function DayCell(props: { date: string; today: string; own: boolean; following: boolean; favorite: boolean; handle: string }) {
+  const state = dayState(props);
+  const dd = Number(props.date.split('-')[2]);
+  // 色に頼らず記号で示し、読み上げは aria-label が伝える(FR-006、FR-008)
+  const marks = (
+    <>
+      {dd}
+      {state.kind !== 'future' && props.own && props.favorite && (
+        <span className="day__star" aria-hidden="true">
+          ★
+        </span>
+      )}
+      {(state.kind === 'own-and-following' || state.kind === 'following') && (
+        <span className="day__following" aria-hidden="true">
+          •
+        </span>
+      )}
+    </>
+  );
+  if (state.to === null) {
     return (
-      <Link
-        className={favorite ? 'day has-diary favorite' : 'day has-diary'}
-        to={`/users/${handle}/diaries/${date}`}
-        aria-label={favorite ? `${label} 絵日記あり お気に入り` : `${label} 絵日記あり`}
-      >
-        {dd}
-        {/* 色に頼らず記号で示し、読み上げは aria-label が伝える(FR-006) */}
-        {favorite && <span className="day__star" aria-hidden="true">★</span>}
-      </Link>
-    );
-  }
-  if (date > today) {
-    return (
-      <span className="day future" aria-label={label}>
-        {dd}
+      <span className={state.className} aria-label={state.label}>
+        {marks}
       </span>
     );
   }
   return (
-    <Link className="day" to={`/diaries/new?date=${date}`} aria-label={`${label} 絵日記を書く`}>
-      {dd}
+    <Link className={state.className} to={state.to} aria-label={state.label}>
+      {marks}
     </Link>
   );
 }

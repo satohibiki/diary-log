@@ -385,13 +385,13 @@ describe('DiaryEditor on 2026-11-22', () => {
 });
 
 describe('DiaryView', () => {
-  function renderView() {
+  function renderView(handle = 'alice') {
     return renderRoutes(
       [
         { path: '/users/:handle/diaries/:date', element: <DiaryView /> },
         { path: '/calendar', element: <p>カレンダー画面</p> },
       ],
-      ['/users/alice/diaries/2026-11-01'],
+      [`/users/${handle}/diaries/2026-11-01`],
     );
   }
 
@@ -416,9 +416,10 @@ describe('DiaryView', () => {
     expect(calls.some((c) => c.init?.method === 'DELETE')).toBe(true);
   });
 
+  // 013 FR-011: 本人の画面で自分の日記がない過去の日付は「この日の日記を書く」になるため、見えない日記の例は他人の画面にする
   it('shows the not-found message for diaries it cannot see', async () => {
-    mockFetch({ '/api/v1/users/alice/diaries/2026-11-01': { status: 404, body: { type: 'not-found', title: '見つかりません', status: 404 } } });
-    renderView();
+    mockFetch({ '/api/v1/users/bobby/diaries/2026-11-01': { status: 404, body: { type: 'not-found', title: '見つかりません', status: 404 } } });
+    renderView('bobby');
     expect((await screen.findByRole('alert')).textContent).toContain('見つかりません');
   });
 });

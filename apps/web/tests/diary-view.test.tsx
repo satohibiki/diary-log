@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Diary } from '@diary/shared';
 import { DiaryCard, DiaryView } from '../src/features/diary/DiaryView.tsx';
+import { NETWORK_ERROR_TITLE } from '../src/lib/api-client.ts';
 import { me, mockFetch, renderRoutes } from './helpers.ts';
 
 vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
@@ -108,7 +109,10 @@ describe('DiaryView share button', () => {
   }
 
   it('shows "共有する" next to edit and delete on your own diary and opens the share dialog', async () => {
-    mockFetch({ '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: diary } });
+    mockFetch({
+      '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: diary },
+      '/api/v1/feed?date=2026-11-08': { status: 200, body: { items: [], nextCursor: null } },
+    });
     renderView('alice');
     const share = await screen.findByRole('button', { name: '共有する' });
     const actions = share.closest('.diary-actions');
@@ -130,7 +134,10 @@ describe('DiaryView share button', () => {
   // 008 US4: 画像のない日記も、自分の日記なら共有できる(FR-018)
   it.each(['text', 'line'] as const)('shows "共有する" on your own %s diary', async (style) => {
     const own: Diary = { ...diary, style, weather: 'cloudy', imageUrl: null };
-    mockFetch({ '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: own } });
+    mockFetch({
+      '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: own },
+      '/api/v1/feed?date=2026-11-08': { status: 200, body: { items: [], nextCursor: null } },
+    });
     renderView('alice');
     await userEvent.click(await screen.findByRole('button', { name: '共有する' }));
     expect(screen.getByRole('dialog', { name: '絵日記を共有する' })).toBeTruthy();
@@ -146,6 +153,7 @@ describe('DiaryView favorite', () => {
   it('shows the toggle on your own diary, and the star appears after a successful press', async () => {
     mockFetch({
       '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: diary },
+      '/api/v1/feed?date=2026-11-08': { status: 200, body: { items: [], nextCursor: null } },
       'PUT /api/v1/me/diaries/2026-11-08/favorite': { status: 200, body: { favorite: true } },
     });
     renderView('alice');
@@ -168,7 +176,10 @@ describe('DiaryView favorite', () => {
 
   it('shows the follower notice on your own diary only while public (US1-8)', async () => {
     const note = '公開中は、承認済みのフォロワーにもお気に入りの星マークが表示されます。';
-    mockFetch({ '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: diary } });
+    mockFetch({
+      '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: diary },
+      '/api/v1/feed?date=2026-11-08': { status: 200, body: { items: [], nextCursor: null } },
+    });
     const { unmount } = renderView('alice');
     await screen.findByRole('button', { name: 'お気に入り' });
     expect(screen.queryByText(note)).toBeNull();
@@ -182,5 +193,144 @@ describe('DiaryView favorite', () => {
     } finally {
       me.visibility = original;
     }
+  });
+});
+
+// 013: 日付の画面(自分の日記の閲覧画面)の「みんなの日記」
+describe('DiaryView friends diaries (013)', () => {
+  const DAY = '2026-11-05';
+  const friend = { handle: 'carol', nickname: 'きゃろる', hasAvatar: false };
+  const listedDiary = (body: string, handle = 'carol', nickname = 'きゃろる') => ({
+    ...diary,
+    date: DAY,
+    body,
+    author: { ...friend, handle, nickname },
+    imageUrl: `/img/${handle}`,
+    liked: false,
+    canLike: true,
+  });
+  const notFound = { status: 404, body: { type: 'not-found', title: '見つかりません', status: 404 } };
+  const own: Diary = { ...diary, date: DAY, body: 'じぶんの日記' };
+
+  function renderDay(handle = 'alice', date = DAY) {
+    return renderRoutes([{ path: '/users/:handle/diaries/:date', element: <DiaryView /> }], [`/users/${handle}/diaries/${date}`]);
+  }
+
+  it('shows the section after your own diary with each friend’s diary, like button and link (US1-1、US1-2、US1-3)', async () => {
+    const calls = mockFetch({
+      [`/api/v1/users/alice/diaries/${DAY}`]: { status: 200, body: own },
+      [`/api/v1/feed?date=${DAY}`]: {
+        status: 200,
+        body: { items: [listedDiary('きゃろるの日記'), listedDiary('あんの日記', 'ann', 'あん')], nextCursor: null },
+      },
+    });
+    renderDay();
+    const heading = await screen.findByRole('heading', { level: 2, name: 'みんなの日記' });
+    expect(calls.some((c) => c.url === `/api/v1/feed?date=${DAY}`)).toBe(true);
+    // 自分の日記の後ろに置く
+    const ownText = screen.getByText('じぶんの日記');
+    expect(ownText.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const section = heading.closest('section') as HTMLElement;
+    expect(await within(section).findByText('きゃろるの日記')).toBeTruthy();
+    expect(within(section).getByText('あんの日記')).toBeTruthy();
+    expect(within(section).getAllByText('きゃろる')).not.toHaveLength(0);
+    expect(within(section).getByRole('button', { name: /^いいね\(きゃろるさんの/ })).toBeTruthy();
+    const open = within(section).getByRole('link', { name: /^この日記を開く\(きゃろるさんの/ });
+    expect(open.getAttribute('href')).toBe(`/users/carol/diaries/${DAY}`);
+  });
+
+  it('says there are none when the list is empty (US1-4、FR-016)', async () => {
+    mockFetch({
+      [`/api/v1/users/alice/diaries/${DAY}`]: { status: 200, body: own },
+      [`/api/v1/feed?date=${DAY}`]: { status: 200, body: { items: [], nextCursor: null } },
+    });
+    renderDay();
+    expect(await screen.findByText('この日のみんなの日記はありません。')).toBeTruthy();
+  });
+
+  it('offers to write instead of an error when your own diary is missing on a past date (US1-5、US1-6、FR-011)', async () => {
+    mockFetch({
+      [`/api/v1/users/alice/diaries/${DAY}`]: notFound,
+      [`/api/v1/feed?date=${DAY}`]: { status: 200, body: { items: [listedDiary('きゃろるの日記')], nextCursor: null } },
+    });
+    renderDay();
+    const write = await screen.findByRole('link', { name: 'この日の日記を書く' });
+    expect(write.getAttribute('href')).toBe(`/diaries/new?date=${DAY}`);
+    expect(await screen.findByText('きゃろるの日記')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: '共有する' })).toBeNull();
+  });
+
+  it('keeps the error and does not offer to write on a future date', async () => {
+    const future = '2099-01-01';
+    mockFetch({
+      [`/api/v1/users/alice/diaries/${future}`]: notFound,
+      [`/api/v1/feed?date=${future}`]: { status: 200, body: { items: [], nextCursor: null } },
+    });
+    renderDay('alice', future);
+    expect((await screen.findByRole('alert')).textContent).toBe('見つかりません');
+    expect(screen.queryByRole('link', { name: 'この日の日記を書く' })).toBeNull();
+  });
+
+  it('shows the error and not the write link when your own diary fails with 500 (threat T10)', async () => {
+    mockFetch({
+      [`/api/v1/users/alice/diaries/${DAY}`]: { status: 500, body: { type: 'internal', title: '内部エラー', status: 500 } },
+      [`/api/v1/feed?date=${DAY}`]: { status: 200, body: { items: [], nextCursor: null } },
+    });
+    renderDay();
+    expect((await screen.findByRole('alert')).textContent).toBe('内部エラー');
+    expect(screen.queryByRole('link', { name: 'この日の日記を書く' })).toBeNull();
+  });
+
+  it('keeps the plain error on another user’s page when the diary is missing', async () => {
+    mockFetch({ [`/api/v1/users/bobby/diaries/${DAY}`]: notFound });
+    renderDay('bobby');
+    expect((await screen.findByRole('alert')).textContent).toBe('見つかりません');
+    expect(screen.queryByRole('link', { name: 'この日の日記を書く' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'みんなの日記' })).toBeNull();
+  });
+
+  // US3-5、FR-005、脅威 T3: フォロワー(H)が本人(B)の画面を開いても、本人のフォロー先は出ず、要求も送らない
+  it('shows no section and sends no feed request on another user’s page', async () => {
+    const other: Diary = { ...diary, date: DAY, author: { handle: 'bobby', nickname: 'ぼび', hasAvatar: false } };
+    const calls = mockFetch({ [`/api/v1/users/bobby/diaries/${DAY}`]: { status: 200, body: other } });
+    renderDay('bobby');
+    expect(await screen.findByLabelText('文章')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'みんなの日記' })).toBeNull();
+    expect(calls.some((c) => c.url.includes('/feed'))).toBe(false);
+  });
+
+  // US4-1、US4-3、FR-016、FR-017: 「みんなの日記」だけが失敗しても、自分の日記は表示したまま、欄にエラーを出す
+  it.each([
+    ['500', { status: 500, body: { type: 'internal', title: 'サーバーでエラーが発生しました', status: 500 } }, 'サーバーでエラーが発生しました'],
+    ['offline', undefined, NETWORK_ERROR_TITLE],
+  ])('keeps your diary and shows the error in the section when only the list fails (%s)', async (_name, feedReply, message) => {
+    mockFetch({
+      [`/api/v1/users/alice/diaries/${DAY}`]: { status: 200, body: own },
+      ...(feedReply ? { [`/api/v1/feed?date=${DAY}`]: feedReply } : {}),
+    });
+    renderDay();
+    const heading = await screen.findByRole('heading', { level: 2, name: 'みんなの日記' });
+    const section = heading.closest('section') as HTMLElement;
+    expect((await within(section).findByRole('alert')).textContent).toBe(message);
+    expect(screen.getByText('じぶんの日記')).toBeTruthy();
+    expect(screen.queryByText('この日のみんなの日記はありません。')).toBeNull();
+  });
+
+  // レビュー必須1: 同じルートで handle・date が変わっても、前の画面の日記を自分の日記の位置に残さない
+  it('does not keep a friend’s diary in your own diary slot after navigating back to your missing date', async () => {
+    const friendDiary: Diary = { ...diary, date: DAY, body: 'ともだちの日記', author: { handle: 'carol', nickname: 'きゃろる', hasAvatar: false } };
+    mockFetch({
+      [`/api/v1/users/alice/diaries/${DAY}`]: notFound,
+      [`/api/v1/users/carol/diaries/${DAY}`]: { status: 200, body: friendDiary },
+      [`/api/v1/feed?date=${DAY}`]: { status: 200, body: { items: [], nextCursor: null } },
+    });
+    const { router } = renderDay();
+    expect(await screen.findByRole('link', { name: 'この日の日記を書く' })).toBeTruthy();
+    await router.navigate(`/users/carol/diaries/${DAY}`);
+    expect(await screen.findByText('ともだちの日記')).toBeTruthy();
+    await router.navigate(-1);
+    expect(await screen.findByRole('link', { name: 'この日の日記を書く' })).toBeTruthy();
+    expect(screen.queryByText('ともだちの日記')).toBeNull();
   });
 });

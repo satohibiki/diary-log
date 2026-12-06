@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import type { Diary } from '@diary/shared';
+import { diaryDateSchema, type Diary } from '@diary/shared';
 import { DiaryPage } from '../../components/DiaryPage.tsx';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { useMe } from '../../components/RequireAuth.tsx';
-import { api } from '../../lib/api-client.ts';
-import { formatDiaryDay, formatJapaneseDate } from '../../lib/dates.ts';
+import { api, ApiError } from '../../lib/api-client.ts';
+import { formatDiaryDay, formatJapaneseDate, todayLocal } from '../../lib/dates.ts';
 import { useAction } from '../../lib/use-action.ts';
+import { FriendsDiaries } from '../social/FriendsDiaries.tsx';
 import { ReactionsPanel } from '../reactions/ReactionsPanel.tsx';
 import { ShareDialog } from '../share/ShareDialog.tsx';
 import { FavoriteStar } from './FavoriteStar.tsx';
@@ -58,6 +59,9 @@ export function DiaryView() {
 
   const load = useAction(
     useCallback(async () => {
+      // 同じルートで handle・date が変わったとき、前の画面の日記を残さない(013 FR-011)
+      setDiary(null);
+      setSharing(false);
       setDiary(await api<Diary>(`/users/${handle}/diaries/${date}`));
     }, [handle, date]),
   );
@@ -72,9 +76,22 @@ export function DiaryView() {
     await navigate('/calendar', { replace: true });
   });
 
+  // 013: 日付の画面。URL の :handle が本人のときだけ「みんなの日記」を出す(FR-005)。
+  // 自分の日記がない(404)今日以前の日付では、エラーの代わりに「この日の日記を書く」を示す(FR-011)
+  const isSelf = handle === me.handle;
+  const validDate = diaryDateSchema.safeParse(date).success;
+  const canWrite =
+    isSelf && validDate && date <= todayLocal() && load.error instanceof ApiError && load.error.status === 404;
+
   return (
     <>
-      <ErrorMessage error={load.error} />
+      {canWrite ? (
+        <p>
+          <Link to={`/diaries/new?date=${date}`}>この日の日記を書く</Link>
+        </p>
+      ) : (
+        <ErrorMessage error={load.error} />
+      )}
       {diary && <DiaryCard diary={diary} />}
       {diary?.author.handle === me.handle && (
         <FavoriteToggle
@@ -116,6 +133,7 @@ export function DiaryView() {
       <ErrorMessage error={remove.error} />
       {/* 011: 日記の読み込みに成功したときだけ、「いいね」・コメントの欄を出す(FR-006) */}
       {diary && <ReactionsPanel handle={handle} date={date} isOwner={diary.author.handle === me.handle} />}
+      {isSelf && validDate && <FriendsDiaries date={date} />}
     </>
   );
 }
