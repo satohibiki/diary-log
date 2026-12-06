@@ -143,22 +143,23 @@ test.describe('keyboard, layout and accessibility', () => {
     }
   });
 
-  test('has no serious violations and no horizontal scroll at 360px, with picture, text and line diaries (FR-011、FR-012、SC-006)', async ({ browser, context, page }) => {
-    const viewport = { width: 360, height: 740 };
-    const w = await world(browser, context, page, { style: 'line', body: `いちぎょう ${'ながい'.repeat(10)}` }, viewport);
-    try {
-      await seedDiary(w.owner, '2026-11-23', { body: 'えにっきの にっき', weather: 'cloudy' });
-      await seedStyledDiary(w.owner, '2026-11-22', { style: 'text', body: 'てきすとの にっき', weather: 'rainy' });
-      for (const path of ['/feed', `/users/${w.owner.handle}`]) {
-        await w.followerPage.goto(path);
-        await expect(listLike(w.followerPage, w.owner).first()).toBeVisible();
-        const results = await new AxeBuilder({ page: w.followerPage }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
-        const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
-        expect(serious.map((v) => `${v.id}: ${v.help} ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([]);
-        expect(await w.followerPage.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-      }
-    } finally {
-      await w.close();
+  test('has no serious violations and no horizontal scroll at 360px, with picture, text and line diaries (FR-011、FR-012、SC-006)', async ({ context, page }) => {
+    // Firefox は、別のコンテキストの画面を axe で調べると異常終了するため、フォロワーを既定の画面にする
+    await page.setViewportSize({ width: 360, height: 740 });
+    const owner = await seedUser(uniqueHandle('own'), 'public');
+    const follower = await seedUser(uniqueHandle('fol'), 'private');
+    await seedFollow(follower, owner);
+    await seedStyledDiary(owner, DATE, { style: 'line', body: `いちぎょう ${'ながい'.repeat(10)}` });
+    await seedStyledDiary(owner, '2026-11-22', { style: 'text', body: 'てきすとの にっき', weather: 'rainy' });
+    await seedDiary(owner, '2026-11-23', { body: 'えにっきの にっき', weather: 'cloudy' });
+    await signInAs(context, follower);
+    for (const path of ['/feed', `/users/${owner.handle}`]) {
+      await page.goto(path);
+      await expect(listLike(page, owner)).toHaveCount(3);
+      const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+      expect(serious.map((v) => `${v.id}: ${v.help} ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     }
   });
 });

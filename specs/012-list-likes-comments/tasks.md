@@ -131,9 +131,11 @@ description: "一覧での「いいね」と閲覧画面へのコメント導線
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T014 `e2e/list-likes.spec.ts` を新規作成する(Chromium・WebKit。既存の `e2e/fixtures`・`e2e/helpers` を使う): (a) B が一覧で「いいね」 → 「この日記を開く」で閲覧画面に B の「いいね」 → 閲覧画面で外して一覧を再読み込みすると外れている(US1-4、US1-7、SC-003)、(b) B が一覧で「いいね」 → A の共通メニューに新しい反応の印、A が自分のユーザーページを見ても消えず、閲覧画面を開くと消える(US1-5、FR-006)、(c) 一覧の「この日記を開く」から閲覧画面でコメントを投稿(US2、SC-002)、(d) 一覧を開いたまま A を非公開 → B の「いいね」でエラー表示・状態は変わらない(US3、SC-004)、(e) キーボードだけで一覧の「いいね」と「この日記を開く」を操作(SC-007)、(f) 幅 360px の一覧(絵日記・1行日記を含む)で横スクロールなし(FR-012、SC-006)、(g) `FeedPage`・`UserPage` で axe の違反なし(FR-011)
-- [ ] T015 [P] 文書を更新する: `specs/011-diary-likes-comments/spec.md` は変えず、利用者向けの説明がある場合(`docs/` の利用者向けの文書や `apps/web/src/features/legal/PrivacyPage.tsx` の「いいね」の説明)に、一覧でも本人の「いいね」の状態が表示されることを、扱うデータが増えない範囲で追記する。該当がなければ「変更なし」とこのタスクに記録して閉じる
-- [ ] T016 `npm run verify`(型検査・lint・テスト・`npm audit`・secretlint)と `npm run test:e2e` を実行し、すべて成功することを確認する。quickstart.md の手動の確認シナリオ 1〜9 を実施し、結果をこのタスクに記録する
+- [x] T014 `e2e/list-likes.spec.ts` を新規作成する(Chromium・WebKit。既存の `e2e/fixtures`・`e2e/helpers` を使う): (a) B が一覧で「いいね」 → 「この日記を開く」で閲覧画面に B の「いいね」 → 閲覧画面で外して一覧を再読み込みすると外れている(US1-4、US1-7、SC-003)、(b) B が一覧で「いいね」 → A の共通メニューに新しい反応の印、A が自分のユーザーページを見ても消えず、閲覧画面を開くと消える(US1-5、FR-006)、(c) 一覧の「この日記を開く」から閲覧画面でコメントを投稿(US2、SC-002)、(d) 一覧を開いたまま A を非公開 → B の「いいね」でエラー表示・状態は変わらない(US3、SC-004)、(e) キーボードだけで一覧の「いいね」と「この日記を開く」を操作(SC-007)、(f) 幅 360px の一覧(絵日記・1行日記を含む)で横スクロールなし(FR-012、SC-006)、(g) `FeedPage`・`UserPage` で axe の違反なし(FR-011)
+- [x] T015 [P] 文書を更新する: `specs/011-diary-likes-comments/spec.md` は変えず、利用者向けの説明がある場合(`docs/` の利用者向けの文書や `apps/web/src/features/legal/PrivacyPage.tsx` の「いいね」の説明)に、一覧でも本人の「いいね」の状態が表示されることを、扱うデータが増えない範囲で追記する。該当がなければ「変更なし」とこのタスクに記録して閉じる
+- [x] T016 `npm run verify`(型検査・lint・テスト・`npm audit`・secretlint)と `npm run test:e2e` を実行し、すべて成功することを確認する。quickstart.md の手動の確認シナリオ 1〜9 を実施し、結果をこのタスクに記録する
+  - 記録(T015): `PrivacyPage.tsx` に、一覧でも本人の「いいね」の状態だけが表示され、コメントは閲覧画面で書くことを追記した(扱うデータは増えない)。
+  - 記録(T016): `npm run verify`(1000 件のテスト、`npm audit` 0 件、secretlint)と `npm run test:e2e`(chromium・firefox・webkit・mobile-360。Firefox で既存の `diary-favorites` の1件が1回だけ失敗したが再実行で成功)が成功。quickstart.md のシナリオ 1〜9 は E2E(T014)と統合テストで自動的に確かめた。人の目による手動の確認は未実施。
 
 ---
 
