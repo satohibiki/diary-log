@@ -71,3 +71,113 @@ test.describe('US1: likes', () => {
     }
   });
 });
+
+const NOTICE_FOLLOWER = 'コメントは、日記を書いた人と、その人の他のフォロワーにも表示されます。';
+
+/** 本人 A と B のほかに、承認済みのフォロワー F の画面も開く */
+async function withThirdFollower(browser: Browser, w: World) {
+  const third = await seedUser(uniqueHandle('thr'), 'private');
+  await seedFollow(third, w.owner);
+  const thirdContext = await browser.newContext({ ignoreHTTPSErrors: true });
+  await signInAs(thirdContext, third);
+  return { third, thirdPage: await thirdContext.newPage(), close: () => thirdContext.close() };
+}
+
+test.describe('US2: comments', () => {
+  test('a follower comments, the owner and another follower see it, and the owner replies in order', async ({ browser, context, page }) => {
+    const w = await world(browser, context, page);
+    const t = await withThirdFollower(browser, w);
+    try {
+      await w.followerPage.goto(viewPath(w.owner));
+      await expect(w.followerPage.getByText('まだコメントはありません')).toBeVisible();
+      await expect(w.followerPage.getByText(NOTICE_FOLLOWER)).toBeVisible();
+      await w.followerPage.getByLabel('コメントを書く').fill('すてきな にっきですね');
+      await expect(w.followerPage.getByText('あと 189 文字')).toBeVisible();
+      await w.followerPage.getByRole('button', { name: '投稿する' }).click();
+      const comments = w.followerPage.getByRole('list', { name: 'コメント一覧' });
+      await expect(comments).toContainText('すてきな にっきですね');
+      await expect(comments).toContainText(`${w.follower.handle}(あなた)`);
+      await expect(w.followerPage.getByLabel('コメントを書く')).toHaveValue('');
+
+      // 本人の画面: コメントが見え、「いいね」のボタンはなく、返信できる
+      await w.ownerPage.goto(viewPath(w.owner));
+      await expect(w.ownerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('すてきな にっきですね');
+      await expect(w.ownerPage.getByRole('button', { name: 'いいね', exact: true })).toHaveCount(0);
+      await expect(w.ownerPage.getByText('コメントは、あなたのフォロワーにも表示されます。')).toBeVisible();
+      await w.ownerPage.getByLabel('コメントを書く').fill('ありがとう');
+      await w.ownerPage.getByRole('button', { name: '投稿する' }).click();
+      const ownerItems = w.ownerPage.getByRole('list', { name: 'コメント一覧' }).getByRole('listitem');
+      await expect(ownerItems).toHaveCount(2);
+      await expect(ownerItems.nth(0)).toContainText('すてきな にっきですね');
+      await expect(ownerItems.nth(1)).toContainText('ありがとう');
+
+      // 別のフォロワーにも投稿順に見える
+      await t.thirdPage.goto(viewPath(w.owner));
+      const items = t.thirdPage.getByRole('list', { name: 'コメント一覧' }).getByRole('listitem');
+      await expect(items).toHaveCount(2);
+      await expect(items.nth(0)).toContainText('すてきな にっきですね');
+      await expect(items.nth(1)).toContainText('ありがとう');
+    } finally {
+      await t.close();
+      await w.close();
+    }
+  });
+
+  test('shows markup as text and never runs it (US2-5)', async ({ browser, context, page }) => {
+    const w = await world(browser, context, page);
+    try {
+      await w.followerPage.goto(viewPath(w.owner));
+      const markup = '<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script>';
+      await w.followerPage.getByLabel('コメントを書く').fill(markup);
+      await w.followerPage.getByRole('button', { name: '投稿する' }).click();
+      await expect(w.followerPage.getByRole('list', { name: 'コメント一覧' })).toContainText(markup);
+      await w.ownerPage.goto(viewPath(w.owner));
+      await expect(w.ownerPage.getByRole('list', { name: 'コメント一覧' })).toContainText(markup);
+      for (const p of [w.followerPage, w.ownerPage]) {
+        expect(await p.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
+        await expect(p.locator('.comment-list img, .comment-list script')).toHaveCount(0);
+      }
+    } finally {
+      await w.close();
+    }
+  });
+
+  test('can be written and posted with the keyboard only (US2-7)', async ({ browser, context, page }) => {
+    const w = await world(browser, context, page);
+    try {
+      await w.followerPage.goto(viewPath(w.owner));
+      await expect(w.followerPage.getByText('みんなに みせる にっき')).toBeVisible();
+      await tabTo(w.followerPage, 'コメントを書く', 'textbox');
+      await w.followerPage.keyboard.type('きーぼーど だけで かいた');
+      await tabTo(w.followerPage, '投稿する', 'button');
+      await w.followerPage.keyboard.press('Enter');
+      await expect(w.followerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('きーぼーど だけで かいた');
+    } finally {
+      await w.close();
+    }
+  });
+
+  test('asks before leaving while a comment is being written, and keeps the text when cancelled (M2)', async ({ browser, context, page }) => {
+    const w = await world(browser, context, page);
+    try {
+      await w.followerPage.goto(viewPath(w.owner));
+      await w.followerPage.getByLabel('コメントを書く').fill('かきかけの こめんと');
+      const messages: string[] = [];
+      w.followerPage.once('dialog', (dialog) => {
+        messages.push(dialog.message());
+        void dialog.dismiss();
+      });
+      await w.followerPage.getByRole('link', { name: 'カレンダー' }).click();
+      await expect.poll(() => messages.length).toBe(1);
+      expect(messages[0]).toContain('入力中のコメント');
+      await expect(w.followerPage).toHaveURL(viewPath(w.owner));
+      await expect(w.followerPage.getByLabel('コメントを書く')).toHaveValue('かきかけの こめんと');
+      // 空にすれば確認なしで移動できる
+      await w.followerPage.getByLabel('コメントを書く').fill('');
+      await w.followerPage.getByRole('link', { name: 'カレンダー' }).click();
+      await expect(w.followerPage).toHaveURL(/\/calendar$/);
+    } finally {
+      await w.close();
+    }
+  });
+});

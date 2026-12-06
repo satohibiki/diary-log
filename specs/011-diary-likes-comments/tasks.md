@@ -153,7 +153,7 @@ description: "フォロー中メンバーの公開日記への「いいね」・
   - `nextCursor` があれば「もっと見る」で続きを読む。0件で「まだコメントはありません」
   - キーボードだけで入力・投稿できる(US2-7)
 - [x] T025 [US2] 新しいファイル `apps/web/src/features/reactions/CommentSection.tsx` を作り、`ReactionsPanel.tsx` に置き、`apps/web/src/styles.css` に `pre-wrap`・`overflow-wrap: anywhere` などを加える。T024 を通す
-- [ ] T026 [US2] `e2e/diary-reactions.spec.ts` に追加: B がコメントを投稿し A と F に見える、A が返信し投稿順に並ぶ、A の画面に「いいね」のボタンがない、`<script>` が実行されない、注意書きがある(US2-1、2、5、8、9、10)
+- [x] T026 [US2] `e2e/diary-reactions.spec.ts` に追加: B がコメントを投稿し A と F に見える、A が返信し投稿順に並ぶ、A の画面に「いいね」のボタンがない、`<script>` が実行されない、注意書きがある(US2-1、2、5、8、9、10)
 
 **Checkpoint**: 「いいね」とコメントの両方ができる
 
