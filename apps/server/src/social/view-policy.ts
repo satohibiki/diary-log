@@ -53,7 +53,7 @@ export async function canViewDiaries(db: Db, viewerId: string | null, ownerId: s
  * viewerId とどちらかの向きにブロックがある利用者の ID(自分がブロックした相手と、自分をブロックした相手)。
  * 第三者の日記の上で、ブロックの関係にある利用者どうしの反応を隠すために使う(011 FR-008c)
  */
-export async function blockedUserIds(db: Db, viewerId: string): Promise<Set<string>> {
+export async function blockedUserIds(db: Pick<Db, 'select'>, viewerId: string): Promise<Set<string>> {
   const rows = await db
     .select({ blockerId: blocks.blockerId, blockedId: blocks.blockedId })
     .from(blocks)

@@ -14,6 +14,7 @@ import {
 import type { ApiApp, AppDeps } from '../app.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { aad } from '../platform/crypto.ts';
+import type { Db } from '../platform/db/client.ts';
 import { isForeignKeyViolation } from '../platform/db/errors.ts';
 import type { UserRow } from '../profile/account.ts';
 import {
@@ -31,7 +32,7 @@ import {
 } from './repository.ts';
 import { errors } from '../platform/errors.ts';
 import { uuidSchema } from '../platform/validation.ts';
-import { resolveViewableDiary } from '../social/view-policy.ts';
+import { blockedUserIds, resolveViewableDiary } from '../social/view-policy.ts';
 
 /** 回数制限の値(research.md §10)。拒否された要求も数える */
 const LIKE_LIMIT = { name: 'like-toggle', limit: 30, windowSeconds: 60 } as const;
@@ -61,6 +62,13 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
   /** 閲覧できる日記を解決する。ここを通らない反応の処理はない */
   const viewable = (c: { get: (key: 'session') => { userId: string }; req: { param: (name: string) => string } }) =>
     resolveViewableDiary(deps, c.get('session').userId, c.req.param('handle'), c.req.param('date'));
+
+  /**
+   * 閲覧者から見えない書き手の集合(FR-008c、ADR-0013 決定6)。日記の本人には常にすべて見せるため空。
+   * 本人でない閲覧者には、どちらかの向きにブロックがある利用者の反応を除く。除いたことは応答のどこにも示さない
+   */
+  const hiddenWriters = (viewerId: string, owner: UserRow, db: Pick<Db, 'select'> = deps.db): Promise<ReadonlySet<string>> =>
+    owner.id === viewerId ? Promise.resolve(new Set<string>()) : blockedUserIds(db, viewerId);
 
   /** 判定の後に日記が削除されていた場合(外部キー違反)は、存在しない日記と同じ 404 にする(research.md §3) */
   const guardDeleted = async <T>(work: () => Promise<T>): Promise<T> => {
@@ -95,8 +103,10 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
     const items = await deps.db.transaction(
       async (tx) => {
         const found = await listLikes(deps, row.id, tx);
-        const writers = await usersByIds(deps, found.map((f) => f.stored.userId), tx);
-        return { found, writers };
+        const hidden = await hiddenWriters(userId, owner, tx);
+        const visible = found.filter((f) => !hidden.has(f.stored.userId));
+        const writers = await usersByIds(deps, visible.map((f) => f.stored.userId), tx);
+        return { found: visible, writers };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
@@ -153,7 +163,8 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
       async (tx) => {
         const rows = await listComments(deps, row.id, cursor, limit, tx);
         if (rows === undefined) return undefined;
-        const writers = await usersByIds(deps, rows.map((r) => r.stored.authorId), tx);
+        const hidden = await hiddenWriters(userId, owner, tx);
+        const writers = await usersByIds(deps, rows.filter((r) => !hidden.has(r.stored.authorId)).map((r) => r.stored.authorId), tx);
         return { rows, writers };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
@@ -163,6 +174,7 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
     const page = found.rows.slice(0, limit);
     const last = page.at(-1);
     const result: CommentPage = {
+      // 見えない書き手(ブロックの関係)の項目は、writers に含まれないため除かれる
       items: page.flatMap(({ row: comment, stored }) => {
         const writer = found.writers.get(stored.authorId);
         return writer ? [commentOf(owner, row.diaryDate, userId, comment, stored, writer)] : [];
@@ -210,10 +222,13 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
 
   /** 反応の書き手のプロフィール画像。書き手にアバターがない場合も、反応が見つからない場合も同じ 404 */
   api.get(`${base}/reactions/:reactionId/avatar`, full, async (c) => {
-    const { row } = await viewable(c);
+    const { userId } = c.get('session');
+    const { owner, row } = await viewable(c);
     const reactionId = uuidSchema.safeParse(c.req.param('reactionId'));
     if (!reactionId.success) throw errors.notFound();
     const writerId = await findReactionWriter(deps, row.id, reactionId.data);
+    // ブロックの関係にある書き手のアバターも、存在しない反応と同じ 404(FR-008c)
+    if (writerId !== undefined && (await hiddenWriters(userId, owner)).has(writerId)) throw errors.notFound();
     const writer = writerId === undefined ? undefined : (await usersByIds(deps, [writerId])).get(writerId);
     if (!writer?.avatarEnc) throw errors.notFound();
     const image = deps.cipher.decrypt(writer.avatarEnc, writer.keyVersion, aad('user.avatar', writer.id));

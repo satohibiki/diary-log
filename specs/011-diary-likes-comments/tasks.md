@@ -188,13 +188,13 @@ description: "フォロー中メンバーの公開日記への「いいね」・
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T032 [US5] ブロックの関係の結合テストを新しいファイル `apps/server/tests/integration/reactions-blocks.test.ts` に書き、失敗を確かめる(research.md §8、plan.md T14、SC-013)。
+- [x] T032 [US5] ブロックの関係の結合テストを新しいファイル `apps/server/tests/integration/reactions-blocks.test.ts` に書き、失敗を確かめる(research.md §8、plan.md T14、SC-013)。
   - B と F が A の日記に「いいね」・コメント。A の `GET …/likes`・`…/comments` に両方がある(US5-1)。F に B の反応が見える(US5-5)
   - F が B をブロック、および B が F をブロックの両方向で: F の `GET …/likes`・`…/comments` に B の項目がない、B の反応のアバターの URL が F には 404、B からも F の反応が見えない。A には両方が見える(US5-6)
   - ブロックの解除の後は再び見える
   - コメントのページ分けで、除かれた項目があっても `nextCursor` で最後まで辿れる
   - 応答に「隠した」ことを示す項目・件数がない
-- [ ] T033 [US5] `apps/server/src/reactions/routes.ts` の `likes`・`comments`・`avatar` に、閲覧者が本人でないときの `blockedUserIds` による除外を加える。T032 を通す
+- [x] T033 [US5] `apps/server/src/reactions/routes.ts` の `likes`・`comments`・`avatar` に、閲覧者が本人でないときの `blockedUserIds` による除外を加える。T032 を通す
 - [ ] T034 [P] [US5] `apps/web/tests/reactions-panel.test.tsx` に追加し、失敗を確かめる: 本人の画面で「いいね」とコメントの両方が出る、どちらかの読み込みの失敗で「反応を読み込めませんでした」と再読み込みが出て「まだ」と出ない(US5-1〜3)。ハンドル・メールアドレスが画面にない(US5-4)
 - [ ] T035 [US5] `ReactionsPanel.tsx` の読み込みの失敗と再読み込みを仕上げる。T034 を通す
 - [ ] T036 [US5] `e2e/diary-reactions.spec.ts` に追加: F が B をブロックすると F の画面から B の反応が消え、A には残る(US5-6)
