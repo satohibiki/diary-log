@@ -241,7 +241,7 @@ rclone lsl r2:diary-log-backups                          # その日のバック
 rclone lsf r2:diary-log-backups                       # 最新のバックアップの名前を確かめる
 # パスワードマネージャーから age の秘密鍵(AGE-SECRET-KEY-1...)をコピーしてから:
 pbpaste | npm run private:restore -- diary-<YYYY-MM-DD>T<HHmmss>+0900.dump.age
-# → restored: <件数> diaries, <人数> users, decrypted: all
+# → restored: <件数> diaries, <人数> users, <件数> likes, <件数> comments, decrypted: all
 docker compose -p diary-prod --env-file ~/.config/diary-log/production.env -f deploy/private/compose.yaml \
   exec db psql -U diary -c 'select count(*) from diaries'   # 本番の件数と比べる
 npm run private:restore -- --clean

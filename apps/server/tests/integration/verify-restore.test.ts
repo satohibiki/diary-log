@@ -93,7 +93,11 @@ describe('verifyRestore with reactions', () => {
 
 describe('formatResult', () => {
   it('reports counts only, never the content', () => {
-    expect(formatResult({ diaries: 3, users: 2, likes: 0, comments: 0, failed: 0 })).toBe('restored: 3 diaries, 2 users, decrypted: all');
-    expect(formatResult({ diaries: 3, users: 2, likes: 0, comments: 0, failed: 1 })).toBe('restored: 3 diaries, 2 users, decrypted: failed 1');
+    expect(formatResult({ diaries: 3, users: 2, likes: 4, comments: 5, failed: 0 })).toBe(
+      'restored: 3 diaries, 2 users, 4 likes, 5 comments, decrypted: all',
+    );
+    expect(formatResult({ diaries: 3, users: 2, likes: 4, comments: 5, failed: 1 })).toBe(
+      'restored: 3 diaries, 2 users, 4 likes, 5 comments, decrypted: failed 1',
+    );
   });
 });

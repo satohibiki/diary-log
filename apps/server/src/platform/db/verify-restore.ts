@@ -1,13 +1,13 @@
-// 復元した DB の、すべての絵日記(本文と画像)、メールアドレス、プロフィール画像を復号できるかを確かめる
+// 復元した DB の、すべての絵日記(本文と画像)、メールアドレス、プロフィール画像、「いいね」・コメントを復号できるかを確かめる
 // (005 FR-010、SC-006)。本番のイメージの中で実行する: npm run private:restore から呼ばれる。
 // 復号した内容は捨て、件数だけを出力する(憲章 III)
 import pg from 'pg';
 import { loadConfig } from '../config.ts';
 import { aad, createCipherBox, type CipherBox } from '../crypto.ts';
 import { createDb, type Db } from './client.ts';
-import { diaries, users } from './schema.ts';
+import { diaries, diaryComments, diaryLikes, users } from './schema.ts';
 
-export type VerifyResult = { diaries: number; users: number; failed: number };
+export type VerifyResult = { diaries: number; users: number; likes: number; comments: number; failed: number };
 
 export async function verifyRestore(db: Db, cipher: CipherBox): Promise<VerifyResult> {
   let failed = 0;
@@ -37,12 +37,22 @@ export async function verifyRestore(db: Db, cipher: CipherBox): Promise<VerifyRe
     if (row.avatarEnc) check(row.avatarEnc, row.keyVersion, aad('user.avatar', row.id));
   }
 
-  return { diaries: diaryRows.length, users: userRows.length, failed };
+  // 011: 「いいね」・コメント。AAD は日記の ID と反応の ID(別の日記へ移された暗号文は復号に失敗する)
+  const likeRows = await db
+    .select({ id: diaryLikes.id, diaryId: diaryLikes.diaryId, contentEnc: diaryLikes.contentEnc, keyVersion: diaryLikes.keyVersion })
+    .from(diaryLikes);
+  for (const row of likeRows) check(row.contentEnc, row.keyVersion, aad('diary.like', `${row.diaryId}:${row.id}`));
+  const commentRows = await db
+    .select({ id: diaryComments.id, diaryId: diaryComments.diaryId, contentEnc: diaryComments.contentEnc, keyVersion: diaryComments.keyVersion })
+    .from(diaryComments);
+  for (const row of commentRows) check(row.contentEnc, row.keyVersion, aad('diary.comment', `${row.diaryId}:${row.id}`));
+
+  return { diaries: diaryRows.length, users: userRows.length, likes: likeRows.length, comments: commentRows.length, failed };
 }
 
 export function formatResult(result: VerifyResult): string {
   const decrypted = result.failed === 0 ? 'all' : `failed ${String(result.failed)}`;
-  return `restored: ${String(result.diaries)} diaries, ${String(result.users)} users, decrypted: ${decrypted}`;
+  return `restored: ${String(result.diaries)} diaries, ${String(result.users)} users, ${String(result.likes)} likes, ${String(result.comments)} comments, decrypted: ${decrypted}`;
 }
 
 if (import.meta.main) {

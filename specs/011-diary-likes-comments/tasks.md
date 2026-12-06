@@ -17,6 +17,8 @@ description: "フォロー中メンバーの公開日記への「いいね」・
 
 **既存のテストの変更(憲章 V の記録)**: 次の既存テストの期待値を変える。期待値は緩めず、新しい規則を厳密に確かめる。理由はコミットメッセージにも書く。
 - 要求のログの `path` を検査している既存テスト(あれば。`apps/server/tests/integration/log-safety.test.ts` など): ログの `path` が一致したルートのパターンになるため(T006。research.md §11)。`apps/server/tests/unit/logger.test.ts` はロガーの単体の動作(クエリ文字列の除去)を確かめるもので、変えない。
+  - 実装時の確認(T007・T008): 既存のテストに `path` を検査するものはなかった。なお Hono では、ハンドラーの実行後(`next()` の後、`onError` の中)に `routePath(c)` を呼ぶと実際に処理したルートのパターンになる。具体的なルートに一致しない要求は `/api/v1/*`・`/*` などのワイルドカードのパターンになる(`unmatched` は取得に失敗した場合だけ)。
+- `apps/server/tests/integration/verify-restore.test.ts`(T011): `verifyRestore` の結果に `likes`・`comments` の件数が加わるため、既存の期待値(`toEqual`)に `likes: 0, comments: 0` を加え、`formatResult` の期待値を新しい書式(`… 2 users, 4 likes, 5 comments, decrypted: all`)にした。復号できない件数(`failed`)の期待値は変えていない。`docs/operations/` の出力例も合わせた。
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -60,8 +62,8 @@ description: "フォロー中メンバーの公開日記への「いいね」・
   - 暗号文を別の日記の行・別の反応の行に移すと復号に失敗する(AAD)
   - `unread` が `true`・`2`・欠落、`userId` が UUID でない、`body` が規則外、`author_tag` が復号した ID と合わない場合は、内容を含まない固定のメッセージの例外になる(憲章 VIII)
 - [x] T010 新しいファイル `apps/server/src/reactions/repository.ts` に、封印・解釈(`unread` の真偽と `0`/`1` の変換はここだけ)、`authorTag(deps, diaryId, userId)`、挿入・読み込みの関数を実装し、`apps/server/src/platform/db/errors.ts` に `isForeignKeyViolation` を加える。T009 を通す
-- [ ] T011 [P] 復元の検証のテストを `apps/server/tests/integration/verify-restore.test.ts` に追加し、失敗を確かめる(plan.md T21)。反応のある DB で `verifyRestore` が反応の暗号文も確かめ、壊れた反応の暗号文を `failed` に数える
-- [ ] T012 `apps/server/src/platform/db/verify-restore.ts` に `diary_likes`・`diary_comments` の復号の確認を加え(件数を結果に含める)、`scripts/verify-encryption.ts` にコメント本文(8文字以上)を確認の対象として加える。T011 を通す
+- [x] T011 [P] 復元の検証のテストを `apps/server/tests/integration/verify-restore.test.ts` に追加し、失敗を確かめる(plan.md T21)。反応のある DB で `verifyRestore` が反応の暗号文も確かめ、壊れた反応の暗号文を `failed` に数える
+- [x] T012 `apps/server/src/platform/db/verify-restore.ts` に `diary_likes`・`diary_comments` の復号の確認を加え(件数を結果に含める)、`scripts/verify-encryption.ts` にコメント本文(8文字以上)を確認の対象として加える。T011 を通す
 
 **Checkpoint**: テーブルがあり、反応を暗号化して保存・読み込みでき、閲覧判定が1つの関数にまとまり、ログに対象が出ない
 
