@@ -129,7 +129,7 @@ description: "カレンダーから「みんなの日記」を見る の実装�
 ### 日付の状態の規則(テスト → 実装)
 
 - [x] T013 [P] [US2] `apps/web/tests/calendar-day-state.test.ts` を新規作成する(失敗を確認してコミット): `dayState` の全組み合わせ(`own`・`following`・`favorite` の真偽 × 過去・当日・未来)について、`kind`・`className`・`label`・`to` が data-model.md と contracts/ui.md の表どおり。未来は `own`・`following` にかかわらず印なし・リンクなし(US2-1〜US2-4、US2-6、SC-003)。`label` に書き手・件数が入らない(US2-9)
-- [ ] T014 [P] [US2] `apps/web/src/features/calendar/day-state.ts` を新規作成し、`dayState` を実装する(research.md §6)。T013 を通す
+- [x] T014 [P] [US2] `apps/web/src/features/calendar/day-state.ts` を新規作成し、`dayState` を実装する(research.md §6)。T013 を通す
 
 ### カレンダーの画面(テスト → 実装)
 
