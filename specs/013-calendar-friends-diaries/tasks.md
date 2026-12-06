@@ -56,7 +56,7 @@ description: "カレンダーから「みんなの日記」を見る の実装�
 
 ### サーバー(テスト → 実装)
 
-- [ ] T004 [US1] `apps/server/tests/integration/feed-date.test.ts` を新規作成する(失敗を確認してコミット):
+- [x] T004 [US1] `apps/server/tests/integration/feed-date.test.ts` を新規作成する(失敗を確認してコミット):
   - `GET /api/v1/feed?date=D` が、承認済みでフォローしている公開中の A・C の日付 D の日記だけを返し、別の日付の日記・B 本人の日記を含まない(FR-010、FR-013)
   - 並び順が `GET /api/v1/feed`(絞り込みなし)の同じ日付の部分と同じ(FR-014)
   - `limit=1` と `cursor` で続きを取得でき、全ページを合わせると重複・欠落がない(FR-014)
