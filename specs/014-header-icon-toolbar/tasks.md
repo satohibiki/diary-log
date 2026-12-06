@@ -55,7 +55,7 @@ description: "ヘッダーのアイコン化と、画面下部ツールバー(�
   - 未ログイン・step-up が必要な状態で、既存の `GET /me/reactions/unread` と同じ状態コード・本文(脅威 T2)
   - 「いいね」の行の `author_tag` を書き換える・コメントの `content_enc` を別の行のものに差し替えると 500(0 を返さない。脅威 T4)
   - log-safety: 新しいエンドポイントの応答の後、ログに件数・ハンドル・日付・利用者 ID が出ない(脅威 T7)
-- [ ] T004 `apps/server/src/reactions/repository.ts` に `countUnreadReactions(deps, ownerId)` を実装し(`diary_likes` / `diary_comments` を `diaries.user_id = ownerId` で結合、1つの読み取り専用 `repeatable read` トランザクションで読み、`readLike` / `readComment` の `unread` を数える。research.md §2)、`apps/server/src/reactions/routes.ts` に `GET /me/reactions/unread-count`(`requireAuth('full')`、`c.json({ count } satisfies UnreadCount)`)を追加する。011 の `GET /me/reactions/unread` の JSDoc の「共通メニューの印は limit=1 で呼ぶ」を「新しい反応の一覧の画面が使う」に直す。T003 を通す
+- [x] T004 `apps/server/src/reactions/repository.ts` に `countUnreadReactions(deps, ownerId)` を実装し(`diary_likes` / `diary_comments` を `diaries.user_id = ownerId` で結合、1つの読み取り専用 `repeatable read` トランザクションで読み、`readLike` / `readComment` の `unread` を数える。research.md §2)、`apps/server/src/reactions/routes.ts` に `GET /me/reactions/unread-count`(`requireAuth('full')`、`c.json({ count } satisfies UnreadCount)`)を追加する。011 の `GET /me/reactions/unread` の JSDoc の「共通メニューの印は limit=1 で呼ぶ」を「新しい反応の一覧の画面が使う」に直す。T003 を通す
 
 **Checkpoint**: 本人の未読の件数を、保存せず、本人にだけ返せる。
 

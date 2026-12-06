@@ -10,6 +10,7 @@ import {
   type LikeList,
   type LikeState,
   type ReactionAuthor,
+  type UnreadCount,
 } from '@diary/shared';
 import type { ApiApp, AppDeps } from '../app.ts';
 import { querySchema } from '../diaries/cursor.ts';
@@ -21,6 +22,7 @@ import type { Db } from '../platform/db/client.ts';
 import { isForeignKeyViolation } from '../platform/db/errors.ts';
 import type { UserRow } from '../profile/account.ts';
 import {
+  countUnreadReactions,
   deleteComment,
   deleteLike,
   diariesWithUnread,
@@ -265,11 +267,17 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
 
   // ---- 本人専用(:handle を受け取らない。セッションの本人の日記だけを対象にする。FR-014、FR-014d) ----
 
-  /** 未読の「いいね」・コメントがある、本人の日記の一覧。件数を返さない。共通メニューの印は limit=1 で呼ぶ(research.md §7) */
+  /** 未読の「いいね」・コメントがある、本人の日記の一覧。件数を返さない。新しい反応の一覧の画面が使う */
   api.get('/me/reactions/unread', full, async (c) => {
     const query = parse(querySchema, c.req.query());
     const owner = await findUserById(deps, c.get('session').userId);
     return c.json(await pageOwnDiaries(deps, owner, query, (rows) => diariesWithUnread(deps, rows.map((row) => row.id))));
+  });
+
+  /** 未読の「いいね」・コメントの件数の合計(ツールバーの件数。014、ADR-0015)。対象を受け取らず、クエリは読まない */
+  api.get('/me/reactions/unread-count', full, async (c) => {
+    const count = await countUnreadReactions(deps, c.get('session').userId);
+    return c.json({ count } satisfies UnreadCount);
   });
 
   /**
