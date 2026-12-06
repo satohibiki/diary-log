@@ -38,6 +38,13 @@ export function UnreadProvider({ children }: { children: ReactNode }) {
   return <UnreadContext value={value}>{children}</UnreadContext>;
 }
 
+/** 件数の見た目と読み上げの文字。0 は何も出さない。「99+」の規則はここだけに置く(014 FR-010) */
+export function unreadBadge(count: number): { visible: string; spoken: string } | null {
+  if (count === 0) return null;
+  if (count >= 100) return { visible: '99+', spoken: '99件以上' };
+  return { visible: String(count), spoken: `${String(count)}件` };
+}
+
 /** 「新しい反応」のリンクに添える印。色だけに頼らず、記号と読み上げの文字で示す(件数は出さない) */
 export function UnreadMark() {
   const { state } = useUnread();
