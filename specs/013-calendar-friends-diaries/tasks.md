@@ -169,7 +169,7 @@ description: "カレンダーから「みんなの日記」を見る の実装�
 - [x] T019 [P] `apps/server/tests/integration/log-safety.test.ts` にテストを追加する: `GET /me/diaries?month=`(`followingDates` あり)と `GET /feed?date=` の要求で、ログに日付・相手のハンドル・ニックネーム・本文が出ない(FR-019、脅威 T7)。既存の仕組みで通る見込みの回帰のテスト
 - [x] T020 [P] `apps/web/tests/privacy.test.tsx` に追記の文言のテストを加え(失敗を確認)、`apps/web/src/features/legal/PrivacyPage.tsx` に research.md §7 の説明を追記する。文言の追加とテストを1回のコミットにする(テストを先に書き、失敗を確認してから文言を加える)
 - [x] T021 `e2e/calendar-friends.spec.ts` を新規作成する(Chromium・WebKit): quickstart.md のシナリオ 1・4〜7・9 の主要な流れ(カレンダーの4種類の日の見た目と読み上げ → 両方の日を選んで A・C の日記 → 「いいね」と「この日記を開く」 → みんなだけの日に「この日の日記を書く」 → どちらもない日に記入画面 → H が B の画面を開いても欄がない)、範囲外の利用者の日付に印がないこと、幅 360px で横スクロールなし(US2-8、FR-021)、axe で違反なし、キーボードだけで日付の選択から「この日の日記を書く」・欄の「いいね」まで操作できる(FR-020)、白黒表示(CSS `filter: grayscale(1)`)でもクラスと印で4種類が区別される(SC-003)
-- [ ] T022 `e2e/performance.spec.ts` に「みんなの日記」の表示時間の計測を加える: フォロー先 20 人が同じ日に書いた状態で、日付の画面を開いてから欄の1件目が表示されるまでが 2 秒以内(SC-005)
+- [x] T022 `e2e/performance.spec.ts` に「みんなの日記」の表示時間の計測を加える: フォロー先 20 人が同じ日に書いた状態で、日付の画面を開いてから欄の1件目が表示されるまでが 2 秒以内(SC-005)
 - [ ] T023 quickstart.md の手動の確認(特に 2・3・8・10)を行い、結果と計測値を ADR-0014 の「影響」に追記して Status を「採択」にする提案を Issue に書く(採択は人間の判断)。`npm run verify` を通して push する
 
 ---
