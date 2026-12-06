@@ -1,14 +1,14 @@
-// 絵日記のエンドポイントと画像の配信。閲覧はすべて canViewDiaries を経由する
+// 絵日記のエンドポイントと画像の配信。閲覧はすべて resolveViewableDiary(閲覧判定)を経由する
 import { and, asc, eq, gte, lt } from 'drizzle-orm';
 import { bodyLimit } from 'hono/body-limit';
-import { diaryDateSchema, favoriteBodySchema, handleSchema, monthSchema, type CalendarMonth, type FavoriteState, type UserSummary } from '@diary/shared';
+import { diaryDateSchema, favoriteBodySchema, monthSchema, type CalendarMonth, type FavoriteState, type UserSummary } from '@diary/shared';
 import type { ApiApp, AppDeps } from '../app.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { diaries } from '../platform/db/schema.ts';
 import { errors, problem } from '../platform/errors.ts';
 import { parse } from '../platform/validation.ts';
-import { findUserByHandle, findUserById, type UserRow } from '../profile/account.ts';
-import { canViewDiaries } from '../social/view-policy.ts';
+import { findUserById, type UserRow } from '../profile/account.ts';
+import { resolveViewableDiary } from '../social/view-policy.ts';
 import { diaryListColumns, findDiary, readImage, readStored, toDiary } from './repository.ts';
 import { createDiaryFromForm, removeDiary, setFavorite, updateDiaryFromForm } from './service.ts';
 
@@ -26,18 +26,6 @@ export const uploadLimit = bodyLimit({
 
 export function diaryRoutes(api: ApiApp, deps: AppDeps): void {
   const full = requireAuth('full');
-
-  /** 閲覧できる所有者と日付を解決する。権限がない場合も存在しない場合も同じ 404 */
-  const viewable = async (viewerId: string, handleParam: string, dateParam: string) => {
-    const handle = handleSchema.safeParse(handleParam);
-    const date = diaryDateSchema.safeParse(dateParam);
-    if (!handle.success || !date.success) throw errors.notFound();
-    const owner = await findUserByHandle(deps, handle.data);
-    if (!owner || !(await canViewDiaries(deps.db, viewerId, owner.id))) throw errors.notFound();
-    const row = await findDiary(deps, owner.id, date.data);
-    if (!row) throw errors.notFound();
-    return { owner, row };
-  };
 
   /**
    * 保存済みの画像(WebP、埋め込み情報は保存時に除去済み)。閲覧用と共有用で同じ応答にする。
@@ -114,12 +102,12 @@ export function diaryRoutes(api: ApiApp, deps: AppDeps): void {
   });
 
   api.get('/users/:handle/diaries/:date', full, async (c) => {
-    const { owner, row } = await viewable(c.get('session').userId, c.req.param('handle'), c.req.param('date'));
+    const { owner, row } = await resolveViewableDiary(deps, c.get('session').userId, c.req.param('handle'), c.req.param('date'));
     return c.json(toDiary(row, readStored(deps, row), summaryOf(owner)));
   });
 
   api.get('/users/:handle/diaries/:date/image', full, async (c) => {
-    const { row } = await viewable(c.get('session').userId, c.req.param('handle'), c.req.param('date'));
+    const { row } = await resolveViewableDiary(deps, c.get('session').userId, c.req.param('handle'), c.req.param('date'));
     return c.body(imageBytes(row), 200, { 'content-type': 'image/webp' });
   });
 }

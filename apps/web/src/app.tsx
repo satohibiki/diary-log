@@ -1,5 +1,5 @@
-import { BrowserRouter, Route, Routes, useNavigate } from 'react-router';
-import { useEffect } from 'react';
+import { createBrowserRouter, Outlet, RouterProvider, useNavigate, type RouteObject } from 'react-router';
+import { useEffect, useMemo } from 'react';
 import { Layout } from './components/Layout.tsx';
 import { RequireAuth } from './components/RequireAuth.tsx';
 import { setUnauthorizedHandler } from './lib/api-client.ts';
@@ -16,32 +16,30 @@ function UnauthorizedRedirect() {
   return null;
 }
 
-export function AppRoutes() {
-  return (
-    <Routes>
-      {publicRoutes.map((r) => (
-        <Route key={r.path} path={r.path} element={r.element} />
-      ))}
-      <Route
-        element={
+/** 画面の定義。入力中の移動の確認(useBlocker)のため、データルーターで組み立てる(011 research.md §12) */
+export const appRoutes: RouteObject[] = [
+  {
+    element: (
+      <>
+        <UnauthorizedRedirect />
+        <Outlet />
+      </>
+    ),
+    children: [
+      ...publicRoutes.map((r) => ({ path: r.path, element: r.element })),
+      {
+        element: (
           <RequireAuth>
             <Layout />
           </RequireAuth>
-        }
-      >
-        {routes.map((r) => (
-          <Route key={r.path} path={r.path} element={r.element} />
-        ))}
-      </Route>
-    </Routes>
-  );
-}
+        ),
+        children: routes.map((r) => ({ path: r.path, element: r.element })),
+      },
+    ],
+  },
+];
 
 export function App() {
-  return (
-    <BrowserRouter>
-      <UnauthorizedRedirect />
-      <AppRoutes />
-    </BrowserRouter>
-  );
+  const router = useMemo(() => createBrowserRouter(appRoutes), []);
+  return <RouterProvider router={router} />;
 }

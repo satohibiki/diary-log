@@ -14,7 +14,7 @@
 | `db` がホストにポートを公開しない(`docker compose config`) | OK |
 | マイグレーションの後、`private:backup` がバックアップを作り、2回目は「既にある」として何もしない | OK |
 | `db` を止めると `private:backup` が終了コード 1、`backup failed: dump` をログに残し、不完全なオブジェクトを消す | OK |
-| `private:restore` が `diary-restore` に復元し、`restored: 2 diaries, 1 users, decrypted: all` を示す | OK |
+| `private:restore` が `diary-restore` に復元し、`restored: 2 diaries, 1 users, 0 likes, 0 comments, decrypted: all` を示す | OK |
 | `private:restore` が規則に合わない名前(`../etc/passwd`)を受け付けない | OK |
 | 確認の後、`diary-prod` と `diary-restore` のボリュームを削除した | OK |
 

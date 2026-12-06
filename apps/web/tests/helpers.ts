@@ -1,3 +1,6 @@
+import { render } from '@testing-library/react';
+import { createElement } from 'react';
+import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
 import { vi } from 'vitest';
 
 type Reply = { status: number; body?: unknown; contentType?: string };
@@ -33,3 +36,12 @@ export const me = {
   hasPassword: false,
   passwordChangedAt: null,
 };
+
+/**
+ * データルーターで画面を描画する。入力中の移動の確認(useBlocker)はデータルーターでだけ働くため、
+ * アプリ(app.tsx)と同じ種類のルーターを使う
+ */
+export function renderRoutes(routes: RouteObject[], initialEntries: string[]) {
+  const router = createMemoryRouter(routes, { initialEntries });
+  return { router, ...render(createElement(RouterProvider, { router })) };
+}

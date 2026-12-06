@@ -177,3 +177,40 @@ export const rateLimits = pgTable(
   },
   (t) => [primaryKey({ columns: [t.bucket, t.windowStart] })],
 );
+
+/**
+ * 011: 「いいね」。書き手は暗号化した内容の中にだけ持ち、平文の列は日記ごとの仮名 author_tag だけ。
+ * 日時の列は持たない(FR-014c、FR-017)。並びは seq(API に出さない)
+ */
+export const diaryLikes = pgTable(
+  'diary_likes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    diaryId: uuid('diary_id').notNull().references(() => diaries.id, { onDelete: 'cascade' }),
+    authorTag: bytea('author_tag').notNull(),
+    seq: bigint('seq', { mode: 'number' }).notNull().generatedAlwaysAsIdentity(),
+    contentEnc: bytea('content_enc').notNull(),
+    keyVersion: integer('key_version').notNull(),
+  },
+  (t) => [
+    // 1人1日記につき1つ(FR-002)
+    uniqueIndex('diary_likes_diary_author_unique').on(t.diaryId, t.authorTag),
+  ],
+);
+
+/** 011: コメント。保存の規則は diary_likes と同じ */
+export const diaryComments = pgTable(
+  'diary_comments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    diaryId: uuid('diary_id').notNull().references(() => diaries.id, { onDelete: 'cascade' }),
+    authorTag: bytea('author_tag').notNull(),
+    seq: bigint('seq', { mode: 'number' }).notNull().generatedAlwaysAsIdentity(),
+    contentEnc: bytea('content_enc').notNull(),
+    keyVersion: integer('key_version').notNull(),
+  },
+  (t) => [
+    index('diary_comments_diary_seq_idx').on(t.diaryId, t.seq),
+    index('diary_comments_diary_author_idx').on(t.diaryId, t.authorTag),
+  ],
+);

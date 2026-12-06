@@ -633,3 +633,90 @@ fieldset.visibility legend {
   outline: 3px solid var(--fg);
   outline-offset: 2px;
 }
+
+/* ---------- 「いいね」・コメント(011) ---------- */
+
+.reactions {
+  margin: 1.5rem 0;
+}
+
+.reactions h3 {
+  margin: 1rem 0 0.5rem;
+}
+
+.like-button {
+  margin: 0.5rem 0;
+}
+
+.reaction-list {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+}
+
+.reaction-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+
+.reaction__me {
+  color: var(--muted);
+}
+
+.comment-list {
+  list-style: none;
+  margin: 0.5rem 0;
+  padding: 0;
+}
+
+.comment-list li {
+  margin: 0.75rem 0;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.comment__author {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0;
+}
+
+.comment__body {
+  margin: 0.25rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-form textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.comment-form label {
+  display: block;
+  margin-top: 0.5rem;
+  font-weight: 600;
+}
+
+.comment__actions {
+  margin: 0.25rem 0 0;
+}
+
+/* ---------- 新しい反応の印(011) ---------- */
+
+.unread-dot {
+  margin-left: 0.25rem;
+  color: var(--accent, #b3402a);
+}
+
+.unread-failed {
+  margin-left: 0.25rem;
+  font-weight: 700;
+}

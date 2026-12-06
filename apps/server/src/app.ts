@@ -12,6 +12,7 @@ import { feedRoutes } from './social/feed.ts';
 import { followRoutes } from './social/follows.ts';
 import { userRoutes } from './social/users.ts';
 import { profileRoutes } from './profile/routes.ts';
+import { reactionRoutes } from './reactions/routes.ts';
 import type { Config } from './platform/config.ts';
 import type { CipherBox } from './platform/crypto.ts';
 import type { Db } from './platform/db/client.ts';
@@ -21,6 +22,7 @@ import type { Mailer } from './platform/mail.ts';
 import type { RateLimiter } from './platform/rate-limit.ts';
 import type { Secrets } from './platform/secrets.ts';
 import { apiGuard, securityHeaders } from './platform/security.ts';
+import { loggedPath } from './platform/route-path.ts';
 import { serveSpa } from './platform/static.ts';
 
 export type AppDeps = {
@@ -46,7 +48,7 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
     await next();
     deps.logger.info('request', {
       method: c.req.method,
-      path: c.req.path,
+      path: loggedPath(c),
       status: c.res.status,
       durationMs: Math.round(performance.now() - started),
     });
@@ -73,6 +75,7 @@ const routeModules: RouteModule[] = [
   avatarRoutes,
   diaryRoutes,
   favoritesRoutes,
+  reactionRoutes,
   exportRoutes,
   userRoutes,
   followRoutes,

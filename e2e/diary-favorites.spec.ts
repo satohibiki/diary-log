@@ -18,14 +18,20 @@ function lastMonth(day: number) {
   return { date: `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`, month: d.getMonth() + 1 };
 }
 
-/** Tab だけで、名前のついた要素にフォーカスを移す(マウスと直接の移動を使わない。SC-007) */
+/**
+ * Tab だけで、名前のついた要素にフォーカスを移す(マウスと直接の移動を使わない。SC-007)。
+ * 進む向きで届かなければ、戻る向き(Shift+Tab)でも探す。閲覧画面にコメント欄(011)ができたため、Firefox では最後のボタンの後に
+ * Tab を押してもメニューへ戻らない(入力欄に移る)。共通メニューは閲覧画面の先頭にあり、Shift+Tab でキーボードだけで届く
+ */
 async function tabTo(page: Page, name: string | RegExp, role: 'button' | 'link') {
   // macOS の WebKit は Safari の既定どおり、Option+Tab でボタンやリンクへ移動する
   const key = page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
   const target = typeof name === 'string' ? page.getByRole(role, { name, exact: true }) : page.getByRole(role, { name }).first();
-  for (let i = 0; i < 40; i++) {
-    await page.keyboard.press(key);
-    if (await target.evaluate((el) => el === document.activeElement)) return;
+  for (const press of [key, `Shift+${key}`]) {
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press(press);
+      if (await target.evaluate((el) => el === document.activeElement)) return;
+    }
   }
   throw new Error(`Tab で「${String(name)}」に到達できませんでした`);
 }

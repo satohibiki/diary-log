@@ -54,6 +54,25 @@ describe('PrivacyPage', () => {
     expect(document.body.textContent).toMatch(/書体.*このサービス/);
   });
 
+  // 011: 「いいね」・コメントの扱い(FR-008b・FR-014・FR-016・FR-019)
+  it('explains who sees likes and comments, the unread mark, what remains after unfollowing and what is deleted', () => {
+    render(
+      <MemoryRouter>
+        <PrivacyPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('heading', { level: 2, name: '「いいね」とコメント' })).toBeTruthy();
+    const text = document.body.textContent;
+    expect(text).toMatch(/承認済みのフォロワー全員/);
+    expect(text).toMatch(/見た日時や回数は記録しません/);
+    expect(text).toMatch(/見たかどうかを知らせません/);
+    expect(text).toMatch(/フォローの解除.*残ります/);
+    expect(text).toMatch(/取り消すことも、削除することもできなくなります/);
+    expect(text).toMatch(/退会したときは.*「いいね」とコメントも削除/);
+    expect(text).toMatch(/ブロックしている人どうし/);
+    expect(text).toMatch(/エクスポートや共有の内容に含めません/);
+  });
+
   it('can be opened without signing in, so it is readable before registration', () => {
     expect(publicRoutes.map((r) => r.path)).toContain('/privacy');
   });

@@ -115,3 +115,38 @@ describe('GET /me/export with diary styles', () => {
     for (const d of manifest.diaries) expect(Object.keys(d).sort()).toEqual(['body', 'date', 'favorite', 'image', 'style', 'weather']);
   });
 });
+
+// 011 FR-019: 「いいね」・コメントはエクスポートに含めない(エクスポートの形式は変えない)
+describe('GET /me/export with reactions (011)', () => {
+  async function exported(client: Awaited<ReturnType<typeof loginAs>>) {
+    const files = unzipSync(new Uint8Array(await (await client.get('/api/v1/me/export')).arrayBuffer()));
+    return { files, manifest: strFromU8(files['manifest.json'] ?? new Uint8Array()) };
+  }
+
+  it('is the same with and without reactions, and contains neither comment text nor writers', async () => {
+    const alice = await createUser(ctx, { handle: 'alice', nickname: 'アリス', visibility: 'public' });
+    const bob = await createUser(ctx, { handle: 'bobby', nickname: 'ボブ' });
+    await follow(ctx, bob, alice);
+    const a = await loginAs(ctx, alice);
+    const b = await loginAs(ctx, bob);
+    await createDiary(a, '2026-11-01', 'こめんと される にっき');
+    const before = await exported(a);
+
+    expect((await b.put('/api/v1/users/alice/diaries/2026-11-01/like', { liked: true })).status).toBe(200);
+    expect((await b.post('/api/v1/users/alice/diaries/2026-11-01/comments', { body: 'エクスポートに でない こめんと' })).status).toBe(201);
+    expect((await a.post('/api/v1/users/alice/diaries/2026-11-01/comments', { body: 'ほんにんの へんしん' })).status).toBe(201);
+
+    const after = await exported(a);
+    expect(Object.keys(after.files).sort()).toEqual(Object.keys(before.files).sort());
+    // 書き出した時刻だけが違う
+    const withoutTime = (text: string) => ({ ...(JSON.parse(text) as Record<string, unknown>), exportedAt: undefined });
+    expect(withoutTime(after.manifest)).toEqual(withoutTime(before.manifest));
+    for (const secret of ['エクスポートに でない', 'ほんにんの へんしん', 'ボブ', 'bobby', 'liked', 'comment', 'unread']) {
+      expect(after.manifest).not.toContain(secret);
+      for (const [name, file] of Object.entries(after.files)) {
+        if (name !== 'manifest.json') expect(Buffer.from(file).includes(Buffer.from(secret))).toBe(false);
+      }
+    }
+    expect((JSON.parse(after.manifest) as Manifest).schemaVersion).toBe(3);
+  });
+});

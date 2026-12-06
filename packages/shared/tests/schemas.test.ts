@@ -4,7 +4,11 @@ import {
   DIARY_STYLES,
   LINE_BODY_MAX,
   STYLE_RULES,
+  COMMENT_MAX,
   bodySchema,
+  commentBodySchema,
+  commentCreateSchema,
+  likeBodySchema,
   diaryContentSchema,
   diaryStyleSchema,
   lineBodySchema,
@@ -239,5 +243,53 @@ describe('diary styles', () => {
       for (const good of ['true', 'false', undefined]) expect(ok(favoriteFormSchema, good)).toBe(true);
       for (const bad of ['1', 'TRUE', '', 'yes']) expect(ok(favoriteFormSchema, bad)).toBe(false);
     });
+  });
+});
+
+describe('comment schemas (011)', () => {
+  const issueMessages = (value: unknown) => {
+    const result = commentBodySchema.safeParse(value);
+    return result.success ? [] : result.error.issues.map((i) => (i.code === 'custom' ? i.message : i.code));
+  };
+
+  it('accepts 1 to 200 graphemes, including emoji, combining marks and line breaks', () => {
+    expect(COMMENT_MAX).toBe(200);
+    expect(ok(commentBodySchema, 'あ')).toBe(true);
+    expect(ok(commentBodySchema, 'あ'.repeat(200))).toBe(true);
+    expect(ok(commentBodySchema, '👨‍👩‍👧‍👦'.repeat(200))).toBe(true);
+    expect(ok(commentBodySchema, 'か\u3099'.repeat(200))).toBe(true);
+    expect(ok(commentBodySchema, 'すてき\nだね')).toBe(true);
+  });
+
+  it('rejects empty and whitespace-only text as empty', () => {
+    expect(issueMessages('')).toContain('empty');
+    expect(issueMessages('   ')).toContain('empty');
+    expect(issueMessages('\n \n')).toContain('empty');
+  });
+
+  it('rejects 201 graphemes as too_long', () => {
+    expect(issueMessages('あ'.repeat(201))).toContain('too_long');
+    expect(issueMessages('👨‍👩‍👧‍👦'.repeat(201))).toContain('too_long');
+  });
+
+  it('rejects control characters other than a line break', () => {
+    for (const bad of ['a\u0000b', 'a\tb', 'a\u007Fb', 'a\rb']) {
+      expect(issueMessages(bad)).toContain('control_character');
+    }
+  });
+
+  it('commentCreateSchema accepts only { body }', () => {
+    expect(ok(commentCreateSchema, { body: 'こんにちは' })).toBe(true);
+    for (const bad of [{}, { body: 1 }, { body: 'a', extra: 1 }, 'a', null]) {
+      expect(ok(commentCreateSchema, bad)).toBe(false);
+    }
+  });
+
+  it('likeBodySchema accepts only a strict boolean body', () => {
+    expect(ok(likeBodySchema, { liked: true })).toBe(true);
+    expect(ok(likeBodySchema, { liked: false })).toBe(true);
+    for (const bad of [{}, { liked: 'true' }, { liked: 1 }, { liked: null }, { liked: true, extra: 1 }]) {
+      expect(ok(likeBodySchema, bad)).toBe(false);
+    }
   });
 });

@@ -28,6 +28,17 @@ for (const d of diaries.rows) {
   if (content.body.length >= 8) secrets.add(content.body);
 }
 
+// 011: コメント本文(復号した本文が、DB のどの列にもそのまま現れないこと)
+const comments = await client.query<{ id: string; diary_id: string; content_enc: Buffer; key_version: number }>(
+  'select id, diary_id, content_enc, key_version from diary_comments',
+);
+for (const c of comments.rows) {
+  const content = JSON.parse(
+    cipher.decrypt(c.content_enc, c.key_version, aad('diary.comment', `${c.diary_id}:${c.id}`)).toString('utf8'),
+  ) as { body: string };
+  if (content.body.length >= 8) secrets.add(content.body);
+}
+
 const tables = await client.query<{ tablename: string }>("select tablename from pg_tables where schemaname = 'public'");
 let dump = '';
 for (const { tablename } of tables.rows) {
@@ -42,7 +53,7 @@ for (const { tablename } of tables.rows) {
 await client.end();
 
 const leaked = [...secrets].filter((s) => dump.includes(s));
-process.stdout.write(`users: ${String(users.rowCount)}, diaries: ${String(diaries.rowCount)}, checked values: ${String(secrets.size)}\n`);
+process.stdout.write(`users: ${String(users.rowCount)}, diaries: ${String(diaries.rowCount)}, comments: ${String(comments.rowCount)}, checked values: ${String(secrets.size)}\n`);
 if (leaked.length > 0) {
   process.stderr.write(`平文のまま保存されている値が ${String(leaked.length)} 件あります\n`);
   process.exit(1);

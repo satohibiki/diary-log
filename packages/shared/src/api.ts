@@ -43,3 +43,15 @@ export type FollowList = { approved: UserSummary[]; pending: UserSummary[] };
 export type Passkey = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
 
 export type WebAuthnOptions<T> = { challengeId: string; options: T };
+
+/** 011: 反応の書き手。ハンドル(ID)・メールアドレスを持たない(FR-020) */
+export type ReactionAuthor = { nickname: string; avatarUrl: string | null; isMe: boolean };
+
+export type Like = { id: string; author: ReactionAuthor };
+/** canLike: 閲覧者が本人でないとき true。liked: 閲覧者自身の「いいね」の有無。件数・日時・未読を持たない */
+export type LikeList = { items: Like[]; liked: boolean; canLike: boolean };
+export type LikeState = { liked: boolean };
+
+/** canDelete: 書き手が自分、または閲覧者が日記の本人 */
+export type Comment = { id: string; body: string; author: ReactionAuthor; canDelete: boolean };
+export type CommentPage = { items: Comment[]; nextCursor: string | null };

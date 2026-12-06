@@ -3,7 +3,9 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildTestContext, lastOtp } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { createDiary, diaryForm } from '../helpers/diaries.ts';
+import { makeImage } from '../helpers/images.ts';
 import { loginWithPassword, registerUser, stepUpWithPassword } from '../helpers/flows.ts';
+import { createUser, follow, loginAs } from '../helpers/users.ts';
 
 const ctx = buildTestContext({ now: () => new Date('2027-01-01T00:00:00Z') });
 beforeEach(async () => {
@@ -152,5 +154,116 @@ describe('log safety', () => {
     const everything = [...ctx.logs, ...ctx.outbox.map((m) => `${m.subject}\n${m.text}`)].join('\n');
     expect(ctx.logs.length).toBeGreaterThan(3);
     for (const secret of [password, 'log-wrong-passphrase-2026']) expect(everything).not.toContain(secret);
+  });
+
+  // 011 FR-021: コメントの投稿(成功・検証エラー・回数制限)で、本文・ハンドル・日付をログに出さない
+  it('never writes the comment text, the handles or the diary date to logs when posting comments', async () => {
+    const owner = await createUser(ctx, { handle: 'ownerlog', visibility: 'public' });
+    const writer = await createUser(ctx, { handle: 'writerlog' });
+    await follow(ctx, writer, owner);
+    await createDiary(await loginAs(ctx, owner), '2026-12-11', 'こめんと される にっき');
+    const w = await loginAs(ctx, writer);
+    ctx.logs.length = 0;
+    const path = '/api/v1/users/ownerlog/diaries/2026-12-11/comments';
+    expect((await w.post(path, { body: 'ひみつの こめんと' })).status).toBe(201);
+    expect((await w.post(path, { body: '' })).status).toBe(422);
+    expect((await w.post(path, { body: `ちょうか ひみつ${'あ'.repeat(200)}` })).status).toBe(422);
+    for (let i = 0; i < 10; i += 1) await w.post(path, { body: 'くりかえし' });
+    expect((await w.post(path, { body: 'ひみつの こめんと' })).status).toBe(429);
+    expect((await w.get(path)).status).toBe(200);
+    expect((await w.get('/api/v1/users/nobody/diaries/2026-12-11/comments')).status).toBe(404);
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(10);
+    for (const secret of ['ひみつの こめんと', 'ちょうか ひみつ', 'くりかえし', 'ownerlog', 'writerlog', 'nobody', '2026-12-11', writer.id, owner.id]) {
+      expect(logs).not.toContain(secret);
+    }
+  });
+
+  // 011 FR-021・SC-007: 「いいね」・削除・アバター・未読・既読化の成功と失敗で、ハンドル・日付・本文・利用者 ID をログに出さない
+  it('never writes handles, dates, comment text or user ids to logs for likes, deletes, avatars, unread and read marking', async () => {
+    const owner = await createUser(ctx, { handle: 'ownerlog2', nickname: 'おーなー', visibility: 'public' });
+    const writer = await createUser(ctx, { handle: 'writerlog2', nickname: 'らいたー' });
+    await follow(ctx, writer, owner);
+    const o = await loginAs(ctx, owner);
+    await createDiary(o, '2026-12-10', 'ろぐに でない にっき');
+    const w = await loginAs(ctx, writer);
+    const form = new FormData();
+    form.set('image', new Blob([new Uint8Array(await makeImage('png', 64, 64))], { type: 'image/png' }), 'a');
+    await w.putForm('/api/v1/me/avatar', form);
+    const dayPath = '/api/v1/users/ownerlog2/diaries/2026-12-10';
+    const created = (await (await w.post(`${dayPath}/comments`, { body: 'さいごまで ひみつの こめんと' })).json()) as { id: string };
+    ctx.logs.length = 0;
+
+    expect((await w.put(`${dayPath}/like`, { liked: true })).status).toBe(200);
+    expect((await w.put(`${dayPath}/like`, { liked: 'ひみつ' })).status).toBe(422);
+    expect((await o.put(`${dayPath}/like`, { liked: true })).status).toBe(409);
+    expect((await w.put('/api/v1/users/nobody/diaries/2026-12-10/like', { liked: true })).status).toBe(404);
+    const likes = (await (await w.get(`${dayPath}/likes`)).json()) as { items: { id: string }[] };
+    expect((await w.get(`${dayPath}/reactions/${likes.items[0]?.id ?? ''}/avatar`)).status).toBe(200);
+    expect((await w.get(`${dayPath}/reactions/not-a-uuid/avatar`)).status).toBe(404);
+    expect((await o.get('/api/v1/me/reactions/unread')).status).toBe(200);
+    expect((await o.get('/api/v1/me/reactions/unread?cursor=zzz')).status).toBe(422);
+    expect((await o.post('/api/v1/me/diaries/2026-12-10/reactions/read', { ids: [created.id] })).status).toBe(204);
+    expect((await o.post('/api/v1/me/diaries/2026-12-10/reactions/read', { ids: 'x' })).status).toBe(422);
+    expect((await o.post('/api/v1/me/diaries/2026-12-09/reactions/read', { ids: [] })).status).toBe(404);
+    expect((await w.delete(`${dayPath}/comments/${created.id}`)).status).toBe(204);
+    expect((await w.delete(`${dayPath}/comments/${created.id}`)).status).toBe(404);
+
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(10);
+    for (const secret of ['ownerlog2', 'writerlog2', 'nobody', 'おーなー', 'らいたー', '2026-12-10', '2026-12-09', 'ひみつ', writer.id, owner.id, created.id, likes.items[0]?.id ?? 'x']) {
+      expect(logs).not.toContain(secret);
+    }
+  });
+
+  // 011 FR-021: 要求のログの path は一致したルートのパターンで、対象の日記(ハンドルと日付)が残らない
+  describe('request log path (011)', () => {
+    const requestLogs = () =>
+      ctx.logs.map((line) => JSON.parse(line) as { event: string; path?: string; status?: number }).filter((l) => l.event === 'request');
+
+    it('logs the matched route pattern instead of the actual path', async () => {
+      const { client } = await registerUser(ctx, 'alice', 'path-secret@example.com');
+      await createDiary(client, '2026-12-14', 'ぱすの ひみつ');
+      ctx.logs.length = 0;
+      expect((await client.get('/api/v1/users/alice/diaries/2026-12-14')).status).toBe(200);
+      expect((await client.get('/api/v1/users/alice/diaries/2026-12-14/image')).status).toBe(200);
+      expect((await client.get('/api/v1/users/nobody/diaries/2026-12-14')).status).toBe(404);
+      expect((await client.get('/api/v1/me/diaries/2026-12-14/image')).status).toBe(200);
+
+      const logs = requestLogs();
+      expect(logs.map((l) => l.path)).toEqual([
+        '/api/v1/users/:handle/diaries/:date',
+        '/api/v1/users/:handle/diaries/:date/image',
+        '/api/v1/users/:handle/diaries/:date',
+        '/api/v1/me/diaries/:date/image',
+      ]);
+      const text = ctx.logs.join('\n');
+      for (const secret of ['alice', 'nobody', '2026-12-14']) expect(text).not.toContain(secret);
+    });
+
+    it('logs a catch-all pattern for requests that match no concrete route', async () => {
+      const { client } = await registerUser(ctx, 'alice', 'path2-secret@example.com');
+      ctx.logs.length = 0;
+      expect((await client.get('/api/v1/secret-handle-xyz/2026-12-13')).status).toBe(404);
+      expect((await ctx.client().get('/users/secret-handle-xyz/2026-12-13')).status).toBe(200);
+      const paths = requestLogs().map((l) => l.path);
+      expect(paths).toHaveLength(2);
+      // どのルートにも一致しない要求は、ワイルドカードのパターン(または unmatched)で、実際のパスを含まない
+      for (const path of paths) expect(path === 'unmatched' || path?.includes('*')).toBe(true);
+      expect(ctx.logs.join('\n')).not.toContain('secret-handle-xyz');
+      expect(ctx.logs.join('\n')).not.toContain('2026-12-13');
+    });
+
+    it('also logs the route pattern for unhandled errors', async () => {
+      const { client } = await registerUser(ctx, 'alice', 'path3-secret@example.com');
+      await createDiary(client, '2026-12-12', 'こわれる ぶんしょう');
+      await ctx.deps.db.execute(sql`UPDATE diaries SET content_enc = '\\x00'::bytea WHERE diary_date = '2026-12-12'`);
+      ctx.logs.length = 0;
+      expect((await client.get('/api/v1/users/alice/diaries/2026-12-12')).status).toBe(500);
+      const text = ctx.logs.join('\n');
+      expect(text).toContain('unhandled-error');
+      expect(text).not.toContain('2026-12-12');
+      expect(text).not.toContain('alice');
+    });
   });
 });

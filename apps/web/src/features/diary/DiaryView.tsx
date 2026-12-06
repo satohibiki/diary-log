@@ -7,6 +7,7 @@ import { useMe } from '../../components/RequireAuth.tsx';
 import { api } from '../../lib/api-client.ts';
 import { formatDiaryDay, formatJapaneseDate } from '../../lib/dates.ts';
 import { useAction } from '../../lib/use-action.ts';
+import { ReactionsPanel } from '../reactions/ReactionsPanel.tsx';
 import { ShareDialog } from '../share/ShareDialog.tsx';
 import { FavoriteStar } from './FavoriteStar.tsx';
 import { FavoriteToggle } from './FavoriteToggle.tsx';
@@ -113,6 +114,8 @@ export function DiaryView() {
         />
       )}
       <ErrorMessage error={remove.error} />
+      {/* 011: 日記の読み込みに成功したときだけ、「いいね」・コメントの欄を出す(FR-006) */}
+      {diary && <ReactionsPanel handle={handle} date={date} isOwner={diary.author.handle === me.handle} />}
     </>
   );
 }
