@@ -32,6 +32,8 @@ describe('NewReactionsPage', () => {
     expect(screen.getByText('いちにちめ')).toBeTruthy();
     const links = screen.getAllByRole('link', { name: /この日記を開く/ });
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['/users/alice/diaries/2026-12-02', '/users/alice/diaries/2026-12-01']);
+    // 012 FR-010: 一覧の「いいね」は新しい反応の画面には出ない
+    expect(screen.queryByRole('button', { name: /いいね/ })).toBeNull();
     // 件数は表示しない
     expect(document.body.textContent).not.toMatch(/\d+\s*件/);
   });

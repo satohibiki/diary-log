@@ -1,10 +1,11 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectionsPage } from '../src/features/social/ConnectionsPage.tsx';
 import { FeedPage } from '../src/features/social/FeedPage.tsx';
 import { UserPage } from '../src/features/social/UserPage.tsx';
+import { formatJapaneseDate } from '../src/lib/dates.ts';
 import { me, mockFetch } from './helpers.ts';
 
 vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
@@ -200,5 +201,109 @@ describe('UserPage', () => {
     });
     renderAt('/users/carol');
     expect(await screen.findByText(/承認されると/)).toBeTruthy();
+  });
+});
+
+// 012: 一覧の「いいね」(liked・canLike は閲覧者自身の状態だけ)
+const listed = (date: string, body: string, liked = false, canLike = true) => ({ ...diary(date, body), liked, canLike });
+const likeName = (date: string) => `いいね(きゃろるさんの${formatJapaneseDate(date)}の日記)`;
+const likePath = (date: string) => `/api/v1/users/carol/diaries/${date}/like`;
+const tooMany = { status: 429, body: { type: 'too-many-requests', title: '試行回数が上限に達しました。', status: 429 } };
+
+describe('likes on the lists (012)', () => {
+  it('shows a named toggle on the feed for likable items and sends the opposite state (US1-1、US1-2)', async () => {
+    const calls = mockFetch({
+      '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ'), listed('2026-11-02', 'ふつかめ', true)], nextCursor: null } },
+      [`PUT ${likePath('2026-11-03')}`]: { status: 200, body: { liked: true } },
+    });
+    renderAt('/feed');
+    expect(await screen.findByText('みっかめ')).toBeTruthy();
+    const first = screen.getByRole('button', { name: likeName('2026-11-03') });
+    expect(first.getAttribute('aria-pressed')).toBe('false');
+    expect(first.textContent).toBe('♡ いいね');
+    expect(screen.getByRole('button', { name: likeName('2026-11-02') }).getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(first);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: likeName('2026-11-03') }).getAttribute('aria-pressed')).toBe('true');
+    });
+    const put = calls.find((c) => c.init?.method === 'PUT');
+    expect(put?.url).toBe(likePath('2026-11-03'));
+    expect(JSON.parse(put?.init?.body as string)).toEqual({ liked: true });
+    // 他の項目は変わらない
+    expect(screen.getByRole('button', { name: likeName('2026-11-02') }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it.each([
+    ['a server error', { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } }, 'サーバーでエラーが発生しました'],
+    ['too many requests', tooMany, '操作が多すぎます。しばらく待ってから再度お試しください'],
+  ])('keeps the state and shows an alert on %s (FR-007、SC-008)', async (_name, reply, message) => {
+    mockFetch({
+      '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ')], nextCursor: null } },
+      [`PUT ${likePath('2026-11-03')}`]: reply,
+    });
+    renderAt('/feed');
+    await userEvent.click(await screen.findByRole('button', { name: likeName('2026-11-03') }));
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
+    expect(screen.getByRole('button', { name: likeName('2026-11-03') }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('keeps the state and shows an alert when the connection is lost (FR-007)', async () => {
+    const calls = mockFetch({ '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ')], nextCursor: null } } });
+    renderAt('/feed');
+    const button = await screen.findByRole('button', { name: likeName('2026-11-03') });
+    expect(calls).toHaveLength(1);
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
+    await userEvent.click(button);
+    expect((await screen.findByRole('alert')).textContent).toContain('インターネットに接続できません');
+    expect(screen.getByRole('button', { name: likeName('2026-11-03') }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('keeps the toggled state after loading more (FR-008)', async () => {
+    mockFetch({
+      '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ')], nextCursor: 'abc' } },
+      '/api/v1/feed?cursor=abc': { status: 200, body: { items: [listed('2026-11-01', 'ついたち')], nextCursor: null } },
+      [`PUT ${likePath('2026-11-03')}`]: { status: 200, body: { liked: true } },
+    });
+    renderAt('/feed');
+    await userEvent.click(await screen.findByRole('button', { name: likeName('2026-11-03') }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: likeName('2026-11-03') }).getAttribute('aria-pressed')).toBe('true');
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'もっと見る' }));
+    expect(await screen.findByText('ついたち')).toBeTruthy();
+    expect(screen.getByRole('button', { name: likeName('2026-11-03') }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: likeName('2026-11-01') }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('toggles on the user page too, and shows no toggle for items with canLike false (US1-3、US1-8)', async () => {
+    mockFetch({
+      '/api/v1/users/carol': { status: 200, body: author },
+      '/api/v1/users/carol/diaries': {
+        status: 200,
+        body: { items: [listed('2026-11-02', 'ふつかめ'), listed('2026-11-01', 'ついたち', false, false)], nextCursor: null },
+      },
+      [`PUT ${likePath('2026-11-02')}`]: { status: 200, body: { liked: true } },
+    });
+    renderAt('/users/carol');
+    expect(await screen.findByText('ついたち')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: likeName('2026-11-01') })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^いいね/ })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: likeName('2026-11-02') }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: likeName('2026-11-02') }).getAttribute('aria-pressed')).toBe('true');
+    });
+  });
+
+  it('shows no counts, writers, comments or read calls on the list (FR-004、FR-006)', async () => {
+    const calls = mockFetch({
+      '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ', true)], nextCursor: null } },
+    });
+    renderAt('/feed');
+    expect(await screen.findByText('みっかめ')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'コメント' })).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/\d+\s*(件|人)/);
+    expect(calls.map((c) => c.url)).toEqual(['/api/v1/feed']);
+    expect(calls.some((c) => c.url.includes('/reactions/read'))).toBe(false);
   });
 });
