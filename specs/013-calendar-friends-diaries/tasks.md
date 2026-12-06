@@ -41,7 +41,7 @@ description: "カレンダーから「みんなの日記」を見る の実装�
 **Purpose**: 「みんなの日記の一覧の対象」の条件を1箇所にまとめ、クエリ付きの一覧を続きまで読めるようにする。
 
 - [x] T001 `apps/server/src/social/feed.ts` に `feedOwnerCondition(viewerId): SQL`(`and(viewableOwnerCondition(viewerId), ne(users.id, viewerId))`)を切り出し、`GET /feed` がそれを使うようにする(research.md §2)。動作を変えないリファクタリングのため、既存の `apps/server/tests/integration/feed.test.ts`・`list-likes.test.ts`・`view-policy.test.ts` が通ることで確かめる(新しいテストは T004・T012 で加える)
-- [ ] T002 [P] `apps/web/tests/social.test.tsx` に `DiaryList` のテストを追加する(失敗を確認してコミット): `path="/feed?date=2026-12-05"` で `nextCursor` があるとき、「もっと見る」で `/api/v1/feed?date=2026-12-05&cursor=<値>` を要求する。クエリのない `path` では今までどおり `?cursor=`(contracts/ui.md「DiaryList の変更」)
+- [x] T002 [P] `apps/web/tests/social.test.tsx` に `DiaryList` のテストを追加する(失敗を確認してコミット): `path="/feed?date=2026-12-05"` で `nextCursor` があるとき、「もっと見る」で `/api/v1/feed?date=2026-12-05&cursor=<値>` を要求する。クエリのない `path` では今までどおり `?cursor=`(contracts/ui.md「DiaryList の変更」)
 - [ ] T003 [P] `apps/web/src/features/social/DiaryList.tsx` で、`path` に `?` があるときは `&cursor=` で連結する。T002 を通す
 
 **Checkpoint**: 一覧の対象の条件が1つの関数になり、日付で絞った一覧を続きまで読める。
