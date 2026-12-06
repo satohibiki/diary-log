@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import type { Diary, DiaryPage } from '@diary/shared';
+import type { Diary, ListedDiary, ListedDiaryPage } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
 import { formatJapaneseDate } from '../../lib/dates.ts';
 import { useAction } from '../../lib/use-action.ts';
 import { DiaryCard } from '../diary/DiaryView.tsx';
+import { LikeButton } from '../reactions/LikeButton.tsx';
 
-/** linkToView: 各日記に閲覧画面へのリンクを付ける(お気に入り画面だけで使う。010) */
-type Props = { path: string; empty: string; notFound?: string; linkToView?: boolean };
+/**
+ * linkToView: 各日記に閲覧画面へのリンクを付ける(010)。
+ * likes: 項目を ListedDiary として扱い、本人以外の日記に「いいね」を付け外しするボタンを置く(012)
+ */
+type Props = { path: string; empty: string; notFound?: string; linkToView?: boolean; likes?: boolean };
+type Item = Diary & Partial<Pick<ListedDiary, 'liked' | 'canLike'>>;
 
 /** カーソルで続きを読み込む絵日記の一覧 */
-export function DiaryList({ path, empty, notFound, linkToView = false }: Props) {
-  const [items, setItems] = useState<Diary[] | null>(null);
+export function DiaryList({ path, empty, notFound, linkToView = false, likes = false }: Props) {
+  const [items, setItems] = useState<Item[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false);
 
@@ -20,7 +25,7 @@ export function DiaryList({ path, empty, notFound, linkToView = false }: Props) 
     useCallback(
       async (next: string | null) => {
         try {
-          const page = await api<DiaryPage>(next ? `${path}?cursor=${encodeURIComponent(next)}` : path);
+          const page = await api<ListedDiaryPage>(next ? `${path}?cursor=${encodeURIComponent(next)}` : path);
           setItems((prev) => (next && prev ? [...prev, ...page.items] : page.items));
           setCursor(page.nextCursor);
         } catch (error) {
@@ -46,6 +51,17 @@ export function DiaryList({ path, empty, notFound, linkToView = false }: Props) 
       {items?.map((d) => (
         <div key={`${d.author.handle}-${d.date}`}>
           <DiaryCard diary={d} />
+          {likes && d.canLike === true && (
+            <LikeButton
+              handle={d.author.handle}
+              date={d.date}
+              liked={d.liked === true}
+              label={`いいね(${d.author.nickname}さんの${formatJapaneseDate(d.date)}の日記)`}
+              onChange={(liked) => {
+                setItems((prev) => prev?.map((x) => (x.author.handle === d.author.handle && x.date === d.date ? { ...x, liked } : x)) ?? prev);
+              }}
+            />
+          )}
           {linkToView && (
             <p>
               {/* 見える文字(この日記を開く)を名前に含める(WCAG 2.5.3)。どの日記かは日付で伝える */}

@@ -73,7 +73,7 @@ description: "一覧での「いいね」と閲覧画面へのコメント導線
 
 ### 一覧の画面(テスト → 実装)
 
-- [ ] T008 [US1] `apps/web/tests/social.test.tsx` に一覧の「いいね」のテストを追加する(失敗を確認してコミット):
+- [x] T008 [US1] `apps/web/tests/social.test.tsx` に一覧の「いいね」のテストを追加する(失敗を確認してコミット):
   - `FeedPage` で `canLike: true` の項目に「いいね」ボタンがあり、名前が `いいね(<ニックネーム>さんの<日付>の日記)`、`aria-pressed` が `liked` と一致する
   - 押すと `PUT /api/v1/users/<handle>/diaries/<date>/like` に `{ liked: !liked }` を送り、成功の応答の後にその項目だけ `aria-pressed` が変わる(US1-1、US1-2)
   - 失敗(500・429・接続なし)では `aria-pressed` が変わらず、`role="alert"` でエラーが表示される。429 は「操作が多すぎます。しばらく待ってから再度お試しください」(FR-007、SC-008)
@@ -83,7 +83,7 @@ description: "一覧での「いいね」と閲覧画面へのコメント導線
   - 一覧の表示で `/me/diaries/:date/reactions/read` を呼ばない(FR-006)
   - `FavoritesPage`(`apps/web/tests/favorites-page.test.tsx`)と `NewReactionsPage`(`apps/web/tests/new-reactions-page.test.tsx`)に「いいね」ボタンが出ないことは、既存のテストに1件ずつ加える(FR-010)
 
-- [ ] T009 [US1] `apps/web/src/features/social/DiaryList.tsx` に `likes?: boolean` を加え、`true` のとき項目を `ListedDiary` として扱い、`canLike` の項目に `LikeButton`(`label` を渡す)を描画し、`onChange` で該当項目の `liked` を更新する。`apps/web/src/features/social/FeedPage.tsx`・`UserPage.tsx` で `likes` を指定する(contracts/ui.md)。T008 を通す
+- [x] T009 [US1] `apps/web/src/features/social/DiaryList.tsx` に `likes?: boolean` を加え、`true` のとき項目を `ListedDiary` として扱い、`canLike` の項目に `LikeButton`(`label` を渡す)を描画し、`onChange` で該当項目の `liked` を更新する。`apps/web/src/features/social/FeedPage.tsx`・`UserPage.tsx` で `likes` を指定する(contracts/ui.md)。T008 を通す
 
 **Checkpoint**: 一覧で「いいね」を付け外しでき、閲覧画面と同じ状態になる(MVP)。
 
