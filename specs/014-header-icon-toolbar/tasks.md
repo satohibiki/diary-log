@@ -118,7 +118,7 @@ description: "ヘッダーのアイコン化と、画面下部ツールバー(�
   - 画面の移動ごと・`refresh()` で1回ずつ確認し直す(既存の検査を保つ。FR-010a)
   - 遅れて届いた古い要求の応答(先に出した要求の応答を後で解決する)で、新しい件数が上書きされない(research.md §3)
   - Web Storage に何も書かない(`localStorage`・`sessionStorage` の長さが 0 のまま。FR-012)
-- [ ] T012 [P] [US2] `e2e/toolbar.spec.ts` に US2 の E2E を加え、`e2e/diary-reactions.spec.ts`・`e2e/list-likes.spec.ts`・`e2e/accessibility.spec.ts` の未読の印の検査を件数の検査に直す(失敗を確認してコミット。既存のテストの変更は冒頭の記録のとおり):
+- [x] T012 [P] [US2] `e2e/toolbar.spec.ts` に US2 の E2E を加え、`e2e/diary-reactions.spec.ts`・`e2e/list-likes.spec.ts`・`e2e/accessibility.spec.ts` の未読の印の検査を件数の検査に直す(失敗を確認してコミット。既存のテストの変更は冒頭の記録のとおり):
   - Independent Test の流れ: 4 → 日記1の閲覧画面 → 別の画面へ移動 → 1 → 日記2の閲覧画面 → 表示が消える(US2-1、US2-3、US2-4、SC-003、SC-004)
   - 新しい反応の一覧を開くだけでは件数が変わらない(US2-5)
   - 見る前に B が「いいね」を外す → A が移動すると減る(US2-7)

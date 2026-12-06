@@ -1,8 +1,9 @@
 // 014: ヘッダーのアイコン化と、画面下部ツールバー(新しい反応の件数つき)
-import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { tabTo } from './helpers/keyboard.ts';
-import { seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
+import { seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 
 const DATE = '2026-11-20';
 const EDIT = `/diaries/${DATE}/edit`;
@@ -265,6 +266,138 @@ test.describe('US1: bottom toolbar', () => {
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await expect(toolbar(page)).toHaveCount(0);
+    }
+  });
+});
+
+const SECOND = '2026-11-21';
+const ORIGIN = { origin: 'https://localhost:5173' };
+const UNREAD_COUNT = '**/api/v1/me/reactions/unread-count';
+
+/** 公開中の A(日記2件)と承認済みのフォロワー B。B が日記1に「いいね」1件とコメント2件、日記2に「いいね」1件を付ける */
+async function reactedWorld(browser: Browser, context: BrowserContext) {
+  const owner = await seedUser(uniqueHandle('cnto'), 'public');
+  const follower = await seedUser(uniqueHandle('cntf'));
+  await seedFollow(follower, owner);
+  await seedStyledDiary(owner, DATE, { style: 'text', body: 'ひとつめの にっき', weather: 'sunny' });
+  await seedStyledDiary(owner, SECOND, { style: 'text', body: 'ふたつめの にっき', weather: 'cloudy' });
+  await signInAs(context, owner);
+  const followerContext = await browser.newContext({ ignoreHTTPSErrors: true });
+  await signInAs(followerContext, follower);
+  const followerPage = await followerContext.newPage();
+  const api = (date: string, rest: string) => `/api/v1/users/${owner.handle}/diaries/${date}/${rest}`;
+  const like = async (date: string, liked = true) => {
+    const res = await followerPage.request.put(api(date, 'like'), { data: { liked }, headers: ORIGIN });
+    expect(res.status()).toBe(200);
+  };
+  const comment = async (page: Page, date: string, body: string) => {
+    const res = await page.request.post(api(date, 'comments'), { data: { body }, headers: ORIGIN });
+    expect(res.status()).toBe(201);
+  };
+  await like(DATE);
+  await comment(followerPage, DATE, 'ひとつめの こめんと');
+  await comment(followerPage, DATE, 'ふたつめの こめんと');
+  await like(SECOND);
+  return { owner, follower, followerPage, like, comment, close: () => followerContext.close() };
+}
+
+const reactions = (page: Page) => toolbarLink(page, '新しい反応');
+const countIs = (page: Page, spoken: string) => expect(reactions(page)).toHaveAccessibleName(new RegExp(`^新しい反応\\s*${spoken}$`));
+const countIsGone = async (page: Page) => {
+  await expect(reactions(page)).toHaveAccessibleName('新しい反応');
+  await expect(reactions(page).locator('.unread-badge')).toHaveCount(0);
+};
+
+/** 閲覧画面を開き、表示した反応の既読化が終わるまで待つ */
+async function read(page: Page, owner: SeededUser, date: string) {
+  const marked = page.waitForResponse((res) => res.url().endsWith(`/me/diaries/${date}/reactions/read`));
+  await page.goto(`/users/${owner.handle}/diaries/${date}`);
+  expect((await marked).status()).toBe(204);
+}
+
+async function expectNoSeriousViolations(page: Page) {
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  expect(serious.map((v) => `${v.id}: ${v.help} ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([]);
+}
+
+test.describe('US2: unread count', () => {
+  test('counts 4, then 1, then disappears as the diaries are viewed, not by opening the list (US2-1、US2-3〜US2-5、SC-003、SC-004)', async ({ browser, context, page }) => {
+    const w = await reactedWorld(browser, context);
+    try {
+      await page.goto('/calendar');
+      await countIs(page, '4件');
+      await expect(reactions(page).locator('.unread-badge')).toHaveText('4');
+      await reactions(page).click();
+      await expect(page.getByRole('link', { name: /この日記を開く/ })).toHaveCount(2);
+      await toolbarLink(page, 'フォロー').click();
+      await countIs(page, '4件');
+
+      await read(page, w.owner, DATE);
+      await toolbarLink(page, 'フォロー').click();
+      await countIs(page, '1件');
+      await read(page, w.owner, SECOND);
+      await countIsGone(page);
+      await toolbarLink(page, 'フォロー').click();
+      await countIsGone(page);
+    } finally {
+      await w.close();
+    }
+  });
+
+  test('follows withdrawn likes, ignores the owner’s reply and is separate for each user (US2-7、US2-8、US2-10)', async ({ browser, context, page }) => {
+    const w = await reactedWorld(browser, context);
+    try {
+      await page.goto('/calendar');
+      await countIs(page, '4件');
+      await w.like(SECOND, false);
+      await toolbarLink(page, 'フォロー').click();
+      await countIs(page, '3件');
+      await w.comment(page, DATE, 'じぶんの へんしん');
+      await toolbarLink(page, 'みんなの日記').click();
+      await countIs(page, '3件');
+
+      await w.followerPage.goto('/calendar');
+      await expect(w.followerPage.getByRole('button', { name: '前の月' })).toBeVisible();
+      await countIsGone(w.followerPage);
+    } finally {
+      await w.close();
+    }
+  });
+
+  test('shows that the count could not be checked (US2-9)', async ({ page, context }) => {
+    await signedIn(context);
+    await page.route(UNREAD_COUNT, (route) => route.fulfill({ status: 500, contentType: 'application/problem+json', body: '{"type":"server-error","title":"x","status":500}' }));
+    await page.goto('/calendar');
+    await countIs(page, '件数を確認できませんでした');
+    await expect(reactions(page).locator('.unread-badge')).toHaveText('!');
+  });
+
+  test('keeps 99+ at the top right of the bell without changing the toolbar, with no violations in light and dark (US2-6、SC-006)', async ({ page, context }) => {
+    await signedIn(context);
+    await page.setViewportSize({ width: 360, height: 740 });
+    let count = 0;
+    await page.route(UNREAD_COUNT, (route) => route.fulfill({ json: { count } }));
+    await page.goto('/calendar');
+    await countIsGone(page);
+    const before = await box(toolbar(page));
+    count = 150;
+    await page.reload();
+    await countIs(page, '99件以上');
+    const badge = reactions(page).locator('.unread-badge');
+    await expect(badge).toHaveText('99+');
+    const rect = await box(badge);
+    const link = await box(reactions(page));
+    const bell = await box(reactions(page).locator('svg'));
+    expect(rect.x + rect.width / 2).toBeGreaterThan(bell.x + bell.width / 2);
+    expect(rect.y + rect.height / 2).toBeLessThan(bell.y + bell.height / 2);
+    expect(rect.x + rect.width).toBeLessThanOrEqual(link.x + link.width);
+    expect(rect.y).toBeGreaterThanOrEqual(link.y);
+    expect((await box(toolbar(page))).height).toBeCloseTo(before.height, 0);
+    await expectNoHorizontalScroll(page);
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await expectNoSeriousViolations(page);
     }
   });
 });
