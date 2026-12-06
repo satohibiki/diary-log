@@ -18,6 +18,8 @@ afterEach(() => {
 const author = { handle: 'carol', nickname: 'きゃろる', hasAvatar: false };
 const diary = (date: string, body: string, favorite = false) => ({ date, style: 'picture', body, weather: 'sunny', imageUrl: `/img/${date}`, author, favorite });
 
+// 012: 一覧の「いいね」(liked・canLike は閲覧者自身の状態だけ)
+const listed = (date: string, body: string, liked = false, canLike = true) => ({ ...diary(date, body), liked, canLike });
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -77,12 +79,15 @@ describe('FeedPage', () => {
     expect(screen.queryByRole('button', { name: 'もっと見る' })).toBeNull();
   });
 
-  // 010: 「この日記を開く」はお気に入り画面だけ(linkToView を指定しない画面には出ない)
-  it('does not show the open-diary link on the feed or the user page', async () => {
-    mockFetch({ '/api/v1/feed': { status: 200, body: { items: [diary('2026-11-03', 'みっかめ')], nextCursor: null } } });
+  // 012 FR-003: みんなの日記の各項目に、閲覧画面を開くリンクがある(名前にニックネームと日付を含む)
+  it('shows an open-diary link to the view screen on each feed item (FR-003、US2-1、US2-3)', async () => {
+    mockFetch({ '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ'), listed('2026-11-02', 'ふつかめ')], nextCursor: null } } });
     renderAt('/feed');
     expect(await screen.findByText('みっかめ')).toBeTruthy();
-    expect(screen.queryByText('この日記を開く')).toBeNull();
+    const links = screen.getAllByRole('link', { name: /^この日記を開く/ });
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/users/carol/diaries/2026-11-03', '/users/carol/diaries/2026-11-02']);
+    expect(links[0]?.textContent).toBe('この日記を開く');
+    expect(links[0]?.getAttribute('aria-label')).toBe(`この日記を開く(きゃろるさんの${formatJapaneseDate('2026-11-03')}の日記)`);
   });
 
   // 010 US4-3: フォロワーには相手のお気に入りの星マークだけが見え、切り替えボタンはない
@@ -184,14 +189,31 @@ describe('UserPage', () => {
     expect(await screen.findByText('ついたち')).toBeTruthy();
   });
 
-  it('does not show the open-diary link on the user page (010)', async () => {
+  it('shows an open-diary link on the user page, also for one’s own diaries (FR-003、US2-1、US2-5)', async () => {
     mockFetch({
       '/api/v1/users/carol': { status: 200, body: author },
-      '/api/v1/users/carol/diaries': { status: 200, body: { items: [diary('2026-11-01', 'ついたち')], nextCursor: null } },
+      '/api/v1/users/carol/diaries': { status: 200, body: { items: [listed('2026-11-01', 'ついたち', false, false)], nextCursor: null } },
     });
     renderAt('/users/carol');
     expect(await screen.findByText('ついたち')).toBeTruthy();
-    expect(screen.queryByText('この日記を開く')).toBeNull();
+    const link = screen.getByRole('link', { name: /^この日記を開く/ });
+    expect(link.getAttribute('href')).toBe('/users/carol/diaries/2026-11-01');
+    expect(link.textContent).toBe('この日記を開く');
+    expect(link.getAttribute('aria-label')).toBe(`この日記を開く(きゃろるさんの${formatJapaneseDate('2026-11-01')}の日記)`);
+  });
+
+  it('moves to the view screen route when the link is chosen (US2-1)', async () => {
+    mockFetch({ '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ')], nextCursor: null } } });
+    render(
+      <MemoryRouter initialEntries={['/feed']}>
+        <Routes>
+          <Route path="/feed" element={<FeedPage />} />
+          <Route path="/users/:handle/diaries/:date" element={<p>閲覧画面</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await userEvent.click(await screen.findByRole('link', { name: /^この日記を開く/ }));
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
   });
 
   it('explains that diaries are visible only after approval', async () => {
@@ -204,8 +226,6 @@ describe('UserPage', () => {
   });
 });
 
-// 012: 一覧の「いいね」(liked・canLike は閲覧者自身の状態だけ)
-const listed = (date: string, body: string, liked = false, canLike = true) => ({ ...diary(date, body), liked, canLike });
 const likeName = (date: string) => `いいね(きゃろるさんの${formatJapaneseDate(date)}の日記)`;
 const likePath = (date: string) => `/api/v1/users/carol/diaries/${date}/like`;
 const tooMany = { status: 429, body: { type: 'too-many-requests', title: '試行回数が上限に達しました。', status: 429 } };
