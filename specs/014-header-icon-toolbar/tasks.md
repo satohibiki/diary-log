@@ -144,12 +144,12 @@ description: "ヘッダーのアイコン化と、画面下部ツールバー(�
 
 ### テスト
 
-- [ ] T016 [US3] `apps/web/tests/app-shell.test.tsx` に `describe('Layout header icons (014 US3)')` を追加する(失敗を確認してコミット。既存の「has the favorites link right after the calendar」は保つ):
+- [x] T016 [US3] `apps/web/tests/app-shell.test.tsx` に `describe('Layout header icons (014 US3)')` を追加する(失敗を確認してコミット。既存の「has the favorites link right after the calendar」は保つ):
   - ヘッダーにロゴ「絵日記」(`/`)と、`navigation` 「メイン」の中に「書く」(`/diaries/new`)→「カレンダー」(`/calendar`)→「お気に入り」(`/favorites`)→「プロフィール」(`/profile`)の4つだけ(US3-1、US3-2、FR-007)
   - 4つのリンクの名前は `icon-link__name` の文字から来る(`title`・`aria-label` を持たない)。各リンクに `aria-hidden="true"`・`focusable="false"` の `svg` がある(US3-4、FR-007a)
   - リンクにフォーカスして Esc を押すと `data-name-dismissed` が付き、`blur` で外れる。マウスを重ねて Esc → `mouseleave` で外れる(WCAG 1.4.13。research.md §8)
   - `/calendar` で「カレンダー」に `aria-current="page"`(US3-5、FR-013)
-- [ ] T017 [P] [US3] `e2e/toolbar.spec.ts` に US3 の E2E を加える(失敗を確認してコミット):
+- [x] T017 [P] [US3] `e2e/toolbar.spec.ts` に US3 の E2E を加える(失敗を確認してコミット):
   - 文字のラベルが見えない(`icon-link__name` の矩形が 1px 以下)状態で、ホバーすると名前が見える。Tab でフォーカスしても見える。Esc で見えなくなる(US3-1、US3-3)
   - 「プロフィール」の名前を表示しても横スクロールが出ない(FR-015)
   - 幅 360px で、ロゴと4つのアイコンが1行(同じ `y`)に並び、横スクロールがない(US3-6、SC-002)

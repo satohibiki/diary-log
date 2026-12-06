@@ -308,3 +308,68 @@ describe('Layout toolbar (014 US1)', () => {
     expect(screen.queryByRole('navigation', { name: 'ツールバー' })).toBeNull();
   });
 });
+
+// 014 US3: ヘッダーのアイコンのリンク(contracts/ui.md、research.md §8)
+describe('Layout header icons (014 US3)', () => {
+  const renderAt = async (path: string) => {
+    mockFetch({ '/api/v1/me/reactions/unread-count': { status: 200, body: { count: 0 } } });
+    renderRoutes([{ element: <Layout />, children: [{ path: '*', element: <p>本体</p> }] }], [path]);
+    await screen.findByText('本体');
+  };
+  const header = () => screen.getByRole('banner');
+  const menu = () => within(screen.getByRole('navigation', { name: 'メイン' })).getAllByRole('link');
+  const calendar = () => screen.getByRole('link', { name: 'カレンダー' });
+  const dismissed = () => calendar().hasAttribute('data-name-dismissed');
+
+  it('has the logo and exactly four links, in this order (US3-1、US3-2、FR-007)', async () => {
+    await renderAt('/calendar');
+    expect(within(header()).getByRole('link', { name: '絵日記' }).getAttribute('href')).toBe('/');
+    expect(within(header()).getAllByRole('link')).toHaveLength(5);
+    expect(menu().map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
+      ['書く', '/diaries/new'],
+      ['カレンダー', '/calendar'],
+      ['お気に入り', '/favorites'],
+      ['プロフィール', '/profile'],
+    ]);
+  });
+
+  it('draws a decorative icon and takes the name from a text, not from title or aria-label (US3-4、FR-007a)', async () => {
+    await renderAt('/calendar');
+    for (const item of menu()) {
+      const svg = item.querySelector('svg');
+      expect(svg?.getAttribute('aria-hidden')).toBe('true');
+      expect(svg?.getAttribute('focusable')).toBe('false');
+      expect(item.querySelector('.icon-link__name')?.textContent).toBe(item.textContent);
+      expect(item.hasAttribute('title')).toBe(false);
+      expect(item.hasAttribute('aria-label')).toBe(false);
+    }
+  });
+
+  it('hides the shown name with Escape while focused, until the focus leaves (WCAG 1.4.13)', async () => {
+    await renderAt('/calendar');
+    act(() => {
+      calendar().focus();
+    });
+    expect(dismissed()).toBe(false);
+    await userEvent.keyboard('{Escape}');
+    expect(dismissed()).toBe(true);
+    act(() => {
+      calendar().blur();
+    });
+    expect(dismissed()).toBe(false);
+  });
+
+  it('hides the shown name with Escape while hovered, until the pointer leaves (WCAG 1.4.13)', async () => {
+    await renderAt('/calendar');
+    await userEvent.hover(calendar());
+    await userEvent.keyboard('{Escape}');
+    expect(dismissed()).toBe(true);
+    await userEvent.unhover(calendar());
+    expect(dismissed()).toBe(false);
+  });
+
+  it('marks the current screen with aria-current (US3-5、FR-013)', async () => {
+    await renderAt('/calendar');
+    expect(menu().map((l) => l.getAttribute('aria-current'))).toEqual([null, 'page', null, null]);
+  });
+});
