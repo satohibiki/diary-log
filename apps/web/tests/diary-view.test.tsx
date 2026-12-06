@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Diary } from '@diary/shared';
 import { DiaryCard, DiaryView } from '../src/features/diary/DiaryView.tsx';
+import { NETWORK_ERROR_TITLE } from '../src/lib/api-client.ts';
 import { me, mockFetch, renderRoutes } from './helpers.ts';
 
 vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
@@ -297,5 +298,22 @@ describe('DiaryView friends diaries (013)', () => {
     expect(await screen.findByLabelText('文章')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'みんなの日記' })).toBeNull();
     expect(calls.some((c) => c.url.includes('/feed'))).toBe(false);
+  });
+
+  // US4-1、US4-3、FR-016、FR-017: 「みんなの日記」だけが失敗しても、自分の日記は表示したまま、欄にエラーを出す
+  it.each([
+    ['500', { status: 500, body: { type: 'internal', title: 'サーバーでエラーが発生しました', status: 500 } }, 'サーバーでエラーが発生しました'],
+    ['offline', undefined, NETWORK_ERROR_TITLE],
+  ])('keeps your diary and shows the error in the section when only the list fails (%s)', async (_name, feedReply, message) => {
+    mockFetch({
+      [`/api/v1/users/alice/diaries/${DAY}`]: { status: 200, body: own },
+      ...(feedReply ? { [`/api/v1/feed?date=${DAY}`]: feedReply } : {}),
+    });
+    renderDay();
+    const heading = await screen.findByRole('heading', { level: 2, name: 'みんなの日記' });
+    const section = heading.closest('section') as HTMLElement;
+    expect((await within(section).findByRole('alert')).textContent).toBe(message);
+    expect(screen.getByText('じぶんの日記')).toBeTruthy();
+    expect(screen.queryByText('この日のみんなの日記はありません。')).toBeNull();
   });
 });

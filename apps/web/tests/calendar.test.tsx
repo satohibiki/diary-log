@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CalendarPage } from '../src/features/calendar/CalendarPage.tsx';
+import { NETWORK_ERROR_TITLE } from '../src/lib/api-client.ts';
 import { me, mockFetch } from './helpers.ts';
 
 vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
@@ -191,5 +192,21 @@ describe('CalendarPage', () => {
         expect(el.getAttribute('aria-label')).not.toMatch(/さん|\d+\s*(件|人)/);
       }
     });
+  });
+
+  // 013 US4: 失敗を「誰も書いていない」空のカレンダーに見せない(FR-017、SC-006)
+  it('shows no grid and no legend, only the error, when the request returns 500 (US4-2)', async () => {
+    mockFetch({ '/api/v1/me/diaries?month=2026-11': { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } } });
+    renderAt('/calendar');
+    expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラー');
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(document.querySelector('.calendar-legend')).toBeNull();
+  });
+
+  it('shows the connection error and no grid when offline (US4-3)', async () => {
+    mockFetch({});
+    renderAt('/calendar');
+    expect((await screen.findByRole('alert')).textContent).toBe(NETWORK_ERROR_TITLE);
+    expect(screen.queryByRole('table')).toBeNull();
   });
 });

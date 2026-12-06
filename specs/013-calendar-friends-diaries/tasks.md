@@ -20,6 +20,7 @@ description: "カレンダーから「みんなの日記」を見る の実装�
 - `apps/web/tests/calendar.test.tsx`(T012): 型で必須になった `followingDates` を模擬の応答に加える(`[]`)。期待値(クラス `has-diary`、読み上げ `絵日記あり`、リンク先)は変えない。
 - `apps/web/tests/diary-view.test.tsx`(T006): 本人の画面で `/feed?date=` の要求が加わるため、本人の画面のケースの模擬の `fetch` にその応答を加える。期待値は変えない。
 - 上記以外で変更が必要になった場合は、ここに理由を追記する。
+- `apps/web/tests/diary-editor.test.tsx`(T008 の実装時に判明): 「見えない日記には見つかりません」のケースは本人(`alice`)の過去の日付の 404 を使っていた。FR-011 により、この場合は意図してエラーから「この日の日記を書く」に変わる。ケースの意図(閲覧できない日記は見つからないと示す)は変えず、他人(`bobby`)の画面にして期待値は保った。本人の404の新しい動作は `diary-view.test.tsx`(T006)で確かめている。
 
 **Spec Auditor の指摘への対応(実装時の記録)**:
 - Medium-1(T004・T005、脅威 T5): Hono の `c.req.query()` は同じキーが複数あっても1つの値しか返さないため、`GET /feed` で `c.req.queries('date')` の件数が2以上のときは 422(`field: 'date'`)にする。`date[]` は別のキーであり、`strictObject` にせず「未知のクエリとして無視する」既存の動作を保つ(絞り込みなしの一覧が 200 で返る)。contracts/api.md の「不正な値(…配列)」のうち、`date[]` だけは 422 にならない。T004 のテストをこの期待値にした。
@@ -154,7 +155,7 @@ description: "カレンダーから「みんなの日記」を見る の実装�
 
 ### Tests for User Story 4(回帰のテスト)
 
-- [ ] T018 [US4] `apps/web/tests/calendar.test.tsx` と `apps/web/tests/diary-view.test.tsx` に回帰のテストを追加する:
+- [x] T018 [US4] `apps/web/tests/calendar.test.tsx` と `apps/web/tests/diary-view.test.tsx` に回帰のテストを追加する:
   - カレンダーの要求が 500・接続なし → 表(`table`)がなく、`role="alert"` のエラー(接続なしは `NETWORK_ERROR_TITLE`)が出る(FR-017、US4-2、US4-3、SC-006)
   - 日付の画面で `/feed?date=` だけが 500・接続なし → 自分の日記は表示されたまま、欄にエラーが出て「この日のみんなの日記はありません。」が出ない(FR-016、FR-017、US4-1、US4-3)
 
