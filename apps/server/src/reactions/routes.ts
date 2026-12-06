@@ -17,7 +17,9 @@ import { aad } from '../platform/crypto.ts';
 import { isForeignKeyViolation } from '../platform/db/errors.ts';
 import type { UserRow } from '../profile/account.ts';
 import {
+  deleteComment,
   deleteLike,
+  findComment,
   findReactionWriter,
   insertComment,
   insertLike,
@@ -27,7 +29,7 @@ import {
   type CommentRow,
   type StoredComment,
 } from './repository.ts';
-import { AppError, errors } from '../platform/errors.ts';
+import { errors } from '../platform/errors.ts';
 import { uuidSchema } from '../platform/validation.ts';
 import { resolveViewableDiary } from '../social/view-policy.ts';
 
@@ -85,9 +87,6 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
     avatarUrl: writer.avatarEnc === null ? null : `/api/v1/users/${owner.handle}/diaries/${date}/reactions/${reactionId}/avatar`,
     isMe: writer.id === viewerId,
   });
-
-  // 以降のストーリーで実装する(閲覧判定を通った後の処理)
-  const notImplemented = () => new AppError(501, 'not-implemented', '未実装です');
 
   api.get(`${base}/likes`, full, async (c) => {
     const { userId } = c.get('session');
@@ -194,9 +193,19 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
     return c.json(commentOf(owner, row.diaryDate, userId, created, { authorId: userId, body: body.data.body, unread: owner.id !== userId }, writer), 201);
   });
 
+  /**
+   * コメントの削除。書き手か日記の本人だけができる。コメントの形式の不正・その日記のコメントでない・権限がない場合は
+   * すべて同じ 404(他人のコメントの存在を知らせない)
+   */
   api.delete(`${base}/comments/:commentId`, full, async (c) => {
-    await viewable(c);
-    throw notImplemented();
+    const { userId } = c.get('session');
+    const { owner, row } = await viewable(c);
+    const commentId = uuidSchema.safeParse(c.req.param('commentId'));
+    if (!commentId.success) throw errors.notFound();
+    const comment = await findComment(deps, row.id, commentId.data);
+    if (!comment || (comment.stored.authorId !== userId && owner.id !== userId)) throw errors.notFound();
+    await deleteComment(deps, comment.row.id);
+    return c.body(null, 204);
   });
 
   /** 反応の書き手のプロフィール画像。書き手にアバターがない場合も、反応が見つからない場合も同じ 404 */

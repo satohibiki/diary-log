@@ -146,3 +146,19 @@ export async function listComments(
     .limit(limit + 1);
   return rows.map((row) => ({ row, stored: readComment(deps, row) }));
 }
+
+/** その日記のコメントを ID で探して復号する。その日記のコメントでなければ undefined */
+export async function findComment(
+  deps: Deps,
+  diaryId: string,
+  commentId: string,
+  db: Executor = deps.db,
+): Promise<{ row: CommentRow; stored: StoredComment } | undefined> {
+  const [row] = await db.select().from(diaryComments).where(and(eq(diaryComments.diaryId, diaryId), eq(diaryComments.id, commentId)));
+  return row ? { row, stored: readComment(deps, row) } : undefined;
+}
+
+/** コメントを削除する。行ごと消えるため、未読の印も消える(FR-014b) */
+export async function deleteComment(deps: Pick<AppDeps, 'db'>, commentId: string, db: Executor = deps.db): Promise<void> {
+  await db.delete(diaryComments).where(eq(diaryComments.id, commentId));
+}

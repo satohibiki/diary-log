@@ -167,11 +167,11 @@ description: "フォロー中メンバーの公開日記への「いいね」・
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T027 [US4] 削除の結合テストを `apps/server/tests/integration/comments.test.ts` に追加し、失敗を確かめる(contracts/api.md の `DELETE`、plan.md T4)。
+- [x] T027 [US4] 削除の結合テストを `apps/server/tests/integration/comments.test.ts` に追加し、失敗を確かめる(contracts/api.md の `DELETE`、plan.md T4)。
   - B が自分のコメントを削除 → 204、行が DB から消える(US4-1)。A が B のコメントを削除 → 204(US4-2)。A が自分の返信を削除 → 204(US4-5)
   - F(書き手でも本人でもない)が B のコメントを削除 → 404 で、存在しない ID・UUID でない ID・他の日記のコメントの ID と同じ応答。コメントは残る(US3-7)
   - B のコメントへの `canDelete` が、B と A では `true`、F では `false`
-- [ ] T028 [US4] `DELETE …/comments/:commentId` を実装する。T027 を通す
+- [x] T028 [US4] `DELETE …/comments/:commentId` を実装する。T027 を通す
 - [ ] T029 [P] [US4] `apps/web/tests/comment-section.test.tsx` に削除のテストを追加し、失敗を確かめる: `canDelete` のときだけ「削除」ボタン(名前「<ニックネーム>さんのコメントを削除」)。`window.confirm` で取り消すと要求を送らない(US4-3)。成功で一覧を読み込み直す。失敗で一覧が変わらずエラー(US4-4)
 - [ ] T030 [US4] `CommentSection.tsx` に削除の操作と確認を加える。T029 を通す
 - [ ] T031 [US4] `e2e/diary-reactions.spec.ts` に追加: B と A がそれぞれ削除し、両者の画面から消える。確認で取り消すと残る
