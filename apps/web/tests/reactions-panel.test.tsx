@@ -111,9 +111,13 @@ describe('ReactionsPanel likes', () => {
   });
 
   it('can toggle with the keyboard (US1-5)', async () => {
+    let liked = false;
     mockFetch({
-      [`GET ${BASE}/likes`]: { status: 200, body: likeList({ items: [], liked: false }) },
-      [`PUT ${BASE}/like`]: { status: 200, body: { liked: true } },
+      [`GET ${BASE}/likes`]: () => ({ status: 200, body: likeList({ items: [], liked }) }),
+      [`PUT ${BASE}/like`]: () => {
+        liked = true;
+        return { status: 200, body: { liked: true } };
+      },
     });
     renderPanel();
     await screen.findByRole('button', { name: 'いいね' });
