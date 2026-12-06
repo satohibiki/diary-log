@@ -20,6 +20,7 @@ description: "カレンダーから「みんなの日記」を見る の実装�
 - `apps/web/tests/calendar.test.tsx`(T012): 型で必須になった `followingDates` を模擬の応答に加える(`[]`)。期待値(クラス `has-diary`、読み上げ `絵日記あり`、リンク先)は変えない。
 - `apps/web/tests/diary-view.test.tsx`(T006): 本人の画面で `/feed?date=` の要求が加わるため、本人の画面のケースの模擬の `fetch` にその応答を加える。期待値は変えない。
 - 上記以外で変更が必要になった場合は、ここに理由を追記する。
+- `apps/server/tests/integration/diary-style-migration.test.ts`・`favorite-visibility.test.ts`(`npm run verify` で判明): どちらも `GET /me/diaries?month=` を厳密に比べている。前者の期待値に `followingDates: []` を加えた。後者(010 の「フォロワーに本人のお気に入りの日付を渡さない」)は、フォロワー B のカレンダーに A の日付が `followingDates` として現れるのが本仕様の意図のため、期待値を `followingDates: [お気に入りの日, ふつうの日]` にした。`favoriteDates` は空のままで、お気に入りの日を区別しないことを確かめている(010 FR-013a の趣旨を保つ)。
 - `apps/server/tests/integration/log-safety.test.ts`(T019 の実装時に判明): カレンダーの応答を `toEqual` で厳密に比べているケースの期待値に `followingDates: []` を加えた(T012 の既存のテストの変更と同じ理由。他のキー・他の期待値は変えない)。
 - `apps/web/tests/diary-editor.test.tsx`(T008 の実装時に判明): 「見えない日記には見つかりません」のケースは本人(`alice`)の過去の日付の 404 を使っていた。FR-011 により、この場合は意図してエラーから「この日の日記を書く」に変わる。ケースの意図(閲覧できない日記は見つからないと示す)は変えず、他人(`bobby`)の画面にして期待値は保った。本人の404の新しい動作は `diary-view.test.tsx`(T006)で確かめている。
 
