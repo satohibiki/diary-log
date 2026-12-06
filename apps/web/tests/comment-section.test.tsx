@@ -161,7 +161,7 @@ describe('CommentSection form', () => {
     expect(screen.queryByText(NOTICE_FOLLOWER)).toBeNull();
   });
 
-  it('posts the text, empties the field and reloads the list after success (US2-1)', async () => {
+  it('posts the text, empties the field and shows the posted comment in the list after success (US2-1)', async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -172,7 +172,7 @@ describe('CommentSection form', () => {
       await gate;
       return mocked(input, init);
     });
-    const { reload } = renderSection({ reload: vi.fn(() => Promise.resolve()) });
+    renderSection();
     type('  こんにちは\nよろしく  ');
     await userEvent.click(submit());
     expect(submit().disabled).toBe(true);
@@ -180,7 +180,8 @@ describe('CommentSection form', () => {
     await waitFor(() => {
       expect(textbox().value).toBe('');
     });
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('x')).toBeTruthy();
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
     expect(calls).toHaveLength(1);
     expect(JSON.parse(calls[0]?.init?.body as string)).toEqual({ body: '  こんにちは\nよろしく  ' });
     expect(submit().disabled).toBe(false);
@@ -215,7 +216,7 @@ describe('CommentSection form', () => {
 
   it('can be filled in and posted with the keyboard only (US2-7)', async () => {
     mockFetch({ [`POST ${COMMENTS}`]: { status: 201, body: { id: 'c9', body: 'x', author: { nickname: 'a', avatarUrl: null, isMe: true }, canDelete: true } } });
-    const { reload } = renderSection({ reload: vi.fn(() => Promise.resolve()) });
+    renderSection();
     const user = userEvent.setup();
     for (let i = 0; i < 10 && document.activeElement !== textbox(); i += 1) await user.tab();
     expect(document.activeElement).toBe(textbox());
@@ -224,8 +225,29 @@ describe('CommentSection form', () => {
     expect(document.activeElement).toBe(submit());
     await user.keyboard('{Enter}');
     await waitFor(() => {
-      expect(reload).toHaveBeenCalledTimes(1);
+      expect(textbox().value).toBe('');
     });
+    expect(await screen.findByText('x')).toBeTruthy();
+  });
+
+  it('shows the posted comment after the pages that are not read yet, keeping the pages already read (レビュー必須)', async () => {
+    const mine = { id: 'c9', body: 'あたらしい', author: { nickname: 'ありす', avatarUrl: null, isMe: true }, canDelete: true };
+    const other = (id: string) => ({ id, body: `body-${id}`, author: { nickname: 'ふぃ', avatarUrl: null, isMe: false }, canDelete: false });
+    const calls = mockFetch({
+      [`GET ${COMMENTS}?cursor=n1`]: { status: 200, body: { items: [other('c3')], nextCursor: 'n2' } },
+      [`GET ${COMMENTS}?cursor=n2`]: { status: 200, body: { items: [other('c4'), mine], nextCursor: null } },
+      [`POST ${COMMENTS}`]: { status: 201, body: mine },
+    });
+    renderSection({ page: page({ nextCursor: 'n1' }) });
+    type('あたらしい');
+    await userEvent.click(submit());
+    expect(await screen.findByText('あたらしい')).toBeTruthy();
+    const items = screen.getAllByRole('listitem').map((li) => li.textContent);
+    expect(items).toHaveLength(5);
+    expect(items[0]).toContain('すてきな にっきですね');
+    expect(items[4]).toContain('あたらしい');
+    expect(calls).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: 'もっと見る' })).toBeNull();
     expect(textbox().value).toBe('');
   });
 });

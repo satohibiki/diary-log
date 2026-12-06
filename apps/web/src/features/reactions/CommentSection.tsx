@@ -54,12 +54,27 @@ export function CommentSection({
     if (body.trim() === '') throw new UserFacingError('コメントを入力してください');
     if (length > COMMENT_MAX) throw new UserFacingError(`${String(COMMENT_MAX)}文字を超えています`);
     try {
-      await api(`/users/${handle}/diaries/${date}/comments`, { method: 'POST', json: { body } });
+      const created = await api<CommentPage['items'][number]>(`/users/${handle}/diaries/${date}/comments`, { method: 'POST', json: { body } });
+      setBody('');
+      // 一覧は投稿順。続きのページが残っていれば、投稿したコメントが見えるまで続きを読む(読み込み済みのページは捨てない)
+      let all = [...items];
+      let next = cursor;
+      try {
+        while (next !== null) {
+          const nextPage = await api<CommentPage>(`/users/${handle}/diaries/${date}/comments?cursor=${encodeURIComponent(next)}`);
+          all = [...all, ...nextPage.items];
+          next = nextPage.nextCursor;
+        }
+      } catch {
+        // 投稿は済んでいる。続きを読めなければ、古い内容を残さず、最初から読み込み直す(失敗すれば画面がエラーに切り替わる)
+        await reload();
+        return;
+      }
+      if (!all.some((comment) => comment.id === created.id)) all.push(created);
+      setMore({ source: page, items: all.slice(page.items.length), cursor: null });
     } catch (error) {
       throw friendlyError(error);
     }
-    setBody('');
-    await reload();
   });
 
   const remove = useAction(async (commentId: string) => {

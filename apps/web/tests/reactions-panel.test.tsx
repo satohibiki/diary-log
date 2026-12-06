@@ -203,7 +203,8 @@ describe('ReactionsPanel for the owner and load failures', () => {
     let fail = false;
     mockFetch({
       [`GET ${BASE}/likes`]: { status: 200, body: likeList() },
-      [`GET ${BASE}/comments`]: () => (fail ? failure : { status: 200, body: comments }),
+      [`GET ${BASE}/comments`]: () => (fail ? failure : { status: 200, body: { ...comments, nextCursor: 'n1' } }),
+      [`GET ${BASE}/comments?cursor=n1`]: failure,
       [`POST ${BASE}/comments`]: () => {
         fail = true;
         return { status: 201, body: { id: 'c2', body: 'x', author: { nickname: 'a', avatarUrl: null, isMe: true }, canDelete: true } };

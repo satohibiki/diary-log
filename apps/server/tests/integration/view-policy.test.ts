@@ -161,4 +161,20 @@ describe('blockedUserIds', () => {
       expect(await canSeeProfile(db, viewer.id, other.id)).toBe(!blocked);
     }
   });
+
+  // 監査 M4: SQL の述語(viewableOwnerCondition)と集合(blockedUserIds)の「ブロック」の定義が食い違わない
+  it('agrees with viewableOwnerCondition: a blocked public followee is never viewable, the others are', async () => {
+    const viewer = await createUser(ctx, { handle: 'viewer' });
+    const fine = await createUser(ctx, { handle: 'finefe', visibility: 'public' });
+    const blockedByMe = await createUser(ctx, { handle: 'bymeee', visibility: 'public' });
+    const blockingMe = await createUser(ctx, { handle: 'atmeee', visibility: 'public' });
+    for (const owner of [fine, blockedByMe, blockingMe]) await follow(ctx, viewer, owner);
+    await block(ctx, viewer, blockedByMe);
+    await block(ctx, blockingMe, viewer);
+    const hidden = await blockedUserIds(db, viewer.id);
+    const viewable = new Set(await viewableByQuery(viewer));
+    for (const owner of [fine, blockedByMe, blockingMe]) {
+      expect(viewable.has(owner.id)).toBe(!hidden.has(owner.id));
+    }
+  });
 });
