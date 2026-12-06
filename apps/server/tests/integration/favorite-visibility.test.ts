@@ -73,7 +73,8 @@ describe('favorite visibility for followers', () => {
     const one = (await (await b.get(`/api/v1/users/alice/diaries/${FAVORITE_DATE}`)).json()) as Record<string, unknown>;
     expect(Object.keys(one).sort()).toEqual(diaryKeys);
     const listed = (await items(b, '/api/v1/feed'))[0] as unknown as Record<string, unknown>;
-    expect(Object.keys(listed).sort()).toEqual(diaryKeys);
+    // 012: 一覧の項目は、閲覧者自身の状態(liked・canLike)だけを加えて持つ
+    expect(Object.keys(listed).sort()).toEqual([...diaryKeys, 'canLike', 'liked'].sort());
   });
 
   it('keeps the imageUrl the follower receives when the owner registers and unregisters (T3、監査 H1)', async () => {

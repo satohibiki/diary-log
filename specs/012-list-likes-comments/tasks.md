@@ -18,6 +18,7 @@ description: "一覧での「いいね」と閲覧画面へのコメント導線
 **既存のテストの変更(憲章 V の記録)**:
 - `apps/web/tests/social.test.tsx` の「does not show the open-diary link on the feed or the user page」と「does not show the open-diary link on the user page (010)」(T010): 本仕様の FR-003 で、みんなの日記の一覧とユーザーページに「この日記を開く」を置くことになったため、期待値を「リンクがあり、閲覧画面の URL を指し、名前にニックネームと日付を含む」に変える。期待値は緩めず、新しい規則を厳密に確かめる。理由はコミットメッセージにも書く。
 - サーバーの `feed.test.ts`・`favorite-visibility.test.ts` は項目の一部だけを検査しているため、変えない見込み。変更が必要になった場合は、ここに理由を追記する。
+  - 追記(T005): `favorite-visibility.test.ts` の「returns only the contracted keys」は、一覧の項目のキーを厳密に比べているため、FR-002 で加わる `liked`・`canLike` を期待値に加えた(他のキーは増やさない。厳密な比較は保つ)。
 
 **回帰のテストについて**: US3 のサーバーのテスト(T012)は、011 の `PUT …/like` をそのまま使う設計(research.md §4)のため、書いた時点で通る見込みである。入口が増えても許可・制限が変わらないことを固定する回帰のテストとして置く(実装タスクを伴わない)。通らなかった場合は、失敗を確かめたうえで `apps/server/src/reactions/routes.ts` を直すタスクを追加する。
 
@@ -54,7 +55,7 @@ description: "一覧での「いいね」と閲覧画面へのコメント導線
 
 ### サーバー(テスト → 実装)
 
-- [ ] T004 [US1] `apps/server/tests/integration/list-likes.test.ts` に一覧の応答のテストを追加する(失敗を確認してコミット):
+- [x] T004 [US1] `apps/server/tests/integration/list-likes.test.ts` に一覧の応答のテストを追加する(失敗を確認してコミット):
   - `GET /api/v1/feed` と `GET /api/v1/users/alice/diaries` の各項目が `liked`・`canLike` を持ち、項目のキーの集合が `Diary` のキー + `liked`・`canLike` と**厳密に一致**する(件数・書き手・コメント・未読のキーがない。FR-002、FR-004、SC-005)
   - B が `PUT …/like` で付けた日記だけ `liked: true`。別のフォロワー D だけが付けた日記は B から `liked: false`(脅威 T1。US1-6)
   - B が外すと次の一覧で `liked: false`(US1-2、US1-7)
@@ -63,7 +64,7 @@ description: "一覧での「いいね」と閲覧画面へのコメント導線
   - 非公開・未承認・ブロックの相手の日記は、項目にも状態にも現れない(US3-4、脅威 T3)
   - 一覧で付けた「いいね」で A の `GET /me/reactions/unread` に日記が現れ、A が `GET /users/alice/diaries` を取得しても未読が残る(US1-5、FR-006)
   - 応答に `Cache-Control: no-store` が付く
-- [ ] T005 [US1] `apps/server/src/social/feed.ts` を変更する: `page()` が実行するデータベースを受け取り、一覧の行の取得と `likedDiaryIds` を1つの読み取り専用トランザクション(`repeatable read`)で行い、各項目に `liked`・`canLike`(所有者 ID ≠ 閲覧者 ID)を加えて `ListedDiaryPage` を返す。閲覧者本人のユーザーページでは `likedDiaryIds` を呼ばず `liked: false`(research.md §3)。T004 を通す
+- [x] T005 [US1] `apps/server/src/social/feed.ts` を変更する: `page()` が実行するデータベースを受け取り、一覧の行の取得と `likedDiaryIds` を1つの読み取り専用トランザクション(`repeatable read`)で行い、各項目に `liked`・`canLike`(所有者 ID ≠ 閲覧者 ID)を加えて `ListedDiaryPage` を返す。閲覧者本人のユーザーページでは `likedDiaryIds` を呼ばず `liked: false`(research.md §3)。T004 を通す
 
 ### `LikeButton`(テスト → 実装)
 
