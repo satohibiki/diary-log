@@ -1,0 +1,245 @@
+// 014: ヘッダーのアイコン化と、画面下部ツールバー(新しい反応の件数つき)
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { uniqueHandle } from './helpers/auth.ts';
+import { tabTo } from './helpers/keyboard.ts';
+import { seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
+
+const DATE = '2026-11-20';
+const EDIT = `/diaries/${DATE}/edit`;
+const ITEMS = [
+  { name: 'みんなの日記', path: '/feed' },
+  { name: 'フォロー', path: '/connections' },
+  { name: '新しい反応', path: '/reactions' },
+] as const;
+
+const toolbar = (page: Page) => page.getByRole('navigation', { name: 'ツールバー' });
+const toolbarLink = (page: Page, name: string) => toolbar(page).getByRole('link', { name: new RegExp(`^${name}`) });
+
+async function signedIn(context: BrowserContext, prefix = 'bar'): Promise<SeededUser> {
+  const user = await seedUser(uniqueHandle(prefix));
+  await seedStyledDiary(user, DATE, { style: 'text', body: 'ながい にっき\n'.repeat(8), weather: 'sunny' });
+  await signInAs(context, user);
+  return user;
+}
+
+async function box(locator: Locator) {
+  const result = await locator.boundingBox();
+  if (!result) throw new Error('要素が表示されていません');
+  return result;
+}
+
+const viewport = (page: Page) => page.evaluate(() => ({ width: document.documentElement.clientWidth, height: window.innerHeight }));
+const scrollToEnd = (page: Page) => page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+
+async function expectNoHorizontalScroll(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+}
+
+/** ツールバーが画面の下端に見えている */
+async function expectPinnedToBottom(page: Page) {
+  await expect(toolbar(page)).toBeVisible();
+  await expect
+    .poll(async () => {
+      const bar = await box(toolbar(page));
+      return Math.abs((await viewport(page)).height - (bar.y + bar.height));
+    })
+    .toBeLessThan(1);
+}
+
+/** 対象がツールバーより上にあり、重なっていない */
+async function expectAboveToolbar(page: Page, target: Locator) {
+  const rect = await box(target);
+  const bar = await box(toolbar(page));
+  expect(rect.y + rect.height).toBeLessThanOrEqual(bar.y + 0.5);
+}
+
+test.describe('US1: bottom toolbar', () => {
+  test('is at the bottom of every screen and leads to the three pages (US1-1、US1-2、SC-001)', async ({ page, context }) => {
+    await signedIn(context);
+    const starts = [
+      { path: '/calendar', ready: page.getByRole('button', { name: '前の月' }) },
+      { path: EDIT, ready: page.getByRole('heading', { level: 1, name: '絵日記を編集' }) },
+      { path: '/profile', ready: page.getByRole('heading', { level: 1, name: 'プロフィール' }) },
+    ];
+    for (const start of starts) {
+      for (const item of ITEMS) {
+        await page.goto(start.path);
+        await expect(start.ready).toBeVisible();
+        await expectPinnedToBottom(page);
+        await toolbarLink(page, item.name).click();
+        await expect(page).toHaveURL(item.path);
+        await expect(page.getByRole('heading', { level: 1, name: item.name })).toBeVisible();
+        await expect(toolbarLink(page, item.name)).toHaveAttribute('aria-current', 'page');
+      }
+    }
+  });
+
+  test('never covers the last controls of a long page (US1-3、FR-005、SC-007)', async ({ page, context }) => {
+    const user = await signedIn(context);
+    for (let day = 1; day <= 22; day += 1) {
+      await seedStyledDiary(user, `2026-10-${String(day).padStart(2, '0')}`, { style: 'text', body: `${String(day)}にちめ`, weather: 'sunny' });
+    }
+    await page.setViewportSize({ width: 360, height: 520 });
+
+    await page.goto(EDIT);
+    const save = page.getByRole('button', { name: '保存する' });
+    await expect(save).toBeEnabled();
+    await scrollToEnd(page);
+    await expectPinnedToBottom(page);
+    await expectAboveToolbar(page, save);
+    await save.click({ trial: true });
+
+    // お気に入りの一覧と同じ「もっと見る」を持つ一覧
+    await page.goto(`/users/${user.handle}`);
+    const more = page.getByRole('button', { name: 'もっと見る' });
+    await expect(more).toBeVisible();
+    await scrollToEnd(page);
+    await expectPinnedToBottom(page);
+    await expectAboveToolbar(page, more);
+    await more.click();
+    await expect(page.getByText('1にちめ', { exact: true })).toBeVisible();
+  });
+
+  test('can be used with the keyboard only (US1-5、FR-014)', async ({ page, context }) => {
+    await signedIn(context);
+    await page.goto('/calendar');
+    await expect(page.getByRole('button', { name: '前の月' })).toBeVisible();
+    for (const item of ITEMS) {
+      await tabTo(page, item.name, 'link');
+      const outline = await toolbarLink(page, item.name).evaluate((el) => {
+        const style = getComputedStyle(el);
+        return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+      });
+      expect(outline.style).not.toBe('none');
+      expect(outline.width).toBeGreaterThan(0);
+    }
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL('/reactions');
+  });
+
+  for (const width of [360, 1280]) {
+    test(`lines up the three items in one row without horizontal scroll at ${String(width)}px (US1-6、FR-004、FR-015)`, async ({ page, context }) => {
+      await signedIn(context);
+      await page.setViewportSize({ width, height: 740 });
+      await page.goto('/calendar');
+      await expect(toolbar(page)).toBeVisible();
+      const rects = [];
+      for (const item of ITEMS) rects.push(await box(toolbarLink(page, item.name)));
+      expect(new Set(rects.map((r) => Math.round(r.y))).size).toBe(1);
+      for (const rect of rects) {
+        expect(rect.height).toBeGreaterThanOrEqual(56);
+        expect(rect.width).toBeGreaterThanOrEqual(44);
+      }
+      // 等間隔で、中央に寄せる
+      expect(Math.max(...rects.map((r) => r.width)) - Math.min(...rects.map((r) => r.width))).toBeLessThan(1);
+      const first = rects[0];
+      const last = rects[2];
+      if (!first || !last) throw new Error('項目がありません');
+      const center = (first.x + last.x + last.width) / 2;
+      expect(Math.abs(center - (await viewport(page)).width / 2)).toBeLessThan(1);
+      expect(last.x + last.width - first.x).toBeLessThanOrEqual(480);
+      await expectNoHorizontalScroll(page);
+    });
+  }
+
+  test('does not overlap or scroll sideways with 200% text, and keeps the focused element visible (FR-015)', async ({ page, context }) => {
+    await signedIn(context);
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.goto(EDIT);
+    await expect(page.getByRole('button', { name: '保存する' })).toBeEnabled();
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    await expectNoHorizontalScroll(page);
+    const rects = [];
+    for (const item of ITEMS) rects.push(await box(toolbarLink(page, item.name)));
+    for (const [i, rect] of rects.entries()) {
+      const next = rects[i + 1];
+      if (next) expect(rect.x + rect.width).toBeLessThanOrEqual(next.x + 0.5);
+    }
+    // 先頭から Tab で進み、本文の中の要素にフォーカスするたびに、ツールバーの裏にないことを確かめる
+    const key = page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
+    await page.evaluate(() => window.scrollTo(0, 0));
+    let checked = 0;
+    for (let i = 0; i < 30; i += 1) {
+      await page.keyboard.press(key);
+      const overlap = await page.evaluate(() => {
+        const active = document.activeElement;
+        const bar = document.querySelector('nav[aria-label="ツールバー"]');
+        if (!active || !bar || !active.closest('main')) return null;
+        const a = active.getBoundingClientRect();
+        // 画面より高い要素は全体を表示できないため対象外
+        if (a.height > bar.getBoundingClientRect().top) return null;
+        return a.bottom - bar.getBoundingClientRect().top;
+      });
+      if (overlap === null) continue;
+      checked += 1;
+      expect(overlap).toBeLessThanOrEqual(0.5);
+    }
+    expect(checked).toBeGreaterThan(3);
+  });
+
+  for (const width of [360, 1280]) {
+    test(`keeps the width of the main content at ${String(width)}px`, async ({ page, context }) => {
+      await signedIn(context);
+      await page.setViewportSize({ width, height: 740 });
+      for (const path of ['/calendar', EDIT, '/profile', '/favorites', '/reactions']) {
+        await page.goto(path);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        const expected = Math.min(768, (await viewport(page)).width);
+        expect((await box(page.getByRole('main'))).width, path).toBeCloseTo(expected, 0);
+      }
+    });
+  }
+
+  test('hides while text is being typed on a touch device only (soft keyboard)', async ({ browser, browserName }) => {
+    test.skip(browserName === 'firefox', 'Firefox はタッチ端末の設定(isMobile)を持たない');
+    for (const touch of [true, false]) {
+      const context = await browser.newContext({ ignoreHTTPSErrors: true, hasTouch: touch, isMobile: touch, viewport: { width: 390, height: 740 } });
+      try {
+        await signedIn(context);
+        const page = await context.newPage();
+        await page.goto(EDIT);
+        await expect(page.getByRole('button', { name: '保存する' })).toBeEnabled();
+        await page.getByLabel('文章').focus();
+        await (touch ? expect(toolbar(page)).toBeHidden() : expect(toolbar(page)).toBeVisible());
+        await page.getByLabel('文章').blur();
+        await expect(toolbar(page)).toBeVisible();
+        await page.getByLabel('晴れ').focus();
+        await expect(page.getByLabel('晴れ')).toBeFocused();
+        await expect(toolbar(page)).toBeVisible();
+      } finally {
+        await context.close();
+      }
+    }
+  });
+
+  test('stays behind the share dialog', async ({ page, context }) => {
+    const user = await signedIn(context);
+    await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+    await page.getByRole('button', { name: '共有する' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    // ツールバーの各項目の位置を押しても、ツールバーには届かない(背景は操作できない)
+    const reachable = await page.evaluate(() =>
+      [...document.querySelectorAll('nav[aria-label="ツールバー"] a')].filter((link) => {
+        const rect = link.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return hit !== null && link.contains(hit);
+      }).length,
+    );
+    expect(reachable).toBe(0);
+  });
+
+  test('is not shown on the screens opened without signing in (US1-8)', async ({ page, context }) => {
+    await signedIn(context);
+    await page.goto('/profile');
+    await expect(toolbar(page)).toBeVisible();
+    await page.getByRole('button', { name: 'ログアウト' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    for (const path of ['/login', '/signup', '/recover', '/privacy']) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(toolbar(page)).toHaveCount(0);
+    }
+  });
+});
