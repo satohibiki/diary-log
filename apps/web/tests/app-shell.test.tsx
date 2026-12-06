@@ -1,7 +1,8 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { appRoutes } from '../src/app.tsx';
 import { Layout } from '../src/components/Layout.tsx';
 import { RequireAuth, useMe } from '../src/components/RequireAuth.tsx';
 import { ErrorMessage } from '../src/components/ErrorMessage.tsx';
@@ -113,12 +114,12 @@ describe('Layout menu: new reactions (011)', () => {
     );
   const link = () => screen.getByRole('link', { name: /^新しい反応/ });
 
-  it('always has the link right after the favorites, even with nothing new (US6-8)', async () => {
+  it('always has the link as the third item of the toolbar, even with nothing new (US6-8、014 FR-003)', async () => {
     mockFetch({ [UNREAD]: { status: 200, body: { items: [], nextCursor: null } } });
     renderLayout();
     await screen.findByText('本体');
-    const names = screen.getAllByRole('link', { name: /.+/ }).filter((l) => l.closest('nav')).map((l) => l.textContent);
-    expect(names.indexOf('新しい反応')).toBe(names.indexOf('お気に入り') + 1);
+    const toolbar = screen.getByRole('navigation', { name: 'ツールバー' });
+    expect(within(toolbar).getAllByRole('link')[2]).toBe(link());
     expect(link().getAttribute('href')).toBe('/reactions');
     // 未読がなければ印はない
     expect(link().querySelector('.unread-dot')).toBeNull();
@@ -174,5 +175,65 @@ describe('Layout menu: new reactions (011)', () => {
     });
     expect(await screen.findByRole('link', { name: '新しい反応' })).toBeTruthy();
     expect(calls).toHaveLength(2);
+  });
+});
+
+// 014 US1: 画面下部のツールバー(contracts/ui.md)
+describe('Layout toolbar (014 US1)', () => {
+  const NOTHING = { '/api/v1/me/reactions/unread?limit=1': { status: 200, body: { items: [], nextCursor: null } } };
+  const renderAt = (path: string) => {
+    mockFetch(NOTHING);
+    return renderRoutes([{ element: <Layout />, children: [{ path: '*', element: <p>本体</p> }] }], [path]);
+  };
+  const toolbar = () => screen.getByRole('navigation', { name: 'ツールバー' });
+  const toolbarLinks = () => within(toolbar()).getAllByRole('link');
+
+  it('has exactly the feed, the connections and the new reactions, in this order (US1-1、US1-2)', async () => {
+    renderAt('/calendar');
+    await screen.findByText('本体');
+    expect(toolbarLinks().map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
+      ['みんなの日記', '/feed'],
+      ['フォロー', '/connections'],
+      ['新しい反応', '/reactions'],
+    ]);
+  });
+
+  it('no longer has those three links in the header (US1-7、FR-003)', async () => {
+    renderAt('/calendar');
+    await screen.findByText('本体');
+    const main = screen.getByRole('navigation', { name: 'メイン' });
+    const hrefs = within(main).getAllByRole('link').map((l) => l.getAttribute('href'));
+    for (const href of ['/feed', '/connections', '/reactions']) expect(hrefs).not.toContain(href);
+  });
+
+  it('draws each item with a decorative inline icon above a text label, with no style attribute (FR-016)', async () => {
+    renderAt('/calendar');
+    await screen.findByText('本体');
+    for (const item of toolbarLinks()) {
+      const svg = item.querySelector('svg');
+      expect(svg?.getAttribute('aria-hidden')).toBe('true');
+      expect(svg?.getAttribute('focusable')).toBe('false');
+      expect(item.querySelector('.toolbar__label')?.textContent).toBeTruthy();
+    }
+    expect(toolbar().querySelectorAll('svg [style], svg[style]')).toHaveLength(0);
+  });
+
+  it('marks the current screen with aria-current (US1-4、FR-013)', async () => {
+    renderAt('/feed');
+    await screen.findByText('本体');
+    expect(toolbarLinks().map((l) => l.getAttribute('aria-current'))).toEqual(['page', null, null]);
+  });
+
+  it('comes after the main content, so Tab reaches it last', async () => {
+    renderAt('/calendar');
+    await screen.findByText('本体');
+    expect(screen.getByRole('main').compareDocumentPosition(toolbar()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each(['/login', '/signup', '/recover', '/privacy'])('is not on %s, which is opened without signing in (US1-8)', async (path) => {
+    mockFetch({});
+    renderRoutes(appRoutes, [path]);
+    expect(await screen.findByRole('heading', { level: 1 })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'ツールバー' })).toBeNull();
   });
 });

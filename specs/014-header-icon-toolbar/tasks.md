@@ -69,7 +69,7 @@ description: "ヘッダーのアイコン化と、画面下部ツールバー(�
 
 ### テスト
 
-- [ ] T005 [US1] `apps/web/tests/app-shell.test.tsx` に `describe('Layout toolbar (014 US1)')` を追加し、既存の「Layout menu: new reactions (011)」の位置の検査を直す(失敗を確認してコミット。既存のテストの変更は冒頭の記録のとおり):
+- [x] T005 [US1] `apps/web/tests/app-shell.test.tsx` に `describe('Layout toolbar (014 US1)')` を追加し、既存の「Layout menu: new reactions (011)」の位置の検査を直す(失敗を確認してコミット。既存のテストの変更は冒頭の記録のとおり):
   - `navigation` 「ツールバー」があり、リンクが「みんなの日記」(`/feed`)→「フォロー」(`/connections`)→「新しい反応」(`/reactions`)の順に3つだけ(US1-1、US1-2、FR-001、FR-002)
   - `navigation` 「メイン」に、この3つのリンクがない(US1-7、FR-003)
   - ツールバーの各リンクに、`aria-hidden="true"`・`focusable="false"` の `svg` と、ラベルの文字がある。`svg` に `style` 属性がない(CSP。FR-016)
