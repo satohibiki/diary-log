@@ -16,6 +16,16 @@ import { resolveVisibleUser } from './users.ts';
 import { canViewDiaries, viewableOwnerCondition } from './view-policy.ts';
 
 /**
+ * 「みんなの日記」の一覧に出る所有者の条件(閲覧を許可された、本人以外の利用者)。
+ * GET /feed とカレンダーの印(followingDiaryDates)が同じ条件を使い、範囲が必ず一致する(013 FR-001、憲章 VII)
+ */
+export function feedOwnerCondition(viewerId: string): SQL {
+  const where = and(viewableOwnerCondition(viewerId), ne(users.id, viewerId));
+  if (!where) throw new Error('閲覧条件を組み立てられませんでした');
+  return where;
+}
+
+/**
  * 一覧の1ページ。各項目に閲覧者自身の「いいね」の状態(liked)と操作の可否(canLike)を加える(012)。
  * 行の取得と「いいね」の判定は、1つの読み取り専用トランザクションで同じ時点を見る(research.md §3)。
  * 閲覧者本人のユーザーページでは「いいね」を読まず、すべて liked: false・canLike: false にする
@@ -57,9 +67,7 @@ export function feedRoutes(api: ApiApp, deps: AppDeps): void {
   api.get('/feed', full, async (c) => {
     const { userId } = c.get('session');
     const query = parse(querySchema, c.req.query());
-    const where = and(viewableOwnerCondition(userId), ne(users.id, userId));
-    if (!where) throw new Error('閲覧条件を組み立てられませんでした');
-    return c.json(await page(deps, userId, where, query));
+    return c.json(await page(deps, userId, feedOwnerCondition(userId), query));
   });
 
   api.get('/users/:handle/diaries', full, async (c) => {
