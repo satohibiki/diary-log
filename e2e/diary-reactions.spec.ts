@@ -232,6 +232,8 @@ test.describe('US5: blocked users’ reactions', () => {
       // B と F(third)が反応する
       await w.followerPage.goto(viewPath(w.owner));
       await w.followerPage.getByRole('button', { name: 'いいね', exact: true }).click();
+      // 「いいね」の反映が済んでから入力する(反映の再描画と入力が重なると、WebKit で入力が失われて不安定になる)
+      await expect(w.followerPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
       await w.followerPage.getByLabel('コメントを書く').fill('びーの こめんと');
       await w.followerPage.getByRole('button', { name: '投稿する' }).click();
       await expect(w.followerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('びーの こめんと');

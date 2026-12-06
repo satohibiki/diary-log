@@ -263,7 +263,7 @@ description: "フォロー中メンバーの公開日記への「いいね」・
 - [x] T046 [P] `apps/server/tests/integration/log-safety.test.ts` に、「いいね」・削除・アバター・未読・既読化の成功と失敗でログにハンドル・日付・本文・利用者 ID が出ないケースを追加し、通ることを確かめる(FR-021、SC-007)
 - [x] T047 [P] `e2e/accessibility.spec.ts` に、反応のある閲覧画面(本人・フォロワー)と新しい反応の画面を追加し、axe の違反がないこと、幅 360px で横スクロールがないことを確かめる(SC-008、SC-009、FR-023)
 - [x] T048 [P] `apps/web/src/features/legal/PrivacyPage.tsx` の説明に、反応の扱い(閲覧できる人に見える、未読は本人だけ、フォロー終了後も残る、退会で削除)を加える(文書のみ。既存のテストがあれば合わせる)
-- [ ] T049 quickstart.md の手動の確認(§2〜§4)を行い、反応 10,000 件での `GET /me/reactions/unread?limit=1` の計測と `npm run verify:encryption` の結果を ADR-0013 の「実装結果」に記録する。Status を「採択」にする
+- [x] T049 quickstart.md の手動の確認(§2〜§4)を行い、反応 10,000 件での `GET /me/reactions/unread?limit=1` の計測と `npm run verify:encryption` の結果を ADR-0013 の「実装結果」に記録する。Status を「採択」にする
 
 ---
 
