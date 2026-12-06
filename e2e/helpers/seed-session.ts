@@ -44,13 +44,20 @@ export async function seedUser(
   return { id, handle, email };
 }
 
-/** 承認済みのフォロー関係を作る */
-export async function seedFollow(follower: SeededUser, followee: SeededUser): Promise<void> {
+/** フォロー関係を作る。既定は承認済み。'pending' は承認待ちの申請 */
+export async function seedFollow(follower: SeededUser, followee: SeededUser, status: 'approved' | 'pending' = 'approved'): Promise<void> {
   await withClient((client) =>
     client.query(
-      "insert into follows (follower_id, followee_id, status, approved_at) values ($1, $2, 'approved', now())",
-      [follower.id, followee.id],
+      'insert into follows (follower_id, followee_id, status, approved_at) values ($1, $2, $3, $4)',
+      [follower.id, followee.id, status, status === 'approved' ? new Date() : null],
     ),
+  );
+}
+
+/** ブロックを作る(blocker が blocked をブロックする) */
+export async function seedBlock(blocker: SeededUser, blocked: SeededUser): Promise<void> {
+  await withClient((client) =>
+    client.query('insert into blocks (blocker_id, blocked_id) values ($1, $2)', [blocker.id, blocked.id]),
   );
 }
 

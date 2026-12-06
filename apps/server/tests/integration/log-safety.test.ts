@@ -132,7 +132,7 @@ describe('log safety', () => {
     await client.put('/api/v1/me/diaries/2026-12-15/favorite', { favorite: true });
     ctx.logs.length = 0;
     const ok = await client.get('/api/v1/me/diaries?month=2026-12');
-    expect(await ok.json()).toEqual({ dates: ['2026-12-15'], favoriteDates: ['2026-12-15'] });
+    expect(await ok.json()).toEqual({ dates: ['2026-12-15'], favoriteDates: ['2026-12-15'], followingDates: [] });
     expect((await client.get('/api/v1/me/diaries?month=2026-13')).status).toBe(422);
     const logs = ctx.logs.join('\n');
     expect(ctx.logs.length).toBeGreaterThan(1);
@@ -265,5 +265,27 @@ describe('log safety', () => {
       expect(text).not.toContain('2026-12-12');
       expect(text).not.toContain('alice');
     });
+  });
+
+  // 013 FR-019、脅威 T7: カレンダーの印と「みんなの日記」の要求でも、日付・相手のハンドル・ニックネーム・本文をログに出さない
+  it('never writes dates, the friend’s handle or nickname, or the body when reading followingDates and the feed by date', async () => {
+    const viewer = await createUser(ctx, { handle: 'viewer-secret' });
+    const friend = await createUser(ctx, { handle: 'friend-secret', nickname: 'ひみつの ともだち', visibility: 'public' });
+    await follow(ctx, viewer, friend);
+    await createDiary(await loginAs(ctx, friend), '2026-11-05', 'ともだちの ひみつの ぶんしょう');
+    const client = await loginAs(ctx, viewer);
+    ctx.logs.length = 0;
+    const month = await client.get('/api/v1/me/diaries?month=2026-11');
+    expect(((await month.json()) as { followingDates: string[] }).followingDates).toEqual(['2026-11-05']);
+    const feed = await client.get('/api/v1/feed?date=2026-11-05');
+    expect(((await feed.json()) as { items: unknown[] }).items).toHaveLength(1);
+    await client.get('/api/v1/feed?date=2026-11-05&date=2026-11-06');
+    await client.get('/api/v1/feed?date=2026-13-01');
+
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(0);
+    for (const secret of ['2026-11-05', '2026-11-06', '2026-13-01', 'month=', 'date=', 'friend-secret', 'ひみつの ともだち', 'ひみつの ぶんしょう']) {
+      expect(logs).not.toContain(secret);
+    }
   });
 });

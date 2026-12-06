@@ -30,8 +30,12 @@ export type Diary = { date: string; body: string; author: UserSummary; favorite:
   | { style: 'line'; weather: Weather | null; imageUrl: null }
 );
 
-/** GET /me/diaries?month= の応答(010)。favoriteDates は dates の部分集合で、どちらも日付の古い順 */
-export type CalendarMonth = { dates: string[]; favoriteDates: string[] };
+/**
+ * GET /me/diaries?month= の応答(010、013)。どれも日付の古い順で重複なし。
+ * favoriteDates は dates の部分集合。followingDates は、閲覧を許可されたフォロー中の人の日記がある日付だけで、
+ * 書いた人・件数を持たない(013 FR-007)。dates と重なることがある
+ */
+export type CalendarMonth = { dates: string[]; favoriteDates: string[]; followingDates: string[] };
 
 /** PUT /me/diaries/:date/favorite の応答(010) */
 export type FavoriteState = { favorite: boolean };

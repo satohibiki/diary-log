@@ -1,8 +1,8 @@
 // フォロー中のユーザーの絵日記の一覧と、ユーザーごとの絵日記の一覧。
 // 閲覧条件は viewableOwnerCondition を使い、ここで再定義しない(憲章の原則 VII)
-import { and, desc, eq, ne, or, lt, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lt, ne, or, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
-import type { ListedDiaryPage } from '@diary/shared';
+import { diaryDateSchema, type ListedDiaryPage } from '@diary/shared';
 import type { ApiApp, AppDeps } from '../app.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { decodeCursor, encodeCursor, querySchema } from '../diaries/cursor.ts';
@@ -14,6 +14,16 @@ import { parse } from '../platform/validation.ts';
 import { likedDiaryIds } from '../reactions/repository.ts';
 import { resolveVisibleUser } from './users.ts';
 import { canViewDiaries, viewableOwnerCondition } from './view-policy.ts';
+
+/**
+ * 「みんなの日記」の一覧に出る所有者の条件(閲覧を許可された、本人以外の利用者)。
+ * GET /feed とカレンダーの印(followingDiaryDates)が同じ条件を使い、範囲が必ず一致する(013 FR-001、憲章 VII)
+ */
+export function feedOwnerCondition(viewerId: string): SQL {
+  const where = and(viewableOwnerCondition(viewerId), ne(users.id, viewerId));
+  if (!where) throw new Error('閲覧条件を組み立てられませんでした');
+  return where;
+}
 
 /**
  * 一覧の1ページ。各項目に閲覧者自身の「いいね」の状態(liked)と操作の可否(canLike)を加える(012)。
@@ -51,13 +61,35 @@ async function page(deps: AppDeps, viewerId: string, where: SQL, query: z.infer<
   );
 }
 
+/** GET /feed のクエリ。date は任意で、指定したときはその日付の日記だけを返す(013) */
+const feedQuerySchema = querySchema.extend({ date: diaryDateSchema.optional() });
+
+/**
+ * カレンダーの印: その月(first 以上 next 未満)に、みんなの日記の一覧へ出る日記がある日付。
+ * 書いた人・件数を返さず、重複のない日付だけを古い順に返す(013 FR-007)。範囲は feedOwnerCondition と同じで、要求のたびに求める
+ */
+export async function followingDiaryDates(deps: AppDeps, viewerId: string, first: string, next: string): Promise<string[]> {
+  const rows = await deps.db
+    .selectDistinct({ date: diaries.diaryDate })
+    .from(diaries)
+    .innerJoin(users, eq(users.id, diaries.userId))
+    .where(and(feedOwnerCondition(viewerId), gte(diaries.diaryDate, first), lt(diaries.diaryDate, next)))
+    .orderBy(asc(diaries.diaryDate));
+  return rows.map((r) => r.date);
+}
+
 export function feedRoutes(api: ApiApp, deps: AppDeps): void {
   const full = requireAuth('full');
 
   api.get('/feed', full, async (c) => {
     const { userId } = c.get('session');
-    const query = parse(querySchema, c.req.query());
-    const where = and(viewableOwnerCondition(userId), ne(users.id, userId));
+    // 同じキーが複数あると c.req.query() は1つしか返さないため、date は queries() で数えて複数指定を 422 にする。
+    // date[] は別のキーで、未知のクエリとして無視する(既存の動作を変えない)
+    if ((c.req.queries('date')?.length ?? 0) > 1) {
+      throw errors.validation([{ field: 'date', code: 'invalid' }]);
+    }
+    const query = parse(feedQuerySchema, c.req.query());
+    const where = and(feedOwnerCondition(userId), query.date ? eq(diaries.diaryDate, query.date) : undefined);
     if (!where) throw new Error('閲覧条件を組み立てられませんでした');
     return c.json(await page(deps, userId, where, query));
   });

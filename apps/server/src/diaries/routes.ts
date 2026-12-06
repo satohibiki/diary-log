@@ -8,6 +8,7 @@ import { diaries } from '../platform/db/schema.ts';
 import { errors, problem } from '../platform/errors.ts';
 import { parse } from '../platform/validation.ts';
 import { findUserById, type UserRow } from '../profile/account.ts';
+import { followingDiaryDates } from '../social/feed.ts';
 import { resolveViewableDiary } from '../social/view-policy.ts';
 import { diaryListColumns, findDiary, readImage, readStored, toDiary } from './repository.ts';
 import { createDiaryFromForm, removeDiary, setFavorite, updateDiaryFromForm } from './service.ts';
@@ -42,14 +43,18 @@ export function diaryRoutes(api: ApiApp, deps: AppDeps): void {
     const first = `${month}-01`;
     const next = new Date(Date.UTC(y ?? 0, m ?? 1, 1)).toISOString().slice(0, 10);
     // 印は暗号化されているため、その月の行(最大31件)を読んで復号し、お気に入りの日付を求める(research.md §8)
+    const { userId } = c.get('session');
     const rows = await deps.db
       .select(diaryListColumns)
       .from(diaries)
-      .where(and(eq(diaries.userId, c.get('session').userId), gte(diaries.diaryDate, first), lt(diaries.diaryDate, next)))
+      .where(and(eq(diaries.userId, userId), gte(diaries.diaryDate, first), lt(diaries.diaryDate, next)))
       .orderBy(asc(diaries.diaryDate));
+    // 013: みんなの日記の一覧に出る日記がある日付(書いた人・件数は含めない)。どちらかが失敗したら 500 で、部分的な応答は返さない
+    const followingDates = await followingDiaryDates(deps, userId, first, next);
     return c.json({
       dates: rows.map((r) => r.diaryDate),
       favoriteDates: rows.filter((r) => readStored(deps, r).favorite).map((r) => r.diaryDate),
+      followingDates,
     } satisfies CalendarMonth);
   });
 

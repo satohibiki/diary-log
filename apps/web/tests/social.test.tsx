@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DiaryList } from '../src/features/social/DiaryList.tsx';
 import { ConnectionsPage } from '../src/features/social/ConnectionsPage.tsx';
 import { FeedPage } from '../src/features/social/FeedPage.tsx';
 import { UserPage } from '../src/features/social/UserPage.tsx';
@@ -337,5 +338,37 @@ describe('likes on the lists (012)', () => {
     await userEvent.click(await screen.findByRole('button', { name: likeName('2026-11-03') }));
     expect((await screen.findByRole('alert')).textContent).toBe('見つかりません');
     expect(screen.getByRole('button', { name: likeName('2026-11-03') }).getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+// 013: クエリ付きの path でも、続きの読み込みの URL が壊れない
+describe('DiaryList with a query in path (013)', () => {
+  const renderList = (path: string) =>
+    render(
+      <MemoryRouter>
+        <DiaryList path={path} empty="なし" likes linkToView />
+      </MemoryRouter>,
+    );
+
+  it('joins the cursor to a path that already has a query with &', async () => {
+    const calls = mockFetch({
+      '/api/v1/feed?date=2026-12-05': { status: 200, body: { items: [listed('2026-12-05', 'ひとつめ')], nextCursor: 'abc' } },
+      '/api/v1/feed?date=2026-12-05&cursor=abc': { status: 200, body: { items: [listed('2026-12-05', 'ふたつめ')], nextCursor: null } },
+    });
+    renderList('/feed?date=2026-12-05');
+    expect(await screen.findByText('ひとつめ')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'もっと見る' }));
+    expect(await screen.findByText('ふたつめ')).toBeTruthy();
+    expect(calls.map((c) => c.url)).toEqual(['/api/v1/feed?date=2026-12-05', '/api/v1/feed?date=2026-12-05&cursor=abc']);
+  });
+
+  it('keeps joining the cursor with ? when path has no query', async () => {
+    const calls = mockFetch({
+      '/api/v1/feed': { status: 200, body: { items: [listed('2026-12-05', 'ひとつめ')], nextCursor: 'abc' } },
+      '/api/v1/feed?cursor=abc': { status: 200, body: { items: [], nextCursor: null } },
+    });
+    renderList('/feed');
+    await userEvent.click(await screen.findByRole('button', { name: 'もっと見る' }));
+    await waitFor(() => { expect(calls.map((c) => c.url)).toEqual(['/api/v1/feed', '/api/v1/feed?cursor=abc']); });
   });
 });

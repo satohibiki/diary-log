@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CalendarPage } from '../src/features/calendar/CalendarPage.tsx';
+import { NETWORK_ERROR_TITLE } from '../src/lib/api-client.ts';
 import { me, mockFetch } from './helpers.ts';
 
 vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
@@ -28,7 +29,7 @@ function renderAt(path: string) {
 
 describe('CalendarPage', () => {
   it('marks dates that have a diary and links to them', async () => {
-    mockFetch({ '/api/v1/me/diaries?month=2026-11': { status: 200, body: { dates: ['2026-11-03'], favoriteDates: [] } } });
+    mockFetch({ '/api/v1/me/diaries?month=2026-11': { status: 200, body: { dates: ['2026-11-03'], favoriteDates: [], followingDates: [] } } });
     renderAt('/calendar');
     const link = await screen.findByRole('link', { name: '11月3日 絵日記あり' });
     expect(link.getAttribute('href')).toBe('/users/alice/diaries/2026-11-03');
@@ -37,7 +38,7 @@ describe('CalendarPage', () => {
   // 010: お気に入りの日に星マーク。日記がある日の表示は残し、色に頼らず記号と読み上げのラベルで伝える(FR-006)
   it('marks favorite dates with a star and a spoken label, keeping the other diary dates as before', async () => {
     mockFetch({
-      '/api/v1/me/diaries?month=2026-11': { status: 200, body: { dates: ['2026-11-02', '2026-11-03'], favoriteDates: ['2026-11-03'] } },
+      '/api/v1/me/diaries?month=2026-11': { status: 200, body: { dates: ['2026-11-02', '2026-11-03'], favoriteDates: ['2026-11-03'], followingDates: [] } },
     });
     renderAt('/calendar');
     const favorite = await screen.findByRole('link', { name: '11月3日 絵日記あり お気に入り' });
@@ -55,8 +56,8 @@ describe('CalendarPage', () => {
 
   it('reloads favoriteDates when the month changes', async () => {
     mockFetch({
-      '/api/v1/me/diaries?month=2026-11': { status: 200, body: { dates: ['2026-11-03'], favoriteDates: [] } },
-      '/api/v1/me/diaries?month=2026-10': { status: 200, body: { dates: ['2026-10-31'], favoriteDates: ['2026-10-31'] } },
+      '/api/v1/me/diaries?month=2026-11': { status: 200, body: { dates: ['2026-11-03'], favoriteDates: [], followingDates: [] } },
+      '/api/v1/me/diaries?month=2026-10': { status: 200, body: { dates: ['2026-10-31'], favoriteDates: ['2026-10-31'], followingDates: [] } },
     });
     renderAt('/calendar');
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
@@ -66,14 +67,14 @@ describe('CalendarPage', () => {
   });
 
   it('lets the user create a diary from a past date without one', async () => {
-    mockFetch({ '/api/v1/me/diaries?month=2026-11': { status: 200, body: { dates: [], favoriteDates: [] } } });
+    mockFetch({ '/api/v1/me/diaries?month=2026-11': { status: 200, body: { dates: [], favoriteDates: [], followingDates: [] } } });
     renderAt('/calendar');
     const link = await screen.findByRole('link', { name: '11月5日 絵日記を書く' });
     expect(link.getAttribute('href')).toBe('/diaries/new?date=2026-11-05');
   });
 
   it('does not allow future dates', async () => {
-    mockFetch({ '/api/v1/me/diaries?month=2026-11': { status: 200, body: { dates: [], favoriteDates: [] } } });
+    mockFetch({ '/api/v1/me/diaries?month=2026-11': { status: 200, body: { dates: [], favoriteDates: [], followingDates: [] } } });
     renderAt('/calendar');
     await screen.findByRole('link', { name: '11月7日 絵日記を書く' });
     expect(screen.queryByRole('link', { name: /11月8日/ })).toBeNull();
@@ -82,8 +83,8 @@ describe('CalendarPage', () => {
 
   it('moves to the previous month with the keyboard', async () => {
     const calls = mockFetch({
-      '/api/v1/me/diaries?month=2026-11': { status: 200, body: { dates: [], favoriteDates: [] } },
-      '/api/v1/me/diaries?month=2026-10': { status: 200, body: { dates: ['2026-10-31'], favoriteDates: [] } },
+      '/api/v1/me/diaries?month=2026-11': { status: 200, body: { dates: [], favoriteDates: [], followingDates: [] } },
+      '/api/v1/me/diaries?month=2026-10': { status: 200, body: { dates: ['2026-10-31'], favoriteDates: [], followingDates: [] } },
     });
     renderAt('/calendar');
     const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
@@ -99,5 +100,113 @@ describe('CalendarPage', () => {
     mockFetch({ '/api/v1/me/diaries?month=2026-11': { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } } });
     renderAt('/calendar');
     expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラー');
+  });
+
+  // 013: フォロー中の人の日記がある日の印(US2-1〜US2-7)
+  describe('friends diaries marks (013)', () => {
+    const body = {
+      dates: ['2026-11-02', '2026-11-03'],
+      favoriteDates: ['2026-11-02'],
+      followingDates: ['2026-11-03', '2026-11-04', '2026-11-09'],
+    };
+    const month = { '/api/v1/me/diaries?month=2026-11': { status: 200, body } };
+
+    it('shows own-only, both, friends-only and neither days with their classes, marks and spoken labels', async () => {
+      mockFetch(month);
+      renderAt('/calendar');
+      const own = await screen.findByRole('link', { name: '11月2日 絵日記あり お気に入り' });
+      expect(own.classList.contains('has-diary')).toBe(true);
+      expect(own.classList.contains('has-following')).toBe(false);
+      expect(own.querySelector('.day__following')).toBeNull();
+      expect(own.querySelector('.day__star')?.textContent).toBe('★');
+
+      const both = screen.getByRole('link', { name: '11月3日 絵日記あり みんなの日記あり' });
+      expect(both.classList.contains('has-diary')).toBe(true);
+      expect(both.classList.contains('has-following')).toBe(true);
+      expect(both.classList.contains('following-only')).toBe(false);
+      const dot = both.querySelector('.day__following');
+      expect(dot?.textContent).toBe('•');
+      expect(dot?.getAttribute('aria-hidden')).toBe('true');
+
+      const friends = screen.getByRole('link', { name: '11月4日 みんなの日記あり' });
+      expect(friends.classList.contains('following-only')).toBe(true);
+      expect(friends.classList.contains('has-following')).toBe(true);
+      expect(friends.classList.contains('has-diary')).toBe(false);
+      expect(friends.querySelector('.day__following')?.textContent).toBe('•');
+      expect(friends.querySelector('.day__star')).toBeNull();
+
+      const none = screen.getByRole('link', { name: '11月5日 絵日記を書く' });
+      expect(none.classList.contains('has-diary') || none.classList.contains('following-only')).toBe(false);
+      expect(none.querySelector('[aria-hidden="true"]')).toBeNull();
+    });
+
+    it('links own-or-friends days to the date screen and neither days to the editor (FR-011、FR-012、US1-7)', async () => {
+      mockFetch(month);
+      renderAt('/calendar');
+      expect((await screen.findByRole('link', { name: '11月4日 みんなの日記あり' })).getAttribute('href')).toBe('/users/alice/diaries/2026-11-04');
+      expect(screen.getByRole('link', { name: '11月3日 絵日記あり みんなの日記あり' }).getAttribute('href')).toBe('/users/alice/diaries/2026-11-03');
+      expect(screen.getByRole('link', { name: '11月5日 絵日記を書く' }).getAttribute('href')).toBe('/diaries/new?date=2026-11-05');
+    });
+
+    it('shows no mark and no link on a future date even when it is in followingDates', async () => {
+      mockFetch(month);
+      renderAt('/calendar');
+      await screen.findByRole('link', { name: '11月4日 みんなの日記あり' });
+      expect(screen.queryByRole('link', { name: /11月9日/ })).toBeNull();
+      const future = screen.getByLabelText('11月9日');
+      expect(future.classList.contains('future')).toBe(true);
+      expect(future.querySelector('[aria-hidden="true"]')).toBeNull();
+      expect(future.classList.contains('following-only')).toBe(false);
+    });
+
+    it('marks the next month by the same rule after moving (US2-7)', async () => {
+      mockFetch({
+        ...month,
+        '/api/v1/me/diaries?month=2026-10': { status: 200, body: { dates: [], favoriteDates: [], followingDates: ['2026-10-31'] } },
+      });
+      renderAt('/calendar');
+      const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+      await screen.findByRole('link', { name: '11月4日 みんなの日記あり' });
+      await user.click(screen.getByRole('button', { name: '前の月' }));
+      const link = await screen.findByRole('link', { name: '10月31日 みんなの日記あり' });
+      expect(link.classList.contains('following-only')).toBe(true);
+      expect(screen.queryByRole('link', { name: '11月4日 みんなの日記あり' })).toBeNull();
+    });
+
+    it('has a legend that explains the marks apart from color', async () => {
+      mockFetch(month);
+      const { container } = renderAt('/calendar');
+      await screen.findByRole('link', { name: '11月4日 みんなの日記あり' });
+      const legend = container.querySelector('ul.calendar-legend');
+      expect(legend).not.toBeNull();
+      const text = legend?.textContent ?? '';
+      for (const label of ['自分の日記がある日', 'みんなの日記だけがある日', 'みんなの日記もある', 'お気に入り']) expect(text).toContain(label);
+      expect(legend?.querySelectorAll('[aria-hidden="true"]').length).toBeGreaterThan(0);
+    });
+
+    it('does not put a writer or a count in any spoken label', async () => {
+      mockFetch(month);
+      const { container } = renderAt('/calendar');
+      await screen.findByRole('link', { name: '11月4日 みんなの日記あり' });
+      for (const el of container.querySelectorAll('table [aria-label]')) {
+        expect(el.getAttribute('aria-label')).not.toMatch(/さん|\d+\s*(件|人)/);
+      }
+    });
+  });
+
+  // 013 US4: 失敗を「誰も書いていない」空のカレンダーに見せない(FR-017、SC-006)
+  it('shows no grid and no legend, only the error, when the request returns 500 (US4-2)', async () => {
+    mockFetch({ '/api/v1/me/diaries?month=2026-11': { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } } });
+    renderAt('/calendar');
+    expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラー');
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(document.querySelector('.calendar-legend')).toBeNull();
+  });
+
+  it('shows the connection error and no grid when offline (US4-3)', async () => {
+    mockFetch({});
+    renderAt('/calendar');
+    expect((await screen.findByRole('alert')).textContent).toBe(NETWORK_ERROR_TITLE);
+    expect(screen.queryByRole('table')).toBeNull();
   });
 });

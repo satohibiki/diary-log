@@ -60,7 +60,12 @@ describe('favorite visibility for followers', () => {
   it('does not give the follower the owner’s favorites or favorite dates through /me (US4-7、T4、T5)', async () => {
     const { b } = await setup();
     expect(await items(b, '/api/v1/me/favorites')).toEqual([]);
-    expect(await (await b.get('/api/v1/me/diaries?month=2026-11')).json()).toEqual({ dates: [], favoriteDates: [] });
+    // 013: フォロワーのカレンダーには、お気に入りかどうかを区別しない日付(followingDates)だけが現れ、favoriteDates には現れない
+    expect(await (await b.get('/api/v1/me/diaries?month=2026-11')).json()).toEqual({
+      dates: [],
+      favoriteDates: [],
+      followingDates: [FAVORITE_DATE, PLAIN_DATE],
+    });
   });
 
   it('returns only the contracted keys: no counts, totals or aggregates (T4)', async () => {

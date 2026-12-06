@@ -107,4 +107,18 @@ describe('PrivacyPage', () => {
     expect(text).toContain('公開中は、承認済みのフォロワーにお気に入りの星マークも表示されます。お気に入りの一覧や件数はフォロワーに表示されません。');
     expect(text).toContain('お気に入りの印は共有の内容に含めません。');
   });
+
+  // 013: 自分の日記の日付が、フォロワーのカレンダーの印として使われること。「誰が書いたか分からない」とは言い切らない
+  it('explains that followers’ calendars mark the dates of your diaries, without claiming the writer is hidden', () => {
+    render(
+      <MemoryRouter>
+        <PrivacyPage />
+      </MemoryRouter>,
+    );
+    const text = document.body.textContent;
+    expect(text).toContain(
+      '公開中は、承認済みのフォロワーのカレンダーに、あなたが日記を書いた日付が「フォロー中の誰かの日記がある日」として印で表示されます。印は書いた人の名前を示しませんが、フォローしている人が1人だけのときは、その人の日付と同じになります。フォロワーは日付を選ぶと、その日のあなたの日記を「みんなの日記」の一覧で読めます。',
+    );
+    expect(text).not.toContain('誰が書いたかを示さない');
+  });
 });
