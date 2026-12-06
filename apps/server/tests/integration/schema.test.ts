@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import type pg from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { diaries, follows, passkeys, trustedDevices, users } from '../../src/platform/db/schema.ts';
+import { diaries, diaryComments, diaryLikes, follows, passkeys, trustedDevices, users } from '../../src/platform/db/schema.ts';
 import { buildTestContext } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
+import { migrateAll, migrateUpTo, migrationDatabaseUrl, openDb, recreateDatabase } from '../helpers/migrations.ts';
 import { createUser } from '../helpers/users.ts';
 
 const ctx = buildTestContext();
@@ -96,5 +98,129 @@ describe('database schema', () => {
     expect(scopes.rows.map((r) => r.v)).toContain('device_check');
     const purposes = await db.execute(sql`select unnest(enum_range(null::otp_purpose))::text as v`);
     expect(purposes.rows.map((r) => r.v)).toContain('new_device');
+  });
+});
+
+// 011: 「いいね」・コメントのテーブル(data-model.md §1)
+describe('reaction tables (011)', () => {
+  type Column = { column_name: string; data_type: string; is_nullable: string };
+  const columns = async (table: string) =>
+    (
+      await db.execute<Column>(
+        sql`select column_name, data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = ${table}`,
+      )
+    ).rows;
+  const shape = (rows: Column[]) =>
+    Object.fromEntries(rows.map((r) => [r.column_name, `${r.data_type}${r.is_nullable === 'NO' ? ' not null' : ''}`]));
+
+  it('has the documented columns and no timestamp or user id column', async () => {
+    const likes = await columns('diary_likes');
+    const comments = await columns('diary_comments');
+    expect(shape(likes)).toEqual({
+      id: 'uuid not null',
+      diary_id: 'uuid not null',
+      author_tag: 'bytea not null',
+      seq: 'bigint not null',
+      content_enc: 'bytea not null',
+      key_version: 'integer not null',
+    });
+    expect(shape(comments)).toEqual(shape(likes));
+    for (const column of [...likes, ...comments]) {
+      expect(column.data_type).not.toMatch(/^(timestamp|date|time|interval)/);
+      expect(column.column_name).not.toMatch(/user|created|updated|read|view/);
+    }
+  });
+
+  const likeRow = (diaryId: string, tag = 'tag') => ({
+    diaryId,
+    authorTag: Buffer.from(tag),
+    contentEnc: Buffer.from('c'),
+    keyVersion: 1,
+  });
+
+  it('allows only one like per diary and author tag, but the same tag on another diary', async () => {
+    const a = await createUser(ctx, { handle: 'alice' });
+    const [d1, d2] = await db
+      .insert(diaries)
+      .values([diaryRow(a.id, '2026-11-01'), diaryRow(a.id, '2026-11-02')])
+      .returning({ id: diaries.id });
+    if (!d1 || !d2) throw new Error('日記がありません');
+    await db.insert(diaryLikes).values(likeRow(d1.id));
+    await expect(db.insert(diaryLikes).values(likeRow(d1.id))).rejects.toThrow();
+    await db.insert(diaryLikes).values(likeRow(d2.id));
+    // コメントは同じ書き手が何件でも書ける
+    await db.insert(diaryComments).values([likeRow(d1.id), likeRow(d1.id)]);
+  });
+
+  it('assigns increasing seq values and never accepts one explicitly', async () => {
+    const a = await createUser(ctx, { handle: 'alice' });
+    const [d1] = await db.insert(diaries).values(diaryRow(a.id, '2026-11-01')).returning({ id: diaries.id });
+    if (!d1) throw new Error('日記がありません');
+    const rows = await db.insert(diaryComments).values([likeRow(d1.id, 'a'), likeRow(d1.id, 'b')]).returning();
+    expect(Number(rows[1]?.seq)).toBeGreaterThan(Number(rows[0]?.seq));
+    await expect(
+      db.execute(sql`insert into diary_comments (diary_id, author_tag, seq, content_enc, key_version) values (${d1.id}, 'x', 1, 'x', 1)`),
+    ).rejects.toThrow();
+  });
+
+  it('rejects a reaction for a missing diary and deletes reactions with the diary', async () => {
+    await expect(db.insert(diaryLikes).values(likeRow(randomUUID()))).rejects.toThrow();
+    await expect(db.insert(diaryComments).values(likeRow(randomUUID()))).rejects.toThrow();
+    const a = await createUser(ctx, { handle: 'alice' });
+    const [d1] = await db.insert(diaries).values(diaryRow(a.id, '2026-11-01')).returning({ id: diaries.id });
+    if (!d1) throw new Error('日記がありません');
+    await db.insert(diaryLikes).values(likeRow(d1.id));
+    await db.insert(diaryComments).values(likeRow(d1.id));
+    await db.delete(diaries).where(eq(diaries.id, d1.id));
+    expect(await db.select().from(diaryLikes)).toHaveLength(0);
+    expect(await db.select().from(diaryComments)).toHaveLength(0);
+  });
+
+  it('deletes reactions when the owner is deleted (cascade through diaries)', async () => {
+    const a = await createUser(ctx, { handle: 'alice' });
+    const [d1] = await db.insert(diaries).values(diaryRow(a.id, '2026-11-01')).returning({ id: diaries.id });
+    if (!d1) throw new Error('日記がありません');
+    await db.insert(diaryLikes).values(likeRow(d1.id));
+    await db.delete(users).where(eq(users.id, a.id));
+    expect(await db.select().from(diaryLikes)).toHaveLength(0);
+  });
+});
+
+describe('migration 0003 (reactions)', () => {
+  let pool: pg.Pool;
+  let beforeRows: { id: string; content_enc: Buffer }[];
+  const diaryId = randomUUID();
+  const userId = randomUUID();
+
+  const stored = async () =>
+    (await pool.query<{ id: string; content_enc: Buffer }>('SELECT id, content_enc FROM diaries ORDER BY id')).rows;
+
+  beforeAll(async () => {
+    const url = migrationDatabaseUrl();
+    await recreateDatabase(url);
+    pool = openDb(url).pool;
+    // 0002 まで(この機能の追加前の状態)
+    await migrateUpTo(pool, 3);
+    await pool.query("INSERT INTO users (id, handle, nickname, email_enc, key_version) VALUES ($1, 'alice', 'A', 'e', 1)", [userId]);
+    await pool.query(
+      "INSERT INTO diaries (id, user_id, diary_date, content_enc, key_version) VALUES ($1, $2, '2026-11-01', 'content', 1)",
+      [diaryId, userId],
+    );
+    beforeRows = await stored();
+    await migrateAll(pool);
+  });
+
+  afterAll(async () => {
+    await pool.end();
+  });
+
+  it('keeps existing diaries unchanged and adds only the two new tables', async () => {
+    const after = await stored();
+    expect(after.map((r) => r.id)).toEqual(beforeRows.map((r) => r.id));
+    expect(Buffer.compare(after[0]?.content_enc ?? Buffer.alloc(0), beforeRows[0]?.content_enc ?? Buffer.alloc(1))).toBe(0);
+    const { rows } = await pool.query<{ table_name: string }>(
+      "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name IN ('diary_likes', 'diary_comments') ORDER BY 1",
+    );
+    expect(rows.map((r) => r.table_name)).toEqual(['diary_comments', 'diary_likes']);
   });
 });
