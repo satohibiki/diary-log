@@ -1,7 +1,8 @@
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { insertDiary } from '../../src/diaries/repository.ts';
-import { diaries } from '../../src/platform/db/schema.ts';
+import { diaries, diaryComments, diaryLikes } from '../../src/platform/db/schema.ts';
+import { insertComment, insertLike } from '../../src/reactions/repository.ts';
 import { formatResult, verifyRestore } from '../../src/platform/db/verify-restore.ts';
 import { buildTestContext } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
@@ -29,7 +30,7 @@ async function seed() {
 describe('verifyRestore', () => {
   it('decrypts every diary, image, email address and avatar of the restored database', async () => {
     await seed();
-    await expect(verifyRestore(ctx.deps.db, ctx.deps.cipher)).resolves.toEqual({ diaries: 3, users: 2, failed: 0 });
+    await expect(verifyRestore(ctx.deps.db, ctx.deps.cipher)).resolves.toEqual({ diaries: 3, users: 2, likes: 0, comments: 0, failed: 0 });
   });
 
   it('counts a row that cannot be decrypted and keeps checking the rest', async () => {
@@ -41,7 +42,7 @@ describe('verifyRestore', () => {
       .update(diaries)
       .set({ imageEnc: sql`set_byte(${diaries.imageEnc}, 20, (get_byte(${diaries.imageEnc}, 20) + 1) % 256)` })
       .where(eq(diaries.id, first.id));
-    await expect(verifyRestore(ctx.deps.db, ctx.deps.cipher)).resolves.toEqual({ diaries: 3, users: 2, failed: 1 });
+    await expect(verifyRestore(ctx.deps.db, ctx.deps.cipher)).resolves.toEqual({ diaries: 3, users: 2, likes: 0, comments: 0, failed: 1 });
   });
 });
 
@@ -51,13 +52,48 @@ describe('verifyRestore with diary styles', () => {
     await seed();
     const carol = await createUser(ctx, { handle: 'carol' });
     await insertDiary(ctx.deps, carol.id, '2026-11-29', { content: { style: 'text', body: BODY, weather: 'cloudy' }, image: null }, false);
-    await expect(verifyRestore(ctx.deps.db, ctx.deps.cipher)).resolves.toEqual({ diaries: 4, users: 3, failed: 0 });
+    await expect(verifyRestore(ctx.deps.db, ctx.deps.cipher)).resolves.toEqual({ diaries: 4, users: 3, likes: 0, comments: 0, failed: 0 });
+  });
+});
+
+// 011 plan.md T21: 反応の暗号文も復元の確認の対象にする
+describe('verifyRestore with reactions', () => {
+  async function seedReactions() {
+    await seed();
+    const [diary] = await ctx.deps.db.select({ id: diaries.id }).from(diaries).limit(1);
+    const dave = await createUser(ctx, { handle: 'dave' });
+    if (!diary) throw new Error('絵日記がありません');
+    await insertLike(ctx.deps, diary.id, dave.id);
+    await insertComment(ctx.deps, diary.id, dave.id, BODY, true);
+    await insertComment(ctx.deps, diary.id, dave.id, BODY, false);
+    return diary.id;
+  }
+
+  it('decrypts every like and comment and reports their counts', async () => {
+    await seedReactions();
+    await expect(verifyRestore(ctx.deps.db, ctx.deps.cipher)).resolves.toEqual({ diaries: 3, users: 3, likes: 1, comments: 2, failed: 0 });
+  });
+
+  it('counts a like or a comment that cannot be decrypted', async () => {
+    await seedReactions();
+    await ctx.deps.db.update(diaryLikes).set({ contentEnc: sql`set_byte(${diaryLikes.contentEnc}, 20, (get_byte(${diaryLikes.contentEnc}, 20) + 1) % 256)` });
+    await expect(verifyRestore(ctx.deps.db, ctx.deps.cipher)).resolves.toMatchObject({ likes: 1, comments: 2, failed: 1 });
+    await ctx.deps.db.update(diaryComments).set({ contentEnc: sql`set_byte(${diaryComments.contentEnc}, 20, (get_byte(${diaryComments.contentEnc}, 20) + 1) % 256)` });
+    await expect(verifyRestore(ctx.deps.db, ctx.deps.cipher)).resolves.toMatchObject({ failed: 3 });
+  });
+
+  it('counts a reaction moved to another diary (AAD mismatch)', async () => {
+    const diaryId = await seedReactions();
+    const [other] = await ctx.deps.db.select({ id: diaries.id }).from(diaries).where(sql`${diaries.id} <> ${diaryId}`).limit(1);
+    if (!other) throw new Error('別の日記がありません');
+    await ctx.deps.db.update(diaryLikes).set({ diaryId: other.id });
+    await expect(verifyRestore(ctx.deps.db, ctx.deps.cipher)).resolves.toMatchObject({ failed: 1 });
   });
 });
 
 describe('formatResult', () => {
   it('reports counts only, never the content', () => {
-    expect(formatResult({ diaries: 3, users: 2, failed: 0 })).toBe('restored: 3 diaries, 2 users, decrypted: all');
-    expect(formatResult({ diaries: 3, users: 2, failed: 1 })).toBe('restored: 3 diaries, 2 users, decrypted: failed 1');
+    expect(formatResult({ diaries: 3, users: 2, likes: 0, comments: 0, failed: 0 })).toBe('restored: 3 diaries, 2 users, decrypted: all');
+    expect(formatResult({ diaries: 3, users: 2, likes: 0, comments: 0, failed: 1 })).toBe('restored: 3 diaries, 2 users, decrypted: failed 1');
   });
 });
