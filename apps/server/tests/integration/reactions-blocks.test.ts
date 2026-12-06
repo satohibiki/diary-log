@@ -144,7 +144,7 @@ describe('pagination with hidden comments', () => {
       pages += 1;
     } while (cursor && pages < 10);
     expect(seen).toEqual(['こめんと1', 'こめんと3', 'こめんと5']);
-    expect(pages).toBe(3);
+    expect(pages).toBe(2);
     // 本人は、同じ設定で6件すべてを辿れる
     const all: string[] = [];
     cursor = null;
@@ -158,15 +158,16 @@ describe('pagination with hidden comments', () => {
     expect(all).toHaveLength(6);
   });
 
-  it('may return a page with no items but a cursor when every comment on it is hidden', async () => {
+  it('never returns an empty page with a cursor, and the cursor never points at a hidden comment (FR-008c)', async () => {
     const w = await setup();
     for (const client of [w.b, w.b, w.f]) await client.post(`${base}/comments`, { body: 'x' });
     await block(ctx, w.fiona, w.bobby);
     const first = await comments(w.f, '?limit=2');
-    expect(first.items).toEqual([]);
-    expect(first.nextCursor).not.toBeNull();
-    const second = await comments(w.f, `?limit=2&cursor=${encodeURIComponent(first.nextCursor ?? '')}`);
-    expect(second.items).toHaveLength(1);
-    expect(second.nextCursor).toBeNull();
+    expect(first.items).toHaveLength(1);
+    expect(first.nextCursor).toBeNull();
+    // 隠れたコメントだけが続く場合も、「もっと見る」を出さない
+    const w2 = await comments(w.f, '?limit=1');
+    expect(w2.items).toHaveLength(1);
+    expect(w2.nextCursor).toBeNull();
   });
 });

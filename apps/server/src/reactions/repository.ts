@@ -4,6 +4,7 @@ import { and, asc, eq, gt, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { commentBodySchema } from '@diary/shared';
 import type { AppDeps } from '../app.ts';
+import { errors } from '../platform/errors.ts';
 import { aad } from '../platform/crypto.ts';
 import type { Db } from '../platform/db/client.ts';
 import { diaryComments, diaryLikes, users } from '../platform/db/schema.ts';
@@ -68,8 +69,20 @@ export function readComment(deps: Pick<AppDeps, 'cipher' | 'secrets'>, row: Comm
   return { authorId: parsed.data.authorId, body: parsed.data.body, unread: parsed.data.unread === 1 };
 }
 
+/**
+ * 書き手の利用者の行を共有ロックする。退会(deleteReactionsBy の前に同じ行を排他ロックする)と同時に書き込まれた反応が、
+ * 削除されずに残らないようにする: 退会が先なら、ここは待たされ、行がなくなったことで拒否される(401)。書き込みが先なら、
+ * 退会は書き込みの確定を待ってから反応を削除する(憲章 II、FR-012)
+ */
+async function lockWriter(db: Executor, userId: string): Promise<void> {
+  const rows = await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('share');
+  if (rows.length === 0) throw errors.unauthorized();
+}
+
 /** 「いいね」を付ける。他人の反応なので未読(unread: 1)で作る。すでにあれば何もせず undefined を返す(冪等) */
-export async function insertLike(deps: Deps, diaryId: string, userId: string, db: Executor = deps.db): Promise<LikeRow | undefined> {
+export async function insertLike(deps: Deps, diaryId: string, userId: string, db?: Executor): Promise<LikeRow | undefined> {
+  if (db === undefined) return deps.db.transaction((tx) => insertLike(deps, diaryId, userId, tx));
+  await lockWriter(db, userId);
   const id = randomUUID();
   const content = { userId, unread: 1 };
   const [row] = await db
@@ -81,7 +94,9 @@ export async function insertLike(deps: Deps, diaryId: string, userId: string, db
 }
 
 /** コメントを投稿する。他人のコメントは未読、本人の返信は既読で作る(FR-014) */
-export async function insertComment(deps: Deps, diaryId: string, userId: string, body: string, unread: boolean, db: Executor = deps.db): Promise<CommentRow> {
+export async function insertComment(deps: Deps, diaryId: string, userId: string, body: string, unread: boolean, db?: Executor): Promise<CommentRow> {
+  if (db === undefined) return deps.db.transaction((tx) => insertComment(deps, diaryId, userId, body, unread, tx));
+  await lockWriter(db, userId);
   const id = randomUUID();
   const content = { authorId: userId, body, unread: unread ? 1 : 0 };
   const [row] = await db
@@ -119,31 +134,22 @@ export async function findReactionWriter(deps: Deps, diaryId: string, reactionId
 }
 
 /**
- * 日記のコメントを投稿順(seq の昇順)に、after(前のページの最後のコメントの ID)より後から limit + 1 件まで読んで復号する。
- * limit + 1 件目は次のページがあることを知るためだけに読む。after がその日記のコメントでなければ undefined を返す
+ * 日記のコメントを投稿順(seq の昇順)に、afterSeq より後から limit 件まで読んで復号する。
+ * afterSeq は前のページの最後のコメントの seq(カーソルの中身)。その行が削除されていても続きを返す
  */
 export async function listComments(
   deps: Deps,
   diaryId: string,
-  after: string | undefined,
+  afterSeq: number | undefined,
   limit: number,
   db: Executor = deps.db,
-): Promise<{ row: CommentRow; stored: StoredComment }[] | undefined> {
-  let afterSeq: number | undefined;
-  if (after !== undefined) {
-    const [cursorRow] = await db
-      .select({ seq: diaryComments.seq })
-      .from(diaryComments)
-      .where(and(eq(diaryComments.diaryId, diaryId), eq(diaryComments.id, after)));
-    if (!cursorRow) return undefined;
-    afterSeq = cursorRow.seq;
-  }
+): Promise<{ row: CommentRow; stored: StoredComment }[]> {
   const rows = await db
     .select()
     .from(diaryComments)
     .where(and(eq(diaryComments.diaryId, diaryId), afterSeq === undefined ? undefined : gt(diaryComments.seq, afterSeq)))
     .orderBy(asc(diaryComments.seq))
-    .limit(limit + 1);
+    .limit(limit);
   return rows.map((row) => ({ row, stored: readComment(deps, row) }));
 }
 
@@ -206,6 +212,8 @@ export async function markRead(deps: Deps, diaryId: string, ids: readonly string
  * 利用者の行を削除する前に、同じトランザクションの中で呼ぶ。自分の日記への反応は、日記の削除のカスケードで消える
  */
 export async function deleteReactionsBy(deps: Pick<AppDeps, 'secrets'>, userId: string, db: Executor): Promise<void> {
+  // 先に利用者の行を排他ロックする。これ以降に始まる書き込みは待たされ、確定したものはこの後の検索で見える(lockWriter)
+  await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
   const diaryIds = new Set([
     ...(await db.selectDistinct({ diaryId: diaryLikes.diaryId }).from(diaryLikes)).map((r) => r.diaryId),
     ...(await db.selectDistinct({ diaryId: diaryComments.diaryId }).from(diaryComments)).map((r) => r.diaryId),

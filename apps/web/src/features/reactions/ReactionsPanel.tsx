@@ -12,6 +12,9 @@ import { useUnread } from './unread.tsx';
 const LOAD_FAILED = new UserFacingError('反応を読み込めませんでした');
 const MARK_FAILED = new UserFacingError('新しい反応の印を更新できませんでした');
 
+/** サーバーが既読化の 1 回で受け付ける ID の数(apps/server の READ_IDS_MAX と同じ) */
+const READ_IDS_MAX = 1000;
+
 /**
  * 閲覧画面の「いいね」・コメントの欄。日記の読み込みに成功したときだけ描画する(読み込めない日記には出さない。FR-006)。
  * どちらかの読み込みに失敗したときは「まだありません」と示さず、エラーと再読み込みを出す(US5-3)。
@@ -76,12 +79,16 @@ export function ReactionsPanel({ handle, date, isOwner }: { handle: string; date
   const markRead = useAction(
     useCallback(
       async (ids: string[]) => {
-        try {
-          await api(`/me/diaries/${date}/reactions/read`, { method: 'POST', json: { ids } });
-        } catch (error) {
-          // 失敗した ID は送り直せるようにしておく
-          for (const id of ids) reportedRef.current.delete(id);
-          throw error;
+        // サーバーが1回に受け付ける数(READ_IDS_MAX)ごとに分けて送る。「いいね」が多くても、未読の印が消えなくなることがない
+        for (let start = 0; start < ids.length; start += READ_IDS_MAX) {
+          const chunk = ids.slice(start, start + READ_IDS_MAX);
+          try {
+            await api(`/me/diaries/${date}/reactions/read`, { method: 'POST', json: { ids: chunk } });
+          } catch (error) {
+            // 送れなかった ID は送り直せるようにしておく
+            for (const id of ids.slice(start)) reportedRef.current.delete(id);
+            throw error;
+          }
         }
         await refreshUnread();
       },

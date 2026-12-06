@@ -59,11 +59,25 @@ const commentQuerySchema = z.object({
 const READ_IDS_MAX = 1000;
 const readBodySchema = z.strictObject({ ids: z.array(z.uuid()).max(READ_IDS_MAX) });
 
-/** カーソルはコメントの ID を base64url にしたもの(seq を外に出さない)。形式が不正なら undefined */
-const encodeCursor = (commentId: string) => Buffer.from(commentId).toString('base64url');
-function decodeCursor(raw: string): string | undefined {
-  const id = uuidSchema.safeParse(Buffer.from(raw, 'base64url').toString('utf8'));
-  return id.success && encodeCursor(id.data) === raw ? id.data : undefined;
+/**
+ * カーソルは、前のページの最後に表示したコメントの seq を暗号化した不透明な値(seq・ID を外に出さない)。
+ * コメントが削除されても続きから読める。他の日記のカーソルや改ざんは復号できず、形式の不正と同じ扱いにする
+ */
+function encodeCursor(deps: Pick<AppDeps, 'cipher'>, diaryId: string, seq: number): string {
+  const sealed = deps.cipher.encrypt(Buffer.from(String(seq)), aad('comment.cursor', diaryId));
+  const version = Buffer.alloc(4);
+  version.writeUInt32BE(sealed.keyVersion);
+  return Buffer.concat([version, sealed.ciphertext]).toString('base64url');
+}
+function decodeCursor(deps: Pick<AppDeps, 'cipher'>, diaryId: string, raw: string): number | undefined {
+  try {
+    const bytes = Buffer.from(raw, 'base64url');
+    if (bytes.length <= 4 || bytes.toString('base64url') !== raw) return undefined;
+    const seq = deps.cipher.decrypt(bytes.subarray(4), bytes.readUInt32BE(0), aad('comment.cursor', diaryId)).toString('utf8');
+    return /^\d{1,15}$/.test(seq) ? Number(seq) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
@@ -166,31 +180,34 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
     if (!query.success) {
       throw errors.validation(query.error.issues.map((issue) => ({ field: issue.path.join('.') || 'limit', code: 'invalid' })));
     }
-    const cursor = query.data.cursor === undefined ? undefined : decodeCursor(query.data.cursor);
-    if (query.data.cursor !== undefined && cursor === undefined) throw errors.validation([{ field: 'cursor', code: 'invalid' }]);
     const { owner, row } = await viewable(c);
+    const afterSeq = query.data.cursor === undefined ? undefined : decodeCursor(deps, row.id, query.data.cursor);
+    if (query.data.cursor !== undefined && afterSeq === undefined) throw errors.validation([{ field: 'cursor', code: 'invalid' }]);
     const { limit } = query.data;
     const found = await deps.db.transaction(
       async (tx) => {
-        const rows = await listComments(deps, row.id, cursor, limit, tx);
-        if (rows === undefined) return undefined;
+        // 見えない書き手(ブロックの関係・退会済み)の項目を除いてから limit 件にする。除いたことは件数にもカーソルにも現れない
         const hidden = await hiddenWriters(userId, owner, tx);
-        const writers = await usersByIds(deps, rows.filter((r) => !hidden.has(r.stored.authorId)).map((r) => r.stored.authorId), tx);
-        return { rows, writers };
+        const visible: { row: CommentRow; stored: StoredComment; writer: UserRow }[] = [];
+        let after = afterSeq;
+        for (;;) {
+          const rows = await listComments(deps, row.id, after, limit + 1, tx);
+          const writers = await usersByIds(deps, rows.filter((r) => !hidden.has(r.stored.authorId)).map((r) => r.stored.authorId), tx);
+          for (const r of rows) {
+            const writer = hidden.has(r.stored.authorId) ? undefined : writers.get(r.stored.authorId);
+            if (writer) visible.push({ ...r, writer });
+          }
+          if (visible.length > limit || rows.length < limit + 1) return visible;
+          after = rows[rows.length - 1]?.row.seq;
+        }
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
-    // カーソルが、この日記のコメントを指していない
-    if (found === undefined) throw errors.validation([{ field: 'cursor', code: 'invalid' }]);
-    const page = found.rows.slice(0, limit);
+    const page = found.slice(0, limit);
     const last = page.at(-1);
     const result: CommentPage = {
-      // 見えない書き手(ブロックの関係)の項目は、writers に含まれないため除かれる
-      items: page.flatMap(({ row: comment, stored }) => {
-        const writer = found.writers.get(stored.authorId);
-        return writer ? [commentOf(owner, row.diaryDate, userId, comment, stored, writer)] : [];
-      }),
-      nextCursor: found.rows.length > limit && last ? encodeCursor(last.row.id) : null,
+      items: page.map(({ row: comment, stored, writer }) => commentOf(owner, row.diaryDate, userId, comment, stored, writer)),
+      nextCursor: found.length > limit && last ? encodeCursor(deps, row.id, last.row.seq) : null,
     };
     return c.json(result);
   });

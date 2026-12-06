@@ -205,11 +205,12 @@ describe('pagination', () => {
       expect(res.status, cursor).toBe(422);
       expect(await res.json()).toMatchObject({ errors: [{ field: 'cursor', code: 'invalid' }] });
     }
-    // 別の日記のコメントの ID を指すカーソル
+    // 別の日記のカーソル(暗号化に日記の ID を結び付けているため、使えない)
     await createDiary(a, '2026-12-02', 'べつの にっき');
-    const other = await post(b, 'べつのこめんと', base('alice', '2026-12-02'));
-    const otherId = ((await other.json()) as Comment).id;
-    const res = await a.get(`${base()}/comments?cursor=${Buffer.from(otherId).toString('base64url')}`);
+    await post(b, 'べつのこめんと', base('alice', '2026-12-02'));
+    await post(b, 'べつのこめんと2', base('alice', '2026-12-02'));
+    const otherPage = (await (await a.get(`${base('alice', '2026-12-02')}/comments?limit=1`)).json()) as Page;
+    const res = await a.get(`${base()}/comments?cursor=${encodeURIComponent(otherPage.nextCursor ?? '')}`);
     expect(res.status).toBe(422);
     expect(await res.json()).toMatchObject({ errors: [{ field: 'cursor', code: 'invalid' }] });
     expect(alice.id && bobby.id).toBeTruthy();
@@ -218,8 +219,23 @@ describe('pagination', () => {
   it('keeps the cursor opaque: it does not contain a sequence number or a date', async () => {
     const { a } = await seed(3);
     const { nextCursor } = await list(a, '?limit=1');
-    const decoded = Buffer.from(nextCursor ?? '', 'base64url').toString('utf8');
-    expect(decoded).toMatch(/^[0-9a-f-]{36}$/);
+    const decoded = Buffer.from(nextCursor ?? '', 'base64url').toString('latin1');
+    // 暗号化されていて、コメントの ID も seq(数字)も読み取れない
+    expect(decoded).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}/);
+    expect(decoded).not.toMatch(/^\d+$/);
+    expect(nextCursor).toMatch(/^[A-Za-z0-9_-]+$/);
+  });
+
+  it('continues after the comment the cursor points at was deleted (レビュー: 削除済みカーソル)', async () => {
+    const { a, b } = await seed(4);
+    const first = await list(a, '?limit=2');
+    expect(first.items.map((c) => c.body)).toEqual(['こめんと00', 'こめんと01']);
+    const last = first.items[1];
+    expect((await a.delete(`${base()}/comments/${last?.id ?? ''}`)).status).toBe(204);
+    const second = await list(a, `?limit=2&cursor=${encodeURIComponent(first.nextCursor ?? '')}`);
+    expect(second.items.map((c) => c.body)).toEqual(['こめんと02', 'こめんと03']);
+    expect(second.nextCursor).toBeNull();
+    expect(b).toBeTruthy();
   });
 });
 

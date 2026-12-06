@@ -271,6 +271,24 @@ describe('ReactionsPanel marks the shown reactions as read for the owner', () =>
     expect(calls.map((c) => c.url).indexOf(READ)).toBeGreaterThan(calls.map((c) => c.url).indexOf(`${BASE}/comments`));
   });
 
+  it('splits more than 1000 shown ids into requests the server accepts (レビュー: 既読化の上限)', async () => {
+    const items = Array.from({ length: 1500 }, (_, i) => ({ id: `like-${String(i)}`, author: { nickname: 'ぼび', avatarUrl: null, isMe: false } }));
+    const calls = mockFetch({
+      [`GET ${BASE}/likes`]: { status: 200, body: likeList({ canLike: false, liked: false, items }) },
+      [`GET ${BASE}/comments`]: { status: 200, body: commentPage([owned('c1', 'いち')]) },
+      [`POST ${READ}`]: { status: 204 },
+      [UNREAD]: { status: 200, body: { items: [], nextCursor: null } },
+    });
+    renderOwner(true);
+    await screen.findByRole('heading', { name: 'コメント' });
+    await waitFor(() => {
+      expect(posts(calls)).toHaveLength(2);
+    });
+    const sent = posts(calls).map((c) => (JSON.parse(c.init?.body as string) as { ids: string[] }).ids);
+    expect(sent.map((ids) => ids.length)).toEqual([1000, 501]);
+    expect(new Set(sent.flat()).size).toBe(1501);
+  });
+
   it('sends only the newly shown ids when 「もっと見る」 adds comments', async () => {
     const calls = mockFetch({
       [`GET ${BASE}/likes`]: { status: 200, body: likeList({ canLike: false, items: [], liked: false }) },

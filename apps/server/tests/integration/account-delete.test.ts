@@ -1,4 +1,6 @@
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { deleteReactionsBy, insertComment, insertLike } from '../../src/reactions/repository.ts';
 import { diaries, diaryComments, diaryLikes, follows, passkeys, sessions, trustedDevices, users } from '../../src/platform/db/schema.ts';
 import { buildTestContext } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
@@ -107,6 +109,41 @@ describe('reactions and deletion (011)', () => {
     await stepUpWithPassword(a.client);
     expect((await a.client.delete('/api/v1/me')).status).toBe(204);
     expect(await reactionCounts()).toEqual({ likes: 0, comments: 0 });
+  });
+
+  // レビュー: 退会と同時の書き込みが、削除されずに残らない(憲章 II)
+  it('rejects a reaction written after the account deletion started, and leaves no reaction of the deleted user', async () => {
+    const { a, b } = await world();
+    const diary = (await ctx.deps.db.select().from(diaries).where(eq(diaries.userId, a.userId)))[0];
+    if (!diary) throw new Error('diary');
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked: () => void = () => undefined;
+    const lockTaken = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    // 退会の処理(利用者の行を排他ロックして反応を削除する)を、確定の直前で止めておく
+    const deleting = ctx.deps.db.transaction(async (tx) => {
+      await deleteReactionsBy(ctx.deps, b.userId, tx);
+      locked();
+      await gate;
+      await tx.delete(users).where(eq(users.id, b.userId));
+    });
+    await lockTaken;
+    const writes = Promise.allSettled([
+      insertComment(ctx.deps, diary.id, b.userId, 'おそい こめんと', true),
+      insertLike(ctx.deps, diary.id, b.userId),
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    release();
+    await deleting;
+    const results = await writes;
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    const rows = [...(await ctx.deps.db.select().from(diaryLikes)), ...(await ctx.deps.db.select().from(diaryComments))];
+    const tag = (await import('../../src/reactions/repository.ts')).authorTag(ctx.deps, diary.id, b.userId);
+    expect(rows.filter((r) => r.authorTag.equals(tag))).toHaveLength(0);
   });
 
   it('deletes the reactions of a diary when the diary is deleted (FR-011)', async () => {
