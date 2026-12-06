@@ -106,7 +106,7 @@ description: "ヘッダーのアイコン化と、画面下部ツールバー(�
 
 ### テスト
 
-- [ ] T009 [P] [US2] `apps/web/tests/unread-badge.test.ts` を新規作成し、`unreadBadge(count)` の表示規則を書く(失敗を確認してコミット): 0 → `null`、1 → `{ visible: '1', spoken: '1件' }`、99 → `'99'`・`'99件'`、100 → `'99+'`・`'99件以上'`、12345 → `'99+'`・`'99件以上'`(FR-010、data-model.md §3)
+- [x] T009 [P] [US2] `apps/web/tests/unread-badge.test.ts` を新規作成し、`unreadBadge(count)` の表示規則を書く(失敗を確認してコミット): 0 → `null`、1 → `{ visible: '1', spoken: '1件' }`、99 → `'99'`・`'99件'`、100 → `'99+'`・`'99件以上'`、12345 → `'99+'`・`'99件以上'`(FR-010、data-model.md §3)
 - [ ] T010 [US2] `apps/web/src/features/reactions/unread.tsx` に純粋な関数 `unreadBadge` を実装して export する(既存の `UnreadMark` はまだ変えない)。T009 を通す
 - [ ] T011 [US2] `apps/web/tests/app-shell.test.tsx` の「Layout menu: new reactions (011)」を件数の検査に書き換え(冒頭の記録のとおり)、`apps/web/tests/reactions-panel.test.tsx` の `UNREAD` を `/api/v1/me/reactions/unread-count` に変える(失敗を確認してコミット):
   - `{ count: 3 }` → ツールバーの「新しい反応」のリンクの名前が「新しい反応 3件」、見た目の数字 `3` は `aria-hidden="true"`(US2-1)
