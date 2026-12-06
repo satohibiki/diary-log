@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,4 +31,4 @@
 
 ## Notes
 
-- Q1(表示範囲)、Q2(本人が気付く手段)、Q3(フォロー関係終了時の扱い)の3点を Issue で人間に質問中。回答後に spec.md を更新し、この項目を再検証する。
+- 人間の回答(Q1 B・Q2 B・Q3 B)を反映済み。[NEEDS CLARIFICATION] は残っていない。憲章 II・III との照合結果は spec.md の Clarifications に記録。
