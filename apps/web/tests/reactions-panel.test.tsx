@@ -232,7 +232,7 @@ describe('ReactionsPanel for the owner and load failures', () => {
 // US6-3: 本人の画面を開くと、表示した反応が既読になる(監査 M1: 表示していない反応は既読にしない)
 describe('ReactionsPanel marks the shown reactions as read for the owner', () => {
   const READ = `/api/v1/me/diaries/2026-12-01/reactions/read`;
-  const UNREAD = '/api/v1/me/reactions/unread?limit=1';
+  const UNREAD = '/api/v1/me/reactions/unread-count';
   const owned = (id: string, body: string) => ({ id, body, author: { nickname: 'ぼび', avatarUrl: null, isMe: false }, canDelete: true });
   const commentPage = (items: ReturnType<typeof owned>[], nextCursor: string | null = null): CommentPage => ({ items, nextCursor });
   const renderOwner = (isOwner: boolean) =>
@@ -256,7 +256,7 @@ describe('ReactionsPanel marks the shown reactions as read for the owner', () =>
       [`GET ${BASE}/likes`]: { status: 200, body: likeList({ canLike: false, liked: false }) },
       [`GET ${BASE}/comments`]: { status: 200, body: commentPage([owned('c1', 'いち'), owned('c2', 'に')]) },
       [`POST ${READ}`]: { status: 204 },
-      [UNREAD]: { status: 200, body: { items: [], nextCursor: null } },
+      [UNREAD]: { status: 200, body: { count: 0 } },
     });
     renderOwner(true);
     await screen.findByRole('heading', { name: 'コメント' });
@@ -277,7 +277,7 @@ describe('ReactionsPanel marks the shown reactions as read for the owner', () =>
       [`GET ${BASE}/likes`]: { status: 200, body: likeList({ canLike: false, liked: false, items }) },
       [`GET ${BASE}/comments`]: { status: 200, body: commentPage([owned('c1', 'いち')]) },
       [`POST ${READ}`]: { status: 204 },
-      [UNREAD]: { status: 200, body: { items: [], nextCursor: null } },
+      [UNREAD]: { status: 200, body: { count: 0 } },
     });
     renderOwner(true);
     await screen.findByRole('heading', { name: 'コメント' });
@@ -295,7 +295,7 @@ describe('ReactionsPanel marks the shown reactions as read for the owner', () =>
       [`GET ${BASE}/comments`]: { status: 200, body: commentPage([owned('c1', 'いち')], 'n1') },
       [`GET ${BASE}/comments?cursor=n1`]: { status: 200, body: commentPage([owned('c2', 'に')]) },
       [`POST ${READ}`]: { status: 204 },
-      [UNREAD]: { status: 200, body: { items: [], nextCursor: null } },
+      [UNREAD]: { status: 200, body: { count: 0 } },
     });
     renderOwner(true);
     await userEvent.click(await screen.findByRole('button', { name: 'もっと見る' }));
@@ -310,7 +310,7 @@ describe('ReactionsPanel marks the shown reactions as read for the owner', () =>
     const calls = mockFetch({
       [`GET ${BASE}/likes`]: { status: 200, body: likeList({ canLike: false, items: [], liked: false }) },
       [`GET ${BASE}/comments`]: { status: 200, body: NO_COMMENTS },
-      [UNREAD]: { status: 200, body: { items: [], nextCursor: null } },
+      [UNREAD]: { status: 200, body: { count: 0 } },
     });
     renderOwner(true);
     await screen.findByText('まだコメントはありません');
@@ -321,7 +321,7 @@ describe('ReactionsPanel marks the shown reactions as read for the owner', () =>
     const calls = mockFetch({
       [`GET ${BASE}/likes`]: { status: 200, body: likeList() },
       [`GET ${BASE}/comments`]: { status: 200, body: commentPage([owned('c1', 'いち')]) },
-      [UNREAD]: { status: 200, body: { items: [], nextCursor: null } },
+      [UNREAD]: { status: 200, body: { count: 0 } },
     });
     renderOwner(false);
     await screen.findByRole('heading', { name: 'コメント' });
@@ -334,7 +334,7 @@ describe('ReactionsPanel marks the shown reactions as read for the owner', () =>
       [`GET ${BASE}/likes`]: { status: 200, body: likeList({ canLike: false, liked: false }) },
       [`GET ${BASE}/comments`]: { status: 200, body: commentPage([owned('c1', 'いち')]) },
       [`POST ${READ}`]: { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } },
-      [UNREAD]: { status: 200, body: { items: [], nextCursor: null } },
+      [UNREAD]: { status: 200, body: { count: 0 } },
     });
     renderOwner(true);
     expect((await screen.findByRole('alert')).textContent).toBe('新しい反応の印を更新できませんでした');

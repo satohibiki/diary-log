@@ -77,7 +77,7 @@ describe('ErrorMessage', () => {
 // 010: 共通メニューに「お気に入り」(contracts/ui.md)
 describe('Layout menu', () => {
   it('has the favorites link right after the calendar', () => {
-    mockFetch({ '/api/v1/me/reactions/unread?limit=1': { status: 200, body: { items: [], nextCursor: null } } });
+    mockFetch({ '/api/v1/me/reactions/unread-count': { status: 200, body: { count: 0 } } });
     render(
       <MemoryRouter initialEntries={['/favorites']}>
         <Routes>
@@ -96,9 +96,11 @@ describe('Layout menu', () => {
   });
 });
 
-// 011: 共通メニューの「新しい反応」と未読の印(contracts/ui.md)
+// 011・014: ツールバーの「新しい反応」と未読の件数(014 contracts/ui.md。011 の未読の印を件数の表示に置き換えた)
 describe('Layout menu: new reactions (011)', () => {
-  const UNREAD = '/api/v1/me/reactions/unread?limit=1';
+  const UNREAD = '/api/v1/me/reactions/unread-count';
+  const counted = (count: number) => ({ status: 200, body: { count } });
+  const FAILURE = { status: 500, body: { type: 'server-error', title: 'x', status: 500 } };
   const renderLayout = (extra?: { element: React.ReactNode }) =>
     renderRoutes(
       [
@@ -113,76 +115,143 @@ describe('Layout menu: new reactions (011)', () => {
       ['/'],
     );
   const link = () => screen.getByRole('link', { name: /^新しい反応/ });
+  const badge = () => link().querySelector('.unread-badge');
+  const shows = (name: string) => screen.findByRole('link', { name });
 
-  it('always has the link as the third item of the toolbar, even with nothing new (US6-8、014 FR-003)', async () => {
-    mockFetch({ [UNREAD]: { status: 200, body: { items: [], nextCursor: null } } });
+  it('always has the link as the third item of the toolbar, with no number when there is nothing new (US2-2、FR-003)', async () => {
+    const calls = mockFetch({ [UNREAD]: counted(0) });
     renderLayout();
     await screen.findByText('本体');
+    await act(() => Promise.resolve());
+    expect(calls.map((c) => c.url)).toEqual([UNREAD]);
     const toolbar = screen.getByRole('navigation', { name: 'ツールバー' });
     expect(within(toolbar).getAllByRole('link')[2]).toBe(link());
     expect(link().getAttribute('href')).toBe('/reactions');
-    // 未読がなければ印はない
-    expect(link().querySelector('.unread-dot')).toBeNull();
+    expect(badge()).toBeNull();
     expect(link().textContent).toBe('新しい反応');
   });
 
-  it('shows a mark and a screen reader text, with no number, when there is something unread (US6-1、FR-014a)', async () => {
-    mockFetch({ [UNREAD]: { status: 200, body: { items: [{ date: '2026-12-01' }], nextCursor: null } } });
+  it('shows the number of unread reactions and reads it after the label (US2-1)', async () => {
+    mockFetch({ [UNREAD]: counted(3) });
     renderLayout();
-    const marked = await screen.findByRole('link', { name: '新しい反応(新しい反応があります)' });
-    const dot = marked.querySelector('.unread-dot');
-    expect(dot?.getAttribute('aria-hidden')).toBe('true');
-    expect(dot?.textContent).toBe('●');
-    expect(marked.textContent).not.toMatch(/\d/);
-    expect(marked.querySelector('.visually-hidden')?.textContent).toBe('(新しい反応があります)');
+    const marked = await shows('新しい反応 3件');
+    expect(badge()?.getAttribute('aria-hidden')).toBe('true');
+    expect(badge()?.textContent).toBe('3');
+    expect(marked.querySelector('.visually-hidden')?.textContent.trim()).toBe('3件');
   });
 
-  it('shows a warning mark when the check fails, not a missing mark (憲章 VIII)', async () => {
-    mockFetch({ [UNREAD]: { status: 500, body: { type: 'server-error', title: 'x', status: 500 } } });
+  it('shows 99+ from 100 (US2-6)', async () => {
+    mockFetch({ [UNREAD]: counted(100) });
     renderLayout();
-    const failed = await screen.findByRole('link', { name: '新しい反応(新しい反応を確認できませんでした)' });
-    const mark = failed.querySelector('.unread-failed');
-    expect(mark?.getAttribute('aria-hidden')).toBe('true');
-    expect(mark?.textContent).toBe('!');
+    await shows('新しい反応 99件以上');
+    expect(badge()?.textContent).toBe('99+');
+  });
+
+  it('shows a warning mark when the check fails, not a missing mark (US2-9、憲章 VIII)', async () => {
+    mockFetch({ [UNREAD]: FAILURE });
+    renderLayout();
+    await shows('新しい反応 件数を確認できませんでした');
+    expect(badge()?.getAttribute('aria-hidden')).toBe('true');
+    expect(badge()?.textContent).toBe('!');
+    expect(link().textContent).not.toMatch(/\d/);
+  });
+
+  it('shows neither a number nor the warning before the first check ends', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    renderLayout();
+    await screen.findByText('本体');
+    expect(badge()).toBeNull();
+    expect(link().textContent).toBe('新しい反応');
+  });
+
+  it('drops the previous number when a later check fails (FR-011)', async () => {
+    let fail = false;
+    mockFetch({ [UNREAD]: () => (fail ? FAILURE : counted(3)) });
+    renderLayout({ element: <Link to="/other">ほかへ</Link> });
+    await shows('新しい反応 3件');
+    fail = true;
+    await userEvent.click(screen.getByRole('link', { name: 'ほかへ' }));
+    await shows('新しい反応 件数を確認できませんでした');
+    expect(badge()?.textContent).toBe('!');
   });
 
   it('checks again on every screen change', async () => {
-    let unread = false;
-    const calls = mockFetch({ [UNREAD]: () => ({ status: 200, body: { items: unread ? [{ date: '2026-12-01' }] : [], nextCursor: null } }) });
+    let count = 0;
+    const calls = mockFetch({ [UNREAD]: () => counted(count) });
     renderLayout({ element: <Link to="/other">ほかへ</Link> });
-    await screen.findByRole('link', { name: '新しい反応' });
+    await shows('新しい反応');
     expect(calls).toHaveLength(1);
-    unread = true;
+    count = 2;
     await userEvent.click(screen.getByRole('link', { name: 'ほかへ' }));
-    expect(await screen.findByRole('link', { name: '新しい反応(新しい反応があります)' })).toBeTruthy();
+    await shows('新しい反応 2件');
     expect(calls).toHaveLength(2);
   });
 
+  function Reader() {
+    const { refresh } = useUnread();
+    return (
+      <button type="button" onClick={() => void refresh()}>
+        既読にした
+      </button>
+    );
+  }
+
   it('checks again when a screen asks for it with refresh()', async () => {
-    let unread = true;
-    const calls = mockFetch({ [UNREAD]: () => ({ status: 200, body: { items: unread ? [{ date: '2026-12-01' }] : [], nextCursor: null } }) });
-    function Reader() {
-      const { refresh } = useUnread();
-      return (
-        <button type="button" onClick={() => void refresh()}>
-          既読にした
-        </button>
-      );
-    }
+    let count = 1;
+    const calls = mockFetch({ [UNREAD]: () => counted(count) });
     renderLayout({ element: <Reader /> });
-    await screen.findByRole('link', { name: '新しい反応(新しい反応があります)' });
-    unread = false;
+    await shows('新しい反応 1件');
+    count = 0;
     await act(async () => {
       await userEvent.click(screen.getByRole('button', { name: '既読にした' }));
     });
-    expect(await screen.findByRole('link', { name: '新しい反応' })).toBeTruthy();
+    await shows('新しい反応');
     expect(calls).toHaveLength(2);
+  });
+
+  it('ignores the response of an older request that arrives late', async () => {
+    const pending: ((count: number) => void)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            pending.push((count) => {
+              resolve(new Response(JSON.stringify({ count }), { status: 200, headers: { 'content-type': 'application/json' } }));
+            });
+          }),
+      ),
+    );
+    renderLayout({ element: <Reader /> });
+    await userEvent.click(await screen.findByRole('button', { name: '既読にした' }));
+    expect(pending).toHaveLength(2);
+    await act(async () => {
+      pending[1]?.(1);
+      await Promise.resolve();
+    });
+    await shows('新しい反応 1件');
+    await act(async () => {
+      pending[0]?.(5);
+      // 古い応答の本文の読み取りまで進める
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(link().querySelector('.unread-badge')?.textContent).toBe('1');
+  });
+
+  it('keeps nothing in the web storage (FR-012)', async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    mockFetch({ [UNREAD]: counted(3) });
+    renderLayout();
+    await shows('新しい反応 3件');
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
   });
 });
 
 // 014 US1: 画面下部のツールバー(contracts/ui.md)
 describe('Layout toolbar (014 US1)', () => {
-  const NOTHING = { '/api/v1/me/reactions/unread?limit=1': { status: 200, body: { items: [], nextCursor: null } } };
+  const NOTHING = { '/api/v1/me/reactions/unread-count': { status: 200, body: { count: 0 } } };
   const renderAt = (path: string) => {
     mockFetch(NOTHING);
     return renderRoutes([{ element: <Layout />, children: [{ path: '*', element: <p>本体</p> }] }], [path]);
