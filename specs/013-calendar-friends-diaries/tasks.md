@@ -124,7 +124,7 @@ description: "カレンダーから「みんなの日記」を見る の実装�
   - D・E・F・F'・G の日付を含まない。A の退会後に含まない(FR-001、FR-004、US3-1、SC-002)
   - A の非公開化・B のフォロー解除・A による B のフォロワー削除・ブロック・A の日記の削除の直後の要求で、A だけによる日付が消える(FR-009、US3-3、US3-4、SC-004)
   - 未ログイン → 401
-- [ ] T012 [US2] `packages/shared/src/api.ts` の `CalendarMonth` に `followingDates: string[]` を加え(data-model.md の JSDoc のとおり)、`apps/server/src/social/feed.ts` に `followingDiaryDates(db, viewerId, first, next)`(`feedOwnerCondition` を使う `SELECT DISTINCT diary_date … ORDER BY diary_date`)を実装し、`apps/server/src/diaries/routes.ts` の `GET /me/diaries` の応答に加える。型の追従として `apps/server/tests/integration/calendar.test.ts` の厳密な期待値と `apps/web/tests/calendar.test.tsx` の模擬の応答に `followingDates: []` を加え(冒頭の記録)、`CalendarPage.tsx` はこの時点では値を使わない。T011 を通す
+- [x] T012 [US2] `packages/shared/src/api.ts` の `CalendarMonth` に `followingDates: string[]` を加え(data-model.md の JSDoc のとおり)、`apps/server/src/social/feed.ts` に `followingDiaryDates(db, viewerId, first, next)`(`feedOwnerCondition` を使う `SELECT DISTINCT diary_date … ORDER BY diary_date`)を実装し、`apps/server/src/diaries/routes.ts` の `GET /me/diaries` の応答に加える。型の追従として `apps/server/tests/integration/calendar.test.ts` の厳密な期待値と `apps/web/tests/calendar.test.tsx` の模擬の応答に `followingDates: []` を加え(冒頭の記録)、`CalendarPage.tsx` はこの時点では値を使わない。T011 を通す
 
 ### 日付の状態の規則(テスト → 実装)
 

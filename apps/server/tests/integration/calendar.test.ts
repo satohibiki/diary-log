@@ -17,7 +17,7 @@ describe('GET /me/diaries?month=', () => {
     const res = await alice.get('/api/v1/me/diaries?month=2026-11');
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(await res.json()).toEqual({ dates: ['2026-11-01', '2026-11-15', '2026-11-30'], favoriteDates: [] });
+    expect(await res.json()).toEqual({ dates: ['2026-11-01', '2026-11-15', '2026-11-30'], favoriteDates: [], followingDates: [] });
   });
 
   // 008 US3-1、FR-012: スタイルにかかわらず日記のある日として返し、スタイルは含めない
@@ -29,14 +29,14 @@ describe('GET /me/diaries?month=', () => {
     const line = await diaryForm({ date: '2026-11-03', style: 'line', body: 'いち', image: null });
     expect((await alice.postForm('/api/v1/me/diaries', line)).status).toBe(201);
     const res = await alice.get('/api/v1/me/diaries?month=2026-11');
-    expect(await res.json()).toEqual({ dates: ['2026-11-01', '2026-11-02', '2026-11-03'], favoriteDates: [] });
+    expect(await res.json()).toEqual({ dates: ['2026-11-01', '2026-11-02', '2026-11-03'], favoriteDates: [], followingDates: [] });
   });
 
   it('does not include other users’ diaries', async () => {
     const alice = await loginAs(ctx, await createUser(ctx, { handle: 'alice' }));
     const bob = await loginAs(ctx, await createUser(ctx, { handle: 'bobby' }));
     await createDiary(bob, '2026-11-02');
-    expect(await (await alice.get('/api/v1/me/diaries?month=2026-11')).json()).toEqual({ dates: [], favoriteDates: [] });
+    expect(await (await alice.get('/api/v1/me/diaries?month=2026-11')).json()).toEqual({ dates: [], favoriteDates: [], followingDates: [] });
   });
 
   // 010 SC-003: お気に入りの日だけが favoriteDates に古い順で入り、dates の部分集合になる
@@ -49,11 +49,13 @@ describe('GET /me/diaries?month=', () => {
     expect(await (await alice.get('/api/v1/me/diaries?month=2026-11')).json()).toEqual({
       dates: ['2026-11-01', '2026-11-15', '2026-11-30'],
       favoriteDates: ['2026-11-01', '2026-11-30'],
+      followingDates: [],
     });
     await alice.put('/api/v1/me/diaries/2026-11-01/favorite', { favorite: false });
     expect(await (await alice.get('/api/v1/me/diaries?month=2026-11')).json()).toEqual({
       dates: ['2026-11-01', '2026-11-15', '2026-11-30'],
       favoriteDates: ['2026-11-30'],
+      followingDates: [],
     });
   });
 
@@ -66,7 +68,7 @@ describe('GET /me/diaries?month=', () => {
     await createDiary(bob, '2026-11-03');
     await bob.put('/api/v1/me/diaries/2026-11-02/favorite', { favorite: true });
     await bob.put('/api/v1/me/diaries/2026-11-03/favorite', { favorite: true });
-    expect(await (await alice.get('/api/v1/me/diaries?month=2026-11')).json()).toEqual({ dates: ['2026-11-02'], favoriteDates: [] });
+    expect(await (await alice.get('/api/v1/me/diaries?month=2026-11')).json()).toEqual({ dates: ['2026-11-02'], favoriteDates: [], followingDates: [] });
   });
 
   it.each(['2026-13', '2026-1', 'abc', ''])('rejects the month %s with 422', async (month) => {
