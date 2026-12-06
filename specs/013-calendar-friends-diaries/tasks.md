@@ -20,6 +20,7 @@ description: "カレンダーから「みんなの日記」を見る の実装�
 - `apps/web/tests/calendar.test.tsx`(T012): 型で必須になった `followingDates` を模擬の応答に加える(`[]`)。期待値(クラス `has-diary`、読み上げ `絵日記あり`、リンク先)は変えない。
 - `apps/web/tests/diary-view.test.tsx`(T006): 本人の画面で `/feed?date=` の要求が加わるため、本人の画面のケースの模擬の `fetch` にその応答を加える。期待値は変えない。
 - 上記以外で変更が必要になった場合は、ここに理由を追記する。
+- `apps/server/tests/integration/log-safety.test.ts`(T019 の実装時に判明): カレンダーの応答を `toEqual` で厳密に比べているケースの期待値に `followingDates: []` を加えた(T012 の既存のテストの変更と同じ理由。他のキー・他の期待値は変えない)。
 - `apps/web/tests/diary-editor.test.tsx`(T008 の実装時に判明): 「見えない日記には見つかりません」のケースは本人(`alice`)の過去の日付の 404 を使っていた。FR-011 により、この場合は意図してエラーから「この日の日記を書く」に変わる。ケースの意図(閲覧できない日記は見つからないと示す)は変えず、他人(`bobby`)の画面にして期待値は保った。本人の404の新しい動作は `diary-view.test.tsx`(T006)で確かめている。
 
 **Spec Auditor の指摘への対応(実装時の記録)**:
@@ -165,7 +166,7 @@ description: "カレンダーから「みんなの日記」を見る の実装�
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T019 [P] `apps/server/tests/integration/log-safety.test.ts` にテストを追加する: `GET /me/diaries?month=`(`followingDates` あり)と `GET /feed?date=` の要求で、ログに日付・相手のハンドル・ニックネーム・本文が出ない(FR-019、脅威 T7)。既存の仕組みで通る見込みの回帰のテスト
+- [x] T019 [P] `apps/server/tests/integration/log-safety.test.ts` にテストを追加する: `GET /me/diaries?month=`(`followingDates` あり)と `GET /feed?date=` の要求で、ログに日付・相手のハンドル・ニックネーム・本文が出ない(FR-019、脅威 T7)。既存の仕組みで通る見込みの回帰のテスト
 - [ ] T020 [P] `apps/web/tests/privacy.test.tsx` に追記の文言のテストを加え(失敗を確認)、`apps/web/src/features/legal/PrivacyPage.tsx` に research.md §7 の説明を追記する。文言の追加とテストを1回のコミットにする(テストを先に書き、失敗を確認してから文言を加える)
 - [ ] T021 `e2e/calendar-friends.spec.ts` を新規作成する(Chromium・WebKit): quickstart.md のシナリオ 1・4〜7・9 の主要な流れ(カレンダーの4種類の日の見た目と読み上げ → 両方の日を選んで A・C の日記 → 「いいね」と「この日記を開く」 → みんなだけの日に「この日の日記を書く」 → どちらもない日に記入画面 → H が B の画面を開いても欄がない)、範囲外の利用者の日付に印がないこと、幅 360px で横スクロールなし(US2-8、FR-021)、axe で違反なし、キーボードだけで日付の選択から「この日の日記を書く」・欄の「いいね」まで操作できる(FR-020)、白黒表示(CSS `filter: grayscale(1)`)でもクラスと印で4種類が区別される(SC-003)
 - [ ] T022 `e2e/performance.spec.ts` に「みんなの日記」の表示時間の計測を加える: フォロー先 20 人が同じ日に書いた状態で、日付の画面を開いてから欄の1件目が表示されるまでが 2 秒以内(SC-005)
