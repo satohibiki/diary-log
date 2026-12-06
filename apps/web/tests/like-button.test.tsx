@@ -111,4 +111,20 @@ describe('LikeButton', () => {
       expect(onChange).toHaveBeenCalledTimes(2);
     });
   });
+
+  // 012: 一覧では、どの日記への「いいね」かを名前で伝える(見える文字は「いいね」のまま。WCAG 2.5.3)
+  it('uses label as the accessible name while keeping the visible text and aria-pressed (012)', () => {
+    render(<LikeButton handle="alice" date="2026-12-01" liked label="いいね(ありすさんの2026年12月1日の日記)" onChange={() => undefined} />);
+    const button = screen.getByRole('button', { name: 'いいね(ありすさんの2026年12月1日の日記)' });
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(button.textContent).toBe('♥ いいね');
+    expect(screen.queryByRole('button', { name: 'いいね' })).toBeNull();
+  });
+
+  it('puts a label containing markup only into the attribute as text (T6)', () => {
+    const label = 'いいね(<script>alert(1)</script>さんの日記)';
+    const { container } = render(<LikeButton handle="alice" date="2026-12-01" liked={false} label={label} onChange={() => undefined} />);
+    expect(screen.getByRole('button', { name: label }).getAttribute('aria-label')).toBe(label);
+    expect(container.querySelector('script')).toBeNull();
+  });
 });

@@ -39,6 +39,8 @@ describe('FavoritesPage', () => {
     expect(await screen.findByText('みっかめ')).toBeTruthy();
     expect(calls[0]?.url).toBe('/api/v1/me/favorites');
     expect(container.querySelectorAll('article.diary-page')).toHaveLength(2);
+    // 012 FR-010: 一覧の「いいね」はお気に入り画面には出ない
+    expect(screen.queryByRole('button', { name: /いいね/ })).toBeNull();
     expect(screen.getAllByRole('img', { name: 'お気に入り' })).toHaveLength(2);
 
     const links = screen.getAllByRole('link', { name: /^この日記を開く/ });

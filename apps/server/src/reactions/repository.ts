@@ -113,6 +113,25 @@ export async function listLikes(deps: Deps, diaryId: string, db: Executor = deps
   return rows.map((row) => ({ row, stored: readLike(deps, row) }));
 }
 
+/**
+ * 閲覧者自身が「いいね」済みの日記の ID(一覧の表示用)。閲覧者の仮名だけで探すため、他人の行は読まない(012 research.md §2)。
+ * 読んだ行は復号し、書き手が閲覧者であることを確かめる(不一致は改ざんとして失敗する)
+ */
+export async function likedDiaryIds(deps: Deps, diaryIds: readonly string[], viewerId: string, db: Executor = deps.db): Promise<Set<string>> {
+  if (diaryIds.length === 0) return new Set();
+  const tags = diaryIds.map((id) => authorTag(deps, id, viewerId));
+  const rows = await db
+    .select()
+    .from(diaryLikes)
+    .where(and(inArray(diaryLikes.diaryId, [...diaryIds]), inArray(diaryLikes.authorTag, tags)));
+  const result = new Set<string>();
+  for (const row of rows) {
+    if (readLike(deps, row).userId !== viewerId) throw invalidStored();
+    result.add(row.diaryId);
+  }
+  return result;
+}
+
 /** 「いいね」を外す。仮名で探すため、書き手の ID を復号して比べる必要がない。なければ何もしない(冪等) */
 export async function deleteLike(deps: Deps, diaryId: string, userId: string, db: Executor = deps.db): Promise<void> {
   await db.delete(diaryLikes).where(and(eq(diaryLikes.diaryId, diaryId), eq(diaryLikes.authorTag, authorTag(deps, diaryId, userId))));

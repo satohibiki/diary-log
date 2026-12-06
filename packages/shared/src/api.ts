@@ -38,6 +38,15 @@ export type FavoriteState = { favorite: boolean };
 
 export type DiaryPage = { items: Diary[]; nextCursor: string | null };
 
+/** 012: みんなの日記の一覧・ユーザーページの項目。閲覧者本人の状態だけを持つ(件数・書き手・コメント・未読を持たない) */
+export type ListedDiary = Diary & {
+  /** 閲覧者自身がこの日記に「いいね」済みか */
+  liked: boolean;
+  /** 閲覧者が日記の本人でないとき true(本人の日記には操作を出さない) */
+  canLike: boolean;
+};
+export type ListedDiaryPage = { items: ListedDiary[]; nextCursor: string | null };
+
 export type FollowList = { approved: UserSummary[]; pending: UserSummary[] };
 
 export type Passkey = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
