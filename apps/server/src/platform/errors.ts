@@ -2,6 +2,7 @@
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { Logger } from './logger.ts';
+import { loggedPath } from './route-path.ts';
 
 export type FieldError = { field: string; code: string };
 
@@ -45,7 +46,7 @@ export function problem(c: Context, error: AppError): Response {
 export function handleError(logger: Logger) {
   return (error: Error, c: Context): Response => {
     if (error instanceof AppError) return problem(c, error);
-    logger.errorFrom('unhandled-error', error, { method: c.req.method, path: c.req.path });
+    logger.errorFrom('unhandled-error', error, { method: c.req.method, path: loggedPath(c) });
     return problem(c, new AppError(500, 'server-error', 'サーバーでエラーが発生しました'));
   };
 }
