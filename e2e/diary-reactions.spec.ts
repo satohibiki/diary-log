@@ -181,3 +181,45 @@ test.describe('US2: comments', () => {
     }
   });
 });
+
+test.describe('US4: delete comments', () => {
+  test('the writer and the owner delete after confirming, and cancelling keeps the comment', async ({ browser, context, page }) => {
+    const w = await world(browser, context, page);
+    try {
+      await w.followerPage.goto(viewPath(w.owner));
+      for (const text of ['のこす こめんと', 'ぶんしゃが けす', 'ほんにんが けす']) {
+        await w.followerPage.getByLabel('コメントを書く').fill(text);
+        await w.followerPage.getByRole('button', { name: '投稿する' }).click();
+        await expect(w.followerPage.getByRole('list', { name: 'コメント一覧' })).toContainText(text);
+      }
+      const items = w.followerPage.getByRole('list', { name: 'コメント一覧' }).getByRole('listitem');
+      await expect(items).toHaveCount(3);
+
+      // 取り消すと残る
+      w.followerPage.once('dialog', (dialog) => void dialog.dismiss());
+      await items.nth(1).getByRole('button', { name: /を削除$/ }).click();
+      await expect(items).toHaveCount(3);
+
+      // 書き手が確認のうえ削除する
+      w.followerPage.once('dialog', (dialog) => void dialog.accept());
+      await items.nth(1).getByRole('button', { name: /を削除$/ }).click();
+      await expect(items).toHaveCount(2);
+      await expect(w.followerPage.getByText('ぶんしゃが けす')).toHaveCount(0);
+
+      // 本人は、フォロワーのコメントを削除できる
+      await w.ownerPage.goto(viewPath(w.owner));
+      const ownerItems = w.ownerPage.getByRole('list', { name: 'コメント一覧' }).getByRole('listitem');
+      await expect(ownerItems).toHaveCount(2);
+      w.ownerPage.once('dialog', (dialog) => void dialog.accept());
+      await ownerItems.nth(1).getByRole('button', { name: /を削除$/ }).click();
+      await expect(ownerItems).toHaveCount(1);
+      await expect(ownerItems.nth(0)).toContainText('のこす こめんと');
+
+      // 書き手の画面でも消えている
+      await w.followerPage.reload();
+      await expect(w.followerPage.getByRole('list', { name: 'コメント一覧' }).getByRole('listitem')).toHaveCount(1);
+    } finally {
+      await w.close();
+    }
+  });
+});

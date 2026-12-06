@@ -56,6 +56,16 @@ export function CommentSection({
     await reload();
   });
 
+  const remove = useAction(async (commentId: string) => {
+    if (!window.confirm('このコメントを削除しますか? 削除すると元に戻せません。')) return;
+    try {
+      await api(`/users/${handle}/diaries/${date}/comments/${commentId}`, { method: 'DELETE' });
+    } catch (error) {
+      throw friendlyError(error);
+    }
+    await reload();
+  });
+
   const loadMore = useAction(async () => {
     if (cursor === null) return;
     const next = await api<CommentPage>(`/users/${handle}/diaries/${date}/comments?cursor=${encodeURIComponent(cursor)}`);
@@ -75,10 +85,24 @@ export function CommentSection({
                 <Author author={comment.author} />
               </p>
               <p className="comment__body">{comment.body}</p>
+              {comment.canDelete && (
+                <p className="comment__actions">
+                  {/* 見える文字(削除)を名前に含める(WCAG 2.5.3)。どのコメントかは書き手の名前で伝える */}
+                  <button
+                    type="button"
+                    aria-label={`${comment.author.nickname}さんのコメントを削除`}
+                    disabled={remove.pending}
+                    onClick={() => void remove.run(comment.id)}
+                  >
+                    削除
+                  </button>
+                </p>
+              )}
             </li>
           ))}
         </ol>
       )}
+      <ErrorMessage error={remove.error} />
       <ErrorMessage error={loadMore.error} />
       {cursor !== null && (
         <p>

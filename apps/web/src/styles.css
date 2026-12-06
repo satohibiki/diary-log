@@ -704,3 +704,7 @@ fieldset.visibility legend {
   margin-top: 0.5rem;
   font-weight: 600;
 }
+
+.comment__actions {
+  margin: 0.25rem 0 0;
+}
