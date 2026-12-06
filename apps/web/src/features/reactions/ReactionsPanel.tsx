@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CommentPage, LikeList } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api } from '../../lib/api-client.ts';
@@ -7,8 +7,10 @@ import { useAction } from '../../lib/use-action.ts';
 import { Author } from './Author.tsx';
 import { CommentSection } from './CommentSection.tsx';
 import { LikeButton } from './LikeButton.tsx';
+import { useUnread } from './unread.tsx';
 
 const LOAD_FAILED = new UserFacingError('反応を読み込めませんでした');
+const MARK_FAILED = new UserFacingError('新しい反応の印を更新できませんでした');
 
 /**
  * 閲覧画面の「いいね」・コメントの欄。日記の読み込みに成功したときだけ描画する(読み込めない日記には出さない。FR-006)。
@@ -19,6 +21,10 @@ export function ReactionsPanel({ handle, date, isOwner }: { handle: string; date
   const [likes, setLikes] = useState<LikeList | null>(null);
   const [comments, setComments] = useState<CommentPage | null>(null);
   const [failed, setFailed] = useState(false);
+  const [shownComments, setShownComments] = useState<string[] | null>(null);
+  const { refresh: refreshUnread } = useUnread();
+  /** すでに既読にするよう送った反応の ID(同じ画面で二重に送らない) */
+  const reportedRef = useRef(new Set<string>());
 
   const fetchLikes = useCallback(() => api<LikeList>(`/users/${handle}/diaries/${date}/likes`), [handle, date]);
   const fetchComments = useCallback(() => api<CommentPage>(`/users/${handle}/diaries/${date}/comments`), [handle, date]);
@@ -65,6 +71,31 @@ export function ReactionsPanel({ handle, date, isOwner }: { handle: string; date
       }),
     [guarded, fetchComments],
   );
+
+  // 本人の画面では、表示した反応(「いいね」と、読み込んだコメント)だけを既読にする。表示していない反応は既読にしない
+  const markRead = useAction(
+    useCallback(
+      async (ids: string[]) => {
+        try {
+          await api(`/me/diaries/${date}/reactions/read`, { method: 'POST', json: { ids } });
+        } catch (error) {
+          // 失敗した ID は送り直せるようにしておく
+          for (const id of ids) reportedRef.current.delete(id);
+          throw error;
+        }
+        await refreshUnread();
+      },
+      [date, refreshUnread],
+    ),
+  );
+  const { run: runMarkRead } = markRead;
+  useEffect(() => {
+    if (!isOwner || likes === null || shownComments === null) return;
+    const fresh = [...likes.items.map((like) => like.id), ...shownComments].filter((id) => !reportedRef.current.has(id));
+    if (fresh.length === 0) return;
+    for (const id of fresh) reportedRef.current.add(id);
+    void runMarkRead(fresh);
+  }, [isOwner, likes, shownComments, runMarkRead]);
 
   if (failed) {
     return (
@@ -113,7 +144,8 @@ export function ReactionsPanel({ handle, date, isOwner }: { handle: string; date
           </ul>
         )}
       </section>
-      <CommentSection handle={handle} date={date} isOwner={isOwner} page={comments} reload={reloadComments} />
+      <CommentSection handle={handle} date={date} isOwner={isOwner} page={comments} reload={reloadComments} onShown={setShownComments} />
+      {markRead.error !== null && <ErrorMessage error={MARK_FAILED} />}
     </section>
   );
 }

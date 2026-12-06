@@ -282,7 +282,7 @@ describe('ReactionsPanel marks the shown reactions as read for the owner', () =>
     await waitFor(() => {
       expect(posts(calls)).toHaveLength(2);
     });
-    expect(posts(calls).map((c) => JSON.parse(c.init?.body as string))).toEqual([{ ids: ['c1'] }, { ids: ['c2'] }]);
+    expect(posts(calls).map((c) => JSON.parse(c.init?.body as string) as unknown)).toEqual([{ ids: ['c1'] }, { ids: ['c2'] }]);
   });
 
   it('does not send anything when there are no reactions', async () => {

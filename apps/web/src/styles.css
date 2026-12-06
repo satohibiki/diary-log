@@ -708,3 +708,15 @@ fieldset.visibility legend {
 .comment__actions {
   margin: 0.25rem 0 0;
 }
+
+/* ---------- 新しい反応の印(011) ---------- */
+
+.unread-dot {
+  margin-left: 0.25rem;
+  color: var(--accent, #b3402a);
+}
+
+.unread-failed {
+  margin-left: 0.25rem;
+  font-weight: 700;
+}

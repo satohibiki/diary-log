@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { COMMENT_MAX, graphemeLength, type CommentPage } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api } from '../../lib/api-client.ts';
@@ -22,6 +22,7 @@ export function CommentSection({
   isOwner,
   page,
   reload,
+  onShown,
 }: {
   handle: string;
   date: string;
@@ -29,6 +30,8 @@ export function CommentSection({
   /** 最初のページ。読み込み直されると(投稿・削除の後)、続きのページは捨てる */
   page: CommentPage;
   reload: () => Promise<void>;
+  /** 表示している(読み込んだ)コメントの ID。本人の画面が、表示したものだけを既読にするために使う */
+  onShown?: (ids: string[]) => void;
 }) {
   const noteId = useId();
   const counterId = useId();
@@ -38,7 +41,10 @@ export function CommentSection({
   useLeaveGuard(body !== '');
 
   const current = more?.source === page ? more : null;
-  const items = [...page.items, ...(current?.items ?? [])];
+  const items = useMemo(() => [...page.items, ...(current?.items ?? [])], [page, current]);
+  useEffect(() => {
+    onShown?.(items.map((comment) => comment.id));
+  }, [items, onShown]);
   const cursor = current ? current.cursor : page.nextCursor;
 
   const length = graphemeLength(body);

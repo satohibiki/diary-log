@@ -224,11 +224,11 @@ description: "フォロー中メンバーの公開日記への「いいね」・
   - 未読がない → `items: []`(US6-8)
   - 既読化と同時に新しいコメントが付いた場合、新しいコメントは未読のまま残る(読んだ行だけを更新)
 - [x] T038 [US6] `GET /me/reactions/unread` と `POST /me/diaries/:date/reactions/read` を `apps/server/src/reactions/routes.ts` と `repository.ts` に実装する(既存の `querySchema`・`encodeCursor`・`decodeCursor`・`DiaryPage` を使う)。T037 を通す
-- [ ] T039 [P] [US6] 画面の単体テストを新しいファイル `apps/web/tests/new-reactions-page.test.tsx` に書き、`apps/web/tests/app-shell.test.tsx`・`reactions-panel.test.tsx` に追加して、失敗を確かめる(contracts/ui.md の共通メニュー・`NewReactionsPage`)。
+- [x] T039 [P] [US6] 画面の単体テストを新しいファイル `apps/web/tests/new-reactions-page.test.tsx` に書き、`apps/web/tests/app-shell.test.tsx`・`reactions-panel.test.tsx` に追加して、失敗を確かめる(contracts/ui.md の共通メニュー・`NewReactionsPage`)。
   - 共通メニューに「新しい反応」(常に)。未読ありで印と読み上げの文字「(新しい反応があります)」、件数の数字がない。未読なしで印なし。確認の失敗で「(新しい反応を確認できませんでした)」(US6-1)
   - 新しい反応の画面: 一覧と「この日記を開く」、空で「新しい「いいね」やコメントはありません」、失敗で空の文言を出さずエラー(US6-2、US6-7、US6-8)
   - 本人の閲覧画面で、反応の読み込みの成功後に `POST /me/diaries/<日付>/reactions/read` を1回送り、印を確認し直す。本人以外では送らない。既読化の失敗でエラーを示す(US6-3)
-- [ ] T040 [US6] 新しいファイル `apps/web/src/features/reactions/unread.tsx`(`UnreadProvider`)と `NewReactionsPage.tsx` を作り、`apps/web/src/components/Layout.tsx` に「新しい反応」と印を、`apps/web/src/routes.tsx` に `/reactions` を、`ReactionsPanel.tsx` に本人の既読化を加える。T039 を通す
+- [x] T040 [US6] 新しいファイル `apps/web/src/features/reactions/unread.tsx`(`UnreadProvider`)と `NewReactionsPage.tsx` を作り、`apps/web/src/components/Layout.tsx` に「新しい反応」と印を、`apps/web/src/routes.tsx` に `/reactions` を、`ReactionsPanel.tsx` に本人の既読化を加える。T039 を通す
 - [ ] T041 [US6] `e2e/diary-reactions.spec.ts` に追加: B が A の日記2件に反応 → A に印、一覧に2件、1件を開くと一覧から外れ、両方開くと印が消える。キーボードだけで印から一覧・日記へ移動できる(US6-1〜3、SC-009)
 
 **Checkpoint**: 本人が新しい反応に気付け、既読は本人以外に分からない
