@@ -25,7 +25,7 @@ export function DiaryList({ path, empty, notFound, linkToView = false, likes = f
     useCallback(
       async (next: string | null) => {
         try {
-          const page = await api<ListedDiaryPage>(next ? `${path}?cursor=${encodeURIComponent(next)}` : path);
+          const page = await api<ListedDiaryPage>(next ? `${path}${path.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(next)}` : path);
           setItems((prev) => (next && prev ? [...prev, ...page.items] : page.items));
           setCursor(page.nextCursor);
         } catch (error) {
