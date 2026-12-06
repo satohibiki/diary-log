@@ -53,13 +53,13 @@ description: "フォロー中メンバーの公開日記への「いいね」・
 - [x] T006 `apps/server/src/social/view-policy.ts` に `resolveViewableDiary` と `blockedUserIds` を追加し、`apps/server/src/diaries/routes.ts` の内部関数 `viewable` をこれに置き換える(既存の `GET /users/:handle/diaries/:date`・`…/image` の動作は変えない)。T005 と既存の `view-policy.test.ts`・`diary-image.test.ts` を通す
 - [x] T007 [P] 要求のログのテストを `apps/server/tests/integration/log-safety.test.ts` に追加し、失敗を確かめる(research.md §11、plan.md T19)。`GET /api/v1/users/<handle>/diaries/<日付>` の要求のログの `path` が `/api/v1/users/:handle/diaries/:date` で、ログ全体にハンドルと日付の文字列が出ない。どのルートにも一致しない要求の `path` は `unmatched`。既存の `path` の期待値があればパターンに改める(冒頭の記録)
 - [x] T008 `apps/server/src/app.ts` の要求のログを、一致したルートのパターンを出すように変える(Hono のバージョンで使える一致したルートの取得方法を確かめて使う)。T007 を通す
-- [ ] T009 保存形式の結合テストを新しいファイル `apps/server/tests/integration/reactions-storage.test.ts` に書き、失敗を確かめる(data-model.md §2、research.md §4〜§6、plan.md T9・T12・T13)。リポジトリの関数(`insertLike`・`insertComment`・`readLike`・`readComment`)を直接使う。
+- [x] T009 保存形式の結合テストを新しいファイル `apps/server/tests/integration/reactions-storage.test.ts` に書き、失敗を確かめる(data-model.md §2、research.md §4〜§6、plan.md T9・T12・T13)。リポジトリの関数(`insertLike`・`insertComment`・`readLike`・`readComment`)を直接使う。
   - 復号した JSON がいいね `{ userId, unread }`、コメント `{ authorId, body, unread }` で、`unread` が `0` / `1`(数値)でキーが必ずある
   - 同じ内容で `unread` だけが違う2行の `content_enc` の長さが等しい
   - 行の平文の列に利用者 ID・本文の文字列が現れない。`author_tag` が `HMAC("reaction-author", "<日記ID>:<利用者ID>")` で、同じ利用者の別の日記への反応の `author_tag` が異なる
   - 暗号文を別の日記の行・別の反応の行に移すと復号に失敗する(AAD)
   - `unread` が `true`・`2`・欠落、`userId` が UUID でない、`body` が規則外、`author_tag` が復号した ID と合わない場合は、内容を含まない固定のメッセージの例外になる(憲章 VIII)
-- [ ] T010 新しいファイル `apps/server/src/reactions/repository.ts` に、封印・解釈(`unread` の真偽と `0`/`1` の変換はここだけ)、`authorTag(deps, diaryId, userId)`、挿入・読み込みの関数を実装し、`apps/server/src/platform/db/errors.ts` に `isForeignKeyViolation` を加える。T009 を通す
+- [x] T010 新しいファイル `apps/server/src/reactions/repository.ts` に、封印・解釈(`unread` の真偽と `0`/`1` の変換はここだけ)、`authorTag(deps, diaryId, userId)`、挿入・読み込みの関数を実装し、`apps/server/src/platform/db/errors.ts` に `isForeignKeyViolation` を加える。T009 を通す
 - [ ] T011 [P] 復元の検証のテストを `apps/server/tests/integration/verify-restore.test.ts` に追加し、失敗を確かめる(plan.md T21)。反応のある DB で `verifyRestore` が反応の暗号文も確かめ、壊れた反応の暗号文を `failed` に数える
 - [ ] T012 `apps/server/src/platform/db/verify-restore.ts` に `diary_likes`・`diary_comments` の復号の確認を加え(件数を結果に含める)、`scripts/verify-encryption.ts` にコメント本文(8文字以上)を確認の対象として加える。T011 を通す
 
