@@ -153,4 +153,55 @@ describe('log safety', () => {
     expect(ctx.logs.length).toBeGreaterThan(3);
     for (const secret of [password, 'log-wrong-passphrase-2026']) expect(everything).not.toContain(secret);
   });
+
+  // 011 FR-021: 要求のログの path は一致したルートのパターンで、対象の日記(ハンドルと日付)が残らない
+  describe('request log path (011)', () => {
+    const requestLogs = () =>
+      ctx.logs.map((line) => JSON.parse(line) as { event: string; path?: string; status?: number }).filter((l) => l.event === 'request');
+
+    it('logs the matched route pattern instead of the actual path', async () => {
+      const { client } = await registerUser(ctx, 'alice', 'path-secret@example.com');
+      await createDiary(client, '2026-12-14', 'ぱすの ひみつ');
+      ctx.logs.length = 0;
+      expect((await client.get('/api/v1/users/alice/diaries/2026-12-14')).status).toBe(200);
+      expect((await client.get('/api/v1/users/alice/diaries/2026-12-14/image')).status).toBe(200);
+      expect((await client.get('/api/v1/users/nobody/diaries/2026-12-14')).status).toBe(404);
+      expect((await client.get('/api/v1/me/diaries/2026-12-14/image')).status).toBe(200);
+
+      const logs = requestLogs();
+      expect(logs.map((l) => l.path)).toEqual([
+        '/api/v1/users/:handle/diaries/:date',
+        '/api/v1/users/:handle/diaries/:date/image',
+        '/api/v1/users/:handle/diaries/:date',
+        '/api/v1/me/diaries/:date/image',
+      ]);
+      const text = ctx.logs.join('\n');
+      for (const secret of ['alice', 'nobody', '2026-12-14']) expect(text).not.toContain(secret);
+    });
+
+    it('logs a catch-all pattern for requests that match no concrete route', async () => {
+      const { client } = await registerUser(ctx, 'alice', 'path2-secret@example.com');
+      ctx.logs.length = 0;
+      expect((await client.get('/api/v1/secret-handle-xyz/2026-12-13')).status).toBe(404);
+      expect((await ctx.client().get('/users/secret-handle-xyz/2026-12-13')).status).toBe(200);
+      const paths = requestLogs().map((l) => l.path);
+      expect(paths).toHaveLength(2);
+      // どのルートにも一致しない要求は、ワイルドカードのパターン(または unmatched)で、実際のパスを含まない
+      for (const path of paths) expect(path === 'unmatched' || path?.includes('*')).toBe(true);
+      expect(ctx.logs.join('\n')).not.toContain('secret-handle-xyz');
+      expect(ctx.logs.join('\n')).not.toContain('2026-12-13');
+    });
+
+    it('also logs the route pattern for unhandled errors', async () => {
+      const { client } = await registerUser(ctx, 'alice', 'path3-secret@example.com');
+      await createDiary(client, '2026-12-12', 'こわれる ぶんしょう');
+      await ctx.deps.db.execute(sql`UPDATE diaries SET content_enc = '\\x00'::bytea WHERE diary_date = '2026-12-12'`);
+      ctx.logs.length = 0;
+      expect((await client.get('/api/v1/users/alice/diaries/2026-12-12')).status).toBe(500);
+      const text = ctx.logs.join('\n');
+      expect(text).toContain('unhandled-error');
+      expect(text).not.toContain('2026-12-12');
+      expect(text).not.toContain('alice');
+    });
+  });
 });
