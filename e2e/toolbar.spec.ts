@@ -240,6 +240,32 @@ test.describe('US1: bottom toolbar', () => {
     }
   });
 
+  // T023: 入力欄からフォーカスが移った瞬間にツールバーが戻ると、押したボタンのタップを奪って保存できない
+  test('lets the save button be pressed right after typing on a touch device', async ({ browser, browserName }) => {
+    test.skip(browserName === 'firefox', 'Firefox はタッチ端末の設定(isMobile)を持たない');
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, hasTouch: true, isMobile: true, viewport: { width: 360, height: 640 } });
+    try {
+      const user = await signedIn(context);
+      const page = await context.newPage();
+      await page.goto(EDIT);
+      const save = page.getByRole('button', { name: '保存する' });
+      await expect(save).toBeEnabled();
+      await page.getByLabel('文章').fill('タッチで かきなおした');
+      // 保存ボタンを、ツールバーが戻ると重なる画面の下端に置く
+      await save.evaluate((button) => {
+        button.scrollIntoView({ block: 'end' });
+        window.scrollBy(0, -4);
+      });
+      await expect(page.getByLabel('文章')).toBeFocused();
+      const rect = await box(save);
+      await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height - 8);
+      await expect(page).toHaveURL(`/users/${user.handle}/diaries/${DATE}`);
+      await expect(toolbar(page)).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+
   test('stays behind the share dialog', async ({ page, context }) => {
     const user = await signedIn(context);
     await page.goto(`/users/${user.handle}/diaries/${DATE}`);
