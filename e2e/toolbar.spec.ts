@@ -403,3 +403,83 @@ test.describe('US2: unread count', () => {
     }
   });
 });
+
+const HEADER_ITEMS = [
+  { name: '書く', path: '/diaries/new' },
+  { name: 'カレンダー', path: '/calendar' },
+  { name: 'お気に入り', path: '/favorites' },
+  { name: 'プロフィール', path: '/profile' },
+] as const;
+
+const header = (page: Page) => page.getByRole('banner');
+const headerLink = (page: Page, name: string) => header(page).getByRole('link', { name, exact: true });
+const nameOf = (page: Page, name: string) => headerLink(page, name).locator('.icon-link__name');
+const expectNameHidden = (page: Page, name: string) => expect.poll(async () => (await box(nameOf(page, name))).width).toBeLessThanOrEqual(1);
+const expectNameShown = (page: Page, name: string) => expect.poll(async () => (await box(nameOf(page, name))).width).toBeGreaterThan(10);
+
+test.describe('US3: header icons', () => {
+  test('shows icons only, with the name on hover and on keyboard focus, dismissible with Escape (US3-1、US3-3)', async ({ page, context }) => {
+    await signedIn(context);
+    await page.goto('/feed');
+    await expect(page.getByRole('heading', { level: 1, name: 'みんなの日記' })).toBeVisible();
+    for (const item of HEADER_ITEMS) await expectNameHidden(page, item.name);
+
+    await headerLink(page, 'カレンダー').hover();
+    await expectNameShown(page, 'カレンダー');
+    // 吹き出しの上へ動かしても消えない
+    await nameOf(page, 'カレンダー').hover();
+    await expectNameShown(page, 'カレンダー');
+    await page.keyboard.press('Escape');
+    await expectNameHidden(page, 'カレンダー');
+    await page.mouse.move(0, 400);
+
+    await tabTo(page, 'お気に入り', 'link');
+    await expectNameShown(page, 'お気に入り');
+    await page.keyboard.press('Escape');
+    await expectNameHidden(page, 'お気に入り');
+  });
+
+  test('leads to the four pages (US3-2)', async ({ page, context }) => {
+    await signedIn(context);
+    await page.goto('/feed');
+    for (const item of HEADER_ITEMS) {
+      await headerLink(page, item.name).click();
+      await expect(page).toHaveURL(item.path);
+    }
+  });
+
+  test('fits in one row at 360px with 44px targets and no scroll, even with the last name shown (US3-6、SC-002)', async ({ page, context }) => {
+    await signedIn(context);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto('/feed');
+    await expect(page.getByRole('heading', { level: 1, name: 'みんなの日記' })).toBeVisible();
+    const rects = [await box(header(page).getByRole('link', { name: '絵日記' }))];
+    for (const item of HEADER_ITEMS) {
+      const rect = await box(headerLink(page, item.name));
+      expect(rect.width).toBeGreaterThanOrEqual(44);
+      expect(rect.height).toBeGreaterThanOrEqual(44);
+      rects.push(rect);
+    }
+    expect(new Set(rects.map((r) => Math.round(r.y + r.height / 2))).size).toBe(1);
+    await headerLink(page, 'プロフィール').hover();
+    await expectNameShown(page, 'プロフィール');
+    const shown = await box(nameOf(page, 'プロフィール'));
+    expect(shown.x + shown.width).toBeLessThanOrEqual(360);
+    await expectNoHorizontalScroll(page);
+  });
+
+  test('underlines the current screen and has no violations (US3-5、SC-006)', async ({ page, context }) => {
+    await signedIn(context);
+    await page.goto('/calendar');
+    await expect(page.getByRole('button', { name: '前の月' })).toBeVisible();
+    await expect(headerLink(page, 'カレンダー')).toHaveAttribute('aria-current', 'page');
+    const underline = (name: string) =>
+      headerLink(page, name).evaluate((el) => {
+        const style = getComputedStyle(el);
+        return style.borderBottomColor === 'rgba(0, 0, 0, 0)' ? 0 : parseFloat(style.borderBottomWidth);
+      });
+    expect(await underline('カレンダー')).toBe(3);
+    expect(await underline('書く')).toBe(0);
+    await expectNoSeriousViolations(page);
+  });
+});
