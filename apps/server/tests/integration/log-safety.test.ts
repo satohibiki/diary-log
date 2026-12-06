@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildTestContext, lastOtp } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { createDiary, diaryForm } from '../helpers/diaries.ts';
+import { makeImage } from '../helpers/images.ts';
 import { loginWithPassword, registerUser, stepUpWithPassword } from '../helpers/flows.ts';
 import { createUser, follow, loginAs } from '../helpers/users.ts';
 
@@ -174,6 +175,43 @@ describe('log safety', () => {
     const logs = ctx.logs.join('\n');
     expect(ctx.logs.length).toBeGreaterThan(10);
     for (const secret of ['ひみつの こめんと', 'ちょうか ひみつ', 'くりかえし', 'ownerlog', 'writerlog', 'nobody', '2026-12-11', writer.id, owner.id]) {
+      expect(logs).not.toContain(secret);
+    }
+  });
+
+  // 011 FR-021・SC-007: 「いいね」・削除・アバター・未読・既読化の成功と失敗で、ハンドル・日付・本文・利用者 ID をログに出さない
+  it('never writes handles, dates, comment text or user ids to logs for likes, deletes, avatars, unread and read marking', async () => {
+    const owner = await createUser(ctx, { handle: 'ownerlog2', nickname: 'おーなー', visibility: 'public' });
+    const writer = await createUser(ctx, { handle: 'writerlog2', nickname: 'らいたー' });
+    await follow(ctx, writer, owner);
+    const o = await loginAs(ctx, owner);
+    await createDiary(o, '2026-12-10', 'ろぐに でない にっき');
+    const w = await loginAs(ctx, writer);
+    const form = new FormData();
+    form.set('image', new Blob([new Uint8Array(await makeImage('png', 64, 64))], { type: 'image/png' }), 'a');
+    await w.putForm('/api/v1/me/avatar', form);
+    const dayPath = '/api/v1/users/ownerlog2/diaries/2026-12-10';
+    const created = (await (await w.post(`${dayPath}/comments`, { body: 'さいごまで ひみつの こめんと' })).json()) as { id: string };
+    ctx.logs.length = 0;
+
+    expect((await w.put(`${dayPath}/like`, { liked: true })).status).toBe(200);
+    expect((await w.put(`${dayPath}/like`, { liked: 'ひみつ' })).status).toBe(422);
+    expect((await o.put(`${dayPath}/like`, { liked: true })).status).toBe(409);
+    expect((await w.put('/api/v1/users/nobody/diaries/2026-12-10/like', { liked: true })).status).toBe(404);
+    const likes = (await (await w.get(`${dayPath}/likes`)).json()) as { items: { id: string }[] };
+    expect((await w.get(`${dayPath}/reactions/${likes.items[0]?.id ?? ''}/avatar`)).status).toBe(200);
+    expect((await w.get(`${dayPath}/reactions/not-a-uuid/avatar`)).status).toBe(404);
+    expect((await o.get('/api/v1/me/reactions/unread')).status).toBe(200);
+    expect((await o.get('/api/v1/me/reactions/unread?cursor=zzz')).status).toBe(422);
+    expect((await o.post('/api/v1/me/diaries/2026-12-10/reactions/read', { ids: [created.id] })).status).toBe(204);
+    expect((await o.post('/api/v1/me/diaries/2026-12-10/reactions/read', { ids: 'x' })).status).toBe(422);
+    expect((await o.post('/api/v1/me/diaries/2026-12-09/reactions/read', { ids: [] })).status).toBe(404);
+    expect((await w.delete(`${dayPath}/comments/${created.id}`)).status).toBe(204);
+    expect((await w.delete(`${dayPath}/comments/${created.id}`)).status).toBe(404);
+
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(10);
+    for (const secret of ['ownerlog2', 'writerlog2', 'nobody', 'おーなー', 'らいたー', '2026-12-10', '2026-12-09', 'ひみつ', writer.id, owner.id, created.id, likes.items[0]?.id ?? 'x']) {
       expect(logs).not.toContain(secret);
     }
   });
