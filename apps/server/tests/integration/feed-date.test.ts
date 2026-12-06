@@ -1,9 +1,11 @@
 // 013: GET /feed?date=YYYY-MM-DD(日付の画面の「みんなの日記」)
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { users as usersTable } from '../../src/platform/db/schema.ts';
 import { buildTestContext, type TestClient } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { createDiary } from '../helpers/diaries.ts';
-import { createUser, follow, loginAs } from '../helpers/users.ts';
+import { block, createUser, follow, loginAs } from '../helpers/users.ts';
 
 const ctx = buildTestContext({ now: () => new Date('2027-01-01T00:00:00Z') });
 beforeEach(resetDb);
@@ -116,5 +118,78 @@ describe('GET /feed?date= (US1、FR-010、FR-013、FR-014)', () => {
   it('requires sign-in (FR-003、US3-6)', async () => {
     await setup();
     expect((await ctx.client().get(`/api/v1/feed?date=${D}`)).status).toBe(401);
+  });
+});
+
+// 範囲と反映(US3、FR-001、FR-002、FR-004、FR-015、SC-002、SC-004)
+describe('GET /feed?date= scope and immediacy (US3)', () => {
+  const bodies = (page: Page) => page.items.map((i) => i.body).sort();
+
+  /** B が見る日付 D に、関係の異なる利用者が1件ずつ書いた状態 */
+  async function scopeSetup() {
+    const bUser = await createUser(ctx, { handle: 'viewer' });
+    const users = {
+      alice: await createUser(ctx, { handle: 'alice', visibility: 'public' }),
+      pend: await createUser(ctx, { handle: 'pendy', visibility: 'public' }),
+      priv: await createUser(ctx, { handle: 'privy', visibility: 'private' }),
+      blocker: await createUser(ctx, { handle: 'blocker', visibility: 'public' }),
+      blocked: await createUser(ctx, { handle: 'blocked', visibility: 'public' }),
+      stranger: await createUser(ctx, { handle: 'stranger', visibility: 'public' }),
+    };
+    await follow(ctx, bUser, users.alice);
+    await follow(ctx, bUser, users.pend, 'pending');
+    await follow(ctx, bUser, users.priv);
+    await follow(ctx, bUser, users.blocker);
+    await follow(ctx, bUser, users.blocked);
+    await block(ctx, users.blocker, bUser);
+    await block(ctx, bUser, users.blocked);
+    const clients: Record<string, TestClient> = {};
+    for (const [key, u] of Object.entries(users)) {
+      clients[key] = await loginAs(ctx, u);
+      await createDiary(clients[key], D, key);
+    }
+    return { b: await loginAs(ctx, bUser), bUser, users, clients };
+  }
+
+  it('shows only the approved, public, unblocked followee (pending, private, blocked either way and strangers are absent)', async () => {
+    const { b } = await scopeSetup();
+    expect(bodies(await feed(b, `?date=${D}`))).toEqual(['alice']);
+  });
+
+  it('drops a user right after they leave the service (US3-4)', async () => {
+    const { b, users } = await scopeSetup();
+    expect(bodies(await feed(b, `?date=${D}`))).toEqual(['alice']);
+    // 退会は users の行の削除(日記は CASCADE)。DELETE /me の動作は account-delete.test.ts で確かめている
+    await ctx.deps.db.delete(usersTable).where(eq(usersTable.id, users.alice.id));
+    expect(bodies(await feed(b, `?date=${D}`))).toEqual([]);
+  });
+
+  it('reflects each relationship change in the very next request (FR-015、US3-3、SC-004)', async () => {
+    const { b, clients, bUser, users } = await scopeSetup();
+    const seen = async () => bodies(await feed(b, `?date=${D}`));
+    expect(await seen()).toEqual(['alice']);
+    // 非公開化
+    await clients.alice?.patch('/api/v1/me', { visibility: 'private' });
+    expect(await seen()).toEqual([]);
+    await clients.alice?.patch('/api/v1/me', { visibility: 'public' });
+    expect(await seen()).toEqual(['alice']);
+    // A による B のフォロワー削除
+    expect((await clients.alice?.delete('/api/v1/me/followers/viewer'))?.status).toBe(204);
+    expect(await seen()).toEqual([]);
+    await follow(ctx, bUser, users.alice);
+    expect(await seen()).toEqual(['alice']);
+    // B のフォロー解除
+    expect((await b.delete('/api/v1/users/alice/follow')).status).toBe(204);
+    expect(await seen()).toEqual([]);
+    await follow(ctx, bUser, users.alice);
+    // A による B のブロック
+    expect((await clients.alice?.put('/api/v1/me/blocks/viewer'))?.status).toBeLessThan(300);
+    expect(await seen()).toEqual([]);
+    await clients.alice?.delete('/api/v1/me/blocks/viewer');
+    await follow(ctx, bUser, users.alice);
+    expect(await seen()).toEqual(['alice']);
+    // A の日記の削除
+    expect((await clients.alice?.delete(`/api/v1/me/diaries/${D}`))?.status).toBe(204);
+    expect(await seen()).toEqual([]);
   });
 });

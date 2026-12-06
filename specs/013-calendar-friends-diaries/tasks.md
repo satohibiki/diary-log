@@ -98,7 +98,7 @@ description: "カレンダーから「みんなの日記」を見る の実装�
 
 ### Tests for User Story 3(回帰のテスト)
 
-- [ ] T009 [US3] `apps/server/tests/integration/feed-date.test.ts` に範囲と反映のテストを追加する:
+- [x] T009 [US3] `apps/server/tests/integration/feed-date.test.ts` に範囲と反映のテストを追加する:
   - D・E・F・F'・G の日付 D の日記が `GET /feed?date=D` に1件も出ない(FR-001、FR-002、FR-004、US3-2、SC-002)
   - A が退会した直後、A の日記が出ない(US3-4)
   - A の非公開化・B のフォロー解除・A による B のフォロワー削除・A による B のブロック・A の日記の削除のそれぞれの直後の要求で、A の日記が出ない(FR-015、US3-3、US3-4、SC-004)
