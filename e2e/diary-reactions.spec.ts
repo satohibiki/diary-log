@@ -257,3 +257,62 @@ test.describe('US5: blocked users’ reactions', () => {
     }
   });
 });
+
+const SECOND = '2026-11-21';
+
+// 見える文字と読み上げの文字の間の空白は、ブラウザによって入ることがある
+const MARKED = /新しい反応\s*\(新しい反応があります\)/;
+
+test.describe('US6: new reactions', () => {
+  test('the owner notices the mark, opens the list and the diaries, and the mark goes away; keyboard only (SC-009)', async ({ browser, context, page }) => {
+    const w = await world(browser, context, page);
+    try {
+      await seedStyledDiary(w.owner, SECOND, { style: 'text', body: 'ふつかめの にっき', weather: 'cloudy' });
+      // 反応する前は、メニューの「新しい反応」に印がない
+      await w.ownerPage.goto('/calendar');
+      await expect(w.ownerPage.getByRole('link', { name: '新しい反応', exact: true })).toBeVisible();
+
+      // B が2件の日記に反応する(1件は「いいね」、1件はコメント)
+      await w.followerPage.goto(viewPath(w.owner));
+      await w.followerPage.getByRole('button', { name: 'いいね', exact: true }).click();
+      await expect(w.followerPage.getByRole('button', { name: 'いいね', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await w.followerPage.goto(`/users/${w.owner.handle}/diaries/${SECOND}`);
+      await w.followerPage.getByLabel('コメントを書く').fill('ふつかめも すてき');
+      await w.followerPage.getByRole('button', { name: '投稿する' }).click();
+      await expect(w.followerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('ふつかめも すてき');
+
+      // 本人: 印が出る(件数はない)。キーボードだけで一覧へ移り、日記を開く
+      await w.ownerPage.goto('/calendar');
+      const marked = w.ownerPage.getByRole('link', { name: MARKED });
+      await expect(marked).toBeVisible();
+      await expect(marked).not.toContainText(/\d/);
+      await tabTo(w.ownerPage, MARKED, 'link');
+      await w.ownerPage.keyboard.press('Enter');
+      await expect(w.ownerPage.getByRole('heading', { level: 1, name: '新しい反応' })).toBeVisible();
+      const open = w.ownerPage.getByRole('link', { name: /この日記を開く/ });
+      await expect(open).toHaveCount(2);
+      await expect(w.ownerPage.getByText('ふつかめの にっき')).toBeVisible();
+
+      // 1件目(新しいほう)を開くと既読になり、一覧から外れる。印はまだ残る
+      await tabTo(w.ownerPage, /この日記を開く/, 'link');
+      await w.ownerPage.keyboard.press('Enter');
+      await expect(w.ownerPage.getByText('ふつかめも すてき')).toBeVisible();
+      await expect(w.ownerPage.getByRole('link', { name: MARKED })).toBeVisible();
+      await w.ownerPage.getByRole('link', { name: /^新しい反応/ }).click();
+      await expect(w.ownerPage.getByRole('link', { name: /この日記を開く/ })).toHaveCount(1);
+
+      // 2件目を開くと、印が消える
+      await w.ownerPage.getByRole('link', { name: /この日記を開く/ }).click();
+      await expect(w.ownerPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
+      await expect(w.ownerPage.getByRole('link', { name: '新しい反応', exact: true })).toBeVisible();
+      await w.ownerPage.getByRole('link', { name: '新しい反応', exact: true }).click();
+      await expect(w.ownerPage.getByText('新しい「いいね」やコメントはありません')).toBeVisible();
+
+      // B の画面は、本人が読んだかどうかで何も変わらない
+      await w.followerPage.reload();
+      await expect(w.followerPage.getByText('ふつかめも すてき')).toBeVisible();
+    } finally {
+      await w.close();
+    }
+  });
+});

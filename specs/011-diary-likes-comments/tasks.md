@@ -229,7 +229,7 @@ description: "フォロー中メンバーの公開日記への「いいね」・
   - 新しい反応の画面: 一覧と「この日記を開く」、空で「新しい「いいね」やコメントはありません」、失敗で空の文言を出さずエラー(US6-2、US6-7、US6-8)
   - 本人の閲覧画面で、反応の読み込みの成功後に `POST /me/diaries/<日付>/reactions/read` を1回送り、印を確認し直す。本人以外では送らない。既読化の失敗でエラーを示す(US6-3)
 - [x] T040 [US6] 新しいファイル `apps/web/src/features/reactions/unread.tsx`(`UnreadProvider`)と `NewReactionsPage.tsx` を作り、`apps/web/src/components/Layout.tsx` に「新しい反応」と印を、`apps/web/src/routes.tsx` に `/reactions` を、`ReactionsPanel.tsx` に本人の既読化を加える。T039 を通す
-- [ ] T041 [US6] `e2e/diary-reactions.spec.ts` に追加: B が A の日記2件に反応 → A に印、一覧に2件、1件を開くと一覧から外れ、両方開くと印が消える。キーボードだけで印から一覧・日記へ移動できる(US6-1〜3、SC-009)
+- [x] T041 [US6] `e2e/diary-reactions.spec.ts` に追加: B が A の日記2件に反応 → A に印、一覧に2件、1件を開くと一覧から外れ、両方開くと印が消える。キーボードだけで印から一覧・日記へ移動できる(US6-1〜3、SC-009)
 
 **Checkpoint**: 本人が新しい反応に気付け、既読は本人以外に分からない
 

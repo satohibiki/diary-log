@@ -15,7 +15,7 @@ const BASE = '/api/v1/users/alice/diaries/2026-12-01';
 const NO_COMMENTS: CommentPage = { items: [], nextCursor: null };
 
 /** コメントの一覧は、指定がなければ0件で返す(この画面のテストは「いいね」が主題) */
-const mockFetch = (routes: Parameters<typeof rawMockFetch>[0]) => rawMockFetch({ [`GET ${BASE}/comments`]: { status: 200, body: NO_COMMENTS }, ...routes });
+const mockFetch = (routes: Parameters<typeof rawMockFetch>[0]) => rawMockFetch({ [`GET ${BASE}/comments`]: { status: 200, body: NO_COMMENTS }, [`POST ${BASE.replace('/users/alice/diaries/', '/me/diaries/')}/reactions/read`]: { status: 204 }, ...routes });
 const AVATAR = `${BASE}/reactions/like-2/avatar`;
 
 const likeList = (over: Partial<LikeList> = {}): LikeList => ({
@@ -187,6 +187,8 @@ describe('ReactionsPanel for the owner and load failures', () => {
     const calls = mockFetch({
       [`GET ${BASE}/likes`]: () => (fail ? failure : { status: 200, body: likeList() }),
       [`GET ${BASE}/comments`]: { status: 200, body: comments },
+      // 本人の画面は、表示した反応を既読にする
+      'POST /api/v1/me/diaries/2026-12-01/reactions/read': { status: 204 },
     });
     renderPanel(true);
     await screen.findByRole('alert');
