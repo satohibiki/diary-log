@@ -195,9 +195,9 @@ description: "フォロー中メンバーの公開日記への「いいね」・
   - コメントのページ分けで、除かれた項目があっても `nextCursor` で最後まで辿れる
   - 応答に「隠した」ことを示す項目・件数がない
 - [x] T033 [US5] `apps/server/src/reactions/routes.ts` の `likes`・`comments`・`avatar` に、閲覧者が本人でないときの `blockedUserIds` による除外を加える。T032 を通す
-- [ ] T034 [P] [US5] `apps/web/tests/reactions-panel.test.tsx` に追加し、失敗を確かめる: 本人の画面で「いいね」とコメントの両方が出る、どちらかの読み込みの失敗で「反応を読み込めませんでした」と再読み込みが出て「まだ」と出ない(US5-1〜3)。ハンドル・メールアドレスが画面にない(US5-4)
-- [ ] T035 [US5] `ReactionsPanel.tsx` の読み込みの失敗と再読み込みを仕上げる。T034 を通す
-- [ ] T036 [US5] `e2e/diary-reactions.spec.ts` に追加: F が B をブロックすると F の画面から B の反応が消え、A には残る(US5-6)
+- [x] T034 [P] [US5] `apps/web/tests/reactions-panel.test.tsx` に追加し、失敗を確かめる: 本人の画面で「いいね」とコメントの両方が出る、どちらかの読み込みの失敗で「反応を読み込めませんでした」と再読み込みが出て「まだ」と出ない(US5-1〜3)。ハンドル・メールアドレスが画面にない(US5-4)
+- [x] T035 [US5] `ReactionsPanel.tsx` の読み込みの失敗と再読み込みを仕上げる。T034 を通す
+- [x] T036 [US5] `e2e/diary-reactions.spec.ts` に追加: F が B をブロックすると F の画面から B の反応が消え、A には残る(US5-6)
 
 **Checkpoint**: 閲覧できる全員に反応が見え、ブロックの関係にある利用者どうしには見えない
 

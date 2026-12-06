@@ -223,3 +223,37 @@ test.describe('US4: delete comments', () => {
     }
   });
 });
+
+test.describe('US5: blocked users’ reactions', () => {
+  test('hides the reactions of a blocked follower from the blocker, but not from the owner (US5-6)', async ({ browser, context, page }) => {
+    const w = await world(browser, context, page);
+    const t = await withThirdFollower(browser, w);
+    try {
+      // B と F(third)が反応する
+      await w.followerPage.goto(viewPath(w.owner));
+      await w.followerPage.getByRole('button', { name: 'いいね', exact: true }).click();
+      await w.followerPage.getByLabel('コメントを書く').fill('びーの こめんと');
+      await w.followerPage.getByRole('button', { name: '投稿する' }).click();
+      await expect(w.followerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('びーの こめんと');
+      await t.thirdPage.goto(viewPath(w.owner));
+      await expect(t.thirdPage.getByRole('list', { name: 'コメント一覧' })).toContainText('びーの こめんと');
+      await expect(t.thirdPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
+
+      // F が B をブロックすると、F の画面から B の反応が消える
+      const blocked = await t.thirdPage.request.put(`/api/v1/me/blocks/${w.follower.handle}`, { headers: { origin: 'https://localhost:5173' } });
+      expect(blocked.status()).toBe(204);
+      await t.thirdPage.reload();
+      await expect(t.thirdPage.getByText('まだコメントはありません')).toBeVisible();
+      await expect(t.thirdPage.getByText('まだ「いいね」はありません')).toBeVisible();
+      await expect(t.thirdPage.getByText('びーの こめんと')).toHaveCount(0);
+
+      // 本人には残っている
+      await w.ownerPage.goto(viewPath(w.owner));
+      await expect(w.ownerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('びーの こめんと');
+      await expect(w.ownerPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
+    } finally {
+      await t.close();
+      await w.close();
+    }
+  });
+});

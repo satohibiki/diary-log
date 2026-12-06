@@ -1,5 +1,5 @@
 // 011: 反応の欄(contracts/ui.md の ReactionsPanel・「いいね」の一覧)
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CommentPage, LikeList } from '@diary/shared';
@@ -140,5 +140,87 @@ describe('ReactionsPanel likes', () => {
     renderPanel();
     await screen.findByRole('heading', { name: 'いいね' });
     expect(document.body.textContent).not.toMatch(/@|bobby|alice/);
+  });
+});
+
+// US5: 本人の画面と、読み込みの失敗(contracts/ui.md の ReactionsPanel)
+describe('ReactionsPanel for the owner and load failures', () => {
+  const comments: CommentPage = {
+    items: [{ id: 'c1', body: 'こんにちは', author: { nickname: 'ぼび', avatarUrl: null, isMe: false }, canDelete: true }],
+    nextCursor: null,
+  };
+  const failure = { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } };
+
+  it('shows both the likes and the comments on the owner’s screen (US5-1)', async () => {
+    mockFetch({
+      [`GET ${BASE}/likes`]: { status: 200, body: likeList({ canLike: false, liked: false }) },
+      [`GET ${BASE}/comments`]: { status: 200, body: comments },
+    });
+    renderPanel(true);
+    expect(await screen.findByRole('heading', { name: 'いいね' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'コメント' })).toBeTruthy();
+    expect(screen.getByText('こんにちは')).toBeTruthy();
+    expect(screen.getAllByRole('listitem').length).toBeGreaterThanOrEqual(3);
+    expect(screen.queryByRole('button', { name: 'いいね' })).toBeNull();
+    // 本人の注意書き
+    expect(screen.getByText('コメントは、あなたのフォロワーにも表示されます。')).toBeTruthy();
+  });
+
+  it.each([
+    ['the likes', { [`GET ${BASE}/likes`]: failure, [`GET ${BASE}/comments`]: { status: 200, body: comments } }],
+    ['the comments', { [`GET ${BASE}/likes`]: { status: 200, body: likeList() }, [`GET ${BASE}/comments`]: failure }],
+    ['both', { [`GET ${BASE}/likes`]: failure, [`GET ${BASE}/comments`]: failure }],
+  ])('shows an error with a retry button, never "no reactions yet", when loading %s fails (US5-3)', async (_name, routes) => {
+    mockFetch(routes);
+    renderPanel(true);
+    expect((await screen.findByRole('alert')).textContent).toBe('反応を読み込めませんでした');
+    expect(screen.getByRole('button', { name: '再読み込み' })).toBeTruthy();
+    expect(screen.queryByText('まだ「いいね」はありません')).toBeNull();
+    expect(screen.queryByText('まだコメントはありません')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'いいね' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'コメント' })).toBeNull();
+  });
+
+  it('loads both again with the retry button', async () => {
+    let fail = true;
+    const calls = mockFetch({
+      [`GET ${BASE}/likes`]: () => (fail ? failure : { status: 200, body: likeList() }),
+      [`GET ${BASE}/comments`]: { status: 200, body: comments },
+    });
+    renderPanel(true);
+    await screen.findByRole('alert');
+    fail = false;
+    await userEvent.click(screen.getByRole('button', { name: '再読み込み' }));
+    expect(await screen.findByRole('heading', { name: 'コメント' })).toBeTruthy();
+    expect(calls.filter((c) => c.url.endsWith('/likes'))).toHaveLength(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('switches to the error when reloading the comments fails after a post (stale content is not kept)', async () => {
+    let fail = false;
+    mockFetch({
+      [`GET ${BASE}/likes`]: { status: 200, body: likeList() },
+      [`GET ${BASE}/comments`]: () => (fail ? failure : { status: 200, body: comments }),
+      [`POST ${BASE}/comments`]: () => {
+        fail = true;
+        return { status: 201, body: { id: 'c2', body: 'x', author: { nickname: 'a', avatarUrl: null, isMe: true }, canDelete: true } };
+      },
+    });
+    renderPanel(false);
+    await screen.findByRole('heading', { name: 'コメント' });
+    fireEvent.change(screen.getByRole('textbox', { name: 'コメントを書く' }), { target: { value: 'とうこう' } });
+    await userEvent.click(screen.getByRole('button', { name: '投稿する' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('反応を読み込めませんでした');
+  });
+
+  it('never shows a handle or an email address (US5-4)', async () => {
+    mockFetch({
+      [`GET ${BASE}/likes`]: { status: 200, body: likeList() },
+      [`GET ${BASE}/comments`]: { status: 200, body: comments },
+    });
+    renderPanel(true);
+    await screen.findByRole('heading', { name: 'コメント' });
+    expect(document.body.textContent).not.toMatch(/@|bobby|alice/);
+    expect(document.body.innerHTML).not.toMatch(/bobby|alice@/);
   });
 });
