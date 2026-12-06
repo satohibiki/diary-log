@@ -292,3 +292,63 @@ describe('unsaved comment guard (research.md §12、憲章 IV)', () => {
     expect(JSON.stringify(Object.entries(localStorage))).not.toContain('のこさない');
   });
 });
+
+describe('CommentSection delete (US4)', () => {
+  const withDelete = () =>
+    page({
+      items: [
+        { id: 'c1', body: 'ぼびの こめんと', author: { nickname: 'ぼび', avatarUrl: null, isMe: false }, canDelete: false },
+        { id: 'c2', body: 'ありすの こめんと', author: { nickname: 'ありす', avatarUrl: null, isMe: true }, canDelete: true },
+      ],
+    });
+
+  it('shows a delete button only for comments that can be deleted, named after the writer', () => {
+    renderSection({ page: withDelete() });
+    expect(screen.getAllByRole('button', { name: /を削除$/ })).toHaveLength(1);
+    const button = screen.getByRole('button', { name: 'ありすさんのコメントを削除' });
+    expect(button.textContent).toBe('削除');
+    expect(screen.queryByRole('button', { name: 'ぼびさんのコメントを削除' })).toBeNull();
+  });
+
+  it('does not send anything when the confirmation is cancelled (US4-3)', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const calls = mockFetch({});
+    const { reload } = renderSection({ page: withDelete(), reload: vi.fn(() => Promise.resolve()) });
+    await userEvent.click(screen.getByRole('button', { name: 'ありすさんのコメントを削除' }));
+    expect(confirm).toHaveBeenCalledWith('このコメントを削除しますか? 削除すると元に戻せません。');
+    expect(calls).toHaveLength(0);
+    expect(reload).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('deletes after the confirmation and reloads the list (US4-1)', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const calls = mockFetch({ [`DELETE ${COMMENTS}/c2`]: { status: 204 } });
+    const { reload } = renderSection({ page: withDelete(), reload: vi.fn(() => Promise.resolve()) });
+    await userEvent.click(screen.getByRole('button', { name: 'ありすさんのコメントを削除' }));
+    await waitFor(() => {
+      expect(reload).toHaveBeenCalledTimes(1);
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.init?.method).toBe('DELETE');
+  });
+
+  it('keeps the list and shows an error when deleting fails (US4-4)', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    mockFetch({ [`DELETE ${COMMENTS}/c2`]: { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } } });
+    const { reload } = renderSection({ page: withDelete(), reload: vi.fn(() => Promise.resolve()) });
+    await userEvent.click(screen.getByRole('button', { name: 'ありすさんのコメントを削除' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('サーバーでエラーが発生しました');
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('shows an error when the connection is lost while deleting (US4-4)', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
+    renderSection({ page: withDelete() });
+    await userEvent.click(screen.getByRole('button', { name: 'ありすさんのコメントを削除' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('インターネットに接続できません');
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  });
+});
