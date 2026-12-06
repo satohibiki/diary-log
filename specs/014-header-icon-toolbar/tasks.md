@@ -128,7 +128,7 @@ description: "ヘッダーのアイコン化と、画面下部ツールバー(�
   - 件数のバッジ・ツールバーのある画面で axe の違反が 0(SC-006)
 - [x] T013 [US2] `apps/web/src/features/reactions/unread.tsx` の `UnreadProvider` を `GET /me/reactions/unread-count` と `UnreadState`(data-model.md §2)に変え、要求の連番で古い応答を捨てる。`UnreadMark` を `UnreadBadge`(contracts/ui.md。見た目の数字は `aria-hidden`、読み上げは `visually-hidden` の「N件」など)に置き換え、`Layout.tsx` の「新しい反応」のラベルの後ろに置く。`styles.css` の `.unread-dot`・`.unread-failed` を `.unread-badge`(ベルの右上に `position: absolute`、`min-width` で「99+」まで収まる、背景 `--accent` と文字色のコントラスト 4.5:1 以上をライト・ダークで確認)に置き換える。T011・T012 を通す
 - [x] T014 [P] [US2] `apps/web/tests/privacy.test.tsx` に、プライバシー画面の「新しい反応」の説明が「画面下部のツールバー」「件数」「あなたにだけ表示」「保存しません」を含み、「メニューの印」を含まないことのテストを加える(失敗を確認してコミット。FR-017)
-- [ ] T015 [US2] `apps/web/src/features/legal/PrivacyPage.tsx` の「新しい『いいね』やコメントがあることを、メニューの印と…」の段落を research.md §10・contracts/ui.md のとおりに書き換える(他の段落は変えない)。T014 を通す
+- [x] T015 [US2] `apps/web/src/features/legal/PrivacyPage.tsx` の「新しい『いいね』やコメントがあることを、メニューの印と…」の段落を research.md §10・contracts/ui.md のとおりに書き換える(他の段落は変えない)。T014 を通す
 
 **Checkpoint**: US1 + US2 で、要望の中心(ツールバーと件数)が揃う。
 
