@@ -73,13 +73,63 @@ a {
   text-decoration: none;
 }
 
+/* 014: アイコンはロゴの右側に寄せる。収まらない幅では折り返す */
+.app-header nav {
+  margin-inline-start: auto;
+}
+
 .app-header ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
+  justify-content: flex-end;
+  gap: 0.25rem;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.icon-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  /* 現在の画面の下線の分を、他の項目にも確保する */
+  border-block: 3px solid transparent;
+  color: var(--muted);
+}
+
+/* 現在の画面は、色だけでなく下線でも示す(WCAG 1.4.1) */
+.icon-link[aria-current='page'] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+/* 名前は読み上げのために常に持ち、ふだんは見せない */
+.icon-link__name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* マウスを重ねたときとキーボードで選んだときは、アイコンの下に吹き出しで見せる。右端にそろえて画面からはみ出さない */
+.icon-link:is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name {
+  top: 100%;
+  inset-inline-end: 0;
+  z-index: 2;
+  width: auto;
+  height: auto;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--paper);
+  color: var(--fg);
+  clip-path: none;
+  font-size: 0.75rem;
 }
 
 /* 014: 短いページでもツールバーが画面の下端に来るよう、本文を伸ばす */
