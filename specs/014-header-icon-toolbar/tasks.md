@@ -159,7 +159,7 @@ description: "ヘッダーのアイコン化と、画面下部ツールバー(�
 
 ### 実装
 
-- [ ] T018 [US3] `apps/web/src/components/icons.tsx` に `PenIcon`・`CalendarIcon`・`StarIcon`(010 の星と同じ五角の星)・`PersonIcon` を加え、`apps/web/src/components/Layout.tsx` のヘッダーの4つのリンクを、アイコン + `<span className="icon-link__name">` の形にする。ヘッダーに Esc の `onKeyDown` と、`mouseleave`・`blur` で `data-name-dismissed` を外す処理を加える(contracts/ui.md)。T016 を通す
+- [x] T018 [US3] `apps/web/src/components/icons.tsx` に `PenIcon`・`CalendarIcon`・`StarIcon`(010 の星と同じ五角の星)・`PersonIcon` を加え、`apps/web/src/components/Layout.tsx` のヘッダーの4つのリンクを、アイコン + `<span className="icon-link__name">` の形にする。ヘッダーに Esc の `onKeyDown` と、`mouseleave`・`blur` で `data-name-dismissed` を外す処理を加える(contracts/ui.md)。T016 を通す
 - [ ] T019 [US3] `apps/web/src/styles.css` にヘッダーのアイコンの見た目を加える: ロゴの右に `margin-inline-start: auto` で寄せる、`.icon-link` は 44×44px・`position: relative`、`.icon-link__name` はふだん `visually-hidden` と同じ方法で隠し、`:hover`・`:focus-visible` で(`[data-name-dismissed]` でないとき)アイコンの下に `inset-inline-end: 0`・`white-space: nowrap` の吹き出しとして表示、`[aria-current='page']` は色 + 3px の下線。狭い幅では `flex-wrap` で折り返す(research.md §6、§8)。見た目の調整のため TDD の対象外。T017 を通す
 
 **Checkpoint**: すべてのストーリーが独立して動く。

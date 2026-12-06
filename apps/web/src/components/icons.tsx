@@ -22,6 +22,37 @@ function Icon({ children }: { children: ReactNode }) {
   );
 }
 
+/** 書く(ペン) */
+export const PenIcon = () => (
+  <Icon>
+    <path d="M4 20l1-4.5L16 4.5a2.1 2.1 0 0 1 3 3L8 18.5 4 20Z" />
+    <path d="M14 6.5l3 3" />
+  </Icon>
+);
+
+/** カレンダー */
+export const CalendarIcon = () => (
+  <Icon>
+    <rect x="4" y="5" width="16" height="15" rx="2" />
+    <path d="M4 10h16M8 3v4M16 3v4" />
+  </Icon>
+);
+
+/** お気に入り(閲覧画面の ★ と同じ五角の星) */
+export const StarIcon = () => (
+  <Icon>
+    <path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9-5.3-2.9-5.3 2.9 1.1-5.9-4.3-4.1 5.9-.8L12 3.5Z" />
+  </Icon>
+);
+
+/** プロフィール(人) */
+export const PersonIcon = () => (
+  <Icon>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4.5 20.5c0-4 3.4-6.5 7.5-6.5s7.5 2.5 7.5 6.5" />
+  </Icon>
+);
+
 /** みんなの日記(開いた本) */
 export const BookIcon = () => (
   <Icon>

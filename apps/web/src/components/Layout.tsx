@@ -1,6 +1,15 @@
+import { useEffect, useRef, type FocusEvent, type MouseEvent } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { UnreadBadge, UnreadProvider } from '../features/reactions/unread.tsx';
-import { BellIcon, BookIcon, PeopleIcon } from './icons.tsx';
+import { BellIcon, BookIcon, CalendarIcon, PenIcon, PeopleIcon, PersonIcon, StarIcon } from './icons.tsx';
+
+/** ヘッダーの項目。アイコンだけを表示し、名前は文字で持つ(014 FR-007、FR-007a) */
+const HEADER = [
+  { to: '/diaries/new', name: '書く', Icon: PenIcon },
+  { to: '/calendar', name: 'カレンダー', Icon: CalendarIcon },
+  { to: '/favorites', name: 'お気に入り', Icon: StarIcon },
+  { to: '/profile', name: 'プロフィール', Icon: PersonIcon },
+];
 
 /** 画面下部のツールバーの項目(014。ヘッダーには置かない) */
 const TOOLBAR = [
@@ -9,8 +18,45 @@ const TOOLBAR = [
   { to: '/reactions', label: '新しい反応', Icon: BellIcon, badge: <UnreadBadge /> },
 ];
 
+const DISMISSED = 'data-name-dismissed';
+
+/**
+ * アイコンの名前の吹き出しを Esc で消せるようにする(WCAG 1.4.13。research.md §8)。
+ * マウスを重ねただけのときはフォーカスがヘッダーにないため、キー入力は画面全体で受ける
+ */
+function useDismissibleNames() {
+  const hoveredRef = useRef<Element | null>(null);
+
+  useEffect(() => {
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      for (const element of [hoveredRef.current, document.activeElement]) {
+        if (element?.classList.contains('icon-link')) element.setAttribute(DISMISSED, '');
+      }
+    };
+    document.addEventListener('keydown', dismiss);
+    return () => {
+      document.removeEventListener('keydown', dismiss);
+    };
+  }, []);
+
+  return {
+    onMouseEnter: (event: MouseEvent) => {
+      hoveredRef.current = event.currentTarget;
+    },
+    onMouseLeave: (event: MouseEvent) => {
+      hoveredRef.current = null;
+      event.currentTarget.removeAttribute(DISMISSED);
+    },
+    onBlur: (event: FocusEvent) => {
+      event.currentTarget.removeAttribute(DISMISSED);
+    },
+  };
+}
+
 /** ログイン後の共通レイアウト */
 export function Layout() {
+  const nameHandlers = useDismissibleNames();
   return (
     <UnreadProvider>
       <div className="app">
@@ -20,18 +66,14 @@ export function Layout() {
           </NavLink>
           <nav aria-label="メイン">
             <ul>
-              <li>
-                <NavLink to="/diaries/new">書く</NavLink>
-              </li>
-              <li>
-                <NavLink to="/calendar">カレンダー</NavLink>
-              </li>
-              <li>
-                <NavLink to="/favorites">お気に入り</NavLink>
-              </li>
-              <li>
-                <NavLink to="/profile">プロフィール</NavLink>
-              </li>
+              {HEADER.map(({ to, name, Icon }) => (
+                <li key={to}>
+                  <NavLink to={to} className="icon-link" {...nameHandlers}>
+                    <Icon />
+                    <span className="icon-link__name">{name}</span>
+                  </NavLink>
+                </li>
+              ))}
             </ul>
           </nav>
         </header>
