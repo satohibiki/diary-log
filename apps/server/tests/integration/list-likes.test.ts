@@ -125,7 +125,7 @@ describe('list responses carry only the viewer’s like state (US1、FR-002、FR
     await b.put(`${diaryPath(DATES[0])}/like`, { liked: true });
     const page = await listed(a, '/api/v1/users/alice/diaries');
     expect(page.items).toHaveLength(3);
-    expect(page.items.every((i) => i.liked === false && i.canLike === false)).toBe(true);
+    expect(page.items.every((i) => !i.liked && !i.canLike)).toBe(true);
   });
 
   it('keeps liked correct on every page when paging (FR-008)', async () => {
