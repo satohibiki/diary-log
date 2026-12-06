@@ -13,7 +13,7 @@
         <ul> 書く / カレンダー / お気に入り / プロフィール </ul>   ← アイコンだけのリンク
       </nav>
     </header>
-    <main class="app-main"> <Outlet /> </main>   ← flex: 1
+    <main class="app-main"> <Outlet /> </main>   ← flex: 1; width: 100%(幅は変更前と同じ min(48rem, 画面の幅))
     <nav aria-label="ツールバー" class="toolbar">   ← position: sticky; bottom: 0
       <ul> みんなの日記 / フォロー / 新しい反応 </ul>
     </nav>
@@ -52,7 +52,7 @@
 - アイコン(24px)の下にラベル。項目は等間隔(`flex: 1`)、高さ 56px 以上、幅 44px 以上
 - 項目のリストは `max-width: 30rem` で中央寄せ。帯は画面の幅いっぱいで、上端に境界線(FR-004、FR-006)
 - 下端の余白に `env(safe-area-inset-bottom)`、左右に `max(1rem, env(safe-area-inset-left/right))`(FR-005)
-- タッチ端末(`pointer: coarse`)で、ページ内の `input`・`textarea`・`select`・`[contenteditable]` にフォーカスがある間は表示しない(ソフトウェアキーボード。research.md §5)
+- タッチ端末(`pointer: coarse`)で、文字を入力する欄(チェックボックス・ラジオボタン・ファイル・ボタンなどを除く `input`、`textarea`、`[contenteditable]`)にフォーカスがある間は表示しない(ソフトウェアキーボード。research.md §5、tasks.md T008)
 - 現在の画面: `aria-current="page"`。見た目は色 + 項目の上端の 3px の線 + ラベルの太字
 - 「みんなの日記」「フォロー」「新しい反応」はヘッダーに置かない(FR-003)
 
