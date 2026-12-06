@@ -43,6 +43,27 @@ describe('origin check', () => {
     expect(res.status).toBe(403);
   });
 
+  // 011: 「いいね」・コメントの書き込みも Origin の検証と Content-Type の制限を通る
+  it('rejects the reaction writes without an Origin header or from another origin', async () => {
+    const id = '4f0c1c1e-3c5f-4f6e-9a39-0f7a3f6b9a11';
+    const writes = [
+      ['PUT', 'like', { liked: true }],
+      ['POST', 'comments', { body: 'こんにちは' }],
+      ['DELETE', `comments/${id}`, undefined],
+    ] as const;
+    for (const [method, path, json] of writes) {
+      const init = {
+        method,
+        headers: { 'content-type': 'application/json' },
+        ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+      };
+      const url = `https://localhost/api/v1/users/alice/diaries/2026-11-01/${path}`;
+      expect((await ctx.app.request(url, init)).status, `${method} ${path}`).toBe(403);
+      const foreign = { ...init, headers: { ...init.headers, origin: 'https://evil.example' } };
+      expect((await ctx.app.request(url, foreign)).status, `${method} ${path}`).toBe(403);
+    }
+  });
+
   it('rejects bodies that are not JSON or multipart', async () => {
     const res = await ctx.app.request('https://localhost/api/v1/auth/logout', {
       method: 'POST',

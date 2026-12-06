@@ -77,13 +77,13 @@ description: "フォロー中メンバーの公開日記への「いいね」・
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T013 [US3] 権限の行列の結合テストを新しいファイル `apps/server/tests/integration/reactions-access.test.ts` に書き、失敗を確かめる(contracts/api.md の「共通の規則」、plan.md T1〜T3・T5・T7)。対象は `GET …/likes`、`PUT …/like`、`GET …/comments`、`POST …/comments`、`DELETE …/comments/:id`、`GET …/reactions/:id/avatar` のすべて。
+- [x] T013 [US3] 権限の行列の結合テストを新しいファイル `apps/server/tests/integration/reactions-access.test.ts` に書き、失敗を確かめる(contracts/api.md の「共通の規則」、plan.md T1〜T3・T5・T7)。対象は `GET …/likes`、`PUT …/like`、`GET …/comments`、`POST …/comments`、`DELETE …/comments/:id`、`GET …/reactions/:id/avatar` のすべて。
   - 拒否される閲覧者: C(未フォロー)、C'(承認待ち)、D の承認済みフォロワー(D は非公開)、E(A が E をブロック)、E'(E' が A をブロック)、B(フォロー解除後)、B(フォロワーから削除された後)— それぞれ 404 で、応答の状態コード・本文・ヘッダー(`date` を除く)が、存在しない日付・存在しない利用者・不正なハンドル・不正な日付・削除済みの日記への応答と同一(US3-1〜3、US3-6、SC-004)
   - 未ログイン → 401 で、日記・反応の情報を含まない(US3-4)
   - 関係の変化の直後(待ちなし): A が非公開にする・B をフォロワーから削除する・B をブロックする、B がフォローを解除する、の直後の B の「いいね」・投稿・取得が 404(US3-5、FR-007、SC-005)
   - 判定の順序: 本文が不正な投稿は、閲覧できる日記でも閲覧できない日記でも同じ 422(存在に依存しない)。回数制限の上限を超えた利用者には、閲覧できない日記でも 429
   - Origin が違う書き込み → 403、許可されない Content-Type → 415(`apps/server/tests/integration/security-headers.test.ts` にも新しいエンドポイントを追加)
-- [ ] T014 [US3] 新しいファイル `apps/server/src/reactions/routes.ts` に `reactionRoutes` を作り、`apps/server/src/app.ts` に登録する。6つのエンドポイントすべてで `requireAuth('full')` → 回数制限 → 入力の検証 → `resolveViewableDiary` の順に判定し、外部キー違反を 404 に変換する。閲覧判定を通った後の処理は以降のストーリーで実装する(それまでは `errors` に追加しない一時的な 501 を返す。T013 は拒否の経路と判定の順序だけを確かめる)。回数制限は `like-toggle` 30/60秒、`comment-post` 10/60秒と `comment-post-daily` 100/86,400秒(research.md §10)。T013 を通す
+- [x] T014 [US3] 新しいファイル `apps/server/src/reactions/routes.ts` に `reactionRoutes` を作り、`apps/server/src/app.ts` に登録する。6つのエンドポイントすべてで `requireAuth('full')` → 回数制限 → 入力の検証 → `resolveViewableDiary` の順に判定し、外部キー違反を 404 に変換する。閲覧判定を通った後の処理は以降のストーリーで実装する(それまでは `errors` に追加しない一時的な 501 を返す。T013 は拒否の経路と判定の順序だけを確かめる)。回数制限は `like-toggle` 30/60秒、`comment-post` 10/60秒と `comment-post-daily` 100/86,400秒(research.md §10)。T013 を通す
 
 **Checkpoint**: 閲覧できない日記には何もできず、何も分からない
 

@@ -12,6 +12,7 @@ import { feedRoutes } from './social/feed.ts';
 import { followRoutes } from './social/follows.ts';
 import { userRoutes } from './social/users.ts';
 import { profileRoutes } from './profile/routes.ts';
+import { reactionRoutes } from './reactions/routes.ts';
 import type { Config } from './platform/config.ts';
 import type { CipherBox } from './platform/crypto.ts';
 import type { Db } from './platform/db/client.ts';
@@ -74,6 +75,7 @@ const routeModules: RouteModule[] = [
   avatarRoutes,
   diaryRoutes,
   favoritesRoutes,
+  reactionRoutes,
   exportRoutes,
   userRoutes,
   followRoutes,
