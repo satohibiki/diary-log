@@ -21,11 +21,14 @@ export function LikeButton({
   handle,
   date,
   liked,
+  label,
   onChange,
 }: {
   handle: string;
   date: string;
   liked: boolean;
+  /** 一覧で、どの日記への操作かを伝えるボタンの名前(見える文字は「いいね」のまま)。省略時は見える文字が名前 */
+  label?: string;
   onChange: (liked: boolean) => void;
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -50,6 +53,7 @@ export function LikeButton({
       <button
         ref={buttonRef}
         type="button"
+        aria-label={label}
         aria-pressed={liked}
         disabled={toggle.pending}
         onClick={() => {

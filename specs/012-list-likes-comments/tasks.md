@@ -68,8 +68,8 @@ description: "一覧での「いいね」と閲覧画面へのコメント導線
 
 ### `LikeButton`(テスト → 実装)
 
-- [ ] T006 [P] [US1] `apps/web/tests/like-button.test.tsx` に `label` のテストを追加する(失敗を確認してコミット): `label` を渡すとボタンの名前がその文字列になり、見える文字「いいね」と `aria-pressed` は変わらない。渡さないときの名前は「いいね」のまま。`<script>` を含む文字列も属性の文字としてだけ入る(脅威 T6)
-- [ ] T007 [P] [US1] `apps/web/src/features/reactions/LikeButton.tsx` に任意の `label?: string` を加え、指定時は `aria-label` にする(contracts/ui.md)。閲覧画面の `ReactionsPanel` は変えない。T006 を通す
+- [x] T006 [P] [US1] `apps/web/tests/like-button.test.tsx` に `label` のテストを追加する(失敗を確認してコミット): `label` を渡すとボタンの名前がその文字列になり、見える文字「いいね」と `aria-pressed` は変わらない。渡さないときの名前は「いいね」のまま。`<script>` を含む文字列も属性の文字としてだけ入る(脅威 T6)
+- [x] T007 [P] [US1] `apps/web/src/features/reactions/LikeButton.tsx` に任意の `label?: string` を加え、指定時は `aria-label` にする(contracts/ui.md)。閲覧画面の `ReactionsPanel` は変えない。T006 を通す
 
 ### 一覧の画面(テスト → 実装)
 
