@@ -1,12 +1,12 @@
 import { NavLink, Outlet } from 'react-router';
-import { UnreadMark, UnreadProvider } from '../features/reactions/unread.tsx';
+import { UnreadBadge, UnreadProvider } from '../features/reactions/unread.tsx';
 import { BellIcon, BookIcon, PeopleIcon } from './icons.tsx';
 
 /** 画面下部のツールバーの項目(014。ヘッダーには置かない) */
 const TOOLBAR = [
   { to: '/feed', label: 'みんなの日記', Icon: BookIcon, badge: null },
   { to: '/connections', label: 'フォロー', Icon: PeopleIcon, badge: null },
-  { to: '/reactions', label: '新しい反応', Icon: BellIcon, badge: <UnreadMark /> },
+  { to: '/reactions', label: '新しい反応', Icon: BellIcon, badge: <UnreadBadge /> },
 ];
 
 /** ログイン後の共通レイアウト */

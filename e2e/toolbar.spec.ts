@@ -378,11 +378,13 @@ test.describe('US2: unread count', () => {
     await page.setViewportSize({ width: 360, height: 740 });
     let count = 0;
     await page.route(UNREAD_COUNT, (route) => route.fulfill({ json: { count } }));
+    const first = page.waitForResponse(UNREAD_COUNT);
     await page.goto('/calendar');
+    await first;
     await countIsGone(page);
     const before = await box(toolbar(page));
     count = 150;
-    await page.reload();
+    await toolbarLink(page, 'フォロー').click();
     await countIs(page, '99件以上');
     const badge = reactions(page).locator('.unread-badge');
     await expect(badge).toHaveText('99+');
