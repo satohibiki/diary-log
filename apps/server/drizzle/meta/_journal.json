@@ -22,6 +22,13 @@
       "when": 1796438869054,
       "tag": "0002_diary_styles",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796519920572,
+      "tag": "0003_diary_reactions",
+      "breakpoints": true
     }
   ]
 }

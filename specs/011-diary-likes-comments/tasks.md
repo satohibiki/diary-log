@@ -44,11 +44,11 @@ description: "フォロー中メンバーの公開日記への「いいね」・
   - `commentCreateSchema`: `{ body }` は通る。`{}`、`{ body: 1 }`、余分なキー → 失敗
   - `likeBodySchema`: `{ liked: true }`・`{ liked: false }` は通る。`{}`、`{ liked: 'true' }`、`{ liked: 1 }`、余分なキー → 失敗
 - [x] T002 `packages/shared/src/schemas.ts` に `COMMENT_MAX`、`commentBodySchema`、`commentCreateSchema`、`likeBodySchema` を追加し、`packages/shared/src/api.ts` に `ReactionAuthor`、`Like`、`LikeList`、`LikeState`、`Comment`、`CommentPage` を追加して(data-model.md §4。`unread`・件数・日時・ハンドルを持たない)、`packages/shared/src/index.ts` から公開する。T001 を通す
-- [ ] T003 スキーマとマイグレーションのテストを `apps/server/tests/integration/schema.test.ts` に追加し、失敗を確かめる(data-model.md §1、plan.md T8)。
+- [x] T003 スキーマとマイグレーションのテストを `apps/server/tests/integration/schema.test.ts` に追加し、失敗を確かめる(data-model.md §1、plan.md T8)。
   - `diary_likes`・`diary_comments` の列が data-model.md のとおり(名前・型・NOT NULL)で、**日時型(`timestamp`・`date`)の列が1つもない**。利用者 ID の列がない
   - `diary_likes (diary_id, author_tag)` の一意制約。`diary_id` の外部キーが `ON DELETE CASCADE`
   - 既存のテーブルが変わっていない(既存の DB にマイグレーションを当てても既存の行が残る。`apps/server/tests/helpers/migrations.ts` の方式で、0002 までの DB に日記を入れてから 0003 を当てる)
-- [ ] T004 `apps/server/src/platform/db/schema.ts` に `diaryLikes`・`diaryComments` を追加し、`npm run db:generate -w @diary/server` で `apps/server/drizzle/0003_diary_reactions.sql` とスナップショットを生成する。生成された SQL を確かめ(既存のテーブルを変えていないこと)、T003 を通す
+- [x] T004 `apps/server/src/platform/db/schema.ts` に `diaryLikes`・`diaryComments` を追加し、`npm run db:generate -w @diary/server` で `apps/server/drizzle/0003_diary_reactions.sql` とスナップショットを生成する。生成された SQL を確かめ(既存のテーブルを変えていないこと)、T003 を通す
 - [ ] T005 [P] 閲覧判定の切り出しのテストを `apps/server/tests/integration/view-policy.test.ts` に追加し、失敗を確かめる(research.md §1)。`resolveViewableDiary(deps, viewerId, handle, date)` が、本人(公開・非公開)・承認済みフォロワーで `{ owner, row }` を返し、承認待ち・未フォロー・非公開・双方向のブロック・不正なハンドル/日付・存在しない利用者/日付で `notFound` を投げる。あわせて `blockedUserIds(db, viewerId)` が両方向のブロックの相手の ID を返す
 - [ ] T006 `apps/server/src/social/view-policy.ts` に `resolveViewableDiary` と `blockedUserIds` を追加し、`apps/server/src/diaries/routes.ts` の内部関数 `viewable` をこれに置き換える(既存の `GET /users/:handle/diaries/:date`・`…/image` の動作は変えない)。T005 と既存の `view-policy.test.ts`・`diary-image.test.ts` を通す
 - [ ] T007 [P] 要求のログのテストを `apps/server/tests/integration/log-safety.test.ts` に追加し、失敗を確かめる(research.md §11、plan.md T19)。`GET /api/v1/users/<handle>/diaries/<日付>` の要求のログの `path` が `/api/v1/users/:handle/diaries/:date` で、ログ全体にハンドルと日付の文字列が出ない。どのルートにも一致しない要求の `path` は `unmatched`。既存の `path` の期待値があればパターンに改める(冒頭の記録)
