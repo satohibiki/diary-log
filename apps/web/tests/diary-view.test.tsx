@@ -316,4 +316,21 @@ describe('DiaryView friends diaries (013)', () => {
     expect(screen.getByText('じぶんの日記')).toBeTruthy();
     expect(screen.queryByText('この日のみんなの日記はありません。')).toBeNull();
   });
+
+  // レビュー必須1: 同じルートで handle・date が変わっても、前の画面の日記を自分の日記の位置に残さない
+  it('does not keep a friend’s diary in your own diary slot after navigating back to your missing date', async () => {
+    const friendDiary: Diary = { ...diary, date: DAY, body: 'ともだちの日記', author: { handle: 'carol', nickname: 'きゃろる', hasAvatar: false } };
+    mockFetch({
+      [`/api/v1/users/alice/diaries/${DAY}`]: notFound,
+      [`/api/v1/users/carol/diaries/${DAY}`]: { status: 200, body: friendDiary },
+      [`/api/v1/feed?date=${DAY}`]: { status: 200, body: { items: [], nextCursor: null } },
+    });
+    const { router } = renderDay();
+    expect(await screen.findByRole('link', { name: 'この日の日記を書く' })).toBeTruthy();
+    await router.navigate(`/users/carol/diaries/${DAY}`);
+    expect(await screen.findByText('ともだちの日記')).toBeTruthy();
+    await router.navigate(-1);
+    expect(await screen.findByRole('link', { name: 'この日の日記を書く' })).toBeTruthy();
+    expect(screen.queryByText('ともだちの日記')).toBeNull();
+  });
 });

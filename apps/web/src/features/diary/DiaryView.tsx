@@ -59,6 +59,9 @@ export function DiaryView() {
 
   const load = useAction(
     useCallback(async () => {
+      // 同じルートで handle・date が変わったとき、前の画面の日記を残さない(013 FR-011)
+      setDiary(null);
+      setSharing(false);
       setDiary(await api<Diary>(`/users/${handle}/diaries/${date}`));
     }, [handle, date]),
   );
