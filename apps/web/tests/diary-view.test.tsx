@@ -1,10 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Diary } from '@diary/shared';
 import { DiaryCard, DiaryView } from '../src/features/diary/DiaryView.tsx';
-import { me, mockFetch } from './helpers.ts';
+import { me, mockFetch, renderRoutes } from './helpers.ts';
 
 vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
 
@@ -105,13 +104,7 @@ describe('DiaryCard styles', () => {
 // 006: 共有の操作は自分の絵日記の閲覧画面にだけ置く(FR-002、FR-003)
 describe('DiaryView share button', () => {
   function renderView(handle: string) {
-    return render(
-      <MemoryRouter initialEntries={[`/users/${handle}/diaries/2026-11-08`]}>
-        <Routes>
-          <Route path="/users/:handle/diaries/:date" element={<DiaryView />} />
-        </Routes>
-      </MemoryRouter>,
-    );
+    return renderRoutes([{ path: '/users/:handle/diaries/:date', element: <DiaryView /> }], [`/users/${handle}/diaries/2026-11-08`]);
   }
 
   it('shows "共有する" next to edit and delete on your own diary and opens the share dialog', async () => {
@@ -147,13 +140,7 @@ describe('DiaryView share button', () => {
 // 010: お気に入り(contracts/ui.md の FavoriteToggle・FavoriteStar)
 describe('DiaryView favorite', () => {
   function renderView(handle: string) {
-    return render(
-      <MemoryRouter initialEntries={[`/users/${handle}/diaries/2026-11-08`]}>
-        <Routes>
-          <Route path="/users/:handle/diaries/:date" element={<DiaryView />} />
-        </Routes>
-      </MemoryRouter>,
-    );
+    return renderRoutes([{ path: '/users/:handle/diaries/:date', element: <DiaryView /> }], [`/users/${handle}/diaries/2026-11-08`]);
   }
 
   it('shows the toggle on your own diary, and the star appears after a successful press', async () => {

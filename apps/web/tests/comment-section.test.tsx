@@ -237,7 +237,7 @@ describe('unsaved comment guard (research.md §12、憲章 IV)', () => {
     return event.defaultPrevented;
   };
 
-  it('asks before the tab is closed while the field is not empty, and stops asking when it is empty', async () => {
+  it('asks before the tab is closed while the field is not empty, and stops asking when it is empty', () => {
     renderSection();
     expect(beforeUnload()).toBe(false);
     type('かきかけ');
@@ -289,6 +289,6 @@ describe('unsaved comment guard (research.md §12、憲章 IV)', () => {
     renderSection();
     type('たんまつに のこさない');
     expect(setItem).not.toHaveBeenCalled();
-    expect(JSON.stringify({ ...localStorage })).not.toContain('のこさない');
+    expect(JSON.stringify(Object.entries(localStorage))).not.toContain('のこさない');
   });
 });

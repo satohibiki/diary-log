@@ -19,6 +19,8 @@ description: "フォロー中メンバーの公開日記への「いいね」・
 - 要求のログの `path` を検査している既存テスト(あれば。`apps/server/tests/integration/log-safety.test.ts` など): ログの `path` が一致したルートのパターンになるため(T006。research.md §11)。`apps/server/tests/unit/logger.test.ts` はロガーの単体の動作(クエリ文字列の除去)を確かめるもので、変えない。
   - 実装時の確認(T007・T008): 既存のテストに `path` を検査するものはなかった。なお Hono では、ハンドラーの実行後(`next()` の後、`onError` の中)に `routePath(c)` を呼ぶと実際に処理したルートのパターンになる。具体的なルートに一致しない要求は `/api/v1/*`・`/*` などのワイルドカードのパターンになる(`unmatched` は取得に失敗した場合だけ)。
 - `apps/server/tests/integration/verify-restore.test.ts`(T011): `verifyRestore` の結果に `likes`・`comments` の件数が加わるため、既存の期待値(`toEqual`)に `likes: 0, comments: 0` を加え、`formatResult` の期待値を新しい書式(`… 2 users, 4 likes, 5 comments, decrypted: all`)にした。復号できない件数(`failed`)の期待値は変えていない。`docs/operations/` の出力例も合わせた。
+- `apps/web/tests/diary-view.test.tsx`・`apps/web/tests/diary-editor.test.tsx`(T024・T025): 画面を描画するルーターを `MemoryRouter` から `createMemoryRouter`(データルーター)に変えた(`apps/web/tests/helpers.ts` の `renderRoutes`)。入力中の移動の確認(監査 M2。`useBlocker`)がデータルーターでだけ働くため、アプリ本体(`apps/web/src/app.tsx`)を `BrowserRouter` から `createBrowserRouter` に変えたことに合わせた。期待値は変えていない。
+- `apps/web/tests/reactions-panel.test.tsx`(T025): 反応の欄が「いいね」とコメントの両方を読み込むようになったため、コメントの一覧の応答を加え、通信の順序の期待値に `GET …/comments` を加えた(「いいね」の主題の期待値は変えていない)。
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -142,7 +144,7 @@ description: "フォロー中メンバーの公開日記への「いいね」・
   - 回数制限: 11 回目の投稿が 429(1分)。日の上限 100 は時刻を進めて確かめる(FR-018)。`rate-limit.test.ts` にも追加
   - `log-safety.test.ts`: 投稿(成功・422・429)で、ログに本文・ハンドル・日付が出ない(FR-021)
 - [x] T023 [US2] `GET …/comments`・`POST …/comments` を `apps/server/src/reactions/routes.ts` と `repository.ts` に実装する(他人は `unread: 1`、本人は `unread: 0`、カーソルはコメントの `id`、取得は1つのトランザクション)。T022 を通す
-- [ ] T024 [P] [US2] 画面の単体テストを新しいファイル `apps/web/tests/comment-section.test.tsx` に書き、失敗を確かめる(contracts/ui.md の `CommentSection`)。
+- [x] T024 [P] [US2] 画面の単体テストを新しいファイル `apps/web/tests/comment-section.test.tsx` に書き、失敗を確かめる(contracts/ui.md の `CommentSection`)。
   - 一覧が投稿順で、ニックネーム・アバター・本文。日時がない。`<script>` を含む本文が文字として表示され、`script` 要素ができない(US2-5)
   - 入力で「あと N 文字」(書記素)。201文字で投稿せず理由を示す。空・空白で「コメントを入力してください」(US2-3、US2-4)
   - 本人以外では注意書き(他のフォロワーにも見える、フォロー終了後は取り消し・削除できない)、本人では「あなたのフォロワーにも表示されます」だけで、`textarea` の `aria-describedby` で結ばれている(US2-8、FR-008b)
@@ -150,7 +152,7 @@ description: "フォロー中メンバーの公開日記への「いいね」・
   - 入力が空でない間は `beforeunload` が登録され、空になると外れる(research.md §12)
   - `nextCursor` があれば「もっと見る」で続きを読む。0件で「まだコメントはありません」
   - キーボードだけで入力・投稿できる(US2-7)
-- [ ] T025 [US2] 新しいファイル `apps/web/src/features/reactions/CommentSection.tsx` を作り、`ReactionsPanel.tsx` に置き、`apps/web/src/styles.css` に `pre-wrap`・`overflow-wrap: anywhere` などを加える。T024 を通す
+- [x] T025 [US2] 新しいファイル `apps/web/src/features/reactions/CommentSection.tsx` を作り、`ReactionsPanel.tsx` に置き、`apps/web/src/styles.css` に `pre-wrap`・`overflow-wrap: anywhere` などを加える。T024 を通す
 - [ ] T026 [US2] `e2e/diary-reactions.spec.ts` に追加: B がコメントを投稿し A と F に見える、A が返信し投稿順に並ぶ、A の画面に「いいね」のボタンがない、`<script>` が実行されない、注意書きがある(US2-1、2、5、8、9、10)
 
 **Checkpoint**: 「いいね」とコメントの両方ができる

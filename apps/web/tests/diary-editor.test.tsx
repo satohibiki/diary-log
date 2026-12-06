@@ -6,7 +6,7 @@ import { DiaryEditor, NewDiaryEditor } from '../src/features/diary/DiaryEditor.t
 import { DiaryView } from '../src/features/diary/DiaryView.tsx';
 import { formatDiaryDay, todayLocal } from '../src/lib/dates.ts';
 import { clearAllDrafts, listNewDraftDates, loadDraft, loadNewDraft, saveDraft, saveNewDraft } from '../src/lib/draft-store.ts';
-import { me, mockFetch } from './helpers.ts';
+import { me, mockFetch, renderRoutes } from './helpers.ts';
 
 vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
 
@@ -386,13 +386,12 @@ describe('DiaryEditor on 2026-11-22', () => {
 
 describe('DiaryView', () => {
   function renderView() {
-    return render(
-      <MemoryRouter initialEntries={['/users/alice/diaries/2026-11-01']}>
-        <Routes>
-          <Route path="/users/:handle/diaries/:date" element={<DiaryView />} />
-          <Route path="/calendar" element={<p>カレンダー画面</p>} />
-        </Routes>
-      </MemoryRouter>,
+    return renderRoutes(
+      [
+        { path: '/users/:handle/diaries/:date', element: <DiaryView /> },
+        { path: '/calendar', element: <p>カレンダー画面</p> },
+      ],
+      ['/users/alice/diaries/2026-11-01'],
     );
   }
 

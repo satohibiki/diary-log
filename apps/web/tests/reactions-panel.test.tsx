@@ -1,16 +1,20 @@
 // 011: 反応の欄(contracts/ui.md の ReactionsPanel・「いいね」の一覧)
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { LikeList } from '@diary/shared';
+import type { CommentPage, LikeList } from '@diary/shared';
 import { ReactionsPanel } from '../src/features/reactions/ReactionsPanel.tsx';
-import { mockFetch } from './helpers.ts';
+import { mockFetch as rawMockFetch, renderRoutes } from './helpers.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
 const BASE = '/api/v1/users/alice/diaries/2026-12-01';
+const NO_COMMENTS: CommentPage = { items: [], nextCursor: null };
+
+/** コメントの一覧は、指定がなければ0件で返す(この画面のテストは「いいね」が主題) */
+const mockFetch = (routes: Parameters<typeof rawMockFetch>[0]) => rawMockFetch({ [`GET ${BASE}/comments`]: { status: 200, body: NO_COMMENTS }, ...routes });
 const AVATAR = `${BASE}/reactions/like-2/avatar`;
 
 const likeList = (over: Partial<LikeList> = {}): LikeList => ({
@@ -23,7 +27,8 @@ const likeList = (over: Partial<LikeList> = {}): LikeList => ({
   ...over,
 });
 
-const renderPanel = (isOwner = false) => render(<ReactionsPanel handle="alice" date="2026-12-01" isOwner={isOwner} />);
+const renderPanel = (isOwner = false) =>
+  renderRoutes([{ path: '/', element: <ReactionsPanel handle="alice" date="2026-12-01" isOwner={isOwner} /> }], ['/']);
 
 describe('ReactionsPanel likes', () => {
   it('shows a loading message, then the like button and the list with nicknames and avatars (US1-1)', async () => {
@@ -76,7 +81,7 @@ describe('ReactionsPanel likes', () => {
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: '再読み込み' }));
     expect(await screen.findByRole('heading', { name: 'いいね' })).toBeTruthy();
-    expect(calls).toHaveLength(2);
+    expect(calls.filter((c) => c.url === `${BASE}/likes`)).toHaveLength(2);
   });
 
   it('presses the button, then switches the display to the response and reloads the list (US1-1、US1-2)', async () => {
@@ -94,8 +99,8 @@ describe('ReactionsPanel likes', () => {
       expect(screen.getByRole('button', { name: 'いいね' }).getAttribute('aria-pressed')).toBe('true');
     });
     expect((await screen.findAllByRole('listitem')).map((i) => i.textContent)).toEqual(['わたし(あなた)']);
-    expect(calls.map((c) => `${c.init?.method ?? 'GET'} ${c.url}`)).toEqual([`GET ${BASE}/likes`, `PUT ${BASE}/like`, `GET ${BASE}/likes`]);
-    expect(JSON.parse(calls[1]?.init?.body as string)).toEqual({ liked: true });
+    expect(calls.map((c) => `${c.init?.method ?? 'GET'} ${c.url}`)).toEqual([`GET ${BASE}/likes`, `GET ${BASE}/comments`, `PUT ${BASE}/like`, `GET ${BASE}/likes`]);
+    expect(JSON.parse(calls[2]?.init?.body as string)).toEqual({ liked: true });
   });
 
   it('keeps the display and shows an error when the toggle fails (US1-6、FR-022)', async () => {
