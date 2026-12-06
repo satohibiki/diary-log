@@ -1,9 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { canViewDiaries, viewableOwnerCondition } from '../../src/social/view-policy.ts';
+import { AppError } from '../../src/platform/errors.ts';
+import { blockedUserIds, canSeeProfile, canViewDiaries, resolveViewableDiary, viewableOwnerCondition } from '../../src/social/view-policy.ts';
 import { users } from '../../src/platform/db/schema.ts';
 import { buildTestContext } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
-import { block, createUser, follow, type TestUser } from '../helpers/users.ts';
+import { createDiary } from '../helpers/diaries.ts';
+import { block, createUser, follow, loginAs, type TestUser } from '../helpers/users.ts';
 
 const ctx = buildTestContext();
 const db = ctx.deps.db;
@@ -58,5 +60,105 @@ describe('canViewDiaries', () => {
   it('returns false for a missing owner', async () => {
     const viewer = await createUser(ctx, { handle: 'viewer' });
     expect(await canViewDiaries(db, viewer.id, '00000000-0000-4000-8000-000000000000')).toBe(false);
+  });
+});
+
+// 011 research.md §1: 反応のすべてのエンドポイントが最初に通す閲覧判定
+describe('resolveViewableDiary', () => {
+  const DATE = '2026-11-01';
+
+  async function setup() {
+    const owner = await createUser(ctx, { handle: 'owner', visibility: 'public' });
+    const viewer = await createUser(ctx, { handle: 'viewer' });
+    await createDiary(await loginAs(ctx, owner), DATE);
+    return { owner, viewer };
+  }
+  const resolve = (viewerId: string, handle: string, date: string) => resolveViewableDiary(ctx.deps, viewerId, handle, date);
+  const denied = async (promise: Promise<unknown>) => {
+    const error = await promise.then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(AppError);
+    expect((error as AppError).status).toBe(404);
+    expect((error as AppError).type).toBe('not-found');
+  };
+
+  it('returns the owner and the diary row for the owner, even when private', async () => {
+    const { owner } = await setup();
+    await ctx.deps.db.update(users).set({ visibility: 'private' });
+    const result = await resolve(owner.id, 'owner', DATE);
+    expect(result.owner.id).toBe(owner.id);
+    expect(result.row.diaryDate).toBe(DATE);
+  });
+
+  it('returns the owner and the diary row for an approved follower of a public owner', async () => {
+    const { owner, viewer } = await setup();
+    await follow(ctx, viewer, owner);
+    const result = await resolve(viewer.id, 'owner', DATE);
+    expect(result.owner.id).toBe(owner.id);
+    expect(result.row.userId).toBe(owner.id);
+  });
+
+  it('throws notFound for pending, unfollowed, private-owner and blocked (both directions) viewers', async () => {
+    const { owner, viewer } = await setup();
+    await denied(resolve(viewer.id, 'owner', DATE));
+    await follow(ctx, viewer, owner, 'pending');
+    await denied(resolve(viewer.id, 'owner', DATE));
+
+    const other = await createUser(ctx, { handle: 'other' });
+    await follow(ctx, other, owner);
+    await ctx.deps.db.update(users).set({ visibility: 'private' });
+    await denied(resolve(other.id, 'owner', DATE));
+    await ctx.deps.db.update(users).set({ visibility: 'public' });
+    await resolve(other.id, 'owner', DATE);
+
+    await block(ctx, owner, other);
+    await denied(resolve(other.id, 'owner', DATE));
+
+    const third = await createUser(ctx, { handle: 'third' });
+    await follow(ctx, third, owner);
+    await block(ctx, third, owner);
+    await denied(resolve(third.id, 'owner', DATE));
+  });
+
+  it('throws notFound for invalid handles and dates and for missing users and diaries', async () => {
+    const { owner } = await setup();
+    for (const [handle, date] of [
+      ['OWNER!', DATE],
+      ['owner', '2026-13-01'],
+      ['owner', 'not-a-date'],
+      ['nobody', DATE],
+      ['owner', '2026-11-02'],
+    ] as const) {
+      await denied(resolve(owner.id, handle, date));
+    }
+  });
+});
+
+describe('blockedUserIds', () => {
+  it('returns the ids of users blocked by, or blocking, the viewer', async () => {
+    const viewer = await createUser(ctx, { handle: 'viewer' });
+    const blockedByMe = await createUser(ctx, { handle: 'bymeee' });
+    const blockingMe = await createUser(ctx, { handle: 'atmeee' });
+    const unrelated = await createUser(ctx, { handle: 'unrel' });
+    await block(ctx, viewer, blockedByMe);
+    await block(ctx, blockingMe, viewer);
+    await block(ctx, unrelated, blockedByMe);
+    const ids = await blockedUserIds(db, viewer.id);
+    expect([...ids].sort()).toEqual([blockedByMe.id, blockingMe.id].sort());
+    expect((await blockedUserIds(db, unrelated.id)).size).toBe(1);
+  });
+
+  // 憲章 VII(監査 M4): 「どちらかの向きのブロック」の判定は1つで、canSeeProfile も同じ関数に従う
+  it('agrees with canSeeProfile for every pair', async () => {
+    const a = await createUser(ctx, { handle: 'aaaaa' });
+    const b = await createUser(ctx, { handle: 'bbbbb' });
+    const c = await createUser(ctx, { handle: 'ccccc' });
+    await block(ctx, a, b);
+    for (const [viewer, other] of [[a, b], [b, a], [a, c], [c, a], [b, c]] as const) {
+      const blocked = (await blockedUserIds(db, viewer.id)).has(other.id);
+      expect(await canSeeProfile(db, viewer.id, other.id)).toBe(!blocked);
+    }
   });
 });
