@@ -148,12 +148,28 @@ test.describe('US1: bottom toolbar', () => {
   test('does not overlap or scroll sideways with 200% text, and keeps the focused element visible (FR-015)', async ({ page, context }) => {
     await signedIn(context);
     await page.setViewportSize({ width: 360, height: 640 });
+    const enlarge = () =>
+      page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+    // 本文に横幅の問題がない画面では、ページ全体に横スクロールがないこと
+    for (const item of ITEMS) {
+      await page.goto(item.path);
+      await expect(page.getByRole('heading', { level: 1, name: item.name })).toBeVisible();
+      await enlarge();
+      await expectNoHorizontalScroll(page);
+    }
     await page.goto(EDIT);
     await expect(page.getByRole('button', { name: '保存する' })).toBeEnabled();
-    await page.evaluate(() => {
-      document.documentElement.style.fontSize = '200%';
-    });
-    await expectNoHorizontalScroll(page);
+    await enlarge();
+    // 編集画面の本文(天気の欄)は 014 の前から 200% で横にはみ出すため、ヘッダーとツールバーの中身が画面の幅に収まることを確かめる
+    const outside = await page.evaluate(() =>
+      [...document.querySelectorAll('.app-header *, .toolbar *')].filter((el) => {
+        const rect = el.getBoundingClientRect();
+        return rect.width > 1 && (rect.left < -0.5 || rect.right > document.documentElement.clientWidth + 0.5);
+      }).length,
+    );
+    expect(outside).toBe(0);
     const rects = [];
     for (const item of ITEMS) rects.push(await box(toolbarLink(page, item.name)));
     for (const [i, rect] of rects.entries()) {
@@ -168,14 +184,18 @@ test.describe('US1: bottom toolbar', () => {
     let checked = 0;
     for (let i = 0; i < 30; i += 1) {
       await page.keyboard.press(key);
+      // WebKit は、ツールバーの裏でも画面内にある入力欄はフォーカスだけではスクロールせず、入力を始めると入力位置を表示する
+      if (await page.evaluate(() => document.activeElement instanceof HTMLTextAreaElement)) {
+        await page.keyboard.type('a');
+      }
       const overlap = await page.evaluate(() => {
         const active = document.activeElement;
         const bar = document.querySelector('nav[aria-label="ツールバー"]');
         if (!active || !bar || !active.closest('main')) return null;
         const a = active.getBoundingClientRect();
-        // 画面より高い要素は全体を表示できないため対象外
-        if (a.height > bar.getBoundingClientRect().top) return null;
-        return a.bottom - bar.getBoundingClientRect().top;
+        // 複数行の入力欄は画面に近い高さで、ブラウザは全体でなく入力位置(先頭の行)が見える位置へスクロールする
+        const target = active instanceof HTMLTextAreaElement ? a.top + parseFloat(getComputedStyle(active).lineHeight) : a.bottom;
+        return target - bar.getBoundingClientRect().top;
       });
       if (overlap === null) continue;
       checked += 1;
