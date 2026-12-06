@@ -123,3 +123,21 @@ export const favoriteBodySchema = z.strictObject({ favorite: z.boolean() });
 
 /** POST /me/diaries(multipart)の任意の項目。省略は false、'true' / 'false' 以外は拒否する(010) */
 export const favoriteFormSchema = z.enum(['true', 'false']).optional();
+
+// 011: コメント・「いいね」。規則はこの1箇所に定義する(憲章 VII)
+export const COMMENT_MAX = 200;
+// 改行(\n)以外の制御文字を許可しない
+// eslint-disable-next-line no-control-regex -- 制御文字の検出が目的
+const COMMENT_CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/;
+/** コメントの本文: 空白だけは不可、200書記素まで、改行以外の制御文字なし。保存は入力のまま */
+export const commentBodySchema = z
+  .string()
+  .refine((v) => v.trim().length > 0, { message: 'empty' })
+  .refine((v) => graphemeLength(v) <= COMMENT_MAX, { message: 'too_long' })
+  .refine((v) => !COMMENT_CONTROL.test(v), { message: 'control_character' });
+
+/** POST …/comments の本文 */
+export const commentCreateSchema = z.strictObject({ body: commentBodySchema });
+
+/** PUT …/like の本文。boolean 以外(文字列 'true' を含む)は拒否する */
+export const likeBodySchema = z.strictObject({ liked: z.boolean() });

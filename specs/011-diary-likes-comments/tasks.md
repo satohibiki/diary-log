@@ -39,11 +39,11 @@ description: "フォロー中メンバーの公開日記への「いいね」・
 
 **⚠️ CRITICAL**: このフェーズが終わるまで、ユーザーストーリーの作業を始めない
 
-- [ ] T001 [P] 入力の規則のテストを `packages/shared/tests/schemas.test.ts` に追加し、失敗を確かめる(data-model.md §4、research.md §13)。
+- [x] T001 [P] 入力の規則のテストを `packages/shared/tests/schemas.test.ts` に追加し、失敗を確かめる(data-model.md §4、research.md §13)。
   - `commentBodySchema`: 1書記素、200書記素(絵文字・結合文字を含む)、改行を含む文字列は通る。空文字 → `empty`、空白・改行だけ → `empty`、201書記素 → `too_long`、`\u0000`・`\t`・`\u007F` を含む → `control_character`
   - `commentCreateSchema`: `{ body }` は通る。`{}`、`{ body: 1 }`、余分なキー → 失敗
   - `likeBodySchema`: `{ liked: true }`・`{ liked: false }` は通る。`{}`、`{ liked: 'true' }`、`{ liked: 1 }`、余分なキー → 失敗
-- [ ] T002 `packages/shared/src/schemas.ts` に `COMMENT_MAX`、`commentBodySchema`、`commentCreateSchema`、`likeBodySchema` を追加し、`packages/shared/src/api.ts` に `ReactionAuthor`、`Like`、`LikeList`、`LikeState`、`Comment`、`CommentPage` を追加して(data-model.md §4。`unread`・件数・日時・ハンドルを持たない)、`packages/shared/src/index.ts` から公開する。T001 を通す
+- [x] T002 `packages/shared/src/schemas.ts` に `COMMENT_MAX`、`commentBodySchema`、`commentCreateSchema`、`likeBodySchema` を追加し、`packages/shared/src/api.ts` に `ReactionAuthor`、`Like`、`LikeList`、`LikeState`、`Comment`、`CommentPage` を追加して(data-model.md §4。`unread`・件数・日時・ハンドルを持たない)、`packages/shared/src/index.ts` から公開する。T001 を通す
 - [ ] T003 スキーマとマイグレーションのテストを `apps/server/tests/integration/schema.test.ts` に追加し、失敗を確かめる(data-model.md §1、plan.md T8)。
   - `diary_likes`・`diary_comments` の列が data-model.md のとおり(名前・型・NOT NULL)で、**日時型(`timestamp`・`date`)の列が1つもない**。利用者 ID の列がない
   - `diary_likes (diary_id, author_tag)` の一意制約。`diary_id` の外部キーが `ON DELETE CASCADE`
