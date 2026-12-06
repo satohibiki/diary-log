@@ -1,12 +1,12 @@
 // 012: 一覧の「いいね」。閲覧者自身の状態だけを求め、他人の行は読まない(research.md §2・§3)
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { diaries, diaryLikes } from '../../src/platform/db/schema.ts';
 import { insertLike, likedDiaryIds } from '../../src/reactions/repository.ts';
 import { buildTestContext } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { createDiary } from '../helpers/diaries.ts';
-import { createUser, follow, loginAs } from '../helpers/users.ts';
+import { block, createUser, follow, loginAs } from '../helpers/users.ts';
 
 const ctx = buildTestContext({ now: () => new Date('2027-01-01T00:00:00Z') });
 beforeEach(resetDb);
@@ -69,5 +69,104 @@ describe('likedDiaryIds (T7)', () => {
       .set({ contentEnc: row.contentEnc, keyVersion: row.keyVersion })
       .where(eq(diaryLikes.id, doraRow.id));
     await expect(likedDiaryIds(ctx.deps, ids, dora.id)).rejects.toThrow();
+  });
+});
+
+// ---- T004: 一覧の応答 ----
+type Listed = { date: string; liked: boolean; canLike: boolean; author: { handle: string } } & Record<string, unknown>;
+type ListedPage = { items: Listed[]; nextCursor: string | null };
+
+const DATES = ['2026-12-01', '2026-12-02', '2026-12-03'] as const;
+const DIARY_KEYS = ['author', 'body', 'canLike', 'date', 'favorite', 'imageUrl', 'liked', 'style', 'weather'];
+const diaryPath = (date: string) => `/api/v1/users/alice/diaries/${date}`;
+
+async function listed(client: Awaited<ReturnType<typeof loginAs>>, path: string): Promise<ListedPage> {
+  const res = await client.get(path);
+  expect(res.status).toBe(200);
+  expect(res.headers.get('cache-control')).toBe('no-store');
+  return (await res.json()) as ListedPage;
+}
+const likedMap = (page: ListedPage) => Object.fromEntries(page.items.map((i) => [i.date, i.liked]));
+
+async function setupList() {
+  const base = await setup();
+  return { ...base, a: await loginAs(ctx, base.alice), b: await loginAs(ctx, base.bobby), d: await loginAs(ctx, base.dora) };
+}
+
+describe('list responses carry only the viewer’s like state (US1、FR-002、FR-004、SC-005)', () => {
+  it('has exactly the Diary keys plus liked and canLike on the feed and the user page', async () => {
+    const { b } = await setupList();
+    for (const path of ['/api/v1/feed', '/api/v1/users/alice/diaries']) {
+      const page = await listed(b, path);
+      expect(page.items).toHaveLength(3);
+      for (const item of page.items) expect(Object.keys(item).sort()).toEqual(DIARY_KEYS);
+    }
+  });
+
+  it('shows liked only for the viewer’s own likes, not for other followers’ (T1、US1-6)', async () => {
+    const { b, d } = await setupList();
+    expect((await b.put(`${diaryPath(DATES[0])}/like`, { liked: true })).status).toBe(200);
+    expect((await d.put(`${diaryPath(DATES[1])}/like`, { liked: true })).status).toBe(200);
+    const expected = { [DATES[0]]: true, [DATES[1]]: false, [DATES[2]]: false };
+    expect(likedMap(await listed(b, '/api/v1/feed'))).toEqual(expected);
+    expect(likedMap(await listed(b, '/api/v1/users/alice/diaries'))).toEqual(expected);
+    expect((await listed(b, '/api/v1/feed')).items.every((i) => i.canLike)).toBe(true);
+  });
+
+  it('reflects an unlike in the next list (US1-2、US1-7)', async () => {
+    const { b } = await setupList();
+    await b.put(`${diaryPath(DATES[0])}/like`, { liked: true });
+    await b.put(`${diaryPath(DATES[0])}/like`, { liked: false });
+    expect(Object.values(likedMap(await listed(b, '/api/v1/feed'))).every((v) => !v)).toBe(true);
+  });
+
+  it('gives the owner liked false and canLike false for every item on their own page (US1-8)', async () => {
+    const { a, b } = await setupList();
+    await b.put(`${diaryPath(DATES[0])}/like`, { liked: true });
+    const page = await listed(a, '/api/v1/users/alice/diaries');
+    expect(page.items).toHaveLength(3);
+    expect(page.items.every((i) => i.liked === false && i.canLike === false)).toBe(true);
+  });
+
+  it('keeps liked correct on every page when paging (FR-008)', async () => {
+    const { b } = await setupList();
+    await b.put(`${diaryPath(DATES[0])}/like`, { liked: true });
+    await b.put(`${diaryPath(DATES[2])}/like`, { liked: true });
+    const collected: Record<string, boolean> = {};
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const query: string = `?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+      const page = await listed(b, `/api/v1/feed${query}`);
+      Object.assign(collected, likedMap(page));
+      cursor = page.nextCursor;
+      pages += 1;
+    } while (cursor);
+    expect(pages).toBe(3);
+    expect(collected).toEqual({ [DATES[0]]: true, [DATES[1]]: false, [DATES[2]]: true });
+  });
+
+  it('shows neither items nor state for private, unapproved or blocked owners (US3-4、T3)', async () => {
+    const { alice, bobby, b } = await setupList();
+    await b.put(`${diaryPath(DATES[0])}/like`, { liked: true });
+    const erin = await createUser(ctx, { handle: 'erin' });
+    const e = await loginAs(ctx, erin);
+    await follow(ctx, erin, alice, 'pending');
+    expect((await e.get('/api/v1/users/alice/diaries')).status).toBe(404);
+    expect((await listed(e, '/api/v1/feed')).items).toHaveLength(0);
+    await ctx.deps.db.execute(sql`UPDATE users SET visibility = 'private' WHERE id = ${alice.id}`);
+    await block(ctx, alice, bobby);
+    expect((await b.get('/api/v1/users/alice/diaries')).status).toBe(404);
+    expect((await listed(b, '/api/v1/feed')).items).toHaveLength(0);
+  });
+
+  it('turns a list like into an unread mark for the owner that the user page does not clear (US1-5、FR-006)', async () => {
+    const { a, b } = await setupList();
+    await b.put(`${diaryPath(DATES[0])}/like`, { liked: true });
+    const unread = async () => ((await (await a.get('/api/v1/me/reactions/unread')).json()) as { items: { date: string }[] }).items.map((i) => i.date);
+    expect(await unread()).toEqual([DATES[0]]);
+    await listed(a, '/api/v1/users/alice/diaries');
+    await listed(a, '/api/v1/feed');
+    expect(await unread()).toEqual([DATES[0]]);
   });
 });
