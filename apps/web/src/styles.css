@@ -216,7 +216,16 @@ a {
 @media (pointer: coarse) {
   .app:has(:is(input:not([type='checkbox'], [type='radio'], [type='file'], [type='button'], [type='submit'], [type='reset'], [type='range'], [type='color']), textarea, [contenteditable]):focus)
     .toolbar {
-    display: none;
+    visibility: hidden;
+    transition: none;
+  }
+
+  /*
+   * 戻すのは少し遅らせる。入力欄から「保存する」などを押した瞬間に戻ると、ツールバーがそのタップを奪う。
+   * display ではなく visibility にするのは、場所を保って本文を動かさないため
+   */
+  .toolbar {
+    transition: visibility 0s linear 0.3s;
   }
 }
 
