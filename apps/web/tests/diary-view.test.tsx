@@ -288,4 +288,14 @@ describe('DiaryView friends diaries (013)', () => {
     expect(screen.queryByRole('link', { name: 'この日の日記を書く' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'みんなの日記' })).toBeNull();
   });
+
+  // US3-5、FR-005、脅威 T3: フォロワー(H)が本人(B)の画面を開いても、本人のフォロー先は出ず、要求も送らない
+  it('shows no section and sends no feed request on another user’s page', async () => {
+    const other: Diary = { ...diary, date: DAY, author: { handle: 'bobby', nickname: 'ぼび', hasAvatar: false } };
+    const calls = mockFetch({ [`/api/v1/users/bobby/diaries/${DAY}`]: { status: 200, body: other } });
+    renderDay('bobby');
+    expect(await screen.findByLabelText('文章')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'みんなの日記' })).toBeNull();
+    expect(calls.some((c) => c.url.includes('/feed'))).toBe(false);
+  });
 });
