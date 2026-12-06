@@ -29,7 +29,10 @@ async function box(locator: Locator) {
 }
 
 const viewport = (page: Page) => page.evaluate(() => ({ width: document.documentElement.clientWidth, height: window.innerHeight }));
-const scrollToEnd = (page: Page) => page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+const scrollToEnd = (page: Page) =>
+  page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+  });
 
 async function expectNoHorizontalScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -159,7 +162,9 @@ test.describe('US1: bottom toolbar', () => {
     }
     // 先頭から Tab で進み、本文の中の要素にフォーカスするたびに、ツールバーの裏にないことを確かめる
     const key = page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
     let checked = 0;
     for (let i = 0; i < 30; i += 1) {
       await page.keyboard.press(key);

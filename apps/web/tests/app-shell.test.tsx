@@ -141,7 +141,9 @@ describe('Layout menu: new reactions (011)', () => {
     mockFetch({ [UNREAD]: { status: 500, body: { type: 'server-error', title: 'x', status: 500 } } });
     renderLayout();
     const failed = await screen.findByRole('link', { name: '新しい反応(新しい反応を確認できませんでした)' });
-    expect(failed.querySelector('[aria-hidden="true"]')?.textContent).toBe('!');
+    const mark = failed.querySelector('.unread-failed');
+    expect(mark?.getAttribute('aria-hidden')).toBe('true');
+    expect(mark?.textContent).toBe('!');
   });
 
   it('checks again on every screen change', async () => {
