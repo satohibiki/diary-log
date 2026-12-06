@@ -4,7 +4,7 @@ import { seedDiary, seedFollow, seedStyledDiary, seedUser, signInAs } from './he
 import { uniqueHandle } from './helpers/auth.ts';
 
 const PUBLIC_PAGES = ['/login', '/signup', '/recover', '/privacy'];
-const PRIVATE_PAGES = ['/calendar', '/favorites', '/diaries/new', '/feed', '/connections', '/profile', '/settings/security'];
+const PRIVATE_PAGES = ['/calendar', '/favorites', '/reactions', '/diaries/new', '/feed', '/connections', '/profile', '/settings/security'];
 
 async function expectNoSeriousViolations(page: import('@playwright/test').Page) {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
@@ -204,4 +204,73 @@ test('the re-authentication dialog has no serious accessibility violations', asy
   await page.getByRole('button', { name: 'パスキーを追加' }).click();
   await expect(page.getByRole('dialog', { name: '本人確認' })).toBeVisible();
   await expectNoSeriousViolations(page);
+});
+
+// 011 SC-008・SC-009・FR-023: 「いいね」・コメントのある閲覧画面(本人・フォロワー)と新しい反応の画面は、
+// 重大な違反がなく、幅360pxでも横スクロールがない(長い文字列も折り返す)
+test('the diary views with reactions and the new reactions page have no serious violations or horizontal scroll at 360px', async ({ page, context, browser }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const owner = await seedUser(uniqueHandle('a11yo'), 'public');
+  const follower = await seedUser(uniqueHandle('a11yr'));
+  await seedFollow(follower, owner);
+  const date = '2026-10-08';
+  await seedStyledDiary(owner, date, { style: 'text', body: 'はんのうの ある にっき', weather: 'sunny' });
+  await signInAs(context, owner);
+
+  const other = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 360, height: 740 } });
+  try {
+    await signInAs(other, follower);
+    const followerPage = await other.newPage();
+    const headers = { origin: 'https://localhost:5173' };
+    const path = `/api/v1/users/${owner.handle}/diaries/${date}`;
+    expect((await followerPage.request.put(`${path}/like`, { data: { liked: true }, headers })).status()).toBe(200);
+    // 折り返しのない長い文字列も、画面からはみ出さない
+    const long = `https://example.invalid/${'a'.repeat(160)}`;
+    expect((await followerPage.request.post(`${path}/comments`, { data: { body: long }, headers })).status()).toBe(201);
+    expect((await page.request.post(`${path}/comments`, { data: { body: 'ありがとう\nまたきてね' }, headers })).status()).toBe(201);
+
+    // フォロワーの画面
+    await followerPage.goto(`/users/${owner.handle}/diaries/${date}`);
+    await followerPage.getByRole('list', { name: 'コメント一覧' }).waitFor();
+    await expectNoSeriousViolations(followerPage);
+    await expectNoHorizontalScroll(followerPage);
+
+    // 新しい反応の画面(日記を開くと既読になるため、先に確かめる)と、本人の画面
+    await page.goto('/reactions');
+    await page.getByText('はんのうの ある にっき').waitFor();
+    await expectNoSeriousViolations(page);
+    await expectNoHorizontalScroll(page);
+    await page.goto(`/users/${owner.handle}/diaries/${date}`);
+    await page.getByRole('list', { name: 'コメント一覧' }).waitFor();
+    await expectNoSeriousViolations(page);
+    await expectNoHorizontalScroll(page);
+  } finally {
+    await other.close();
+  }
+});
+
+test('the menu with the unread mark has no serious violations or horizontal scroll at 360px', async ({ page, context, browser }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const owner = await seedUser(uniqueHandle('a11yu'), 'public');
+  const follower = await seedUser(uniqueHandle('a11yq'));
+  await seedFollow(follower, owner);
+  const date = '2026-10-09';
+  await seedStyledDiary(owner, date, { style: 'line', body: 'しるしの にっき' });
+  await signInAs(context, owner);
+  const other = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    await signInAs(other, follower);
+    const followerPage = await other.newPage();
+    const res = await followerPage.request.put(`/api/v1/users/${owner.handle}/diaries/${date}/like`, {
+      data: { liked: true },
+      headers: { origin: 'https://localhost:5173' },
+    });
+    expect(res.status()).toBe(200);
+  } finally {
+    await other.close();
+  }
+  await page.goto('/calendar');
+  await page.getByRole('link', { name: /新しい反応\s*\(新しい反応があります\)/ }).waitFor();
+  await expectNoSeriousViolations(page);
+  await expectNoHorizontalScroll(page);
 });
