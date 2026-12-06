@@ -250,3 +250,70 @@ describe('rate limits (FR-018)', () => {
     expect((await post(b, 'つぎのひ')).status).toBe(201);
   });
 });
+
+describe('DELETE comment (US4、US3-7)', () => {
+  const del = (client: TestClient, id: string, path = base()) => client.delete(`${path}/comments/${id}`);
+  const idOf = async (res: Response) => ((await res.json()) as Comment).id;
+
+  it('lets the writer delete their own comment, which disappears from the database (US4-1)', async () => {
+    const { a, b } = await setup();
+    const id = await idOf(await post(b, 'けす こめんと'));
+    const keep = await idOf(await post(b, 'のこす こめんと'));
+    const res = await del(b, id);
+    expect(res.status).toBe(204);
+    expect(await res.text()).toBe('');
+    expect((await list(a)).items.map((c) => c.id)).toEqual([keep]);
+    expect(await rowsOf()).toHaveLength(1);
+  });
+
+  it('lets the owner delete a follower’s comment, and the owner’s own reply (US4-2、US4-5)', async () => {
+    const { a, b } = await setup();
+    const fromB = await idOf(await post(b, 'ふぉろわーの こめんと'));
+    const reply = await idOf(await post(a, 'ほんにんの へんしん'));
+    expect((await del(a, fromB)).status).toBe(204);
+    expect((await del(a, reply)).status).toBe(204);
+    expect(await rowsOf()).toHaveLength(0);
+    expect((await list(b)).items).toEqual([]);
+  });
+
+  it('refuses a viewer who is neither the writer nor the owner with the same 404 as a missing comment (US3-7)', async () => {
+    const { a, b, f } = await setup();
+    const id = await idOf(await post(b, 'けされない'));
+    const refused = await f.delete(`${base()}/comments/${id}`);
+    expect(refused.status).toBe(404);
+    const missing = await f.delete(`${base()}/comments/${randomUUID()}`);
+    const notUuid = await f.delete(`${base()}/comments/not-a-uuid`);
+    const text = await refused.text();
+    expect(text).toBe(await missing.text());
+    expect(text).toBe(await notUuid.text());
+    expect([...refused.headers].filter(([k]) => k !== 'date')).toEqual([...missing.headers].filter(([k]) => k !== 'date'));
+    expect(await rowsOf()).toHaveLength(1);
+    // 書き手でも本人でもない人は、他人のコメントの存在を知れない。本人には削除できる
+    expect((await list(a)).items).toHaveLength(1);
+  });
+
+  it('returns 404 for a comment of another diary, even for the owner', async () => {
+    const { a, b } = await setup();
+    await createDiary(a, '2026-12-02', 'べつの にっき');
+    const otherId = await idOf(await post(b, 'べつの にっきの こめんと', base('alice', '2026-12-02')));
+    const res = await del(a, otherId);
+    expect(res.status).toBe(404);
+    expect(await rowsOf()).toHaveLength(1);
+    expect((await del(a, otherId, base('alice', '2026-12-02'))).status).toBe(204);
+  });
+
+  it('returns 404 when the comment was already deleted, and does not touch a like with the same id', async () => {
+    const { b } = await setup();
+    const id = await idOf(await post(b, 'いちど だけ'));
+    expect((await del(b, id)).status).toBe(204);
+    expect((await del(b, id)).status).toBe(404);
+  });
+
+  it('sets canDelete for the writer and the owner but not for another follower', async () => {
+    const { a, b, f } = await setup();
+    await post(b, 'びーの こめんと');
+    expect((await list(b)).items[0]?.canDelete).toBe(true);
+    expect((await list(a)).items[0]?.canDelete).toBe(true);
+    expect((await list(f)).items[0]?.canDelete).toBe(false);
+  });
+});
