@@ -57,7 +57,7 @@ describe('likedDiaryIds (T7)', () => {
     if (!row) throw new Error('行がありません');
     // 別の日記の値に書き換える
     const [other] = await ctx.deps.db.insert(diaryLikes).values({ id: crypto.randomUUID(), diaryId: ids[1], authorTag: row.authorTag, contentEnc: row.contentEnc, keyVersion: row.keyVersion }).returning();
-    await expect(likedDiaryIds(ctx.deps, [ids[1]], bobby.id)).rejects.toThrow('保存されている反応の内容が不正です');
+    await expect(likedDiaryIds(ctx.deps, [ids[0], ids[1]], bobby.id)).rejects.toThrow('保存されている反応の内容が不正です');
     await ctx.deps.db.delete(diaryLikes).where(eq(diaryLikes.id, other?.id ?? ''));
     // 封印された利用者 ID を差し替える(別の利用者の行の暗号文を、閲覧者の仮名の行へ)
     await insertLike(ctx.deps, ids[2], dora.id);

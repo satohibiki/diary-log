@@ -38,9 +38,9 @@ description: "一覧での「いいね」と閲覧画面へのコメント導線
 
 **Purpose**: 応答の型と、閲覧者自身の「いいね」の有無を求める関数を用意する。
 
-- [ ] T001 `packages/shared/src/api.ts` に `ListedDiary`(`Diary & { liked: boolean; canLike: boolean }`)と `ListedDiaryPage` を追加する(data-model.md の型と JSDoc のとおり)。型の追加だけで動作を変えないため TDD の対象外(憲章 V)
-- [ ] T002 `apps/server/tests/integration/list-likes.test.ts` を新規作成し、`likedDiaryIds(deps, diaryIds, viewerId, db)` のテストを書く(失敗を確認してコミット): (a) 閲覧者が「いいね」した日記の ID だけを返す、(b) 他の利用者だけが「いいね」した日記は含まない、(c) 空の配列では問い合わせずに空の集合を返す、(d) 閲覧者の行の `author_tag` を別の日記の値に書き換える・`content_enc` の利用者 ID を差し替えると失敗する(`invalidStored`。research.md §2、脅威 T7)
-- [ ] T003 `apps/server/src/reactions/repository.ts` に `likedDiaryIds` を実装する: 各日記の `authorTag(deps, diaryId, viewerId)` を求め、`diary_id IN (…) AND author_tag IN (…)` で問い合わせ、一致した行を `readLike` で復号し、`userId === viewerId` を確かめる(不一致は `invalidStored()`)。T002 を通す
+- [x] T001 `packages/shared/src/api.ts` に `ListedDiary`(`Diary & { liked: boolean; canLike: boolean }`)と `ListedDiaryPage` を追加する(data-model.md の型と JSDoc のとおり)。型の追加だけで動作を変えないため TDD の対象外(憲章 V)
+- [x] T002 `apps/server/tests/integration/list-likes.test.ts` を新規作成し、`likedDiaryIds(deps, diaryIds, viewerId, db)` のテストを書く(失敗を確認してコミット): (a) 閲覧者が「いいね」した日記の ID だけを返す、(b) 他の利用者だけが「いいね」した日記は含まない、(c) 空の配列では問い合わせずに空の集合を返す、(d) 閲覧者の行の `author_tag` を別の日記の値に書き換える・`content_enc` の利用者 ID を差し替えると失敗する(`invalidStored`。research.md §2、脅威 T7)
+- [x] T003 `apps/server/src/reactions/repository.ts` に `likedDiaryIds` を実装する: 各日記の `authorTag(deps, diaryId, viewerId)` を求め、`diary_id IN (…) AND author_tag IN (…)` で問い合わせ、一致した行を `readLike` で復号し、`userId === viewerId` を確かめる(不一致は `invalidStored()`)。T002 を通す
 
 **Checkpoint**: 閲覧者自身の状態だけを、他人の行を読まずに求められる。
 
