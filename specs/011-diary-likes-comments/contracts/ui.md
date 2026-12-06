@@ -8,7 +8,7 @@
 - `ReactionsPanel` は `GET …/likes` と `GET …/comments` を読み込む。
   - 読み込み中: 「読み込んでいます」
   - どちらかが失敗: 既存の `ErrorMessage` で「反応を読み込めませんでした」と示し、「まだありません」は表示しない(US5-3)。「再読み込み」ボタンを置く。
-- 本人(`diary.author.handle === me.handle`)の場合、両方の読み込みに成功した後に `POST /me/diaries/:date/reactions/read` を1回送り、成功したら共通メニューの印を確認し直す(`UnreadProvider` の `refresh`)。既読化の失敗は画面の表示を変えず、`ErrorMessage` で「新しい反応の印を更新できませんでした」と示す(憲章 VIII)。
+- 本人(`diary.author.handle === me.handle`)の場合、両方の読み込みに成功した後に、**画面に表示した反応の ID**(「いいね」の一覧とコメントの一覧。「もっと見る」で増えた分を含む)のうち、まだ送っていないものを `POST /me/diaries/:date/reactions/read` の本文 `{ ids }` で送り(表示した反応がなければ送らない)、成功したら共通メニューの印を確認し直す(`UnreadProvider` の `refresh`)。表示していない反応は既読にならない(監査 M1)。既読化の失敗は画面の表示を変えず、`ErrorMessage` で「新しい反応の印を更新できませんでした」と示す(憲章 VIII)。
 
 ### いいね `LikeButton`(本人以外のみ)
 

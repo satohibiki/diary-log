@@ -12,6 +12,9 @@ import {
   type ReactionAuthor,
 } from '@diary/shared';
 import type { ApiApp, AppDeps } from '../app.ts';
+import { querySchema } from '../diaries/cursor.ts';
+import { pageOwnDiaries } from '../diaries/own-list.ts';
+import { findDiary } from '../diaries/repository.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { aad } from '../platform/crypto.ts';
 import type { Db } from '../platform/db/client.ts';
@@ -20,6 +23,8 @@ import type { UserRow } from '../profile/account.ts';
 import {
   deleteComment,
   deleteLike,
+  diariesWithUnread,
+  markRead,
   findComment,
   findReactionWriter,
   insertComment,
@@ -31,7 +36,9 @@ import {
   type StoredComment,
 } from './repository.ts';
 import { errors } from '../platform/errors.ts';
-import { uuidSchema } from '../platform/validation.ts';
+import { parse, uuidSchema } from '../platform/validation.ts';
+import { diaryDateSchema } from '@diary/shared';
+import { findUserById } from '../profile/account.ts';
 import { blockedUserIds, resolveViewableDiary } from '../social/view-policy.ts';
 
 /** 回数制限の値(research.md §10)。拒否された要求も数える */
@@ -47,6 +54,10 @@ const commentQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
   cursor: z.string().max(200).optional(),
 });
+
+/** 既読にする反応の ID。1回に送れる数に上限を置く */
+const READ_IDS_MAX = 1000;
+const readBodySchema = z.strictObject({ ids: z.array(z.uuid()).max(READ_IDS_MAX) });
 
 /** カーソルはコメントの ID を base64url にしたもの(seq を外に出さない)。形式が不正なら undefined */
 const encodeCursor = (commentId: string) => Buffer.from(commentId).toString('base64url');
@@ -233,5 +244,29 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
     if (!writer?.avatarEnc) throw errors.notFound();
     const image = deps.cipher.decrypt(writer.avatarEnc, writer.keyVersion, aad('user.avatar', writer.id));
     return c.body(new Uint8Array(image), 200, { 'content-type': 'image/webp' });
+  });
+
+  // ---- 本人専用(:handle を受け取らない。セッションの本人の日記だけを対象にする。FR-014、FR-014d) ----
+
+  /** 未読の「いいね」・コメントがある、本人の日記の一覧。件数を返さない。共通メニューの印は limit=1 で呼ぶ(research.md §7) */
+  api.get('/me/reactions/unread', full, async (c) => {
+    const query = parse(querySchema, c.req.query());
+    const owner = await findUserById(deps, c.get('session').userId);
+    return c.json(await pageOwnDiaries(deps, owner, query, (rows) => diariesWithUnread(deps, rows.map((row) => row.id))));
+  });
+
+  /**
+   * 画面に表示した反応(ID)を既読にする。表示していない反応は既読にしない(読み込み後に付いた反応が
+   * 表示されないまま既読になるのを防ぐ。監査 M1)。判定の順序: 本文の検証(422)→ 日付の検証(404)→ 本人の日記(404)
+   */
+  api.post('/me/diaries/:date/reactions/read', full, async (c) => {
+    const body = readBodySchema.safeParse(await c.req.json().catch(() => undefined));
+    if (!body.success) throw errors.validation([{ field: 'ids', code: 'invalid' }]);
+    const date = diaryDateSchema.safeParse(c.req.param('date'));
+    if (!date.success) throw errors.notFound();
+    const row = await findDiary(deps, c.get('session').userId, date.data);
+    if (!row) throw errors.notFound();
+    await markRead(deps, row.id, body.data.ids);
+    return c.body(null, 204);
   });
 }

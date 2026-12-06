@@ -22,6 +22,8 @@ description: "フォロー中メンバーの公開日記への「いいね」・
 - `apps/web/tests/diary-view.test.tsx`・`apps/web/tests/diary-editor.test.tsx`(T024・T025): 画面を描画するルーターを `MemoryRouter` から `createMemoryRouter`(データルーター)に変えた(`apps/web/tests/helpers.ts` の `renderRoutes`)。入力中の移動の確認(監査 M2。`useBlocker`)がデータルーターでだけ働くため、アプリ本体(`apps/web/src/app.tsx`)を `BrowserRouter` から `createBrowserRouter` に変えたことに合わせた。期待値は変えていない。
 - `apps/web/tests/reactions-panel.test.tsx`(T025): 反応の欄が「いいね」とコメントの両方を読み込むようになったため、コメントの一覧の応答を加え、通信の順序の期待値に `GET …/comments` を加えた(「いいね」の主題の期待値は変えていない)。
 
+**設計の変更の記録(監査 M1、US6)**: 既読化は「その日記の未読をすべて既読にする」から「画面に表示した反応の ID だけを既読にする」に変えた(`POST …/reactions/read` の本文 `{ ids }`)。理由と検討した案は research.md §6、契約は contracts/api.md に記録した。T037・T039 のテストはこの契約で書いた。
+
 ## Format: `[ID] [P?] [Story] Description`
 
 - **[P]**: 並行して進められる(別のファイルで、未完了のタスクに依存しない)
@@ -211,7 +213,7 @@ description: "フォロー中メンバーの公開日記への「いいね」・
 
 ### Tests for User Story 6 ⚠️
 
-- [ ] T037 [US6] 未読の結合テストを新しいファイル `apps/server/tests/integration/reactions-unread.test.ts` に書き、失敗を確かめる(contracts/api.md の `/me/reactions/unread`・`read`、research.md §6・§7、plan.md T8〜T11、SC-010、SC-011)。
+- [x] T037 [US6] 未読の結合テストを新しいファイル `apps/server/tests/integration/reactions-unread.test.ts` に書き、失敗を確かめる(contracts/api.md の `/me/reactions/unread`・`read`、research.md §6・§7、plan.md T8〜T11、SC-010、SC-011)。
   - B が A の日記 X・Y に反応 → A の `GET /me/reactions/unread` が Y・X(日付の新しい順)の `DiaryPage`。`limit=1` で1件と `nextCursor`(US6-1、US6-2)
   - A の `POST /me/diaries/<X>/reactions/read` → 204。一覧から X が消える。Y も既読にすると空(US6-3)
   - A の返信だけの日記は一覧に出ない(US6-4)
@@ -221,7 +223,7 @@ description: "フォロー中メンバーの公開日記への「いいね」・
   - `GET /me/reactions/unread` と `POST …/read` は `:handle` を受け取らず、B のセッションでは A の日記を対象にできない(B の日付で 404)。存在しない日付・不正な日付 → 404(既存の本人の日記の 404 と同じ)
   - 未読がない → `items: []`(US6-8)
   - 既読化と同時に新しいコメントが付いた場合、新しいコメントは未読のまま残る(読んだ行だけを更新)
-- [ ] T038 [US6] `GET /me/reactions/unread` と `POST /me/diaries/:date/reactions/read` を `apps/server/src/reactions/routes.ts` と `repository.ts` に実装する(既存の `querySchema`・`encodeCursor`・`decodeCursor`・`DiaryPage` を使う)。T037 を通す
+- [x] T038 [US6] `GET /me/reactions/unread` と `POST /me/diaries/:date/reactions/read` を `apps/server/src/reactions/routes.ts` と `repository.ts` に実装する(既存の `querySchema`・`encodeCursor`・`decodeCursor`・`DiaryPage` を使う)。T037 を通す
 - [ ] T039 [P] [US6] 画面の単体テストを新しいファイル `apps/web/tests/new-reactions-page.test.tsx` に書き、`apps/web/tests/app-shell.test.tsx`・`reactions-panel.test.tsx` に追加して、失敗を確かめる(contracts/ui.md の共通メニュー・`NewReactionsPage`)。
   - 共通メニューに「新しい反応」(常に)。未読ありで印と読み上げの文字「(新しい反応があります)」、件数の数字がない。未読なしで印なし。確認の失敗で「(新しい反応を確認できませんでした)」(US6-1)
   - 新しい反応の画面: 一覧と「この日記を開く」、空で「新しい「いいね」やコメントはありません」、失敗で空の文言を出さずエラー(US6-2、US6-7、US6-8)

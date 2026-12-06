@@ -162,3 +162,40 @@ export async function findComment(
 export async function deleteComment(deps: Pick<AppDeps, 'db'>, commentId: string, db: Executor = deps.db): Promise<void> {
   await db.delete(diaryComments).where(eq(diaryComments.id, commentId));
 }
+
+/** 本人の日記のうち、未読の「いいね」・コメントを1件以上持つ日記の ID(本人専用。件数は求めない) */
+export async function diariesWithUnread(deps: Deps, diaryIds: readonly string[]): Promise<Set<string>> {
+  if (diaryIds.length === 0) return new Set();
+  const result = new Set<string>();
+  for (const row of await deps.db.select().from(diaryLikes).where(inArray(diaryLikes.diaryId, [...diaryIds]))) {
+    if (!result.has(row.diaryId) && readLike(deps, row).unread) result.add(row.diaryId);
+  }
+  for (const row of await deps.db.select().from(diaryComments).where(inArray(diaryComments.diaryId, [...diaryIds]))) {
+    if (!result.has(row.diaryId) && readComment(deps, row).unread) result.add(row.diaryId);
+  }
+  return result;
+}
+
+/**
+ * 指定した反応(ID)を既読にする。未読の行だけを、未読の印を 0 にして封印し直す。日時・回数は記録しない(FR-014c)。
+ * 指定されなかった反応(読み込み後に付いたもの、まだ表示していないもの)は未読のまま残る(SC-010)。
+ * その日記のものでない ID は無視する
+ */
+export async function markRead(deps: Deps, diaryId: string, ids: readonly string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await deps.db.transaction(async (tx) => {
+    const likeRows = await tx.select().from(diaryLikes).where(and(eq(diaryLikes.diaryId, diaryId), inArray(diaryLikes.id, [...ids])));
+    for (const row of likeRows) {
+      const stored = readLike(deps, row);
+      if (!stored.unread) continue;
+      await tx.update(diaryLikes).set(seal(deps, 'diary.like', diaryId, row.id, { userId: stored.userId, unread: 0 })).where(eq(diaryLikes.id, row.id));
+    }
+    const commentRows = await tx.select().from(diaryComments).where(and(eq(diaryComments.diaryId, diaryId), inArray(diaryComments.id, [...ids])));
+    for (const row of commentRows) {
+      const stored = readComment(deps, row);
+      if (!stored.unread) continue;
+      const content = { authorId: stored.authorId, body: stored.body, unread: 0 };
+      await tx.update(diaryComments).set(seal(deps, 'diary.comment', diaryId, row.id, content)).where(eq(diaryComments.id, row.id));
+    }
+  });
+}
