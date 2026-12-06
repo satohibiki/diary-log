@@ -21,6 +21,11 @@ description: "カレンダーから「みんなの日記」を見る の実装�
 - `apps/web/tests/diary-view.test.tsx`(T006): 本人の画面で `/feed?date=` の要求が加わるため、本人の画面のケースの模擬の `fetch` にその応答を加える。期待値は変えない。
 - 上記以外で変更が必要になった場合は、ここに理由を追記する。
 
+**Spec Auditor の指摘への対応(実装時の記録)**:
+- Medium-1(T004・T005、脅威 T5): Hono の `c.req.query()` は同じキーが複数あっても1つの値しか返さないため、`GET /feed` で `c.req.queries('date')` の件数が2以上のときは 422(`field: 'date'`)にする。`date[]` は別のキーであり、`strictObject` にせず「未知のクエリとして無視する」既存の動作を保つ(絞り込みなしの一覧が 200 で返る)。contracts/api.md の「不正な値(…配列)」のうち、`date[]` だけは 422 にならない。T004 のテストをこの期待値にした。
+- Medium-2(T020): 文言は「誰が書いたかを示さない」と言い切らない(T020 に反映)。
+- Low-1(T011): カレンダーの応答の `Cache-Control: no-store` も確かめる。Low-3(T021): 360px の横スクロールは日付の画面も対象にする。
+
 **回帰のテストについて**: US3(T009・T010)と US4(T018)のテストは、Foundational・US1・US2 の設計(`feedOwnerCondition` の共有、`:handle` を受け取らない API、`DiaryList` の既存のエラー表示)により、書いた時点で通る見込みである。範囲と失敗の見せ方を固定する回帰のテストとして置く(実装タスクを伴わない)。通らなかった場合は、失敗を確かめたうえで修正のタスクを追加する。
 
 ## Format: `[ID] [P?] [Story] Description`
@@ -66,7 +71,7 @@ description: "カレンダーから「みんなの日記」を見る の実装�
   - 未ログイン → 401(FR-003、US3-6)
   - `date` を指定しない `GET /api/v1/feed` の結果が変わらない
   - 応答に `Cache-Control: no-store` が付く
-- [ ] T005 [US1] `apps/server/src/social/feed.ts` に `feedQuerySchema`(`querySchema.extend({ date: diaryDateSchema.optional() })`)を加え、`GET /feed` で `date` があるときは `eq(diaries.diaryDate, date)` を条件に加える(contracts/api.md、research.md §3)。`/users/:handle/diaries` は変えない。T004 を通す
+- [x] T005 [US1] `apps/server/src/social/feed.ts` に `feedQuerySchema`(`querySchema.extend({ date: diaryDateSchema.optional() })`)を加え、`GET /feed` で `date` があるときは `eq(diaries.diaryDate, date)` を条件に加える(contracts/api.md、research.md §3)。`/users/:handle/diaries` は変えない。T004 を通す
 
 ### 画面(テスト → 実装)
 
