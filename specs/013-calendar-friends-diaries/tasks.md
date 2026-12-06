@@ -116,7 +116,7 @@ description: "カレンダーから「みんなの日記」を見る の実装�
 
 ### サーバー(テスト → 実装)
 
-- [ ] T011 [US2] `apps/server/tests/integration/calendar-following.test.ts` を新規作成する(失敗を確認してコミット):
+- [x] T011 [US2] `apps/server/tests/integration/calendar-following.test.ts` を新規作成する(失敗を確認してコミット):
   - `GET /api/v1/me/diaries?month=M` の `followingDates` が、承認済みでフォローしている公開中の A・C の、その月の日付だけを、重複なく古い順で返す。A と C が同じ日に書いても1回だけ(FR-007、US2-9、脅威 T2)
   - 月の初日・末日を含み、前月・翌月の日付を含まない
   - B 本人だけが書いた日を含まない。B と A の両方が書いた日を含む(US2-1、US2-3)
