@@ -140,7 +140,7 @@ description: "カレンダーから「みんなの日記」を見る の実装�
   - 前後の月へ移ると、その月の応答で同じ規則で示される(US2-7)
   - 凡例(「自分の日記がある日」「みんなの日記だけがある日」「みんなの日記もある」「お気に入り」)がある
 - [x] T016 [US2] `apps/web/src/features/calendar/CalendarPage.tsx` で `followingDates` を集合として持ち、`DayCell` を `dayState` の結果の描画に置き換え、凡例 `calendar-legend` を加える(contracts/ui.md)。T015 を通す
-- [ ] T017 [US2] `apps/web/src/styles.css` に `--cal-own`・`--cal-following`・`--cal-on-mark`(ライト・ダーク)、`.has-diary`・`.following-only`・`.day__following`・`.calendar-legend`・`.friends-diaries` の見た目を加える(research.md §5、contracts/ui.md)。見た目のみの調整のため TDD の対象外(憲章 V)。360px での横スクロールとコントラストは T021 の E2E で確かめる
+- [x] T017 [US2] `apps/web/src/styles.css` に `--cal-own`・`--cal-following`・`--cal-on-mark`(ライト・ダーク)、`.has-diary`・`.following-only`・`.day__following`・`.calendar-legend`・`.friends-diaries` の見た目を加える(research.md §5、contracts/ui.md)。見た目のみの調整のため TDD の対象外(憲章 V)。360px での横スクロールとコントラストは T021 の E2E で確かめる
 
 **Checkpoint**: カレンダーで4種類の日を区別でき、日付を選ぶと日付の画面(または記入画面)が開く。
 

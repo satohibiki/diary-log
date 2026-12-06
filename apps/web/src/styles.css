@@ -8,6 +8,10 @@
   --paper: #fffdf7;
   --grid: #e6d9c0;
   --error: #b00020;
+  /* 013: カレンダーの色。数字の色(--cal-on-mark)との対比は 6.1:1 以上(WCAG 2.1 AA) */
+  --cal-own: #f28c28;
+  --cal-following: #ffd166;
+  --cal-on-mark: #2b2620;
   font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
   line-height: 1.6;
 }
@@ -22,6 +26,9 @@
     --paper: #26221c;
     --grid: #3d3529;
     --error: #ff8a80;
+    --cal-own: #f0903c;
+    --cal-following: #f5c451;
+    --cal-on-mark: #1d1a16;
   }
 }
 
@@ -453,9 +460,75 @@ label.weather-option {
 }
 
 .calendar-grid .has-diary {
-  background: var(--accent);
-  color: #fff;
+  background: var(--cal-own);
+  color: var(--cal-on-mark);
   font-weight: 700;
+}
+
+/* みんなの日記だけがある日: 黄色に近いオレンジ + 点線の枠。枠の分だけ余白を減らし、セルの大きさを変えない(色だけで区別しない) */
+.calendar-grid .following-only {
+  padding: calc(0.5rem - 2px) 0;
+  border: 2px dashed currentcolor;
+  background: var(--cal-following);
+  color: var(--cal-on-mark);
+}
+
+.calendar-grid a.has-diary:hover,
+.calendar-grid a.following-only:hover {
+  background: var(--cal-own);
+  filter: brightness(0.92);
+}
+
+.calendar-grid a.following-only:hover {
+  background: var(--cal-following);
+}
+
+.calendar-grid .has-following {
+  position: relative;
+}
+
+/* みんなの日記がある印は下中央に小さく置く。星(右上)と重ならず、セルの幅を広げない */
+.calendar-grid .day__following {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.calendar-legend .legend-sample {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  vertical-align: -0.125rem;
+  border-radius: 0.25rem;
+}
+
+.calendar-legend .has-diary {
+  background: var(--cal-own);
+}
+
+.calendar-legend .following-only {
+  border: 2px dashed var(--fg);
+  background: var(--cal-following);
+}
+
+/* 日付の画面の「みんなの日記」 */
+.friends-diaries {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
 }
 
 .calendar-grid .favorite {
