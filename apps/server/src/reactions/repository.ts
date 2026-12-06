@@ -1,11 +1,13 @@
 // 「いいね」・コメントの保存と読み込み。書き手・本文・未読の印は1つの暗号文に封印する(data-model.md §2)
 import { randomUUID } from 'node:crypto';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { commentBodySchema } from '@diary/shared';
 import type { AppDeps } from '../app.ts';
 import { aad } from '../platform/crypto.ts';
 import type { Db } from '../platform/db/client.ts';
-import { diaryComments, diaryLikes } from '../platform/db/schema.ts';
+import { diaryComments, diaryLikes, users } from '../platform/db/schema.ts';
+import type { UserRow } from '../profile/account.ts';
 
 type Deps = Pick<AppDeps, 'db' | 'cipher' | 'secrets'>;
 /** トランザクション内の DB(Db と同じ select・insert・delete を持つ) */
@@ -88,4 +90,30 @@ export async function insertComment(deps: Deps, diaryId: string, userId: string,
     .returning();
   if (!row) throw new Error('コメントを保存できませんでした');
   return row;
+}
+
+/** 日記の「いいね」を付けた順(seq の昇順)に、復号して返す */
+export async function listLikes(deps: Deps, diaryId: string, db: Executor = deps.db): Promise<{ row: LikeRow; stored: StoredLike }[]> {
+  const rows = await db.select().from(diaryLikes).where(eq(diaryLikes.diaryId, diaryId)).orderBy(asc(diaryLikes.seq));
+  return rows.map((row) => ({ row, stored: readLike(deps, row) }));
+}
+
+/** 「いいね」を外す。仮名で探すため、書き手の ID を復号して比べる必要がない。なければ何もしない(冪等) */
+export async function deleteLike(deps: Deps, diaryId: string, userId: string, db: Executor = deps.db): Promise<void> {
+  await db.delete(diaryLikes).where(and(eq(diaryLikes.diaryId, diaryId), eq(diaryLikes.authorTag, authorTag(deps, diaryId, userId))));
+}
+
+/** 反応の書き手の利用者(ニックネーム・アバターの有無を読む)。存在しない利用者は含まれない */
+export async function usersByIds(deps: Pick<AppDeps, 'db'>, ids: readonly string[], db: Executor = deps.db): Promise<Map<string, UserRow>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db.select().from(users).where(inArray(users.id, [...new Set(ids)]));
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
+/** その日記の「いいね」またはコメントを ID で探す(アバターの配信用。両方のテーブルから探す) */
+export async function findReactionWriter(deps: Deps, diaryId: string, reactionId: string): Promise<string | undefined> {
+  const [like] = await deps.db.select().from(diaryLikes).where(and(eq(diaryLikes.diaryId, diaryId), eq(diaryLikes.id, reactionId)));
+  if (like) return readLike(deps, like).userId;
+  const [comment] = await deps.db.select().from(diaryComments).where(and(eq(diaryComments.diaryId, diaryId), eq(diaryComments.id, reactionId)));
+  return comment ? readComment(deps, comment).authorId : undefined;
 }

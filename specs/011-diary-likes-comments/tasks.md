@@ -97,7 +97,7 @@ description: "フォロー中メンバーの公開日記への「いいね」・
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T015 [US1] 「いいね」の結合テストを新しいファイル `apps/server/tests/integration/likes.test.ts` に書き、失敗を確かめる(contracts/api.md の `likes`・`like`、plan.md T6)。
+- [x] T015 [US1] 「いいね」の結合テストを新しいファイル `apps/server/tests/integration/likes.test.ts` に書き、失敗を確かめる(contracts/api.md の `likes`・`like`、plan.md T6)。
   - B が `PUT …/like` `{ liked: true }` → 200 `{ liked: true }`。B の `GET …/likes` で `liked: true`、`canLike: true`、自分の項目が `isMe: true`(US1-1)。`{ liked: false }` → 消える(US1-2)
   - A の `GET …/likes` に B の項目があり、`author` が `{ nickname, avatarUrl, isMe: false }` だけで、B のハンドル・メールアドレスの文字列が応答にない(US1-3、FR-020、plan.md T15)
   - 別のセッション(別の端末)の B でも `liked: true`(US1-4)
@@ -108,9 +108,9 @@ description: "フォロー中メンバーの公開日記への「いいね」・
   - 日記の編集・スタイルの変更の後も「いいね」が残る(FR-009)
   - 回数制限: 31 回目の `PUT …/like` が 429(FR-018)。`apps/server/tests/integration/rate-limit.test.ts` にも追加
   - 本文の検証: `{}`、`{ liked: 'true' }` → 422 `liked` / `invalid`
-- [ ] T016 [US1] `apps/server/src/reactions/routes.ts` と `repository.ts` に `GET …/likes`・`PUT …/like` を実装する(`INSERT … ON CONFLICT DO NOTHING`、外すときは削除、`seq` の昇順、書き手の `ReactionAuthor` は `users` から作りハンドルを含めない、取得は1つのトランザクション)。T015 を通す
-- [ ] T017 [P] [US1] アバターの結合テストを `apps/server/tests/integration/likes.test.ts` に追加し、失敗を確かめる(contracts/api.md の `avatar`、research.md §9)。B にアバターがあるとき `avatarUrl` が `/api/v1/users/<A>/diaries/<日付>/reactions/<id>/avatar` で、F が取得すると B の画像(`image/webp`)。アバターがない B は `avatarUrl: null` で、URL は 404。他の日記の反応 ID・存在しない ID・UUID でない ID → 404
-- [ ] T018 [US1] `GET …/reactions/:reactionId/avatar` を実装する(`diary_likes`・`diary_comments` の両方から探す)。T017 を通す
+- [x] T016 [US1] `apps/server/src/reactions/routes.ts` と `repository.ts` に `GET …/likes`・`PUT …/like` を実装する(`INSERT … ON CONFLICT DO NOTHING`、外すときは削除、`seq` の昇順、書き手の `ReactionAuthor` は `users` から作りハンドルを含めない、取得は1つのトランザクション)。T015 を通す
+- [x] T017 [P] [US1] アバターの結合テストを `apps/server/tests/integration/likes.test.ts` に追加し、失敗を確かめる(contracts/api.md の `avatar`、research.md §9)。B にアバターがあるとき `avatarUrl` が `/api/v1/users/<A>/diaries/<日付>/reactions/<id>/avatar` で、F が取得すると B の画像(`image/webp`)。アバターがない B は `avatarUrl: null` で、URL は 404。他の日記の反応 ID・存在しない ID・UUID でない ID → 404
+- [x] T018 [US1] `GET …/reactions/:reactionId/avatar` を実装する(`diary_likes`・`diary_comments` の両方から探す)。T017 を通す
 - [ ] T019 [P] [US1] 画面の単体テストを新しいファイル `apps/web/tests/like-button.test.tsx` と `apps/web/tests/reactions-panel.test.tsx` に書き、失敗を確かめる(contracts/ui.md の `LikeButton`、「いいね」の一覧)。
   - `canLike` のとき `aria-pressed` のボタン(名前「いいね」)。押すと `PUT …/like` に `{ liked: true }` を送り、送信中は無効、成功の後に `aria-pressed="true"` と一覧の読み込み直し(US1-1、US1-2)
   - 失敗(500、通信の切断、429)では表示が変わらずエラーが出る(US1-6、FR-022)
