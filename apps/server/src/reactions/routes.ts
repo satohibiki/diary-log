@@ -1,22 +1,34 @@
 // 「いいね」・コメントのエンドポイント。すべて最初に閲覧判定(resolveViewableDiary)を通す(FR-004)。
 // 判定の順序: 認証 → 回数制限 → 入力の検証 → 閲覧判定 → 反応の存在と権限 → 本人の「いいね」(409)→ 処理。
 // 入力の検証と回数制限は日記の有無・関係に依存しないため、閲覧判定より前に置いても存在は分からない(research.md §2)
+import { z } from 'zod';
 import {
   commentCreateSchema,
   likeBodySchema,
+  type Comment,
+  type CommentPage,
   type LikeList,
   type LikeState,
   type ReactionAuthor,
 } from '@diary/shared';
 import type { ApiApp, AppDeps } from '../app.ts';
-import { querySchema } from '../diaries/cursor.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { aad } from '../platform/crypto.ts';
 import { isForeignKeyViolation } from '../platform/db/errors.ts';
 import type { UserRow } from '../profile/account.ts';
-import { deleteLike, findReactionWriter, insertLike, listLikes, usersByIds } from './repository.ts';
+import {
+  deleteLike,
+  findReactionWriter,
+  insertComment,
+  insertLike,
+  listComments,
+  listLikes,
+  usersByIds,
+  type CommentRow,
+  type StoredComment,
+} from './repository.ts';
 import { AppError, errors } from '../platform/errors.ts';
-import { parse, uuidSchema } from '../platform/validation.ts';
+import { uuidSchema } from '../platform/validation.ts';
 import { resolveViewableDiary } from '../social/view-policy.ts';
 
 /** 回数制限の値(research.md §10)。拒否された要求も数える */
@@ -26,6 +38,19 @@ const COMMENT_DAILY_LIMIT = { name: 'comment-post-daily', limit: 100, windowSeco
 
 /** 投稿の本文の検証。理由の code だけを返し、入力の値を含めない */
 const COMMENT_CODES = new Set(['empty', 'too_long', 'control_character']);
+
+/** コメントの一覧のクエリ。不正な値は項目名だけを返し、値を含めない */
+const commentQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  cursor: z.string().max(200).optional(),
+});
+
+/** カーソルはコメントの ID を base64url にしたもの(seq を外に出さない)。形式が不正なら undefined */
+const encodeCursor = (commentId: string) => Buffer.from(commentId).toString('base64url');
+function decodeCursor(raw: string): string | undefined {
+  const id = uuidSchema.safeParse(Buffer.from(raw, 'base64url').toString('utf8'));
+  return id.success && encodeCursor(id.data) === raw ? id.data : undefined;
+}
 
 export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
   const full = requireAuth('full');
@@ -101,10 +126,51 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
     return c.json({ liked: body.data.liked } satisfies LikeState);
   });
 
+  const commentOf = (
+    owner: UserRow,
+    date: string,
+    viewerId: string,
+    row: CommentRow,
+    stored: StoredComment,
+    writer: UserRow,
+  ): Comment => ({
+    id: row.id,
+    body: stored.body,
+    author: authorOf(owner, date, row.id, writer, viewerId),
+    canDelete: stored.authorId === viewerId || owner.id === viewerId,
+  });
+
   api.get(`${base}/comments`, full, async (c) => {
-    parse(querySchema, c.req.query());
-    await viewable(c);
-    throw notImplemented();
+    const { userId } = c.get('session');
+    const query = commentQuerySchema.safeParse(c.req.query());
+    if (!query.success) {
+      throw errors.validation(query.error.issues.map((issue) => ({ field: issue.path.join('.') || 'limit', code: 'invalid' })));
+    }
+    const cursor = query.data.cursor === undefined ? undefined : decodeCursor(query.data.cursor);
+    if (query.data.cursor !== undefined && cursor === undefined) throw errors.validation([{ field: 'cursor', code: 'invalid' }]);
+    const { owner, row } = await viewable(c);
+    const { limit } = query.data;
+    const found = await deps.db.transaction(
+      async (tx) => {
+        const rows = await listComments(deps, row.id, cursor, limit, tx);
+        if (rows === undefined) return undefined;
+        const writers = await usersByIds(deps, rows.map((r) => r.stored.authorId), tx);
+        return { rows, writers };
+      },
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+    // カーソルが、この日記のコメントを指していない
+    if (found === undefined) throw errors.validation([{ field: 'cursor', code: 'invalid' }]);
+    const page = found.rows.slice(0, limit);
+    const last = page.at(-1);
+    const result: CommentPage = {
+      items: page.flatMap(({ row: comment, stored }) => {
+        const writer = found.writers.get(stored.authorId);
+        return writer ? [commentOf(owner, row.diaryDate, userId, comment, stored, writer)] : [];
+      }),
+      nextCursor: found.rows.length > limit && last ? encodeCursor(last.row.id) : null,
+    };
+    return c.json(result);
   });
 
   api.post(`${base}/comments`, full, async (c) => {
@@ -120,8 +186,12 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
         })),
       );
     }
-    await viewable(c);
-    throw notImplemented();
+    const { owner, row } = await viewable(c);
+    // 本人の返信は既読、他人のコメントは本人にとって未読(FR-014)
+    const created = await guardDeleted(() => insertComment(deps, row.id, userId, body.data.body, owner.id !== userId));
+    const writer = (await usersByIds(deps, [userId])).get(userId);
+    if (!writer) throw errors.unauthorized();
+    return c.json(commentOf(owner, row.diaryDate, userId, created, { authorId: userId, body: body.data.body, unread: owner.id !== userId }, writer), 201);
   });
 
   api.delete(`${base}/comments/:commentId`, full, async (c) => {

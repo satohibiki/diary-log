@@ -1,6 +1,6 @@
 // 「いいね」・コメントの保存と読み込み。書き手・本文・未読の印は1つの暗号文に封印する(data-model.md §2)
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { commentBodySchema } from '@diary/shared';
 import type { AppDeps } from '../app.ts';
@@ -116,4 +116,33 @@ export async function findReactionWriter(deps: Deps, diaryId: string, reactionId
   if (like) return readLike(deps, like).userId;
   const [comment] = await deps.db.select().from(diaryComments).where(and(eq(diaryComments.diaryId, diaryId), eq(diaryComments.id, reactionId)));
   return comment ? readComment(deps, comment).authorId : undefined;
+}
+
+/**
+ * 日記のコメントを投稿順(seq の昇順)に、after(前のページの最後のコメントの ID)より後から limit + 1 件まで読んで復号する。
+ * limit + 1 件目は次のページがあることを知るためだけに読む。after がその日記のコメントでなければ undefined を返す
+ */
+export async function listComments(
+  deps: Deps,
+  diaryId: string,
+  after: string | undefined,
+  limit: number,
+  db: Executor = deps.db,
+): Promise<{ row: CommentRow; stored: StoredComment }[] | undefined> {
+  let afterSeq: number | undefined;
+  if (after !== undefined) {
+    const [cursorRow] = await db
+      .select({ seq: diaryComments.seq })
+      .from(diaryComments)
+      .where(and(eq(diaryComments.diaryId, diaryId), eq(diaryComments.id, after)));
+    if (!cursorRow) return undefined;
+    afterSeq = cursorRow.seq;
+  }
+  const rows = await db
+    .select()
+    .from(diaryComments)
+    .where(and(eq(diaryComments.diaryId, diaryId), afterSeq === undefined ? undefined : gt(diaryComments.seq, afterSeq)))
+    .orderBy(asc(diaryComments.seq))
+    .limit(limit + 1);
+  return rows.map((row) => ({ row, stored: readComment(deps, row) }));
 }

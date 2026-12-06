@@ -4,6 +4,7 @@ import { buildTestContext, lastOtp } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { createDiary, diaryForm } from '../helpers/diaries.ts';
 import { loginWithPassword, registerUser, stepUpWithPassword } from '../helpers/flows.ts';
+import { createUser, follow, loginAs } from '../helpers/users.ts';
 
 const ctx = buildTestContext({ now: () => new Date('2027-01-01T00:00:00Z') });
 beforeEach(async () => {
@@ -152,6 +153,29 @@ describe('log safety', () => {
     const everything = [...ctx.logs, ...ctx.outbox.map((m) => `${m.subject}\n${m.text}`)].join('\n');
     expect(ctx.logs.length).toBeGreaterThan(3);
     for (const secret of [password, 'log-wrong-passphrase-2026']) expect(everything).not.toContain(secret);
+  });
+
+  // 011 FR-021: コメントの投稿(成功・検証エラー・回数制限)で、本文・ハンドル・日付をログに出さない
+  it('never writes the comment text, the handles or the diary date to logs when posting comments', async () => {
+    const owner = await createUser(ctx, { handle: 'ownerlog', visibility: 'public' });
+    const writer = await createUser(ctx, { handle: 'writerlog' });
+    await follow(ctx, writer, owner);
+    await createDiary(await loginAs(ctx, owner), '2026-12-11', 'こめんと される にっき');
+    const w = await loginAs(ctx, writer);
+    ctx.logs.length = 0;
+    const path = '/api/v1/users/ownerlog/diaries/2026-12-11/comments';
+    expect((await w.post(path, { body: 'ひみつの こめんと' })).status).toBe(201);
+    expect((await w.post(path, { body: '' })).status).toBe(422);
+    expect((await w.post(path, { body: `ちょうか ひみつ${'あ'.repeat(200)}` })).status).toBe(422);
+    for (let i = 0; i < 10; i += 1) await w.post(path, { body: 'くりかえし' });
+    expect((await w.post(path, { body: 'ひみつの こめんと' })).status).toBe(429);
+    expect((await w.get(path)).status).toBe(200);
+    expect((await w.get('/api/v1/users/nobody/diaries/2026-12-11/comments')).status).toBe(404);
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(10);
+    for (const secret of ['ひみつの こめんと', 'ちょうか ひみつ', 'くりかえし', 'ownerlog', 'writerlog', 'nobody', '2026-12-11', writer.id, owner.id]) {
+      expect(logs).not.toContain(secret);
+    }
   });
 
   // 011 FR-021: 要求のログの path は一致したルートのパターンで、対象の日記(ハンドルと日付)が残らない

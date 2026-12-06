@@ -132,7 +132,7 @@ description: "フォロー中メンバーの公開日記への「いいね」・
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T022 [US2] コメントの結合テストを新しいファイル `apps/server/tests/integration/comments.test.ts` に書き、失敗を確かめる(contracts/api.md の `comments`)。
+- [x] T022 [US2] コメントの結合テストを新しいファイル `apps/server/tests/integration/comments.test.ts` に書き、失敗を確かめる(contracts/api.md の `comments`)。
   - B が `POST …/comments` `{ body }` → 201 `Comment`(`isMe: true`、`canDelete: true`)。A の `GET …/comments` に投稿順で出る(US2-1、US2-2)
   - 空・空白だけ → 422 `body` / `empty`、201書記素 → `too_long`、制御文字 → `control_character`(US2-3、US2-4)
   - `<script>alert(1)</script>` がそのまま文字列として保存・返却される(US2-5。表示側は T024)
@@ -141,7 +141,7 @@ description: "フォロー中メンバーの公開日記への「いいね」・
   - ページ分け: 25件で `limit=20` → 20件と `nextCursor`、続きで5件と `null`。カーソルが不正 → 422、他の日記のコメントの ID を指すカーソル → 422。応答に `seq`・日時がない(FR-017)
   - 回数制限: 11 回目の投稿が 429(1分)。日の上限 100 は時刻を進めて確かめる(FR-018)。`rate-limit.test.ts` にも追加
   - `log-safety.test.ts`: 投稿(成功・422・429)で、ログに本文・ハンドル・日付が出ない(FR-021)
-- [ ] T023 [US2] `GET …/comments`・`POST …/comments` を `apps/server/src/reactions/routes.ts` と `repository.ts` に実装する(他人は `unread: 1`、本人は `unread: 0`、カーソルはコメントの `id`、取得は1つのトランザクション)。T022 を通す
+- [x] T023 [US2] `GET …/comments`・`POST …/comments` を `apps/server/src/reactions/routes.ts` と `repository.ts` に実装する(他人は `unread: 1`、本人は `unread: 0`、カーソルはコメントの `id`、取得は1つのトランザクション)。T022 を通す
 - [ ] T024 [P] [US2] 画面の単体テストを新しいファイル `apps/web/tests/comment-section.test.tsx` に書き、失敗を確かめる(contracts/ui.md の `CommentSection`)。
   - 一覧が投稿順で、ニックネーム・アバター・本文。日時がない。`<script>` を含む本文が文字として表示され、`script` 要素ができない(US2-5)
   - 入力で「あと N 文字」(書記素)。201文字で投稿せず理由を示す。空・空白で「コメントを入力してください」(US2-3、US2-4)

@@ -6,7 +6,7 @@ import { insertComment, readComment } from '../../src/reactions/repository.ts';
 import { buildTestContext, type TestClient } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { createDiary } from '../helpers/diaries.ts';
-import { createUser, follow, loginAs, type TestUser } from '../helpers/users.ts';
+import { createUser, follow, loginAs } from '../helpers/users.ts';
 
 let clock = new Date('2027-01-01T00:00:00Z');
 const ctx = buildTestContext({ now: () => clock });
@@ -96,7 +96,7 @@ describe('POST comments and GET comments (US2)', () => {
     ];
     for (const [body, code] of cases) {
       const res = await b.post(`${base()}/comments`, body === undefined ? {} : { body });
-      expect(res.status, String(code)).toBe(422);
+      expect(res.status, code).toBe(422);
       expect(await res.json()).toEqual({ type: 'validation', title: '入力内容を確認してください', status: 422, errors: [{ field: 'body', code }] });
     }
     const extra = await b.post(`${base()}/comments`, { body: 'a', extra: 1 });
@@ -106,7 +106,7 @@ describe('POST comments and GET comments (US2)', () => {
 
   it('does not put the submitted text into an error response', async () => {
     const { b } = await setup();
-    const res = await post(b, `${'ひみつ'.repeat(70)}`);
+    const res = await post(b, 'ひみつ'.repeat(70));
     expect(res.status).toBe(422);
     expect(await res.text()).not.toContain('ひみつ');
   });
