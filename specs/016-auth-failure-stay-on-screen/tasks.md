@@ -145,7 +145,7 @@ description: "本人確認の誤入力で /login に移されないようにす�
 
 ### Tests for User Story 4
 
-- [ ] T018 [US4] `apps/web/tests/security-settings.test.tsx` にパスキーのテストを追加する(失敗を確認してコミット):
+- [x] T018 [US4] `apps/web/tests/security-settings.test.tsx` にパスキーのテストを追加する(失敗を確認してコミット):
   - `hasPassword: false` の利用者がパスキーを追加: `POST /auth/step-up/verify` が 401 `authentication-failed` → spy が呼ばれない、「パスキーで本人確認できませんでした。もう一度お試しください」が出る、`me/passkeys/options` が送られない。再度「パスキーを追加」で verify が 204 なら追加に進める(US4-1)
   - `hasPassword: false` の利用者がパスワードを設定: 同じく verify の失敗で同じ文言が出て、新しいパスワードと確認の入力が残り、`PUT /me/password` が送られない(FR-005 (b))
   - パスキーの追加: `POST /me/passkeys/finish` が 401 `authentication-failed` → spy が呼ばれない、「パスキーを追加できませんでした。もう一度お試しください」が出る、「新しいパスキーの名前」の入力が残る(US4-2)

@@ -483,3 +483,96 @@ describe('SecuritySettings: a wrong current password (016 US3)', () => {
     expect(lostSession).not.toHaveBeenCalled();
   });
 });
+
+// 監査の指摘への対応で、パスキーの追加とパスワードの設定に加えて、メールアドレスの変更も確かめる(FR-005 (b))
+describe('SecuritySettings: a failed passkey check or registration (016 US4)', () => {
+  const CHECK_FAILED = 'パスキーで本人確認できませんでした。もう一度お試しください';
+  const NEXT = 'a brand new passphrase 2026';
+
+  beforeEach(() => {
+    setUnauthorizedHandler(lostSession);
+  });
+  afterEach(() => {
+    setUnauthorizedHandler(() => undefined);
+  });
+
+  it('stays on the screen after a failed passkey check, and adds the passkey on a retry (US4-1)', async () => {
+    let attempts = 0;
+    const calls = mockFetch({
+      '/api/v1/me/passkeys': { status: 200, body: [] },
+      'POST /api/v1/auth/step-up/options': options,
+      'POST /api/v1/auth/step-up/verify': () => (++attempts === 1 ? wrongCredentials : { status: 204 }),
+      'POST /api/v1/me/passkeys/options': options,
+      'POST /api/v1/me/passkeys/finish': { status: 201, body: {} },
+    });
+    renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'パスキーを追加' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(CHECK_FAILED);
+    expect(sent(calls)).not.toContain('POST /api/v1/me/passkeys/options');
+
+    await userEvent.click(screen.getByRole('button', { name: 'パスキーを追加' }));
+    expect(await screen.findByText(/パスキーを追加しました/)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(lostSession).not.toHaveBeenCalled();
+  });
+
+  it('keeps the new password without setting it when the passkey check fails (FR-005 (b))', async () => {
+    const calls = mockFetch({
+      '/api/v1/me/passkeys': { status: 200, body: passkeys },
+      'POST /api/v1/auth/step-up/options': options,
+      'POST /api/v1/auth/step-up/verify': wrongCredentials,
+    });
+    renderPage();
+    await userEvent.type(screen.getByLabelText('新しいパスワード'), NEXT);
+    await userEvent.type(screen.getByLabelText('新しいパスワード(確認)'), NEXT);
+    await userEvent.click(screen.getByRole('button', { name: 'パスワードを設定' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(CHECK_FAILED);
+    expect(valueOf(screen.getByLabelText('新しいパスワード'))).toBe(NEXT);
+    expect(valueOf(screen.getByLabelText('新しいパスワード(確認)'))).toBe(NEXT);
+    expect(sent(calls)).not.toContain('PUT /api/v1/me/password');
+    expect(lostSession).not.toHaveBeenCalled();
+  });
+
+  it('keeps the new address without sending the mail when the passkey check fails (FR-005 (b))', async () => {
+    const calls = mockFetch({
+      '/api/v1/me/passkeys': { status: 200, body: passkeys },
+      'POST /api/v1/auth/step-up/options': options,
+      'POST /api/v1/auth/step-up/verify': wrongCredentials,
+    });
+    renderPage();
+    await userEvent.type(screen.getByLabelText('新しいメールアドレス'), 'new@example.com');
+    await userEvent.click(screen.getByRole('button', { name: '確認メールを送る' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(CHECK_FAILED);
+    expect(valueOf(screen.getByLabelText('新しいメールアドレス'))).toBe('new@example.com');
+    expect(sent(calls)).not.toContain('POST /api/v1/me/email-change/start');
+    expect(lostSession).not.toHaveBeenCalled();
+  });
+
+  it('keeps the passkey name when the registration is rejected (US4-2)', async () => {
+    mockFetch({
+      '/api/v1/me/passkeys': { status: 200, body: [] },
+      'POST /api/v1/auth/step-up/options': options,
+      'POST /api/v1/auth/step-up/verify': { status: 204 },
+      'POST /api/v1/me/passkeys/options': options,
+      'POST /api/v1/me/passkeys/finish': wrongCredentials,
+    });
+    renderPage();
+    await userEvent.type(screen.getByLabelText('新しいパスキーの名前'), 'タブレット');
+    await userEvent.click(screen.getByRole('button', { name: 'パスキーを追加' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('パスキーを追加できませんでした。もう一度お試しください');
+    expect(valueOf(screen.getByLabelText('新しいパスキーの名前'))).toBe('タブレット');
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(lostSession).not.toHaveBeenCalled();
+  });
+
+  it('keeps the existing message when the device operation is cancelled', async () => {
+    webauthn.startAuthentication.mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'NotAllowedError' }));
+    mockFetch({
+      '/api/v1/me/passkeys': { status: 200, body: [] },
+      'POST /api/v1/auth/step-up/options': options,
+    });
+    renderPage();
+    await userEvent.click(screen.getByRole('button', { name: 'パスキーを追加' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('パスキーの操作がキャンセルされた');
+  });
+});
