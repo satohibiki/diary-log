@@ -55,7 +55,7 @@ description: "ID またはメールアドレスとパスワードでのログイ
   - 既に値のある行は書き換えない。2回目の実行は何も変えない(件数 0 を返す)
   - 復号できない行(`email_enc` を別の行のものに差し替える)があると例外を投げる(握りつぶさない。憲章 VIII)
   - ログには件数だけが出て、アドレス、ID、利用者の ID が出ない(憲章 III)
-- [ ] T010 `apps/server/src/profile/email-lookup.ts` に `backfillEmailLookup(deps)`(`email_lookup IS NULL` の行を読み、`decryptEmail` で復号して `emailLookupOf` で計算し、行ごとに `WHERE id = $1 AND email_lookup IS NULL` で書く。件数を返す)を実装し、`apps/server/src/server.ts` で `serve` の前に `await` で呼び、件数だけを `logger.info` で出す。失敗したら起動を止める。T009 を通す
+- [x] T010 `apps/server/src/profile/email-lookup.ts` に `backfillEmailLookup(deps)`(`email_lookup IS NULL` の行を読み、`decryptEmail` で復号して `emailLookupOf` で計算し、行ごとに `WHERE id = $1 AND email_lookup IS NULL` で書く。件数を返す)を実装し、`apps/server/src/server.ts` で `serve` の前に `await` で呼び、件数だけを `logger.info` で出す。失敗したら起動を止める。T009 を通す
 
 **Checkpoint**: すべてのアカウント(既存を含む)が、確認済みのメールアドレスの `email_lookup` を持つ。テスト用の利用者も同じ。
 

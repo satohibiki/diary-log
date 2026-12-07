@@ -13,11 +13,13 @@ import { createLogger } from './platform/logger.ts';
 import { createMailer } from './platform/mail.ts';
 import { createRateLimiter } from './platform/rate-limit.ts';
 import { createSecrets } from './platform/secrets.ts';
+import { backfillEmailLookup } from './profile/email-lookup.ts';
 
 const config = loadConfig(process.env);
 const logger = createLogger();
 const pool = new pg.Pool({ connectionString: config.databaseUrl });
 const db = createDb(pool);
+const cipher = createCipherBox(config.encryptionKeys, config.activeKeyVersion);
 const secrets = createSecrets(config.hmacSecret);
 const now = () => new Date();
 // リバースプロキシの背後で動かす場合のみ、X-Forwarded-For の先頭を利用者の IP とみなす
@@ -26,7 +28,7 @@ const trustProxy = process.env.TRUST_PROXY === 'true';
 const app = createApp({
   config,
   db,
-  cipher: createCipherBox(config.encryptionKeys, config.activeKeyVersion),
+  cipher,
   secrets,
   mailer: createMailer(nodemailer.createTransport(config.smtpUrl), config.mailFrom),
   logger,
@@ -38,6 +40,15 @@ const app = createApp({
   },
   staticRoot: fileURLToPath(new URL('../../web/dist', import.meta.url)),
 });
+
+// 015: 受け付けを始める前に、照合の値がないアカウントを補完する。失敗したら起動しない。
+// 例外の本文には問い合わせの値が含まれうるため、そのまま出力せず、名前とコードだけを記録して終了する
+try {
+  logger.info('email-lookup-backfilled', { count: await backfillEmailLookup({ db, cipher, secrets }) });
+} catch (error) {
+  logger.errorFrom('email-lookup-backfill-failed', error);
+  process.exit(1);
+}
 
 startCleanup({ db, logger, now });
 serve({ fetch: app.fetch, port: config.port }, (info) => {
