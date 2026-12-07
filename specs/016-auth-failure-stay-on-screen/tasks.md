@@ -52,7 +52,7 @@ description: "本人確認の誤入力で /login に移されないようにす�
 - [x] T006 [P] `e2e/auth.spec.ts` に E2E を追加する(失敗を確認してコミット。SC-001、SC-002): `signUp` したアカウントで `/settings/security` を開き、(1) メールアドレスの変更の本人確認で誤ったパスワード → URL が `/settings/security` のまま、ダイアログに `role="alert"` が出る → 正しいパスワードで OTP の入力へ進む、(2) 誤った OTP(8桁)→ URL が変わらず alert が出る、入力した OTP が残る → `fetchOtp` で受け取った正しい OTP で「メールアドレスを変更しました」、(3) パスワードの変更で誤った現在のパスワード → URL が変わらず alert が出る → 正しい現在のパスワードで変更できる。文言の厳密な一致は画面のテストに任せ、ここでは URL・alert・完了を確かめる
 - [x] T007 `apps/web/src/lib/api-client.ts` の `api()` と `apiBlob()` で、`res.status === 401 && problem.type !== AUTHENTICATION_FAILED_TYPE` のときだけ `onUnauthorized()` を呼ぶ(`@diary/shared` から定数を import)。`setUnauthorizedHandler` のコメントを「ログイン切れの 401」に直す。T004、T005、T006 を通す(research §2、ADR-0017)
 - [x] T008 [P] `apps/web/tests/credential-error.test.ts` を新規作成し、`explainCredentialError(error, message)` の単体テストを書く(失敗を確認してコミット。contracts §4): `ApiError(401, { type: 'authentication-failed' })` → `UserFacingError(message)`。`ApiError(401, { type: 'unauthorized' })`、`ApiError(429, …)`、`ApiError(0, network)`、`ApiError(422, …)`、`Error` はそのまま同じオブジェクトを返す
-- [ ] T009 `apps/web/src/lib/credential-error.ts` を新規作成し、`explainCredentialError` を実装する(`password-errors.ts` の `explainPasswordError` と同じ形)。T008 を通す
+- [x] T009 `apps/web/src/lib/credential-error.ts` を新規作成し、`explainCredentialError` を実装する(`password-errors.ts` の `explainPasswordError` と同じ形)。T008 を通す
 
 **Checkpoint**: どの画面でも、誤入力で `/login` に移らなくなる(MVP)。ログイン切れでは従来どおり移る。
 
