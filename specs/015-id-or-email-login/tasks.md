@@ -74,7 +74,7 @@ description: "ID またはメールアドレスとパスワードでのログイ
   - ` Taro@Example.com ` → `{ kind: 'email', value: 'taro@example.com' }`(US1-2)
   - `a@`、`@`、`taro@@example.com`、255文字以上のアドレス、`ab`(短すぎる ID)、予約された ID、空文字、空白だけ → `{ kind: 'invalid' }`(Edge Cases)
   - `@` を含む入力は ID として扱わない
-- [ ] T012 [US1] `apps/server/tests/integration/email-login.test.ts` を新規作成し、メールアドレスでのログインのテストを書く(T006 の `createUser` と、既存の `registerUser`、`loginWithPassword` を使う。失敗を確認してコミット):
+- [x] T012 [US1] `apps/server/tests/integration/email-login.test.ts` を新規作成し、メールアドレスでのログインのテストを書く(T006 の `createUser` と、既存の `registerUser`、`loginWithPassword` を使う。失敗を確認してコミット):
   - 確認済みの端末で、登録したアドレスと正しいパスワード → 204、ID でログインしたときと同じ利用者のセッション(US1-1)
   - 大文字を変えたアドレス、前後に空白を付けたアドレス → ログインできる(US1-2)
   - 初めての端末 → 202 `{ next: 'verify-device' }`、OTP は**登録済みの表記の**アドレスへ送られ(Mailer の outbox の宛先)、OTP の確認まで `full` にならない(US1-3、FR-007、research §6)
