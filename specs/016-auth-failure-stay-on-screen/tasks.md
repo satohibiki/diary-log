@@ -95,7 +95,7 @@ description: "本人確認の誤入力で /login に移されないようにす�
 
 ### Implementation for User Story 2
 
-- [ ] T014 [US2] `apps/web/src/features/auth/SecuritySettings.tsx` の `EmailChange` の `verify` で、`api('/me/email-change/verify', …)` の例外を `explainCredentialError(error, 'ワンタイムパスワードが正しくないか、有効期限が切れています')` にして投げ直す。T013 を通す
+- [x] T014 [US2] `apps/web/src/features/auth/SecuritySettings.tsx` の `EmailChange` の `verify` で、`api('/me/email-change/verify', …)` の例外を `explainCredentialError(error, 'ワンタイムパスワードが正しくないか、有効期限が切れています')` にして投げ直す。T013 を通す
 
 **Checkpoint**: US2 の受け付け例 1〜3 がテストで確かめられる。
 

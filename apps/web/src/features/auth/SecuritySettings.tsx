@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Me, Passkey, WebAuthnOptions } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api } from '../../lib/api-client.ts';
+import { explainCredentialError } from '../../lib/credential-error.ts';
 import { createPasskey, type CreationJSON } from '../../lib/passkey.ts';
 import { useAction } from '../../lib/use-action.ts';
 import { useMeState } from '../../components/RequireAuth.tsx';
@@ -108,7 +109,11 @@ function EmailChange() {
     setSent(true);
   });
   const verify = useAction(async () => {
-    await api('/me/email-change/verify', { method: 'POST', json: { code } });
+    try {
+      await api('/me/email-change/verify', { method: 'POST', json: { code } });
+    } catch (error) {
+      throw explainCredentialError(error, 'ワンタイムパスワードが正しくないか、有効期限が切れています');
+    }
     setDone(true);
   });
 
