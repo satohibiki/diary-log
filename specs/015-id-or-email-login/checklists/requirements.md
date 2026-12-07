@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,4 +31,4 @@
 
 ## Notes
 
-- [NEEDS CLARIFICATION] が1点残っている(FR-011、User Story 1 受け付け例8: 同じメールアドレスを複数のアカウントが使う場合の扱い)。Issue で人間に質問中。回答後に spec を更新し、この項目を完了にする。
+- FR-011(同じメールアドレスを複数のアカウントが使う場合)は、Issue での人間の回答(案 A)で確定した(2026-12-07)。すべての項目を満たしている。
