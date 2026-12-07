@@ -28,3 +28,22 @@
 2回目はオフラインにする直前に始まり、オフラインにした後に失敗している。
 
 research §2 の判断と一致する。
+
+## T002: 修正前の決定的な再現(FR-004、SC-003、research §2-2)
+
+コミットしない一時的なテスト `e2e/tmp-017-repro.spec.ts` を使った(実行後に削除し、`git status` に残っていないことを確かめた)。
+
+- 手順と `world` の作り方は、修正前の US1-6 と同じ
+- 違いは route だけ: `goto` の前に、フォロワーのページで `**/api/v1/users/*/diaries/*/likes` の GET を保留し、
+  `setOffline(true)` の直後に解決する Promise を待ってから `route.abort('internetdisconnected')` する
+
+`npx playwright test e2e/tmp-017-repro.spec.ts --repeat-each=5`(2プロジェクトずつ2回に分けて実行)
+
+| プロジェクト | 失敗 | 「反応を読み込めませんでした」 | 「いいね」のボタン | 完了していない操作 |
+|---|---|---|---|---|
+| chromium | 5/5 | あり | なし | `click()` |
+| firefox | 5/5 | あり | なし | `click()` |
+| webkit | 5/5 | あり | なし | `click()` |
+| mobile-360 | 5/5 | あり | なし | `click()` |
+
+**20 回すべてが同じ形で失敗した。** 原因は spec の「原因の切り分け」と一致するので、修正に進む。
