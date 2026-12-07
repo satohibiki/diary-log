@@ -178,10 +178,13 @@ describe('login with a password', () => {
     expect(await res.json()).toEqual(await wrong.json());
   });
 
-  it('limits attempts per IP and ID', async () => {
+  // 015 FR-006(ADR-0016): 制限の単位を「IP と ID の組」から「IP」に変えたため書き換えた(「limits attempts per IP and ID」)。
+  // ID とメールアドレスの使い分けで回数を増やせないようにするためで、別の ID でも制限する分、期待は厳しくなる
+  it('limits attempts per IP, whichever ID is tried', async () => {
     await registered();
     for (let i = 0; i < 5; i += 1) await loginWithPassword(ctx, 'alice', 'wrong horse battery staple', { ip: '198.51.100.9' });
     expect((await loginWithPassword(ctx, 'alice', DEFAULT_PASSWORD, { ip: '198.51.100.9' })).res.status).toBe(429);
+    expect((await loginWithPassword(ctx, 'bobby', DEFAULT_PASSWORD, { ip: '198.51.100.9' })).res.status).toBe(429);
     expect((await loginWithPassword(ctx, 'alice', DEFAULT_PASSWORD, { ip: '203.0.113.50' })).res.status).toBe(202);
   });
 

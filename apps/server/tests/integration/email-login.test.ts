@@ -178,3 +178,40 @@ describe('login with an email address', () => {
     expect(await statusOf(`${'a'.repeat(1012)}@example.com`)).toBe(401);
   });
 });
+
+// FR-006、ADR-0016: 制限は IP 単位。識別子の使い分けで回数を増やせず、回数から登録の有無も分からない
+describe('rate limit of password login', () => {
+  const from = (ip: string, identifier: string, password = WRONG) => loginWithPassword(ctx, identifier, password, { ip });
+  const statuses = async (ip: string, identifiers: string[]) => {
+    const results = [];
+    for (const identifier of identifiers) results.push((await from(ip, identifier)).res.status);
+    return results;
+  };
+
+  it('counts the ID, the address, and its spellings together', async () => {
+    await registered('alice', 'alice@example.com');
+    expect(await statuses('203.0.113.9', ['alice', 'alice@example.com', 'ALICE', 'Alice@Example.com', ' alice '])).toEqual(
+      [401, 401, 401, 401, 401],
+    );
+    expect((await from('203.0.113.9', 'alice@example.com', DEFAULT_PASSWORD)).res.status).toBe(429);
+    expect((await from('203.0.113.50', 'alice@example.com', DEFAULT_PASSWORD)).res.status).toBe(202);
+  });
+
+  it('counts different identifiers together', async () => {
+    await registered('alice', 'alice@example.com');
+    await statuses('203.0.113.9', ['bobby', 'carol', 'david@example.com', 'erin@example.com', 'frank']);
+    expect((await from('203.0.113.9', 'alice', DEFAULT_PASSWORD)).res.status).toBe(429);
+    expect((await from('203.0.113.50', 'alice', DEFAULT_PASSWORD)).res.status).toBe(202);
+  });
+
+  it.each([
+    ['the address of that ID', 'alice@example.com'],
+    ['the address of another account', 'bobby@example.com'],
+    ['an unregistered address', 'nobody@example.com'],
+  ])('answers 429 at the same attempt when the ID alternates with %s', async (_, address) => {
+    await withPassword('alice', 'alice@example.com');
+    await withPassword('bobby', 'bobby@example.com');
+    const identifiers = ['alice', address, 'alice', address, 'alice', address];
+    expect(await statuses('203.0.113.9', identifiers)).toEqual([401, 401, 401, 401, 401, 429]);
+  });
+});
