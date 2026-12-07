@@ -163,6 +163,14 @@ describe('LoginPage', () => {
 
 // 004 FR-001: 登録はパスワードで行い、パスキーを求めない(パスキーでの登録のテストを書き換えた)
 describe('SignupPage', () => {
+  // 015: 登録の前に、メールアドレスがログインにも使われることを伝える
+  it('says the email address is also used to log in', () => {
+    renderAt('/signup');
+    expect(document.body.textContent).toContain(
+      'ID またはメールアドレスと、パスワードでログインします。メールアドレスは、ログイン、初めて使う端末での確認、パスワードを忘れたときの復旧、アカウントの安全に関わる通知にのみ使います。',
+    );
+  });
+
   async function toPasswordStep() {
     await userEvent.type(screen.getByLabelText('ID'), 'alice');
     await userEvent.type(screen.getByLabelText('メールアドレス'), 'alice@example.com');
