@@ -44,7 +44,7 @@ description: "本人確認の誤入力で /login に移されないようにす�
   - セッションを無効にした後(クッキーなし、または `revokeAllForUser` の後)は、**正しい**パスワード・OTP でも 401 `{ type: 'unauthorized' }` になる(US5-2)
   - サーバーを変えないため書いた時点で通る。通ったことをコミットメッセージに書く
 - [x] T003 `packages/shared/src/problem.ts` を新規作成して `export const AUTHENTICATION_FAILED_TYPE = 'authentication-failed';` を置き、`packages/shared/src/index.ts` に `export * from './problem.ts';` を加える。`apps/server/src/platform/errors.ts` の `authenticationFailed` でこの定数を使う。振る舞いを変えないリファクタリング(T002 と既存のテストが通ることで確かめる。research §3)
-- [ ] T004 [P] `apps/web/tests/api-client.test.ts` に、不具合を再現するテストを書く(失敗を確認してコミット。contracts §3):
+- [x] T004 [P] `apps/web/tests/api-client.test.ts` に、不具合を再現するテストを書く(失敗を確認してコミット。contracts §3):
   - `api()` で 401 `{ type: 'authentication-failed' }` のとき、`setUnauthorizedHandler` に登録した spy が**呼ばれず**、`ApiError`(status 401、problem.type `authentication-failed`)が投げられる
   - `apiBlob()` でも同じ
   - 401 `{ type: 'unauthorized' }` と、problem+json でない 401(`contentType: 'text/plain'`)では spy が呼ばれる(安全側。既存の「calls the unauthorized handler on 401」に加えて、本文が problem でない場合を追加)

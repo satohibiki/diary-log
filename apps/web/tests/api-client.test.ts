@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError, setUnauthorizedHandler } from '../src/lib/api-client.ts';
+import { api, apiBlob, ApiError, setUnauthorizedHandler } from '../src/lib/api-client.ts';
 import { mockFetch } from './helpers.ts';
 
 afterEach(() => {
@@ -48,5 +48,39 @@ describe('api client', () => {
   it('treats a non-problem error body as a generic server error', async () => {
     mockFetch({ '/api/v1/x': { status: 502, body: 'bad gateway', contentType: 'text/plain' } });
     await expect(api('/x')).rejects.toMatchObject({ status: 502, problem: { type: 'server-error' } });
+  });
+});
+
+// 016: 認証情報の誤りの 401 は、ログイン切れとして扱わない(contracts/auth-failure.md §3、ADR-0017)
+describe('api client: which 401 means the session is gone (016)', () => {
+  const problem401 = (type: string) => ({ status: 401, body: { type, title: 'x', status: 401 } });
+  const callers = [
+    ['api()', () => api('/x')],
+    ['apiBlob()', () => apiBlob('/x')],
+  ] as const;
+
+  it.each(callers)('does not treat wrong credentials as a lost session in %s, and still throws', async (_, call) => {
+    mockFetch({ '/api/v1/x': problem401('authentication-failed') });
+    const handler = vi.fn();
+    setUnauthorizedHandler(handler);
+    const error = await call().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 401, problem: { type: 'authentication-failed' } });
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  // 判定できない 401 は、安全側に倒してログイン切れとして扱う
+  it.each(callers)('treats an expired session and an unreadable 401 as a lost session in %s', async (_, call) => {
+    const handler = vi.fn();
+    setUnauthorizedHandler(handler);
+    for (const reply of [
+      problem401('unauthorized'),
+      problem401('something-new'),
+      { status: 401, body: 'denied', contentType: 'text/plain' },
+    ]) {
+      mockFetch({ '/api/v1/x': reply });
+      await expect(call()).rejects.toBeInstanceOf(ApiError);
+    }
+    expect(handler).toHaveBeenCalledTimes(3);
   });
 });
