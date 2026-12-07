@@ -113,7 +113,7 @@ description: "本人確認の誤入力で /login に移されないようにす�
 
 ### Implementation for User Story 3
 
-- [ ] T016 [US3] `apps/web/src/features/auth/SecuritySettings.tsx` の `PasswordSettings` の `save` で、`PUT /me/password` の例外を `explainPasswordError` に加えて `explainCredentialError(…, '現在のパスワードが正しくありません')` で変換する(順序はどちらでもよい。両者は 422 と 401 で重ならない)。T015 を通す
+- [x] T016 [US3] `apps/web/src/features/auth/SecuritySettings.tsx` の `PasswordSettings` の `save` で、`PUT /me/password` の例外を `explainPasswordError` に加えて `explainCredentialError(…, '現在のパスワードが正しくありません')` で変換する(順序はどちらでもよい。両者は 422 と 401 で重ならない)。T015 を通す
 
 **Checkpoint**: US3 の受け付け例 1〜2 がテストで確かめられる。
 

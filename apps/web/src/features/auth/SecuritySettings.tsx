@@ -200,7 +200,7 @@ function PasswordSettings() {
         json: hadPassword ? { currentPassword: current, newPassword: password } : { newPassword: password },
       });
     } catch (error) {
-      throw explainPasswordError(error);
+      throw explainCredentialError(explainPasswordError(error), '現在のパスワードが正しくありません');
     }
     setCurrent('');
     setPassword('');
