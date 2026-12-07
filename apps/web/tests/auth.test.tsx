@@ -167,7 +167,7 @@ describe('SignupPage', () => {
   it('says the email address is also used to log in', () => {
     renderAt('/signup');
     expect(document.body.textContent).toContain(
-      'ID またはメールアドレスと、パスワードでログインします。メールアドレスは、ログイン、初めて使う端末での確認、パスワードを忘れたときの復旧、アカウントの安全に関わる通知にのみ使います。',
+      'ID またはメールアドレスと、パスワードでログインします。メールアドレスは、ログイン、登録時の確認、初めて使う端末での確認、パスワードを忘れたときの復旧、アカウントの安全に関わる通知にのみ使います。',
     );
   });
 
