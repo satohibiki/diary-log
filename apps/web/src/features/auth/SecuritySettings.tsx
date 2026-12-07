@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Me, Passkey, WebAuthnOptions } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api } from '../../lib/api-client.ts';
+import { explainCredentialError } from '../../lib/credential-error.ts';
 import { createPasskey, type CreationJSON } from '../../lib/passkey.ts';
 import { useAction } from '../../lib/use-action.ts';
 import { useMeState } from '../../components/RequireAuth.tsx';
@@ -29,7 +30,11 @@ export function SecuritySettings() {
     if (!(await stepUp())) return;
     const { challengeId, options } = await api<WebAuthnOptions<CreationJSON>>('/me/passkeys/options', { method: 'POST' });
     const credential = await createPasskey(options);
-    await api('/me/passkeys/finish', { method: 'POST', json: { challengeId, credential, name: name || undefined } });
+    try {
+      await api('/me/passkeys/finish', { method: 'POST', json: { challengeId, credential, name: name || undefined } });
+    } catch (error) {
+      throw explainCredentialError(error, 'パスキーを追加できませんでした。もう一度お試しください');
+    }
     setName('');
     setNotice('パスキーを追加しました。登録済みのメールアドレスに通知を送りました');
     await reload();
@@ -108,7 +113,11 @@ function EmailChange() {
     setSent(true);
   });
   const verify = useAction(async () => {
-    await api('/me/email-change/verify', { method: 'POST', json: { code } });
+    try {
+      await api('/me/email-change/verify', { method: 'POST', json: { code } });
+    } catch (error) {
+      throw explainCredentialError(error, 'ワンタイムパスワードが正しくないか、有効期限が切れています');
+    }
     setDone(true);
   });
 
@@ -195,7 +204,7 @@ function PasswordSettings() {
         json: hadPassword ? { currentPassword: current, newPassword: password } : { newPassword: password },
       });
     } catch (error) {
-      throw explainPasswordError(error);
+      throw explainCredentialError(explainPasswordError(error), '現在のパスワードが正しくありません');
     }
     setCurrent('');
     setPassword('');

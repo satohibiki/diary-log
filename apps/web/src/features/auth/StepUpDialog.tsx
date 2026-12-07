@@ -1,8 +1,8 @@
 import { useCallback, useId, useState, type ReactNode } from 'react';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { useMe } from '../../components/RequireAuth.tsx';
-import { api, ApiError } from '../../lib/api-client.ts';
-import { UserFacingError } from '../../lib/errors.ts';
+import { api } from '../../lib/api-client.ts';
+import { explainCredentialError } from '../../lib/credential-error.ts';
 import { stepUp as stepUpWithPasskey } from '../../lib/passkey.ts';
 import { useAction } from '../../lib/use-action.ts';
 import { PasswordInput } from './PasswordInput.tsx';
@@ -45,7 +45,7 @@ function PasswordStepUp({ onDone }: { onDone: (ok: boolean) => void }) {
     try {
       await api('/auth/step-up/password', { method: 'POST', json: { password } });
     } catch (error) {
-      throw error instanceof ApiError && error.status === 401 ? new UserFacingError('パスワードが正しくありません') : error;
+      throw explainCredentialError(error, 'パスワードが正しくありません');
     }
     onDone(true);
   });

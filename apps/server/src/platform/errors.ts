@@ -1,4 +1,5 @@
 // RFC 9457 の problem+json によるエラー応答。内部エラーの詳細は応答にもログにも含めない
+import { AUTHENTICATION_FAILED_TYPE } from '@diary/shared';
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { Logger } from './logger.ts';
@@ -24,7 +25,7 @@ export const errors = {
   validation: (fieldErrors: FieldError[]) =>
     new AppError(422, 'validation', '入力内容を確認してください', fieldErrors),
   unauthorized: () => new AppError(401, 'unauthorized', 'ログインが必要です'),
-  authenticationFailed: () => new AppError(401, 'authentication-failed', '認証できませんでした'),
+  authenticationFailed: () => new AppError(401, AUTHENTICATION_FAILED_TYPE, '認証できませんでした'),
   forbidden: () => new AppError(403, 'forbidden', 'この操作は許可されていません'),
   stepUpRequired: () => new AppError(403, 'step-up-required', '本人確認が必要です'),
   notFound: () => new AppError(404, 'not-found', '見つかりません'),

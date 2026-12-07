@@ -175,3 +175,55 @@ test('(g) changes the email address on the settings page after a password check,
   await logIn(page, next);
   await expect(page.getByRole('navigation', { name: 'メイン' })).toBeVisible();
 });
+
+// 016(PALH-10): 本人確認の誤入力で /login に移されず、同じ画面でやり直せる(SC-001、SC-002、全ブラウザ)。
+// 文言の一致は画面のテストに任せ、ここでは URL、alert、完了を確かめる
+test('(h) stays on the settings page after wrong credentials and lets the user try again', async ({ page }) => {
+  const handle = uniqueHandle('typo');
+  const next = `${handle}.new@example.com`;
+  const wrongPassword = 'wrong horse battery staple';
+  const newPassword = 'a brand new passphrase 2026';
+  await signUp(page, handle, `${handle}@example.com`);
+  await page.goto('/settings/security');
+  const stays = () => expect(page).toHaveURL(/\/settings\/security$/);
+
+  // 本人確認のパスワード
+  await page.getByLabel('新しいメールアドレス').fill(next);
+  await page.getByRole('button', { name: '確認メールを送る' }).click();
+  const dialog = page.getByRole('dialog', { name: '本人確認' });
+  await dialog.getByLabel('パスワード', { exact: true }).fill(wrongPassword);
+  await dialog.getByRole('button', { name: '確認する' }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await stays();
+  await expect(dialog.getByLabel('パスワード', { exact: true })).toHaveValue(wrongPassword);
+  const sentAt = new Date();
+  await dialog.getByLabel('パスワード', { exact: true }).fill(PASSWORD);
+  await dialog.getByRole('button', { name: '確認する' }).click();
+
+  // ワンタイムパスワード
+  const codeInput = page.getByLabel('ワンタイムパスワード');
+  await expect(codeInput).toBeVisible();
+  const code = await fetchOtp(next, sentAt);
+  const wrongCode = code === '00000000' ? '11111111' : '00000000';
+  await codeInput.fill(wrongCode);
+  await page.getByRole('button', { name: 'メールアドレスを変更' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await stays();
+  await expect(codeInput).toHaveValue(wrongCode);
+  await codeInput.fill(code);
+  await page.getByRole('button', { name: 'メールアドレスを変更' }).click();
+  await expect(page.getByText('メールアドレスを変更しました')).toBeVisible();
+
+  // 現在のパスワード
+  await page.getByLabel('現在のパスワード').fill(wrongPassword);
+  await page.getByLabel('新しいパスワード', { exact: true }).fill(newPassword);
+  await page.getByLabel('新しいパスワード(確認)').fill(newPassword);
+  await page.getByRole('button', { name: 'パスワードを変更' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await stays();
+  await expect(page.getByLabel('現在のパスワード')).toHaveValue(wrongPassword);
+  await page.getByLabel('現在のパスワード').fill(PASSWORD);
+  await page.getByRole('button', { name: 'パスワードを変更' }).click();
+  await expect(page.getByText('パスワードを変更しました。ほかの端末はログアウトされました')).toBeVisible();
+  await stays();
+});

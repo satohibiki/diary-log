@@ -1,12 +1,12 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appRoutes } from '../src/app.tsx';
 import { Layout } from '../src/components/Layout.tsx';
 import { RequireAuth, useMe } from '../src/components/RequireAuth.tsx';
 import { ErrorMessage } from '../src/components/ErrorMessage.tsx';
-import { ApiError } from '../src/lib/api-client.ts';
+import { ApiError, setUnauthorizedHandler } from '../src/lib/api-client.ts';
 import { useUnread } from '../src/features/reactions/unread.tsx';
 import { me, mockFetch, renderRoutes } from './helpers.ts';
 
@@ -371,5 +371,87 @@ describe('Layout header icons (014 US3)', () => {
   it('marks the current screen with aria-current (US3-5、FR-013)', async () => {
     await renderAt('/calendar');
     expect(menu().map((l) => l.getAttribute('aria-current'))).toEqual([null, 'page', null, null]);
+  });
+});
+
+// 016: アプリ全体の結線で、401 の扱いを確かめる。画面だけを描画するテストには UnauthorizedRedirect がない
+describe('401 on a signed-in screen (016)', () => {
+  const problem401 = (type: string) => ({ status: 401, body: { type, title: 'x', status: 401 } });
+
+  // UnauthorizedRedirect は window.location で公開ページかを判定するため、メモリルーターの場所と合わせる
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/settings/security');
+  });
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    setUnauthorizedHandler(() => undefined);
+  });
+
+  async function renderSecuritySettings(replies: Parameters<typeof mockFetch>[0]) {
+    mockFetch({
+      '/api/v1/me': { status: 200, body: { ...me, hasPassword: true } },
+      '/api/v1/me/passkeys': { status: 200, body: [] },
+      '/api/v1/me/reactions/unread-count': { status: 200, body: { count: 0 } },
+      ...replies,
+    });
+    const view = renderRoutes(appRoutes, ['/settings/security']);
+    await screen.findByLabelText('新しいメールアドレス');
+    return view;
+  }
+
+  async function confirmIdentity() {
+    await userEvent.type(screen.getByLabelText('新しいメールアドレス'), 'new@example.com');
+    await userEvent.click(screen.getByRole('button', { name: '確認メールを送る' }));
+    const dialog = await screen.findByRole('dialog', { name: '本人確認' });
+    await userEvent.type(within(dialog).getByLabelText('パスワード'), 'wrong horse battery staple');
+    await userEvent.click(within(dialog).getByRole('button', { name: '確認する' }));
+    return dialog;
+  }
+
+  it('stays on the screen and shows the failure for a wrong password', async () => {
+    const { router } = await renderSecuritySettings({
+      'POST /api/v1/auth/step-up/password': problem401('authentication-failed'),
+    });
+    const dialog = await confirmIdentity();
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/settings/security');
+  });
+
+  // US5-1、US5-2、SC-004: 本当にログインが切れていれば、正しい入力でもログイン画面へ移る
+  it.each([
+    [
+      'the identity check',
+      { 'POST /api/v1/auth/step-up/password': problem401('unauthorized') },
+      confirmIdentity,
+    ],
+    [
+      'the password change',
+      { 'PUT /api/v1/me/password': problem401('unauthorized') },
+      async () => {
+        await userEvent.type(screen.getByLabelText('現在のパスワード'), 'correct horse battery staple');
+        await userEvent.type(screen.getByLabelText('新しいパスワード'), 'a brand new passphrase 2026');
+        await userEvent.type(screen.getByLabelText('新しいパスワード(確認)'), 'a brand new passphrase 2026');
+        await userEvent.click(screen.getByRole('button', { name: 'パスワードを変更' }));
+      },
+    ],
+    [
+      'the one-time password of the email change',
+      {
+        'POST /api/v1/auth/step-up/password': { status: 204 },
+        'POST /api/v1/me/email-change/start': { status: 202 },
+        'POST /api/v1/me/email-change/verify': problem401('unauthorized'),
+      },
+      async () => {
+        await confirmIdentity();
+        await userEvent.type(await screen.findByLabelText('ワンタイムパスワード'), '12345678');
+        await userEvent.click(screen.getByRole('button', { name: 'メールアドレスを変更' }));
+      },
+    ],
+  ])('moves to the login page when the session is gone at %s', async (_, replies, submit) => {
+    const { router } = await renderSecuritySettings(replies);
+    await submit();
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/login');
+    });
   });
 });
