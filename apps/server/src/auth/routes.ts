@@ -13,6 +13,7 @@ import { isUniqueViolation } from '../platform/db/errors.ts';
 import { AppError, errors } from '../platform/errors.ts';
 import { credentialSchema, parseJson, uuidSchema } from '../platform/validation.ts';
 import { decryptEmail, findUserByHandle, findUserById } from '../profile/account.ts';
+import { emailLookupOf } from '../profile/email-lookup.ts';
 import { requireAuth, type AuthEnv } from './middleware.ts';
 import type { OtpPurpose } from '../platform/mail.ts';
 import { issueOtp, verifyOtp } from './otp.ts';
@@ -140,6 +141,7 @@ export function authRoutes(api: ApiApp, deps: AppDeps): void {
           handle: pending.handle,
           nickname: pending.handle,
           emailEnc: sealed.ciphertext,
+          emailLookup: emailLookupOf(deps.secrets, email),
           keyVersion: sealed.keyVersion,
           passwordHash,
           passwordChangedAt: deps.now(),

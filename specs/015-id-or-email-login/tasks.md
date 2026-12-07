@@ -49,7 +49,7 @@ description: "ID またはメールアドレスとパスワードでのログイ
   - アカウントの作成の完了で、`email_lookup` が `emailLookupOf(登録したアドレス)` になる。登録の途中(`pending_registrations`)の行には値がない(FR-004)
   - メールアドレスの変更の完了で、`email_lookup` が新しいアドレスの値に変わる。OTP の確認前(`email-change/start` の後)は変更前の値のまま。誤った OTP では変わらない(FR-004、US1-6)
   - アバターの変更で `email_enc` の暗号文が作り直されても、`email_lookup` は変わらない(data-model.md の不変条件)
-- [ ] T008 `apps/server/src/auth/routes.ts`(`registration/finish` の INSERT)と `apps/server/src/auth/account-security.ts`(`me/email-change/verify` の UPDATE)で、`email_enc` と同じ文に `emailLookup: emailLookupOf(deps.secrets, email)` を加える。T007 を通す
+- [x] T008 `apps/server/src/auth/routes.ts`(`registration/finish` の INSERT)と `apps/server/src/auth/account-security.ts`(`me/email-change/verify` の UPDATE)で、`email_enc` と同じ文に `emailLookup: emailLookupOf(deps.secrets, email)` を加える。T007 を通す
 - [ ] T009 `apps/server/tests/integration/email-lookup-migration.test.ts` を新規作成し、補完のテストを書く(失敗を確認してコミット。research §7、憲章 IV):
   - `migrateUpTo` で 0003 まで適用した DB に、`email_lookup` のない利用者を2人(1人は大文字を含むアドレス)作り、`migrateAll` の後に `backfillEmailLookup` を実行すると、両方の `email_lookup` が `emailLookupOf(復号したアドレス)` になり、`email_enc` と `key_version` は変わらない
   - 既に値のある行は書き換えない。2回目の実行は何も変えない(件数 0 を返す)
