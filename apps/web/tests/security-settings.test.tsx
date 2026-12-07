@@ -205,4 +205,28 @@ describe('SecuritySettings', () => {
     expect(await screen.findByText('メールアドレスを変更しました')).toBeTruthy();
     expect(calls.some((c) => c.url === '/api/v1/me/email-change/verify')).toBe(true);
   });
+
+  // 不具合の再現: 本人確認のダイアログ(form を含む)が変更フォームの内側にあると、実際のブラウザでは
+  // 「確認する」でページが再読み込みされ、何も送られない。jsdom はこの動きを再現しないため、構造を確かめる
+  it('shows the password dialog outside the email form, and sends the confirmation mail', async () => {
+    state.me.hasPassword = true;
+    const calls = mockFetch({
+      '/api/v1/me/passkeys': { status: 200, body: [] },
+      'POST /api/v1/auth/step-up/password': { status: 204 },
+      'POST /api/v1/me/email-change/start': { status: 202 },
+    });
+    renderPage();
+    await userEvent.type(screen.getByLabelText('新しいメールアドレス'), 'new@example.com');
+    await userEvent.click(screen.getByRole('button', { name: '確認メールを送る' }));
+    const dialog = await screen.findByRole('dialog', { name: '本人確認' });
+    expect(document.querySelectorAll('form form')).toHaveLength(0);
+    await userEvent.type(within(dialog).getByLabelText('パスワード'), 'correct horse battery staple');
+    await userEvent.click(within(dialog).getByRole('button', { name: '確認する' }));
+    expect(await screen.findByLabelText('ワンタイムパスワード')).toBeTruthy();
+    expect(calls.map((c) => c.url)).toEqual([
+      '/api/v1/me/passkeys',
+      '/api/v1/auth/step-up/password',
+      '/api/v1/me/email-change/start',
+    ]);
+  });
 });

@@ -9,17 +9,17 @@ import { useAction } from '../../lib/use-action.ts';
 import { PasswordInput } from './PasswordInput.tsx';
 import { PasskeyUnsupported } from './Unsupported.tsx';
 
-/** ID とパスワードのどちらが違うかを示さない(004 FR-005) */
+/** 識別子とパスワードのどちらが違うかを示さない(004 FR-005、015 FR-005) */
 const wrongCredentials = (error: unknown) =>
-  error instanceof ApiError && error.status === 401 ? new UserFacingError('ID またはパスワードが正しくありません') : error;
+  error instanceof ApiError && error.status === 401 ? new UserFacingError('ID・メールアドレス、またはパスワードが正しくありません') : error;
 
 /**
- * ログイン(004 FR-002、FR-012、FR-015)。ID とパスワードが標準で、パスキーは別のボタン。
- * 初めて使う端末では、メールのワンタイムパスワードを求める
+ * ログイン(004 FR-002、FR-012、FR-015、015 FR-001、FR-008、FR-012)。ID またはメールアドレスとパスワードが標準で、
+ * パスキー(ID が必要)は別のボタン。初めて使う端末では、メールのワンタイムパスワードを求める
  */
 export function LoginPage() {
   const navigate = useNavigate();
-  const [handle, setHandle] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [verifyingDevice, setVerifyingDevice] = useState(false);
@@ -29,7 +29,7 @@ export function LoginPage() {
     try {
       const res = await api<{ next: 'verify-device' } | undefined>('/auth/login/password', {
         method: 'POST',
-        json: { handle, password },
+        json: { identifier, password },
       });
       if (res?.next === 'verify-device') {
         setVerifyingDevice(true);
@@ -50,7 +50,7 @@ export function LoginPage() {
   const withPasskey = useAction(async () => {
     const { challengeId, options } = await api<WebAuthnOptions<RequestJSON>>('/auth/login/options', { method: 'POST' });
     const credential = await getPasskey(options);
-    await api('/auth/login/verify', { method: 'POST', json: { handle, challengeId, credential } });
+    await api('/auth/login/verify', { method: 'POST', json: { handle: identifier, challengeId, credential } });
     await navigate('/', { replace: true });
   });
 
@@ -103,19 +103,24 @@ export function LoginPage() {
           void withPassword.run();
         }}
       >
-        <label htmlFor="handle">ID</label>
+        <label htmlFor="identifier">ID またはメールアドレス</label>
         <input
-          id="handle"
+          id="identifier"
           type="text"
           autoComplete="username webauthn"
           autoCapitalize="none"
           spellCheck={false}
           required
-          value={handle}
+          aria-describedby="login-identifier-hint"
+          value={identifier}
           onChange={(e) => {
-            setHandle(e.target.value.trim());
+            setIdentifier(e.target.value.trim());
           }}
         />
+        {/* 失敗したときだけ出すと重複の有無が分かるため、常に表示する(015 FR-012) */}
+        <p id="login-identifier-hint" className="hint">
+          複数のアカウントで同じメールアドレスを使っている場合は、ID でログインしてください。
+        </p>
         <PasswordInput id="password" label="パスワード" autoComplete="current-password" value={password} onChange={setPassword} />
         <p>
           <button type="submit" className="primary" disabled={withPassword.pending}>

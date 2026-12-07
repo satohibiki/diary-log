@@ -178,11 +178,38 @@ describe('login with a password', () => {
     expect(await res.json()).toEqual(await wrong.json());
   });
 
-  it('limits attempts per IP and ID', async () => {
+  // 015 FR-006(ADR-0016): 制限の単位を「IP と ID の組」から「IP」に変えたため書き換えた(「limits attempts per IP and ID」)。
+  // ID とメールアドレスの使い分けで回数を増やせないようにするためで、別の ID でも制限する分、期待は厳しくなる
+  it('limits attempts per IP, whichever ID is tried', async () => {
     await registered();
     for (let i = 0; i < 5; i += 1) await loginWithPassword(ctx, 'alice', 'wrong horse battery staple', { ip: '198.51.100.9' });
     expect((await loginWithPassword(ctx, 'alice', DEFAULT_PASSWORD, { ip: '198.51.100.9' })).res.status).toBe(429);
+    expect((await loginWithPassword(ctx, 'bobby', DEFAULT_PASSWORD, { ip: '198.51.100.9' })).res.status).toBe(429);
     expect((await loginWithPassword(ctx, 'alice', DEFAULT_PASSWORD, { ip: '203.0.113.50' })).res.status).toBe(202);
+  });
+
+  // 015 US2-2: ID は大文字と前後の空白を区別しない
+  it.each(['Alice', '  alice  '])('accepts the ID written as %j', async (identifier) => {
+    const { deviceToken } = await registered();
+    const { res } = await loginWithPassword(ctx, identifier, DEFAULT_PASSWORD, { deviceToken });
+    expect(res.status).toBe(204);
+  });
+
+  // 015 US2-3: ID での失敗と、メールアドレスでの失敗は同じ
+  it('answers an unknown ID and a wrong password the same way as a failed email login', async () => {
+    await registered();
+    const bodies = [];
+    for (const [identifier, password] of [
+      ['nobody', DEFAULT_PASSWORD],
+      ['alice', 'wrong horse battery staple'],
+      ['nobody@example.com', DEFAULT_PASSWORD],
+    ] as const) {
+      const { res } = await loginWithPassword(ctx, identifier, password);
+      expect(res.status).toBe(401);
+      bodies.push(await res.json());
+    }
+    expect(bodies[0]).toEqual(bodies[2]);
+    expect(bodies[1]).toEqual(bodies[2]);
   });
 
   it('logs out and invalidates the session', async () => {

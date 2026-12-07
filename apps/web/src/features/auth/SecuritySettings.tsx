@@ -138,7 +138,6 @@ function EmailChange() {
               確認メールを送る
             </button>
           </p>
-          {dialog}
           <ErrorMessage error={start.error} />
         </form>
       ) : (
@@ -169,6 +168,8 @@ function EmailChange() {
           <ErrorMessage error={verify.error} />
         </form>
       )}
+      {/* ダイアログはフォームを含むため、変更フォームの外に置く(入れ子の form は送信できない) */}
+      {dialog}
     </>
   );
 }
@@ -240,10 +241,10 @@ function PasswordSettings() {
             {hadPassword ? 'パスワードを変更' : 'パスワードを設定'}
           </button>
         </p>
-        {dialog}
         {notice && <p role="status">{notice}</p>}
         <ErrorMessage error={save.error} />
       </form>
+      {dialog}
     </>
   );
 }

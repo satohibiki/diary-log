@@ -8,7 +8,7 @@ import { buildTestContext, type TestContext } from '../helpers/app.ts';
 import { diaryForm } from '../helpers/diaries.ts';
 import { makeImage } from '../helpers/images.ts';
 import { migrateAll, migrateUpTo, migrationDatabaseUrl, openDb, recreateDatabase } from '../helpers/migrations.ts';
-import { createUser, loginAs, type TestUser } from '../helpers/users.ts';
+import { loginAs, type TestUser } from '../helpers/users.ts';
 
 type LegacyDiary = { id: string; date: string; body: string; weather: string; image: Buffer };
 type StoredRow = { id: string; content_enc: Buffer; image_enc: Buffer | null };
@@ -30,7 +30,15 @@ beforeAll(async () => {
   // 0000_init と 0001_password_login まで(この機能の追加前の状態)
   await migrateUpTo(pool, 2);
   ctx = buildTestContext({ db: opened.db });
-  alice = await createUser(ctx, { handle: 'alice' });
+  // 適用前の DB には後のマイグレーションの列(015 の email_lookup など)がないため、当時の列だけを SQL で書く
+  alice = { id: randomUUID(), handle: 'alice', email: 'alice@example.com' };
+  const email = ctx.deps.cipher.encrypt(Buffer.from(alice.email), aad('user.email', alice.id));
+  await pool.query('INSERT INTO users (id, handle, nickname, email_enc, key_version) VALUES ($1, $2, $2, $3, $4)', [
+    alice.id,
+    alice.handle,
+    email.ciphertext,
+    email.keyVersion,
+  ]);
 
   const image = await makeImage('webp');
   legacy.push(

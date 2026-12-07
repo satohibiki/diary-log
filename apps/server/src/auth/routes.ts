@@ -13,6 +13,8 @@ import { isUniqueViolation } from '../platform/db/errors.ts';
 import { AppError, errors } from '../platform/errors.ts';
 import { credentialSchema, parseJson, uuidSchema } from '../platform/validation.ts';
 import { decryptEmail, findUserByHandle, findUserById } from '../profile/account.ts';
+import { emailLookupOf, findUserByEmailLookup } from '../profile/email-lookup.ts';
+import { parseLoginIdentifier } from './login-identifier.ts';
 import { requireAuth, type AuthEnv } from './middleware.ts';
 import type { OtpPurpose } from '../platform/mail.ts';
 import { issueOtp, verifyOtp } from './otp.ts';
@@ -65,6 +67,14 @@ export function authRoutes(api: ApiApp, deps: AppDeps): void {
       deps.logger.errorFrom('mail-failed', error);
       throw mailFailed();
     }
+  };
+
+  /** パスワードでのログインの照合の相手。いない場合と一意に決まらない場合は undefined(015 FR-002、FR-011) */
+  const findLoginUser = async (raw: string) => {
+    const identifier = parseLoginIdentifier(raw);
+    if (identifier.kind === 'handle') return findUserByHandle(deps, identifier.value);
+    if (identifier.kind === 'email') return findUserByEmailLookup(deps, identifier.value);
+    return undefined;
   };
 
   const pendingFor = async (registrationId: string) => {
@@ -140,6 +150,7 @@ export function authRoutes(api: ApiApp, deps: AppDeps): void {
           handle: pending.handle,
           nickname: pending.handle,
           emailEnc: sealed.ciphertext,
+          emailLookup: emailLookupOf(deps.secrets, email),
           keyVersion: sealed.keyVersion,
           passwordHash,
           passwordChangedAt: deps.now(),
@@ -180,16 +191,18 @@ export function authRoutes(api: ApiApp, deps: AppDeps): void {
     return c.body(null, 204);
   });
 
-  // 004 FR-002、FR-005、FR-015: ID とパスワード。初めて使う端末ではメールの OTP も求める
+  // 004 FR-002、FR-005、FR-015、015 FR-001: ID またはメールアドレスと、パスワード。初めて使う端末ではメールの OTP も求める
   api.post('/auth/login/password', async (c) => {
     const ip = deps.clientIp(c);
     await limit.consume('login-verify-ip', ip, 10, 60);
-    const raw = await parseJson(c, z.object({ handle: z.string().max(64), password: z.string().max(1024) }));
-    // ID 単独では制限しない。第三者が本人を締め出せないようにするため
-    await limit.consume('login-ip-handle', `${ip}|${raw.handle}`, 5, 60);
-    // 形式の誤り、ID がない、パスワードを持たない場合も、同じ計算をして同じ 401 を返す(ID の列挙の防止)
-    const handle = handleSchema.safeParse(raw.handle);
-    const user = handle.success ? await findUserByHandle(deps, handle.data) : undefined;
+    const raw = await parseJson(c, z.object({ identifier: z.string().max(1024), password: z.string().max(1024) }));
+    // 015 research.md §5: キーに識別子も照合結果のアカウントも含めない。識別子を含めると ID とメールアドレスの
+    // 使い分けで回数が増え、アカウントを含めると 429 の早さからアドレスの登録の有無が分かる。
+    // IP 単位のため、第三者が別の IP の本人を締め出すことはできない
+    await limit.consume('login-password-ip', ip, 5, 60);
+    // 形式の誤り、相手がいない、アドレスが重複している、パスワードを持たない場合も、同じ計算をして同じ 401 を返す
+    // (ID とメールアドレスの列挙の防止)
+    const user = await findLoginUser(raw.identifier);
     const matched = await matchesPassword(raw.password, user?.passwordHash ?? null);
     if (!user || !matched) throw errors.authenticationFailed();
 

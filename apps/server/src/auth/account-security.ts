@@ -9,6 +9,7 @@ import { passkeys, users } from '../platform/db/schema.ts';
 import { AppError, errors } from '../platform/errors.ts';
 import { credentialSchema, parseJson, uuidSchema } from '../platform/validation.ts';
 import { decryptEmail, findUserById } from '../profile/account.ts';
+import { emailLookupOf } from '../profile/email-lookup.ts';
 import { requireAuth, requireStepUp } from './middleware.ts';
 import { issueOtp, verifyOtp } from './otp.ts';
 import { assertPasswordRules, matchesPassword, notify } from './routes.ts';
@@ -131,7 +132,13 @@ export function accountSecurityRoutes(api: ApiApp, deps: AppDeps): void {
       : null;
     await deps.db
       .update(users)
-      .set({ emailEnc: sealed.ciphertext, avatarEnc: avatar, keyVersion: sealed.keyVersion, updatedAt: deps.now() })
+      .set({
+        emailEnc: sealed.ciphertext,
+        emailLookup: emailLookupOf(deps.secrets, newEmail),
+        avatarEnc: avatar,
+        keyVersion: sealed.keyVersion,
+        updatedAt: deps.now(),
+      })
       .where(eq(users.id, userId));
     // 004 FR-017: 変更前と変更後の両方に知らせる
     await notify(deps, user, 'email_changed', oldEmail);

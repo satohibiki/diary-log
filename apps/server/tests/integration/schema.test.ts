@@ -101,6 +101,43 @@ describe('database schema', () => {
   });
 });
 
+// 015: メールアドレスでのログインの照合用の値(data-model.md)
+describe('users.email_lookup (015)', () => {
+  it('has the documented columns, with email_lookup as a nullable bytea', async () => {
+    const { rows } = await db.execute<{ column_name: string; data_type: string; is_nullable: string }>(
+      sql`select column_name, data_type, is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'users'`,
+    );
+    const shape = Object.fromEntries(rows.map((r) => [r.column_name, `${r.data_type}${r.is_nullable === 'NO' ? ' not null' : ''}`]));
+    expect(shape).toEqual({
+      id: 'uuid not null',
+      handle: 'text not null',
+      nickname: 'text not null',
+      email_enc: 'bytea not null',
+      email_lookup: 'bytea',
+      avatar_enc: 'bytea',
+      visibility: 'USER-DEFINED not null',
+      key_version: 'integer not null',
+      password_hash: 'text',
+      password_changed_at: 'timestamp with time zone',
+      created_at: 'timestamp with time zone not null',
+      updated_at: 'timestamp with time zone not null',
+    });
+  });
+
+  it('indexes email_lookup without making it unique', async () => {
+    const { rows } = await db.execute<{ indexdef: string }>(
+      sql`select indexdef from pg_indexes where schemaname = 'public' and indexname = 'users_email_lookup_idx'`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.indexdef).toContain('(email_lookup)');
+    expect(rows[0]?.indexdef).not.toContain('UNIQUE');
+    // 同じメールアドレスのアカウントは複数ありうる(015 FR-011)
+    await createUser(ctx, { handle: 'alice' });
+    await createUser(ctx, { handle: 'bobby' });
+    await db.execute(sql`update users set email_lookup = 'same'::bytea`);
+  });
+});
+
 // 011: 「いいね」・コメントのテーブル(data-model.md §1)
 describe('reaction tables (011)', () => {
   type Column = { column_name: string; data_type: string; is_nullable: string };

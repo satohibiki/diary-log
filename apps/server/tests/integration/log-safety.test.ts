@@ -1,5 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { users } from '../../src/platform/db/schema.ts';
+import { backfillEmailLookup, emailLookupOf } from '../../src/profile/email-lookup.ts';
 import { buildTestContext, lastOtp } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { createDiary, diaryForm } from '../helpers/diaries.ts';
@@ -154,6 +156,35 @@ describe('log safety', () => {
     const everything = [...ctx.logs, ...ctx.outbox.map((m) => `${m.subject}\n${m.text}`)].join('\n');
     expect(ctx.logs.length).toBeGreaterThan(3);
     for (const secret of [password, 'log-wrong-passphrase-2026']) expect(everything).not.toContain(secret);
+  });
+
+  // 015 FR-009、SC-005: メールアドレスでのログイン(成功、失敗、重複、回数制限)と補完で、識別子と照合の値をログに出さない
+  it('never writes the identifier, the password or the lookup value to logs when logging in with an email', async () => {
+    const password = 'log-secret-passphrase-2026';
+    const email = 'Mail-Secret@Example.com';
+    await registerUser(ctx, 'maillog', email, password);
+    await registerUser(ctx, 'twinlog', 'twin-secret@example.com', password);
+    await registerUser(ctx, 'twinlog2', 'twin-secret@example.com', password);
+    ctx.logs.length = 0;
+    const status = async (identifier: string, secret = password) =>
+      (await loginWithPassword(ctx, identifier, secret)).res.status;
+    expect(await status(email)).toBe(202);
+    expect(await status(email, 'log-wrong-passphrase-2026')).toBe(401);
+    expect(await status('unknown-secret@example.com')).toBe(401);
+    expect(await status('twin-secret@example.com')).toBe(401);
+    expect(await status('maillog')).toBe(202);
+    expect(await status(email)).toBe(429);
+    await ctx.deps.db.update(users).set({ emailLookup: null });
+    ctx.deps.logger.info('email-lookup-backfilled', { count: await backfillEmailLookup(ctx.deps) });
+
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(6);
+    const lookups = [email, 'unknown-secret@example.com', 'twin-secret@example.com'].map((address) =>
+      emailLookupOf(ctx.deps.secrets, address).toString('hex'),
+    );
+    for (const secret of [email, email.toLowerCase(), 'unknown-secret@example.com', 'twin-secret@example.com', 'maillog', password, 'log-wrong-passphrase-2026', ...lookups]) {
+      expect(logs).not.toContain(secret);
+    }
   });
 
   // 011 FR-021: コメントの投稿(成功・検証エラー・回数制限)で、本文・ハンドル・日付をログに出さない

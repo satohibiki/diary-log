@@ -78,7 +78,7 @@ export async function stepUpWithPassword(client: TestClient, password = DEFAULT_
 /** 004: パスワードでログインする。deviceToken を渡すと、その端末(確認済みの Cookie)からのログインになる */
 export async function loginWithPassword(
   ctx: TestContext,
-  handle: string,
+  identifier: string,
   password = DEFAULT_PASSWORD,
   options: { ip?: string; deviceToken?: string; client?: TestClient } = {},
 ) {
@@ -86,7 +86,7 @@ export async function loginWithPassword(
   if (options.deviceToken) client.cookies.set(DEVICE_COOKIE, options.deviceToken);
   const res = await client.request('POST', '/api/v1/auth/login/password', {
     headers: { 'x-test-ip': options.ip ?? '203.0.113.1' },
-    json: { handle, password },
+    json: { identifier, password },
   });
   return { client, res, deviceToken: client.cookies.get(DEVICE_COOKIE) };
 }

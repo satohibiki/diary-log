@@ -135,4 +135,17 @@ describe('PrivacyPage', () => {
     expect(text).not.toContain('メニューの印');
     expect(text).toMatch(/見たかどうかを知らせません/);
   });
+
+  // 015: メールアドレスは、ID の代わりに入力するログインの識別子としても使う
+  it('says the email address is also used to log in', () => {
+    render(
+      <MemoryRouter>
+        <PrivacyPage />
+      </MemoryRouter>,
+    );
+    const text = document.body.textContent;
+    expect(text).toContain('メールアドレス(ログイン、確認、復旧、通知用)');
+    expect(text).toMatch(/メールアドレスは、ID の代わりに入力してパスワードでログインするとき、.*復旧.*通知.*にのみ使います/);
+  });
 });
+

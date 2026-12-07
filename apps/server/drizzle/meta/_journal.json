@@ -29,6 +29,13 @@
       "when": 1796519920572,
       "tag": "0003_diary_reactions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796613269652,
+      "tag": "0004_email_login",
+      "breakpoints": true
     }
   ]
 }
