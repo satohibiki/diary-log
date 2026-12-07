@@ -38,7 +38,7 @@ description: "本人確認の誤入力で /login に移されないようにす�
 
 **Purpose**: サーバーの 401 の `type` を契約として固定し、Web の API クライアントが `authentication-failed` でログイン画面へ移さないようにする。操作ごとの文言の変換関数を用意する。
 
-- [ ] T002 [P] `apps/server/tests/integration/auth-failure-type.test.ts` を新規作成し、contracts/auth-failure.md §1 の契約を固定する(FR-001、FR-006、FR-010)。既存の `tests/helpers/flows.ts`・`users.ts` でログイン済みのセッションを作る:
+- [x] T002 [P] `apps/server/tests/integration/auth-failure-type.test.ts` を新規作成し、contracts/auth-failure.md §1 の契約を固定する(FR-001、FR-006、FR-010)。既存の `tests/helpers/flows.ts`・`users.ts` でログイン済みのセッションを作る:
   - 誤入力が 401 `{ type: 'authentication-failed' }` になる: `POST /auth/step-up/password`(誤ったパスワード)、`POST /me/email-change/verify`(誤った OTP、送信済みの OTP がある状態)、`PUT /me/password`(誤った現在のパスワード)、`POST /auth/step-up/verify` と `POST /me/passkeys/finish`(存在しない・期限切れのチャレンジ ID)
   - 誤入力の後、パスワードは変わらず、メールアドレスも変わらず、同じセッションで `GET /me` が 200(セッションが無効にならない)
   - セッションを無効にした後(クッキーなし、または `revokeAllForUser` の後)は、**正しい**パスワード・OTP でも 401 `{ type: 'unauthorized' }` になる(US5-2)
