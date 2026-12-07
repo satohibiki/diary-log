@@ -161,8 +161,8 @@ description: "本人確認の誤入力で /login に移されないようにす�
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T020 ログイン前の画面の振る舞いが変わっていないこと(FR-007、SC-005)を確かめる: `apps/web/tests/auth.test.tsx` と `e2e/auth.spec.ts` の (c)(誤った ID・パスワードで同じメッセージ)が**無変更で**通ること。`git diff main -- apps/web/src/features/auth/LoginPage.tsx apps/web/src/features/auth/SignupPage.tsx apps/web/src/features/auth/RecoveryPage.tsx` が空であること。コードの変更がなければコミットしない(確認の結果は T021 で記録する)
-- [ ] T021 `npm run verify` と `npx playwright test` を実行し、quickstart.md の手で確かめる手順 #1〜#12 を行う。結果を `docs/adr/0017-auth-failure-vs-session-expiry.md` の末尾に「実装結果」として追記し(Status と決定は書き換えない)、問題があれば該当の User Story に戻る。文書だけのため TDD の対象外
+- [x] T020 ログイン前の画面の振る舞いが変わっていないこと(FR-007、SC-005)を確かめる: `apps/web/tests/auth.test.tsx` と `e2e/auth.spec.ts` の (c)(誤った ID・パスワードで同じメッセージ)が**無変更で**通ること。`git diff main -- apps/web/src/features/auth/LoginPage.tsx apps/web/src/features/auth/SignupPage.tsx apps/web/src/features/auth/RecoveryPage.tsx` が空であること。コードの変更がなければコミットしない(確認の結果は T021 で記録する)
+- [x] T021 `npm run verify` と `npx playwright test` を実行し、quickstart.md の手で確かめる手順 #1〜#12 を行う。結果を `docs/adr/0017-auth-failure-vs-session-expiry.md` の末尾に「実装結果」として追記し(Status と決定は書き換えない)、問題があれば該当の User Story に戻る。文書だけのため TDD の対象外
 
 ---
 
