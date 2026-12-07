@@ -36,7 +36,7 @@ description: "オフライン「いいね」の E2E が時間切れしないよ�
 
 **Purpose**: 修正前のテストが、反応の欄の読み込みの前にオフラインになったときに「いいね」のボタンの `click()` で時間切れになることを確かめる(FR-004、SC-003)。ここで判断と異なれば以降に進まない。
 
-- [ ] T001 修正前の自然な失敗を観察し、`specs/017-offline-like-e2e-wait/verification.md` を新規作成して記録する(quickstart §1、research §2-1)。`e2e/` は変更しない:
+- [X] T001 修正前の自然な失敗を観察し、`specs/017-offline-like-e2e-wait/verification.md` を新規作成して記録する(quickstart §1、research §2-1)。`e2e/` は変更しない:
   - `npx playwright test e2e/diary-reactions.spec.ts -g "US1-6" --project=mobile-360 --repeat-each=10` を実行し、合格・失敗の回数を記録する
   - 失敗したそれぞれについて、`test-results/**/error-context.md` とトレースで (a) 失敗した行が「いいね」のボタンの `click()` で時間切れであること、(b) 反応の欄が「反応を読み込めませんでした」と「再読み込み」で、「いいね」のボタンがないこと、(c) `GET .../likes` または `.../comments` がオフラインの後に失敗していること、を確かめて記録する(トレースのファイル自体はコミットしない)
   - 失敗が 0 回だった場合は、もう一度 `--repeat-each=10` を実行し、それでも 0 回なら回数をそのまま記録して T002 に進む(T002 で決定的に確かめる)
