@@ -2,9 +2,11 @@
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { hashPassword } from '../../src/auth/password.ts';
 import { aad } from '../../src/platform/crypto.ts';
 import { backfillEmailLookup, emailLookupOf } from '../../src/profile/email-lookup.ts';
 import { buildTestContext, type TestContext } from '../helpers/app.ts';
+import { DEFAULT_PASSWORD, loginWithPassword } from '../helpers/flows.ts';
 import { migrateAll, migrateUpTo, migrationDatabaseUrl, openDb, recreateDatabase } from '../helpers/migrations.ts';
 
 type Legacy = { id: string; handle: string; email: string };
@@ -77,6 +79,19 @@ describe('backfill of email_lookup (015)', () => {
     // 別の行の暗号文は AAD が違うため復号できない
     await pool.query("UPDATE users SET email_enc = (SELECT email_enc FROM users WHERE handle = 'bobby') WHERE handle = 'alice'");
     await expect(backfillEmailLookup(ctx.deps)).rejects.toThrow();
+  });
+
+  // SC-002: この機能の追加前からある ID とパスワードのアカウントが、ID でもメールアドレスでもログインできる
+  it('keeps an existing password account usable by ID and by email', async () => {
+    await pool.query("UPDATE users SET password_hash = $1, password_changed_at = now() WHERE handle = 'bobby'", [
+      await hashPassword(DEFAULT_PASSWORD),
+    ]);
+    await migrateAll(pool);
+    await backfillEmailLookup(ctx.deps);
+    for (const identifier of ['bobby', 'bobby@example.com']) {
+      const { res } = await loginWithPassword(ctx, identifier);
+      expect(res.status, identifier).toBe(202);
+    }
   });
 
   it('writes no address, ID or user id to the logs', async () => {

@@ -188,6 +188,30 @@ describe('login with a password', () => {
     expect((await loginWithPassword(ctx, 'alice', DEFAULT_PASSWORD, { ip: '203.0.113.50' })).res.status).toBe(202);
   });
 
+  // 015 US2-2: ID は大文字と前後の空白を区別しない
+  it.each(['Alice', '  alice  '])('accepts the ID written as %j', async (identifier) => {
+    const { deviceToken } = await registered();
+    const { res } = await loginWithPassword(ctx, identifier, DEFAULT_PASSWORD, { deviceToken });
+    expect(res.status).toBe(204);
+  });
+
+  // 015 US2-3: ID での失敗と、メールアドレスでの失敗は同じ
+  it('answers an unknown ID and a wrong password the same way as a failed email login', async () => {
+    await registered();
+    const bodies = [];
+    for (const [identifier, password] of [
+      ['nobody', DEFAULT_PASSWORD],
+      ['alice', 'wrong horse battery staple'],
+      ['nobody@example.com', DEFAULT_PASSWORD],
+    ] as const) {
+      const { res } = await loginWithPassword(ctx, identifier, password);
+      expect(res.status).toBe(401);
+      bodies.push(await res.json());
+    }
+    expect(bodies[0]).toEqual(bodies[2]);
+    expect(bodies[1]).toEqual(bodies[2]);
+  });
+
   it('logs out and invalidates the session', async () => {
     const { client } = await registerUser(ctx, 'alice');
     const res = await client.post('/api/v1/auth/logout');
