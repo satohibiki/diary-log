@@ -111,7 +111,7 @@ description: "ID またはメールアドレスとパスワードでのログイ
 
 ### 実装
 
-- [ ] T021 [US2] T020 で失敗したものがあれば、`apps/server/src/auth/login-identifier.ts` または `apps/server/src/auth/routes.ts` を直して通す。すべて通っていればこのタスクは「変更なし」として完了にし、その旨を実装結果に書く
+- [x] T021 [US2] T020 で失敗したものがあれば、`apps/server/src/auth/login-identifier.ts` または `apps/server/src/auth/routes.ts` を直して通す。すべて通っていればこのタスクは「変更なし」として完了にし、その旨を実装結果に書く
 
 **Checkpoint**: 既存のアカウントの100%が、ID とパスワード、またはパスキーでログインできる。
 
