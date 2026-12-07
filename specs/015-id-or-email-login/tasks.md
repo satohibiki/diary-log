@@ -125,7 +125,7 @@ description: "ID またはメールアドレスとパスワードでのログイ
 
 ### テスト
 
-- [ ] T022 [P] [US3] `apps/web/tests/auth.test.tsx` に、ログイン画面のテストを書く(失敗を確認してコミット。contracts の画面の表):
+- [x] T022 [P] [US3] `apps/web/tests/auth.test.tsx` に、ログイン画面のテストを書く(失敗を確認してコミット。contracts の画面の表):
   - `getByRole('textbox', { name: 'ID またはメールアドレス' })` で入力欄が見つかる(US3-1、FR-008)
   - 入力欄の `autocomplete` が `username webauthn`、`type` が `text`、`required` を持つ(US3-2、US3-3)
   - 案内「複数のアカウントで同じメールアドレスを使っている場合は、ID でログインしてください。」が、開いた直後、入力の後、401 の失敗の後のどれでも表示され、入力欄の `aria-describedby` がその要素を指す(US3-4、FR-012)

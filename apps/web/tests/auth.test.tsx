@@ -45,7 +45,7 @@ describe('LoginPage', () => {
   it('shows the ID and password fields first, and the passkey as a separate button', () => {
     renderAt('/login');
     const password = screen.getByLabelText('パスワード');
-    expect(screen.getByLabelText('ID')).toBeTruthy();
+    expect(screen.getByLabelText('ID またはメールアドレス')).toBeTruthy();
     expect(password.getAttribute('type')).toBe('password');
     expect(password.getAttribute('autocomplete')).toBe('current-password');
     expect(screen.getByRole('button', { name: 'ログイン' })).toBeTruthy();
@@ -63,7 +63,7 @@ describe('LoginPage', () => {
   it('signs in with ID and password on a trusted device', async () => {
     const calls = mockFetch({ 'POST /api/v1/auth/login/password': { status: 204 } });
     renderAt('/login');
-    await userEvent.type(screen.getByLabelText('ID'), 'alice');
+    await userEvent.type(screen.getByLabelText('ID またはメールアドレス'), 'alice');
     await userEvent.type(screen.getByLabelText('パスワード'), 'correct horse battery staple');
     await userEvent.click(screen.getByRole('button', { name: 'ログイン' }));
     expect(await screen.findByText('ホーム画面')).toBeTruthy();
@@ -77,7 +77,7 @@ describe('LoginPage', () => {
       'POST /api/v1/auth/login/device/verify': { status: 204 },
     });
     renderAt('/login');
-    await userEvent.type(screen.getByLabelText('ID'), 'alice');
+    await userEvent.type(screen.getByLabelText('ID またはメールアドレス'), 'alice');
     await userEvent.type(screen.getByLabelText('パスワード'), 'correct horse battery staple');
     await userEvent.click(screen.getByRole('button', { name: 'ログイン' }));
     expect(await screen.findByText(/初めて使う端末です/)).toBeTruthy();
@@ -95,7 +95,7 @@ describe('LoginPage', () => {
   it('does not tell which of the ID and the password was wrong, and offers recovery', async () => {
     mockFetch({ 'POST /api/v1/auth/login/password': failed });
     renderAt('/login');
-    await userEvent.type(screen.getByLabelText('ID'), 'alice');
+    await userEvent.type(screen.getByLabelText('ID またはメールアドレス'), 'alice');
     await userEvent.type(screen.getByLabelText('パスワード'), 'wrong horse battery staple');
     await userEvent.click(screen.getByRole('button', { name: 'ログイン' }));
     expect((await screen.findByRole('alert')).textContent).toBe('ID・メールアドレス、またはパスワードが正しくありません');
@@ -105,7 +105,7 @@ describe('LoginPage', () => {
   it('still signs in with a passkey', async () => {
     const calls = mockFetch({ 'POST /api/v1/auth/login/options': options, 'POST /api/v1/auth/login/verify': { status: 204 } });
     renderAt('/login');
-    await userEvent.type(screen.getByLabelText('ID'), 'alice');
+    await userEvent.type(screen.getByLabelText('ID またはメールアドレス'), 'alice');
     await userEvent.click(screen.getByRole('button', { name: 'パスキーでログイン' }));
     expect(await screen.findByText('ホーム画面')).toBeTruthy();
     expect(webauthn.startAuthentication).toHaveBeenCalledOnce();
@@ -119,10 +119,45 @@ describe('LoginPage', () => {
     const passkey = screen.getByRole<HTMLButtonElement>('button', { name: 'パスキーでログイン' });
     expect(passkey.disabled).toBe(true);
     expect(screen.getByText('このブラウザはパスキーに対応していません')).toBeTruthy();
-    await userEvent.type(screen.getByLabelText('ID'), 'alice');
+    await userEvent.type(screen.getByLabelText('ID またはメールアドレス'), 'alice');
     await userEvent.type(screen.getByLabelText('パスワード'), 'correct horse battery staple');
     await userEvent.click(screen.getByRole('button', { name: 'ログイン' }));
     expect(await screen.findByText('ホーム画面')).toBeTruthy();
+  });
+
+  // 015 FR-008、US3-1〜US3-3
+  it('names the identifier field for both an ID and an email address, and keeps autofill', () => {
+    renderAt('/login');
+    const identifier = screen.getByRole('textbox', { name: 'ID またはメールアドレス' });
+    expect(identifier.getAttribute('autocomplete')).toBe('username webauthn');
+    expect(identifier.getAttribute('type')).toBe('text');
+    expect(identifier.hasAttribute('required')).toBe(true);
+  });
+
+  it('does not send an empty identifier', async () => {
+    const calls = mockFetch({});
+    renderAt('/login');
+    await userEvent.type(screen.getByLabelText('パスワード'), 'correct horse battery staple');
+    await userEvent.click(screen.getByRole('button', { name: 'ログイン' }));
+    expect(calls).toHaveLength(0);
+  });
+
+  // 015 FR-012、US3-4: 失敗したときだけ出すと重複の有無が分かるため、常に表示する
+  it('always shows the hint about shared email addresses, tied to the identifier field', async () => {
+    mockFetch({ 'POST /api/v1/auth/login/password': failed });
+    renderAt('/login');
+    const text = '複数のアカウントで同じメールアドレスを使っている場合は、ID でログインしてください。';
+    const identifier = screen.getByRole('textbox', { name: 'ID またはメールアドレス' });
+    const expectHint = () => {
+      expect(identifier.getAttribute('aria-describedby')).toBe(screen.getByText(text).id);
+    };
+    expectHint();
+    await userEvent.type(identifier, 'alice@example.com');
+    expectHint();
+    await userEvent.type(screen.getByLabelText('パスワード'), 'wrong horse battery staple');
+    await userEvent.click(screen.getByRole('button', { name: 'ログイン' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expectHint();
   });
 });
 
