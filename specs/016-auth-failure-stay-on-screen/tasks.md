@@ -109,7 +109,7 @@ description: "本人確認の誤入力で /login に移されないようにす�
 
 ### Tests for User Story 3
 
-- [ ] T015 [US3] `apps/web/tests/security-settings.test.tsx` にパスワードの変更のテストを追加する(失敗を確認してコミット): `hasPassword: true`、`PUT /me/password` が 401 `authentication-failed` → spy が呼ばれない、「現在のパスワードが正しくありません」が出る、現在・新しい・確認の3つの入力が残る、`setMe` が呼ばれず成功の通知が出ない(US3-1、FR-010)→ PUT を 204 にして再送信 → 「パスワードを変更しました。ほかの端末はログアウトされました」(US3-2)。PUT が 429 のときはサーバーの title が出て spy が呼ばれない(FR-008)。新しいパスワードの条件の 422 は従来どおり `explainPasswordError` の文言になる(回帰防止)
+- [x] T015 [US3] `apps/web/tests/security-settings.test.tsx` にパスワードの変更のテストを追加する(失敗を確認してコミット): `hasPassword: true`、`PUT /me/password` が 401 `authentication-failed` → spy が呼ばれない、「現在のパスワードが正しくありません」が出る、現在・新しい・確認の3つの入力が残る、`setMe` が呼ばれず成功の通知が出ない(US3-1、FR-010)→ PUT を 204 にして再送信 → 「パスワードを変更しました。ほかの端末はログアウトされました」(US3-2)。PUT が 429 のときはサーバーの title が出て spy が呼ばれない(FR-008)。新しいパスワードの条件の 422 は従来どおり `explainPasswordError` の文言になる(回帰防止)
 
 ### Implementation for User Story 3
 

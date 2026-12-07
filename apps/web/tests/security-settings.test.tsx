@@ -421,3 +421,65 @@ describe('SecuritySettings: a wrong one-time password for the email change (016 
     expect(sent(calls).filter((c) => c === 'POST /api/v1/me/email-change/start')).toHaveLength(1);
   });
 });
+
+describe('SecuritySettings: a wrong current password (016 US3)', () => {
+  const NEXT = 'a brand new passphrase 2026';
+
+  beforeEach(() => {
+    state.me.hasPassword = true;
+    setUnauthorizedHandler(lostSession);
+  });
+  afterEach(() => {
+    setUnauthorizedHandler(() => undefined);
+  });
+
+  async function changePassword() {
+    await userEvent.type(screen.getByLabelText('現在のパスワード'), 'wrong horse battery staple');
+    await userEvent.type(screen.getByLabelText('新しいパスワード'), NEXT);
+    await userEvent.type(screen.getByLabelText('新しいパスワード(確認)'), NEXT);
+    await userEvent.click(screen.getByRole('button', { name: 'パスワードを変更' }));
+  }
+
+  it('keeps all three inputs without changing anything, and accepts a retry (US3-1、US3-2、FR-010)', async () => {
+    let attempts = 0;
+    mockFetch({
+      '/api/v1/me/passkeys': { status: 200, body: [] },
+      'PUT /api/v1/me/password': () => (++attempts === 1 ? wrongCredentials : { status: 204 }),
+      '/api/v1/me': { status: 200, body: state.me },
+    });
+    renderPage();
+    await changePassword();
+
+    expect((await screen.findByRole('alert')).textContent).toBe('現在のパスワードが正しくありません');
+    expect(lostSession).not.toHaveBeenCalled();
+    expect(valueOf(screen.getByLabelText('現在のパスワード'))).toBe('wrong horse battery staple');
+    expect(valueOf(screen.getByLabelText('新しいパスワード'))).toBe(NEXT);
+    expect(valueOf(screen.getByLabelText('新しいパスワード(確認)'))).toBe(NEXT);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(state.setMe).not.toHaveBeenCalled();
+
+    await userEvent.clear(screen.getByLabelText('現在のパスワード'));
+    await userEvent.type(screen.getByLabelText('現在のパスワード'), 'correct horse battery staple');
+    await userEvent.click(screen.getByRole('button', { name: 'パスワードを変更' }));
+    expect(await screen.findByText('パスワードを変更しました。ほかの端末はログアウトされました')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    ['the attempts are used up (FR-008)', problem(429, 'too-many-requests', TOO_MANY), TOO_MANY],
+    [
+      'the new password breaks a rule',
+      { status: 422, body: { type: 'validation', title: 'x', status: 422, errors: [{ field: 'newPassword', code: 'common' }] } },
+      'よく使われるパスワードは使えません。推測されにくいパスワードにしてください',
+    ],
+  ])('stays on the screen when %s', async (_, reply, message) => {
+    mockFetch({
+      '/api/v1/me/passkeys': { status: 200, body: [] },
+      'PUT /api/v1/me/password': reply,
+    });
+    renderPage();
+    await changePassword();
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
+    expect(lostSession).not.toHaveBeenCalled();
+  });
+});
