@@ -73,7 +73,7 @@ description: "本人確認の誤入力で /login に移されないようにす�
   - エラーの表示中に「キャンセル」→ ダイアログが閉じ、設定画面のまま(US1-6)
   - `step-up/password` が 429 `too-many-requests` → spy が呼ばれず、ダイアログにサーバーの title(「試行回数が上限に達しました…」)が出る(FR-008)
   - `step-up/password` が 401 `unauthorized` → spy が**呼ばれ**、「パスワードが正しくありません」を表示しない(US5-2、research §4)。現在の `StepUpDialog` は 401 をすべて誤入力の文言にするので失敗する
-- [ ] T011 [P] [US1] `apps/web/tests/profile.test.tsx` に退会の本人確認のテストを追加する(失敗を確認してコミット): `hasPassword: true` で、確認の後の本人確認に誤ったパスワード → `DELETE /api/v1/me` が送られない、spy が呼ばれない、「パスワードが正しくありません」が出る → 正しいパスワードで `DELETE /api/v1/me` が送られる(US1-5、FR-010)
+- [x] T011 [P] [US1] `apps/web/tests/profile.test.tsx` に退会の本人確認のテストを追加する(失敗を確認してコミット): `hasPassword: true` で、確認の後の本人確認に誤ったパスワード → `DELETE /api/v1/me` が送られない、spy が呼ばれない、「パスワードが正しくありません」が出る → 正しいパスワードで `DELETE /api/v1/me` が送られる(US1-5、FR-010)
 
 ### Implementation for User Story 1
 
