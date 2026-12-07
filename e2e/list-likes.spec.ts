@@ -70,7 +70,7 @@ test.describe('US1: like from the list', () => {
       await listLike(w.followerPage, w.owner).click();
       await expect(listLike(w.followerPage, w.owner)).toHaveAttribute('aria-pressed', 'true');
 
-      const mark = w.ownerPage.getByRole('link', { name: /新しい反応\s*\(新しい反応があります\)/ });
+      const mark = w.ownerPage.getByRole('link', { name: /^新しい反応\s*1件$/ });
       await w.ownerPage.goto('/calendar');
       await expect(mark).toBeVisible();
       // 自分のユーザーページを開いても印は消えず、「いいね」のボタンは出ない

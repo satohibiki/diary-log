@@ -1,10 +1,11 @@
 // 011 US6・FR-014〜FR-014d・SC-010・SC-011・監査 M1: 未読の印(本人専用・真偽だけ)
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { diaryComments, diaryLikes } from '../../src/platform/db/schema.ts';
 import { buildTestContext, type TestClient } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { createDiary } from '../helpers/diaries.ts';
-import { createUser, follow, loginAs, type TestUser } from '../helpers/users.ts';
+import { block, createUser, follow, loginAs, type TestUser } from '../helpers/users.ts';
 
 let clock = new Date('2027-01-01T00:00:00Z');
 const ctx = buildTestContext({ now: () => clock });
@@ -265,5 +266,121 @@ describe('what the read state does not change (US6-6、FR-014c、FR-014d)', () =
     const before = await (await like(b, X)).text();
     expect((await markRead(a, X, await shownIds(a, X))).status).toBe(204);
     expect(await (await like(b, X)).text()).toBe(before);
+  });
+});
+
+describe('GET /me/reactions/unread-count (014)', () => {
+  const count = async (c: TestClient, query = '') => {
+    const res = await c.get(`/api/v1/me/reactions/unread-count${query}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { count: number };
+    expect(Object.keys(body)).toEqual(['count']);
+    return body.count;
+  };
+  /** B が日記 X に「いいね」1件・コメント2件、日記 Y に「いいね」1件(spec US2 の Independent Test) */
+  async function fourUnread() {
+    const world = await setup();
+    await like(world.b, X);
+    const first = await comment(world.b, X, 'ひとつめ');
+    const second = await comment(world.b, X, 'ふたつめ');
+    await like(world.b, Y);
+    return { ...world, first, second };
+  }
+
+  it('counts each like and each comment as one, not each diary (US2-1)', async () => {
+    const { a } = await fourUnread();
+    expect(await count(a)).toBe(4);
+  });
+
+  it('returns 0 when there is nothing unread (US2-2)', async () => {
+    const { a } = await setup();
+    expect(await count(a)).toBe(0);
+  });
+
+  it('goes down by what has been marked as read and reaches 0 (US2-3、US2-4)', async () => {
+    const { a } = await fourUnread();
+    expect((await markRead(a, X, await shownIds(a, X))).status).toBe(204);
+    expect(await count(a)).toBe(1);
+    expect((await markRead(a, Y, await shownIds(a, Y))).status).toBe(204);
+    expect(await count(a)).toBe(0);
+  });
+
+  it('keeps counting the reactions that were not marked as read (011 M1)', async () => {
+    const { a, first } = await fourUnread();
+    expect((await markRead(a, X, [first])).status).toBe(204);
+    expect(await count(a)).toBe(3);
+  });
+
+  it('does not change when the list of unread diaries is opened (US2-5)', async () => {
+    const { a } = await fourUnread();
+    await unread(a);
+    await unread(a, '?limit=1');
+    expect(await count(a)).toBe(4);
+  });
+
+  it('goes down when a like is withdrawn, a comment is deleted or a diary is deleted (US2-7)', async () => {
+    const { a, b, first } = await fourUnread();
+    await like(b, X, false);
+    expect(await count(a)).toBe(3);
+    expect((await b.delete(`${base(X)}/comments/${first}`)).status).toBe(204);
+    expect(await count(a)).toBe(2);
+    expect((await a.delete(`/api/v1/me/diaries/${X}`)).status).toBe(204);
+    expect(await count(a)).toBe(1);
+  });
+
+  it('does not count the owner’s own reply (US2-8)', async () => {
+    const { a, b } = await setup();
+    await comment(b, X);
+    await comment(a, X, 'じぶんの へんしん');
+    expect(await count(a)).toBe(1);
+  });
+
+  it('counts the unread reactions of a writer in a block relation, as the owner still sees them', async () => {
+    const { alice, bobby, a, b } = await setup();
+    await like(b, X);
+    await comment(b, X);
+    await block(ctx, alice, bobby);
+    expect(await shownIds(a, X)).toHaveLength(2);
+    expect(await count(a)).toBe(2);
+  });
+
+  it('never includes another user’s diaries, whatever the query says (US2-10、T1)', async () => {
+    const { a, b, f } = await fourUnread();
+    expect(await count(b)).toBe(0);
+    expect(await count(f)).toBe(0);
+    expect(await count(b, '?handle=alice')).toBe(0);
+    await createDiary(b, X, 'ぼぶの にっき');
+    expect(await count(a, '?handle=bobby&userId=x')).toBe(4);
+    expect((await b.get('/api/v1/users/alice/reactions/unread-count')).status).toBe(404);
+  });
+
+  it('rejects a missing, recovery or device-check session exactly like the unread list (T2)', async () => {
+    const { alice } = await fourUnread();
+    const clients = [ctx.client(), await loginAs(ctx, alice, 'recovery'), await loginAs(ctx, alice, 'device_check')];
+    for (const client of clients) {
+      const expected = await client.get('/api/v1/me/reactions/unread');
+      const actual = await client.get('/api/v1/me/reactions/unread-count');
+      expect(expected.status).not.toBe(200);
+      expect(actual.status).toBe(expected.status);
+      expect(await actual.json()).toEqual(await expected.json());
+    }
+  });
+
+  // 憲章 VIII: 読めない行があるときに 0 や少ない件数を返さない(T4)
+  it('fails with 500 when the author_tag of a like has been tampered with', async () => {
+    const { a, b } = await setup();
+    await like(b, X);
+    await ctx.deps.db.update(diaryLikes).set({ authorTag: Buffer.alloc(32, 1) });
+    expect((await a.get('/api/v1/me/reactions/unread-count')).status).toBe(500);
+  });
+
+  it('fails with 500 when the content of a comment has been swapped with another row', async () => {
+    const { a, b } = await setup();
+    await comment(b, X, 'ひとつめ');
+    await comment(b, X, 'ふたつめ');
+    const [one, two] = await ctx.deps.db.select().from(diaryComments).orderBy(diaryComments.seq);
+    if (!one || !two) throw new Error('コメントがありません');
+    await ctx.deps.db.update(diaryComments).set({ contentEnc: two.contentEnc }).where(eq(diaryComments.id, one.id));
+    expect((await a.get('/api/v1/me/reactions/unread-count')).status).toBe(500);
   });
 });

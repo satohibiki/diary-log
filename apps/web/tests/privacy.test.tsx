@@ -121,4 +121,18 @@ describe('PrivacyPage', () => {
     );
     expect(text).not.toContain('誰が書いたかを示さない');
   });
+
+  // 014 FR-017: 新しい反応は、メニューの印ではなく、画面下部のツールバーの件数で知らせる
+  it('explains the unread count on the toolbar, shown only to you and not stored', () => {
+    render(
+      <MemoryRouter>
+        <PrivacyPage />
+      </MemoryRouter>,
+    );
+    const text = document.body.textContent;
+    expect(text).toMatch(/画面下部のツールバーの「新しい反応」.*件数を表示します/);
+    expect(text).toContain('件数はあなたにだけ表示し、件数や見た日時は保存しません。');
+    expect(text).not.toContain('メニューの印');
+    expect(text).toMatch(/見たかどうかを知らせません/);
+  });
 });

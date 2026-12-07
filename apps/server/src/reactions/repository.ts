@@ -1,13 +1,13 @@
 // 「いいね」・コメントの保存と読み込み。書き手・本文・未読の印は1つの暗号文に封印する(data-model.md §2)
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, gt, inArray } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, gt, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { commentBodySchema } from '@diary/shared';
 import type { AppDeps } from '../app.ts';
 import { errors } from '../platform/errors.ts';
 import { aad } from '../platform/crypto.ts';
 import type { Db } from '../platform/db/client.ts';
-import { diaryComments, diaryLikes, users } from '../platform/db/schema.ts';
+import { diaries, diaryComments, diaryLikes, users } from '../platform/db/schema.ts';
 import type { UserRow } from '../profile/account.ts';
 
 type Deps = Pick<AppDeps, 'db' | 'cipher' | 'secrets'>;
@@ -199,6 +199,29 @@ export async function diariesWithUnread(deps: Deps, diaryIds: readonly string[])
     if (!result.has(row.diaryId) && readComment(deps, row).unread) result.add(row.diaryId);
   }
   return result;
+}
+
+/**
+ * 本人の日記に付いた未読の「いいね」・コメントの件数の合計(014、ADR-0015)。保存せず、呼ぶたびに全件を復号して数える。
+ * 復号・検証できない行は失敗にする(少ない件数で隠さない。憲章 VIII)。2つの読み込みは同じ時点の状態にそろえる
+ */
+export async function countUnreadReactions(deps: Deps, ownerId: string): Promise<number> {
+  return deps.db.transaction(
+    async (tx) => {
+      const likes = await tx
+        .select(getTableColumns(diaryLikes))
+        .from(diaryLikes)
+        .innerJoin(diaries, eq(diaries.id, diaryLikes.diaryId))
+        .where(eq(diaries.userId, ownerId));
+      const comments = await tx
+        .select(getTableColumns(diaryComments))
+        .from(diaryComments)
+        .innerJoin(diaries, eq(diaries.id, diaryComments.diaryId))
+        .where(eq(diaries.userId, ownerId));
+      return likes.filter((row) => readLike(deps, row).unread).length + comments.filter((row) => readComment(deps, row).unread).length;
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
 }
 
 /**

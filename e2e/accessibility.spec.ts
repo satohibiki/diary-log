@@ -249,7 +249,7 @@ test('the diary views with reactions and the new reactions page have no serious 
   }
 });
 
-test('the menu with the unread mark has no serious violations or horizontal scroll at 360px', async ({ page, context, browser }) => {
+test('the toolbar with the unread count has no serious violations or horizontal scroll at 360px', async ({ page, context, browser }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   const owner = await seedUser(uniqueHandle('a11yu'), 'public');
   const follower = await seedUser(uniqueHandle('a11yq'));
@@ -270,7 +270,7 @@ test('the menu with the unread mark has no serious violations or horizontal scro
     await other.close();
   }
   await page.goto('/calendar');
-  await page.getByRole('link', { name: /新しい反応\s*\(新しい反応があります\)/ }).waitFor();
+  await page.getByRole('link', { name: /^新しい反応\s*1件$/ }).waitFor();
   await expectNoSeriousViolations(page);
   await expectNoHorizontalScroll(page);
 });

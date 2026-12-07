@@ -1,7 +1,8 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { appRoutes } from '../src/app.tsx';
 import { Layout } from '../src/components/Layout.tsx';
 import { RequireAuth, useMe } from '../src/components/RequireAuth.tsx';
 import { ErrorMessage } from '../src/components/ErrorMessage.tsx';
@@ -76,7 +77,7 @@ describe('ErrorMessage', () => {
 // 010: 共通メニューに「お気に入り」(contracts/ui.md)
 describe('Layout menu', () => {
   it('has the favorites link right after the calendar', () => {
-    mockFetch({ '/api/v1/me/reactions/unread?limit=1': { status: 200, body: { items: [], nextCursor: null } } });
+    mockFetch({ '/api/v1/me/reactions/unread-count': { status: 200, body: { count: 0 } } });
     render(
       <MemoryRouter initialEntries={['/favorites']}>
         <Routes>
@@ -95,9 +96,11 @@ describe('Layout menu', () => {
   });
 });
 
-// 011: 共通メニューの「新しい反応」と未読の印(contracts/ui.md)
+// 011・014: ツールバーの「新しい反応」と未読の件数(014 contracts/ui.md。011 の未読の印を件数の表示に置き換えた)
 describe('Layout menu: new reactions (011)', () => {
-  const UNREAD = '/api/v1/me/reactions/unread?limit=1';
+  const UNREAD = '/api/v1/me/reactions/unread-count';
+  const counted = (count: number) => ({ status: 200, body: { count } });
+  const FAILURE = { status: 500, body: { type: 'server-error', title: 'x', status: 500 } };
   const renderLayout = (extra?: { element: React.ReactNode }) =>
     renderRoutes(
       [
@@ -112,67 +115,261 @@ describe('Layout menu: new reactions (011)', () => {
       ['/'],
     );
   const link = () => screen.getByRole('link', { name: /^新しい反応/ });
+  const badge = () => link().querySelector('.unread-badge');
+  const shows = (name: string) => screen.findByRole('link', { name });
 
-  it('always has the link right after the favorites, even with nothing new (US6-8)', async () => {
-    mockFetch({ [UNREAD]: { status: 200, body: { items: [], nextCursor: null } } });
+  it('always has the link as the third item of the toolbar, with no number when there is nothing new (US2-2、FR-003)', async () => {
+    const calls = mockFetch({ [UNREAD]: counted(0) });
     renderLayout();
     await screen.findByText('本体');
-    const names = screen.getAllByRole('link', { name: /.+/ }).filter((l) => l.closest('nav')).map((l) => l.textContent);
-    expect(names.indexOf('新しい反応')).toBe(names.indexOf('お気に入り') + 1);
+    await act(() => Promise.resolve());
+    expect(calls.map((c) => c.url)).toEqual([UNREAD]);
+    const toolbar = screen.getByRole('navigation', { name: 'ツールバー' });
+    expect(within(toolbar).getAllByRole('link')[2]).toBe(link());
     expect(link().getAttribute('href')).toBe('/reactions');
-    // 未読がなければ印はない
-    expect(link().querySelector('.unread-dot')).toBeNull();
+    expect(badge()).toBeNull();
     expect(link().textContent).toBe('新しい反応');
   });
 
-  it('shows a mark and a screen reader text, with no number, when there is something unread (US6-1、FR-014a)', async () => {
-    mockFetch({ [UNREAD]: { status: 200, body: { items: [{ date: '2026-12-01' }], nextCursor: null } } });
+  it('shows the number of unread reactions and reads it after the label (US2-1)', async () => {
+    mockFetch({ [UNREAD]: counted(3) });
     renderLayout();
-    const marked = await screen.findByRole('link', { name: '新しい反応(新しい反応があります)' });
-    const dot = marked.querySelector('.unread-dot');
-    expect(dot?.getAttribute('aria-hidden')).toBe('true');
-    expect(dot?.textContent).toBe('●');
-    expect(marked.textContent).not.toMatch(/\d/);
-    expect(marked.querySelector('.visually-hidden')?.textContent).toBe('(新しい反応があります)');
+    const marked = await shows('新しい反応 3件');
+    expect(badge()?.getAttribute('aria-hidden')).toBe('true');
+    expect(badge()?.textContent).toBe('3');
+    expect(marked.querySelector('.visually-hidden')?.textContent.trim()).toBe('3件');
   });
 
-  it('shows a warning mark when the check fails, not a missing mark (憲章 VIII)', async () => {
-    mockFetch({ [UNREAD]: { status: 500, body: { type: 'server-error', title: 'x', status: 500 } } });
+  it('shows 99+ from 100 (US2-6)', async () => {
+    mockFetch({ [UNREAD]: counted(100) });
     renderLayout();
-    const failed = await screen.findByRole('link', { name: '新しい反応(新しい反応を確認できませんでした)' });
-    expect(failed.querySelector('[aria-hidden="true"]')?.textContent).toBe('!');
+    await shows('新しい反応 99件以上');
+    expect(badge()?.textContent).toBe('99+');
+  });
+
+  it('shows a warning mark when the check fails, not a missing mark (US2-9、憲章 VIII)', async () => {
+    mockFetch({ [UNREAD]: FAILURE });
+    renderLayout();
+    await shows('新しい反応 件数を確認できませんでした');
+    expect(badge()?.getAttribute('aria-hidden')).toBe('true');
+    expect(badge()?.textContent).toBe('!');
+    expect(link().textContent).not.toMatch(/\d/);
+  });
+
+  it('shows neither a number nor the warning before the first check ends', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    renderLayout();
+    await screen.findByText('本体');
+    expect(badge()).toBeNull();
+    expect(link().textContent).toBe('新しい反応');
+  });
+
+  it('drops the previous number when a later check fails (FR-011)', async () => {
+    let fail = false;
+    mockFetch({ [UNREAD]: () => (fail ? FAILURE : counted(3)) });
+    renderLayout({ element: <Link to="/other">ほかへ</Link> });
+    await shows('新しい反応 3件');
+    fail = true;
+    await userEvent.click(screen.getByRole('link', { name: 'ほかへ' }));
+    await shows('新しい反応 件数を確認できませんでした');
+    expect(badge()?.textContent).toBe('!');
   });
 
   it('checks again on every screen change', async () => {
-    let unread = false;
-    const calls = mockFetch({ [UNREAD]: () => ({ status: 200, body: { items: unread ? [{ date: '2026-12-01' }] : [], nextCursor: null } }) });
+    let count = 0;
+    const calls = mockFetch({ [UNREAD]: () => counted(count) });
     renderLayout({ element: <Link to="/other">ほかへ</Link> });
-    await screen.findByRole('link', { name: '新しい反応' });
+    await shows('新しい反応');
     expect(calls).toHaveLength(1);
-    unread = true;
+    count = 2;
     await userEvent.click(screen.getByRole('link', { name: 'ほかへ' }));
-    expect(await screen.findByRole('link', { name: '新しい反応(新しい反応があります)' })).toBeTruthy();
+    await shows('新しい反応 2件');
     expect(calls).toHaveLength(2);
   });
 
+  function Reader() {
+    const { refresh } = useUnread();
+    return (
+      <button type="button" onClick={() => void refresh()}>
+        既読にした
+      </button>
+    );
+  }
+
   it('checks again when a screen asks for it with refresh()', async () => {
-    let unread = true;
-    const calls = mockFetch({ [UNREAD]: () => ({ status: 200, body: { items: unread ? [{ date: '2026-12-01' }] : [], nextCursor: null } }) });
-    function Reader() {
-      const { refresh } = useUnread();
-      return (
-        <button type="button" onClick={() => void refresh()}>
-          既読にした
-        </button>
-      );
-    }
+    let count = 1;
+    const calls = mockFetch({ [UNREAD]: () => counted(count) });
     renderLayout({ element: <Reader /> });
-    await screen.findByRole('link', { name: '新しい反応(新しい反応があります)' });
-    unread = false;
+    await shows('新しい反応 1件');
+    count = 0;
     await act(async () => {
       await userEvent.click(screen.getByRole('button', { name: '既読にした' }));
     });
-    expect(await screen.findByRole('link', { name: '新しい反応' })).toBeTruthy();
+    await shows('新しい反応');
     expect(calls).toHaveLength(2);
+  });
+
+  it('ignores the response of an older request that arrives late', async () => {
+    const pending: ((count: number) => void)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            pending.push((count) => {
+              resolve(new Response(JSON.stringify({ count }), { status: 200, headers: { 'content-type': 'application/json' } }));
+            });
+          }),
+      ),
+    );
+    renderLayout({ element: <Reader /> });
+    await userEvent.click(await screen.findByRole('button', { name: '既読にした' }));
+    expect(pending).toHaveLength(2);
+    await act(async () => {
+      pending[1]?.(1);
+      await Promise.resolve();
+    });
+    await shows('新しい反応 1件');
+    await act(async () => {
+      pending[0]?.(5);
+      // 古い応答の本文の読み取りまで進める
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(link().querySelector('.unread-badge')?.textContent).toBe('1');
+  });
+
+  it('keeps nothing in the web storage (FR-012)', async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    mockFetch({ [UNREAD]: counted(3) });
+    renderLayout();
+    await shows('新しい反応 3件');
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+});
+
+// 014 US1: 画面下部のツールバー(contracts/ui.md)
+describe('Layout toolbar (014 US1)', () => {
+  const NOTHING = { '/api/v1/me/reactions/unread-count': { status: 200, body: { count: 0 } } };
+  const renderAt = (path: string) => {
+    mockFetch(NOTHING);
+    return renderRoutes([{ element: <Layout />, children: [{ path: '*', element: <p>本体</p> }] }], [path]);
+  };
+  const toolbar = () => screen.getByRole('navigation', { name: 'ツールバー' });
+  const toolbarLinks = () => within(toolbar()).getAllByRole('link');
+
+  it('has exactly the feed, the connections and the new reactions, in this order (US1-1、US1-2)', async () => {
+    renderAt('/calendar');
+    await screen.findByText('本体');
+    expect(toolbarLinks().map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
+      ['みんなの日記', '/feed'],
+      ['フォロー', '/connections'],
+      ['新しい反応', '/reactions'],
+    ]);
+  });
+
+  it('no longer has those three links in the header (US1-7、FR-003)', async () => {
+    renderAt('/calendar');
+    await screen.findByText('本体');
+    const main = screen.getByRole('navigation', { name: 'メイン' });
+    const hrefs = within(main).getAllByRole('link').map((l) => l.getAttribute('href'));
+    for (const href of ['/feed', '/connections', '/reactions']) expect(hrefs).not.toContain(href);
+  });
+
+  it('draws each item with a decorative inline icon above a text label, with no style attribute (FR-016)', async () => {
+    renderAt('/calendar');
+    await screen.findByText('本体');
+    for (const item of toolbarLinks()) {
+      const svg = item.querySelector('svg');
+      expect(svg?.getAttribute('aria-hidden')).toBe('true');
+      expect(svg?.getAttribute('focusable')).toBe('false');
+      expect(item.querySelector('.toolbar__label')?.textContent).toBeTruthy();
+    }
+    expect(toolbar().querySelectorAll('svg [style], svg[style]')).toHaveLength(0);
+  });
+
+  it('marks the current screen with aria-current (US1-4、FR-013)', async () => {
+    renderAt('/feed');
+    await screen.findByText('本体');
+    expect(toolbarLinks().map((l) => l.getAttribute('aria-current'))).toEqual(['page', null, null]);
+  });
+
+  it('comes after the main content, so Tab reaches it last', async () => {
+    renderAt('/calendar');
+    await screen.findByText('本体');
+    expect(screen.getByRole('main').compareDocumentPosition(toolbar()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each(['/login', '/signup', '/recover', '/privacy'])('is not on %s, which is opened without signing in (US1-8)', async (path) => {
+    mockFetch({});
+    renderRoutes(appRoutes, [path]);
+    expect(await screen.findByRole('heading', { level: 1 })).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'ツールバー' })).toBeNull();
+  });
+});
+
+// 014 US3: ヘッダーのアイコンのリンク(contracts/ui.md、research.md §8)
+describe('Layout header icons (014 US3)', () => {
+  const renderAt = async (path: string) => {
+    mockFetch({ '/api/v1/me/reactions/unread-count': { status: 200, body: { count: 0 } } });
+    renderRoutes([{ element: <Layout />, children: [{ path: '*', element: <p>本体</p> }] }], [path]);
+    await screen.findByText('本体');
+  };
+  const header = () => screen.getByRole('banner');
+  const menu = () => within(screen.getByRole('navigation', { name: 'メイン' })).getAllByRole('link');
+  const calendar = () => screen.getByRole('link', { name: 'カレンダー' });
+  const dismissed = () => calendar().hasAttribute('data-name-dismissed');
+
+  it('has the logo and exactly four links, in this order (US3-1、US3-2、FR-007)', async () => {
+    await renderAt('/calendar');
+    expect(within(header()).getByRole('link', { name: '絵日記' }).getAttribute('href')).toBe('/');
+    expect(within(header()).getAllByRole('link')).toHaveLength(5);
+    expect(menu().map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
+      ['書く', '/diaries/new'],
+      ['カレンダー', '/calendar'],
+      ['お気に入り', '/favorites'],
+      ['プロフィール', '/profile'],
+    ]);
+  });
+
+  it('draws a decorative icon and takes the name from a text, not from title or aria-label (US3-4、FR-007a)', async () => {
+    await renderAt('/calendar');
+    for (const item of menu()) {
+      const svg = item.querySelector('svg');
+      expect(svg?.getAttribute('aria-hidden')).toBe('true');
+      expect(svg?.getAttribute('focusable')).toBe('false');
+      expect(item.querySelector('.icon-link__name')?.textContent).toBe(item.textContent);
+      expect(item.hasAttribute('title')).toBe(false);
+      expect(item.hasAttribute('aria-label')).toBe(false);
+    }
+  });
+
+  it('hides the shown name with Escape while focused, until the focus leaves (WCAG 1.4.13)', async () => {
+    await renderAt('/calendar');
+    act(() => {
+      calendar().focus();
+    });
+    expect(dismissed()).toBe(false);
+    await userEvent.keyboard('{Escape}');
+    expect(dismissed()).toBe(true);
+    act(() => {
+      calendar().blur();
+    });
+    expect(dismissed()).toBe(false);
+  });
+
+  it('hides the shown name with Escape while hovered, until the pointer leaves (WCAG 1.4.13)', async () => {
+    await renderAt('/calendar');
+    await userEvent.hover(calendar());
+    await userEvent.keyboard('{Escape}');
+    expect(dismissed()).toBe(true);
+    await userEvent.unhover(calendar());
+    expect(dismissed()).toBe(false);
+  });
+
+  it('marks the current screen with aria-current (US3-5、FR-013)', async () => {
+    await renderAt('/calendar');
+    expect(menu().map((l) => l.getAttribute('aria-current'))).toEqual([null, 'page', null, null]);
   });
 });

@@ -203,6 +203,13 @@ describe('log safety', () => {
     expect((await w.get(`${dayPath}/reactions/not-a-uuid/avatar`)).status).toBe(404);
     expect((await o.get('/api/v1/me/reactions/unread')).status).toBe(200);
     expect((await o.get('/api/v1/me/reactions/unread?cursor=zzz')).status).toBe(422);
+    const logged = ctx.logs.length;
+    expect((await o.get('/api/v1/me/reactions/unread-count?handle=ownerlog2')).status).toBe(200);
+    // 014 T7: 件数の確認で出すのは要求のログだけで、項目に件数を持たない
+    const added = ctx.logs.slice(logged).map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatchObject({ event: 'request', path: '/api/v1/me/reactions/unread-count', status: 200 });
+    expect(Object.keys(added[0] ?? {})).not.toContain('count');
     expect((await o.post('/api/v1/me/diaries/2026-12-10/reactions/read', { ids: [created.id] })).status).toBe(204);
     expect((await o.post('/api/v1/me/diaries/2026-12-10/reactions/read', { ids: 'x' })).status).toBe(422);
     expect((await o.post('/api/v1/me/diaries/2026-12-09/reactions/read', { ids: [] })).status).toBe(404);
