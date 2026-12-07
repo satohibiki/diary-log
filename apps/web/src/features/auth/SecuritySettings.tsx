@@ -30,7 +30,11 @@ export function SecuritySettings() {
     if (!(await stepUp())) return;
     const { challengeId, options } = await api<WebAuthnOptions<CreationJSON>>('/me/passkeys/options', { method: 'POST' });
     const credential = await createPasskey(options);
-    await api('/me/passkeys/finish', { method: 'POST', json: { challengeId, credential, name: name || undefined } });
+    try {
+      await api('/me/passkeys/finish', { method: 'POST', json: { challengeId, credential, name: name || undefined } });
+    } catch (error) {
+      throw explainCredentialError(error, 'パスキーを追加できませんでした。もう一度お試しください');
+    }
     setName('');
     setNotice('パスキーを追加しました。登録済みのメールアドレスに通知を送りました');
     await reload();

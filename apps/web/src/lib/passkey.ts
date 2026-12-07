@@ -6,6 +6,7 @@ import {
 } from '@simplewebauthn/browser';
 import type { WebAuthnOptions } from '@diary/shared';
 import { api } from './api-client.ts';
+import { explainCredentialError } from './credential-error.ts';
 import { UserFacingError } from './errors.ts';
 
 export const passkeysSupported = (): boolean => browserSupportsWebAuthn();
@@ -38,7 +39,11 @@ export async function getPasskey(options: RequestJSON): Promise<unknown> {
 export async function stepUp(): Promise<void> {
   const { challengeId, options } = await api<WebAuthnOptions<RequestJSON>>('/auth/step-up/options', { method: 'POST' });
   const credential = await getPasskey(options);
-  await api('/auth/step-up/verify', { method: 'POST', json: { challengeId, credential } });
+  try {
+    await api('/auth/step-up/verify', { method: 'POST', json: { challengeId, credential } });
+  } catch (error) {
+    throw explainCredentialError(error, 'パスキーで本人確認できませんでした。もう一度お試しください');
+  }
 }
 
 export type { CreationJSON, RequestJSON };

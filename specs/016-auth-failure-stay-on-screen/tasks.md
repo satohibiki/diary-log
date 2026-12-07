@@ -153,7 +153,7 @@ description: "本人確認の誤入力で /login に移されないようにす�
 
 ### Implementation for User Story 4
 
-- [ ] T019 [US4] `apps/web/src/lib/passkey.ts` の `stepUp()` で `POST /auth/step-up/verify` の例外を `explainCredentialError(…, 'パスキーで本人確認できませんでした。もう一度お試しください')` にし、`apps/web/src/features/auth/SecuritySettings.tsx` の `add` で `POST /me/passkeys/finish` の例外を `explainCredentialError(…, 'パスキーを追加できませんでした。もう一度お試しください')` にする。T018 を通す
+- [x] T019 [US4] `apps/web/src/lib/passkey.ts` の `stepUp()` で `POST /auth/step-up/verify` の例外を `explainCredentialError(…, 'パスキーで本人確認できませんでした。もう一度お試しください')` にし、`apps/web/src/features/auth/SecuritySettings.tsx` の `add` で `POST /me/passkeys/finish` の例外を `explainCredentialError(…, 'パスキーを追加できませんでした。もう一度お試しください')` にする。T018 を通す
 
 **Checkpoint**: FR-005 (a)〜(e) のすべての操作が自動テストで確かめられる。
 
