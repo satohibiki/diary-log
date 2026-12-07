@@ -39,7 +39,7 @@ description: "ID またはメールアドレスとパスワードでのログイ
 
 **Purpose**: `users.email_lookup` の列、値の計算、書き込み、既存の行の補完、テスト用のデータの作成を用意する。メールアドレスでのログインのテスト(T012)より前に、テスト用の利用者が `email_lookup` を持つようにする(T006)。
 
-- [ ] T002 `apps/server/tests/integration/schema.test.ts` に、`users.email_lookup` が NULL 可の bytea であること、索引 `users_email_lookup_idx` があり一意でないこと(同じ値を2行に入れられる)、既存の列の検査(「has the documented columns…」)に `email_lookup` を加えることを書く(失敗を確認してコミット。data-model.md)
+- [x] T002 `apps/server/tests/integration/schema.test.ts` に、`users.email_lookup` が NULL 可の bytea であること、索引 `users_email_lookup_idx` があり一意でないこと(同じ値を2行に入れられる)、既存の列の検査(「has the documented columns…」)に `email_lookup` を加えることを書く(失敗を確認してコミット。data-model.md)
 - [ ] T003 `apps/server/src/platform/db/schema.ts` の `users` に `emailLookup: bytea('email_lookup')` と `index('users_email_lookup_idx').on(t.emailLookup)` を追加し、`npm run db:generate` で `apps/server/drizzle/0004_email_login.sql` と `meta/`(0004 のスナップショット、`_journal.json`)を生成する。生成された SQL が列と索引の追加だけであることを確かめる。T002 を通す
 - [ ] T004 [P] `apps/server/tests/unit/email-lookup.test.ts` に `emailLookupOf(secrets, email)` の単体テストを書く(失敗を確認してコミット): 32バイト、`Taro@Example.com` と ` taro@example.com ` が同じ値、別のアドレスとは違う値、同じ鍵・同じ文字列でも `secrets.hmac('rate-limit', …)` と違う値(用途の分離)、鍵が違えば違う値、戻り値に平文のアドレスを含まない(research §2)
 - [ ] T005 `apps/server/src/profile/email-lookup.ts` を新規作成し、`normalizeEmail(email)`(前後の空白の除去と小文字化。research §1)と `emailLookupOf(secrets, email)`(`secrets.hmac('user.email-lookup', normalizeEmail(email))`)を実装する。T004 を通す
