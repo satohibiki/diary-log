@@ -276,3 +276,4 @@ T020 の回帰テストは、T014・T015 の実装のままですべて通った
 
 - [x] T030 `apps/web/src/features/legal/PrivacyPage.tsx`(保存するもの、メールアドレスの使い道)と `apps/web/src/features/auth/SignupPage.tsx` の説明に、メールアドレスをログインにも使うことを書く。`apps/web/tests/privacy.test.tsx` と `auth.test.tsx` に文言のテストを先に加える。登録の画面は「のみ使います」が正しくなるように、アカウントの安全に関わる通知も挙げる
   - 結果(2026-12-07): 追加したテストは修正前に失敗し、修正後に `npm run verify` が成功した。E2E の `accessibility.spec.ts` と `auth.spec.ts` は4つのブラウザの構成で122件成功、2件スキップ
+- [x] T031 `apps/web/src/features/auth/SignupPage.tsx` の使い道に「登録時の確認」を加える(「のみ使います」に漏れがあったため。順序はデータの取り扱いの説明に合わせる)。`auth.test.tsx` の期待する文を先に変える
