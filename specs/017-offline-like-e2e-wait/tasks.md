@@ -59,7 +59,7 @@ description: "オフライン「いいね」の E2E が時間切れしないよ�
 
 ### Implementation for User Story 1(テストの修正)
 
-- [ ] T003 [US1] `e2e/diary-reactions.spec.ts` の `keeps the display and shows an error when pressed offline (US1-6)` を直す(contracts/offline-like-e2e.md §2、research §3・§4):
+- [X] T003 [US1] `e2e/diary-reactions.spec.ts` の `keeps the display and shows an error when pressed offline (US1-6)` を直す(contracts/offline-like-e2e.md §2、research §3・§4):
   - 本文の表示の確認(既存)の後、`setOffline(true)` の**前**に、`const like = w.followerPage.getByRole('button', { name: 'いいね', exact: true });` を定義し、`await expect(like).toHaveAttribute('aria-pressed', 'false');` と `await expect(like).toBeEnabled();` を待つ(FR-001、US1-2)
   - 押した後の通知の確認を、画面全体の `getByRole('alert')` から、`w.followerPage.locator('.like-button').filter({ has: like }).getByRole('alert')` に絞り、`toHaveText('インターネットに接続できません。接続を確認してから、もう一度お試しください')` で完全一致を確かめる(FR-002、FR-006、US1-3)
   - 押した後の `aria-pressed="false"` の確認(既存)は残す。`setOffline(false)` と `finally` の `w.close()` も変えない(Edge Cases)
