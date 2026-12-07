@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { createSessionStore, SESSION_COOKIE, type Scope } from '../../src/auth/session.ts';
 import { blocks, follows, users } from '../../src/platform/db/schema.ts';
+import { emailLookupOf } from '../../src/profile/email-lookup.ts';
 import type { TestContext, TestClient } from './app.ts';
 
 export type TestUser = { id: string; handle: string; email: string };
@@ -18,6 +19,7 @@ export async function createUser(
     handle: options.handle,
     nickname: options.nickname ?? options.handle,
     emailEnc: sealed.ciphertext,
+    emailLookup: emailLookupOf(ctx.deps.secrets, email),
     keyVersion: sealed.keyVersion,
     visibility: options.visibility ?? 'private',
   });

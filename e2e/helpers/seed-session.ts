@@ -7,10 +7,13 @@ import sharp from 'sharp';
 import { loadConfig } from '../../apps/server/src/platform/config.ts';
 import { hashPassword } from '../../apps/server/src/auth/password.ts';
 import { aad, createCipherBox } from '../../apps/server/src/platform/crypto.ts';
+import { createSecrets } from '../../apps/server/src/platform/secrets.ts';
+import { emailLookupOf } from '../../apps/server/src/profile/email-lookup.ts';
 
 process.loadEnvFile('.env');
 const config = loadConfig(process.env);
 const cipher = createCipherBox(config.encryptionKeys, config.activeKeyVersion);
+const secrets = createSecrets(config.hmacSecret);
 
 export type SeededUser = { id: string; handle: string; email: string };
 
@@ -36,9 +39,9 @@ export async function seedUser(
   const passwordHash = password === undefined ? null : await hashPassword(password);
   await withClient((client) =>
     client.query(
-      `insert into users (id, handle, nickname, email_enc, key_version, visibility, password_hash, password_changed_at)
-       values ($1, $2, $3, $4, $5, $6, $7, case when $7::text is null then null else now() end)`,
-      [id, handle, handle, sealed.ciphertext, sealed.keyVersion, visibility, passwordHash],
+      `insert into users (id, handle, nickname, email_enc, key_version, visibility, password_hash, password_changed_at, email_lookup)
+       values ($1, $2, $3, $4, $5, $6, $7, case when $7::text is null then null else now() end, $8)`,
+      [id, handle, handle, sealed.ciphertext, sealed.keyVersion, visibility, passwordHash, emailLookupOf(secrets, email)],
     ),
   );
   return { id, handle, email };
