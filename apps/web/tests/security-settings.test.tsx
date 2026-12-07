@@ -384,3 +384,40 @@ describe('SecuritySettings: a wrong password at the identity check (016 US1)', (
     expect(lostSession).toHaveBeenCalledOnce();
   });
 });
+
+describe('SecuritySettings: a wrong one-time password for the email change (016 US2)', () => {
+  const MESSAGE = 'ワンタイムパスワードが正しくないか、有効期限が切れています';
+
+  beforeEach(() => {
+    state.me.hasPassword = true;
+    setUnauthorizedHandler(lostSession);
+  });
+  afterEach(() => {
+    setUnauthorizedHandler(() => undefined);
+  });
+
+  it('stays on the code input, keeps the code, and accepts a retry (US2-1〜US2-3、FR-004)', async () => {
+    let attempts = 0;
+    const calls = mockFetch({
+      '/api/v1/me/passkeys': { status: 200, body: [] },
+      'POST /api/v1/auth/step-up/password': { status: 204 },
+      'POST /api/v1/me/email-change/start': { status: 202 },
+      'POST /api/v1/me/email-change/verify': () => (++attempts === 1 ? wrongCredentials : { status: 204 }),
+    });
+    renderPage();
+    await userEvent.type(screen.getByLabelText('新しいメールアドレス'), 'new@example.com');
+    await userEvent.click(screen.getByRole('button', { name: '確認メールを送る' }));
+    await confirmWith(await screen.findByRole('dialog', { name: '本人確認' }), 'correct horse battery staple');
+    await userEvent.type(await screen.findByLabelText('ワンタイムパスワード'), '00000000');
+    await userEvent.click(screen.getByRole('button', { name: 'メールアドレスを変更' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(MESSAGE);
+    expect(lostSession).not.toHaveBeenCalled();
+    expect(valueOf(screen.getByLabelText('ワンタイムパスワード'))).toBe('00000000');
+    expect(screen.queryByRole('button', { name: '確認メールを送る' })).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'メールアドレスを変更' }));
+    expect(await screen.findByText('メールアドレスを変更しました')).toBeTruthy();
+    expect(sent(calls).filter((c) => c === 'POST /api/v1/me/email-change/start')).toHaveLength(1);
+  });
+});

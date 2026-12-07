@@ -91,7 +91,7 @@ description: "本人確認の誤入力で /login に移されないようにす�
 
 ### Tests for User Story 2
 
-- [ ] T013 [US2] `apps/web/tests/security-settings.test.tsx` に OTP のテストを追加する(失敗を確認してコミット): 本人確認と `email-change/start` を通して OTP の入力欄を出した後、`POST /me/email-change/verify` が 401 `authentication-failed` → spy が呼ばれない、OTP の入力欄のまま(「確認メールを送る」に戻らない。FR-004)、「ワンタイムパスワードが正しくないか、有効期限が切れています」が出る、入力した OTP が残る(US2-1、US2-3)→ verify を 204 にして再送信 → 「メールアドレスを変更しました」(US2-2)。`email-change/start` は1回しか送られていない
+- [x] T013 [US2] `apps/web/tests/security-settings.test.tsx` に OTP のテストを追加する(失敗を確認してコミット): 本人確認と `email-change/start` を通して OTP の入力欄を出した後、`POST /me/email-change/verify` が 401 `authentication-failed` → spy が呼ばれない、OTP の入力欄のまま(「確認メールを送る」に戻らない。FR-004)、「ワンタイムパスワードが正しくないか、有効期限が切れています」が出る、入力した OTP が残る(US2-1、US2-3)→ verify を 204 にして再送信 → 「メールアドレスを変更しました」(US2-2)。`email-change/start` は1回しか送られていない
 
 ### Implementation for User Story 2
 
