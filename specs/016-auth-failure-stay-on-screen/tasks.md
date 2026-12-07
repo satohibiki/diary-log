@@ -77,7 +77,7 @@ description: "本人確認の誤入力で /login に移されないようにす�
 
 ### Implementation for User Story 1
 
-- [ ] T012 [US1] `apps/web/src/features/auth/StepUpDialog.tsx` の `PasswordStepUp` で、`error.status === 401` の判定をやめ、`explainCredentialError(error, 'パスワードが正しくありません')` を使う。T010、T011 を通す(ProfilePage.tsx は `useStepUp` を使うだけなので変更しない見込み。必要なら同じタスクで直す)
+- [x] T012 [US1] `apps/web/src/features/auth/StepUpDialog.tsx` の `PasswordStepUp` で、`error.status === 401` の判定をやめ、`explainCredentialError(error, 'パスワードが正しくありません')` を使う。T010、T011 を通す(ProfilePage.tsx は `useStepUp` を使うだけなので変更しない見込み。必要なら同じタスクで直す)
 
 **Checkpoint**: US1 の受け付け例 1〜6 がテストで確かめられる。
 
