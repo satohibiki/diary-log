@@ -67,15 +67,41 @@ test('(b) asks a new device for a one-time password and tells the owner', async 
   await other.context.close();
 });
 
-test('(c) gives the same message for an unknown ID and a wrong password', async ({ page }) => {
+// 015: メールアドレスでの失敗も同じメッセージにし、文言を変えた(contracts/auth-api.md)
+test('(c) gives the same message for an unknown ID or email and a wrong password', async ({ page }) => {
   const handle = uniqueHandle('err');
   await signUp(page, handle, `${handle}@example.com`);
   await logOut(page);
   await logIn(page, `${handle}x`.slice(0, 20));
   const unknown = await page.getByRole('alert').textContent();
-  await logIn(page, handle, 'wrong horse battery staple');
-  await expect(page.getByRole('alert')).toHaveText(unknown ?? '');
-  expect(unknown).toBe('ID またはパスワードが正しくありません');
+  expect(unknown).toBe('ID・メールアドレス、またはパスワードが正しくありません');
+  for (const [identifier, password] of [
+    [handle, 'wrong horse battery staple'],
+    [`${handle}x@example.com`, PASSWORD],
+    [`${handle}@example.com`, 'wrong horse battery staple'],
+  ] as const) {
+    await logIn(page, identifier, password);
+    await expect(page.getByRole('alert')).toHaveText(unknown ?? '');
+  }
+});
+
+// 015 US1-1〜US1-3、SC-001、SC-004
+test('(f) logs in with the registered email and a password, and asks a new device for a one-time password', async ({ page, browser }) => {
+  const handle = uniqueHandle('mail');
+  const email = `${handle}@example.com`;
+  await signUp(page, handle, email);
+  await logOut(page);
+  await logIn(page, ` ${email.toUpperCase()} `);
+  await expect(page.getByRole('navigation', { name: 'メイン' })).toBeVisible();
+
+  const other = await newDevice(browser);
+  const sentAt = new Date();
+  await logIn(other.page, email);
+  await expect(other.page.getByText(/初めて使う端末です/)).toBeVisible();
+  await other.page.getByLabel('ワンタイムパスワード').fill(await fetchOtp(email, sentAt));
+  await other.page.getByRole('button', { name: '確認する' }).click();
+  await expect(other.page.getByRole('navigation', { name: 'メイン' })).toBeVisible();
+  await other.context.close();
 });
 
 // US2: パスワードで本人確認をしてパスキーを追加し、パスキーでログインする。仮想認証器は Chromium のみ
