@@ -45,7 +45,7 @@ description: "ID またはメールアドレスとパスワードでのログイ
 - [x] T004 [P] `apps/server/tests/unit/email-lookup.test.ts` に `emailLookupOf(secrets, email)` の単体テストを書く(失敗を確認してコミット): 32バイト、`Taro@Example.com` と ` taro@example.com ` が同じ値、別のアドレスとは違う値、同じ鍵・同じ文字列でも `secrets.hmac('rate-limit', …)` と違う値(用途の分離)、鍵が違えば違う値、戻り値に平文のアドレスを含まない(research §2)
 - [x] T005 `apps/server/src/profile/email-lookup.ts` を新規作成し、`normalizeEmail(email)`(前後の空白の除去と小文字化。research §1)と `emailLookupOf(secrets, email)`(`secrets.hmac('user.email-lookup', normalizeEmail(email))`)を実装する。T004 を通す
 - [x] T006 テスト用の利用者の作成で `email_lookup` も書く: `apps/server/tests/helpers/users.ts` の `createUser` と `e2e/helpers/seed-session.ts` の `seedUser` に、`emailLookupOf` で計算した値を入れる(`seed-session.ts` は `config.hmacSecret` から `createSecrets` で作る)。テストの補助だけで本番の動作を変えないため TDD の対象外。既存のテストがすべて通ることを確かめる。**T012 より前に必ず完了する**(メールアドレスでのログインのテストが、この補助で作った利用者を使うため)
-- [ ] T007 `apps/server/tests/integration/registration.test.ts` と `apps/server/tests/integration/email-change.test.ts` に、`email_lookup` の書き込みのテストを書く(失敗を確認してコミット):
+- [x] T007 `apps/server/tests/integration/registration.test.ts` と `apps/server/tests/integration/email-change.test.ts` に、`email_lookup` の書き込みのテストを書く(失敗を確認してコミット):
   - アカウントの作成の完了で、`email_lookup` が `emailLookupOf(登録したアドレス)` になる。登録の途中(`pending_registrations`)の行には値がない(FR-004)
   - メールアドレスの変更の完了で、`email_lookup` が新しいアドレスの値に変わる。OTP の確認前(`email-change/start` の後)は変更前の値のまま。誤った OTP では変わらない(FR-004、US1-6)
   - アバターの変更で `email_enc` の暗号文が作り直されても、`email_lookup` は変わらない(data-model.md の不変条件)
