@@ -265,3 +265,9 @@ T020 の回帰テストは、T014・T015 の実装のままですべて通った
 - [x] T028 `apps/web/tests/security-settings.test.tsx` に `<form>` の入れ子がないことと確認メールの送信まで進むことのテストを、`e2e/auth.spec.ts` に「(g)」(画面からメールアドレスを変更し、新しいアドレスでログインする)を加える(失敗を確認してコミット)
 - [x] T029 `apps/web/src/features/auth/SecuritySettings.tsx` の本人確認のダイアログを `<form>` の外に出す(`EmailChange`。同じ書き方の `PasswordSettings` も直す)。T028 を通す
 
+
+### T028・T029 の結果(2026-12-07、Implementer)
+- 修正前: 単体テストは入れ子の `<form>` を検出して失敗し、E2E の (g) は chromium、firefox、webkit で確認メールが届かず失敗した。
+- 修正後: (g) は4つのブラウザの構成で成功した(本人確認 → 確認メールの送信 → OTP の入力 → 変更 → 新しいアドレスでログイン)。`npm run verify` は成功。
+- 全 E2E: chromium 147件成功。firefox 131件成功、16件スキップ。webkit 142件成功、5件スキップ。mobile-360 146件成功、**1件失敗**。
+  - 失敗は `diary-reactions.spec.ts` の「keeps the display and shows an error when pressed offline (US1-6)」の時間切れ。main のコードでも10回中7回、同じように失敗するため、この PR とは無関係。変更していない。
