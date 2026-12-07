@@ -9,9 +9,9 @@ import { useAction } from '../../lib/use-action.ts';
 import { PasswordInput } from './PasswordInput.tsx';
 import { PasskeyUnsupported } from './Unsupported.tsx';
 
-/** ID とパスワードのどちらが違うかを示さない(004 FR-005) */
+/** 識別子とパスワードのどちらが違うかを示さない(004 FR-005、015 FR-005) */
 const wrongCredentials = (error: unknown) =>
-  error instanceof ApiError && error.status === 401 ? new UserFacingError('ID またはパスワードが正しくありません') : error;
+  error instanceof ApiError && error.status === 401 ? new UserFacingError('ID・メールアドレス、またはパスワードが正しくありません') : error;
 
 /**
  * ログイン(004 FR-002、FR-012、FR-015)。ID とパスワードが標準で、パスキーは別のボタン。
@@ -29,7 +29,7 @@ export function LoginPage() {
     try {
       const res = await api<{ next: 'verify-device' } | undefined>('/auth/login/password', {
         method: 'POST',
-        json: { handle, password },
+        json: { identifier: handle, password },
       });
       if (res?.next === 'verify-device') {
         setVerifyingDevice(true);

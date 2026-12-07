@@ -4,7 +4,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { AppDeps } from '../app.ts';
 import { users } from '../platform/db/schema.ts';
 import type { Secrets } from '../platform/secrets.ts';
-import { decryptEmail } from './account.ts';
+import { decryptEmail, type UserRow } from './account.ts';
 
 /** 照合に使う形。大文字と小文字、前後の空白を区別しない(015 FR-003) */
 export function normalizeEmail(email: string): string {
@@ -13,6 +13,19 @@ export function normalizeEmail(email: string): string {
 
 export function emailLookupOf(secrets: Pick<Secrets, 'hmac'>, email: string): Buffer {
   return secrets.hmac('user.email-lookup', normalizeEmail(email));
+}
+
+/**
+ * このメールアドレスのアカウントがちょうど1つのときだけ、その行を返す(015 FR-011)。
+ * 2つ以上のときはどれも照合の相手にしない(research.md §3)
+ */
+export async function findUserByEmailLookup(deps: Pick<AppDeps, 'db' | 'secrets'>, email: string): Promise<UserRow | undefined> {
+  const rows = await deps.db
+    .select()
+    .from(users)
+    .where(eq(users.emailLookup, emailLookupOf(deps.secrets, email)))
+    .limit(2);
+  return rows.length === 1 ? rows[0] : undefined;
 }
 
 /**
