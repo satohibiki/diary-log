@@ -127,7 +127,7 @@ description: "本人確認の誤入力で /login に移されないようにす�
 
 ### Tests for User Story 5
 
-- [ ] T017 [US5] `apps/web/tests/app-shell.test.tsx` に、T005 と同じ描画で `POST /auth/step-up/password` が 401 `unauthorized` のとき、`router.state.location.pathname` が `/login` になるテストを追加する。`PUT /me/password` と `POST /me/email-change/verify` が 401 `unauthorized` の場合も `/login` に移ることを `it.each` で確かめる(US5-1、US5-2、SC-004)。T007 の後に書くため書いた時点で通る想定(回帰の防止)。通ったことをコミットメッセージに書く
+- [x] T017 [US5] `apps/web/tests/app-shell.test.tsx` に、T005 と同じ描画で `POST /auth/step-up/password` が 401 `unauthorized` のとき、`router.state.location.pathname` が `/login` になるテストを追加する。`PUT /me/password` と `POST /me/email-change/verify` が 401 `unauthorized` の場合も `/login` に移ることを `it.each` で確かめる(US5-1、US5-2、SC-004)。T007 の後に書くため書いた時点で通る想定(回帰の防止)。通ったことをコミットメッセージに書く
 
 ### Implementation for User Story 5
 

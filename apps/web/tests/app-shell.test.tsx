@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -415,5 +415,43 @@ describe('401 on a signed-in screen (016)', () => {
     const dialog = await confirmIdentity();
     expect(await within(dialog).findByRole('alert')).toBeTruthy();
     expect(router.state.location.pathname).toBe('/settings/security');
+  });
+
+  // US5-1、US5-2、SC-004: 本当にログインが切れていれば、正しい入力でもログイン画面へ移る
+  it.each([
+    [
+      'the identity check',
+      { 'POST /api/v1/auth/step-up/password': problem401('unauthorized') },
+      confirmIdentity,
+    ],
+    [
+      'the password change',
+      { 'PUT /api/v1/me/password': problem401('unauthorized') },
+      async () => {
+        await userEvent.type(screen.getByLabelText('現在のパスワード'), 'correct horse battery staple');
+        await userEvent.type(screen.getByLabelText('新しいパスワード'), 'a brand new passphrase 2026');
+        await userEvent.type(screen.getByLabelText('新しいパスワード(確認)'), 'a brand new passphrase 2026');
+        await userEvent.click(screen.getByRole('button', { name: 'パスワードを変更' }));
+      },
+    ],
+    [
+      'the one-time password of the email change',
+      {
+        'POST /api/v1/auth/step-up/password': { status: 204 },
+        'POST /api/v1/me/email-change/start': { status: 202 },
+        'POST /api/v1/me/email-change/verify': problem401('unauthorized'),
+      },
+      async () => {
+        await confirmIdentity();
+        await userEvent.type(await screen.findByLabelText('ワンタイムパスワード'), '12345678');
+        await userEvent.click(screen.getByRole('button', { name: 'メールアドレスを変更' }));
+      },
+    ],
+  ])('moves to the login page when the session is gone at %s', async (_, replies, submit) => {
+    const { router } = await renderSecuritySettings(replies);
+    await submit();
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/login');
+    });
   });
 });
