@@ -274,3 +274,14 @@ test('the toolbar with the unread count has no serious violations or horizontal 
   await expectNoSeriousViolations(page);
   await expectNoHorizontalScroll(page);
 });
+
+// 015 US3-1、US3-4: 識別子の欄の読み上げの名前と、常に表示する案内
+test('the login page names the identifier field for ID or email and shows the hint', async ({ page }) => {
+  await page.goto('/login');
+  const hint = '複数のアカウントで同じメールアドレスを使っている場合は、ID でログインしてください。';
+  const identifier = page.getByRole('textbox', { name: 'ID またはメールアドレス', exact: true });
+  await expect(identifier).toBeVisible();
+  await expect(identifier).toHaveAccessibleDescription(hint);
+  await expect(page.getByText(hint)).toBeVisible();
+  await expectNoSeriousViolations(page);
+});
