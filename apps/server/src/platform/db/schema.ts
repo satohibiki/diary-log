@@ -36,6 +36,8 @@ export const users = pgTable(
     handle: text('handle').notNull().unique(),
     nickname: text('nickname').notNull(),
     emailEnc: bytea('email_enc').notNull(),
+    // 015: メールアドレスでのログインの照合用の鍵付きハッシュ(ADR-0016)。NULL は補完前
+    emailLookup: bytea('email_lookup'),
     avatarEnc: bytea('avatar_enc'),
     visibility: visibility('visibility').notNull().default('private'),
     keyVersion: integer('key_version').notNull(),
@@ -45,7 +47,10 @@ export const users = pgTable(
     createdAt: createdAt(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
-  (t) => [check('users_password_pair', sql`(${t.passwordHash} IS NULL) = (${t.passwordChangedAt} IS NULL)`)],
+  (t) => [
+    check('users_password_pair', sql`(${t.passwordHash} IS NULL) = (${t.passwordChangedAt} IS NULL)`),
+    index('users_email_lookup_idx').on(t.emailLookup),
+  ],
 );
 
 export const passkeys = pgTable(
