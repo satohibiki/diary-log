@@ -196,8 +196,10 @@ export function authRoutes(api: ApiApp, deps: AppDeps): void {
     const ip = deps.clientIp(c);
     await limit.consume('login-verify-ip', ip, 10, 60);
     const raw = await parseJson(c, z.object({ identifier: z.string().max(1024), password: z.string().max(1024) }));
-    // ID 単独では制限しない。第三者が本人を締め出せないようにするため
-    await limit.consume('login-ip-handle', `${ip}|${raw.identifier}`, 5, 60);
+    // 015 research.md §5: キーに識別子も照合結果のアカウントも含めない。識別子を含めると ID とメールアドレスの
+    // 使い分けで回数が増え、アカウントを含めると 429 の早さからアドレスの登録の有無が分かる。
+    // IP 単位のため、第三者が別の IP の本人を締め出すことはできない
+    await limit.consume('login-password-ip', ip, 5, 60);
     // 形式の誤り、相手がいない、アドレスが重複している、パスワードを持たない場合も、同じ計算をして同じ 401 を返す
     // (ID とメールアドレスの列挙の防止)
     const user = await findLoginUser(raw.identifier);
