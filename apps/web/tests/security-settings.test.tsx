@@ -1,8 +1,9 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SecuritySettings } from '../src/features/auth/SecuritySettings.tsx';
+import { setUnauthorizedHandler } from '../src/lib/api-client.ts';
 import { mockFetch } from './helpers.ts';
 
 const webauthn = vi.hoisted(() => ({
@@ -228,5 +229,158 @@ describe('SecuritySettings', () => {
       '/api/v1/auth/step-up/password',
       '/api/v1/me/email-change/start',
     ]);
+  });
+});
+
+// 016: 誤入力はこの画面にとどまり、ログイン切れの処理を呼ばない(spec US1〜US5、contracts/auth-failure.md)
+const lostSession = vi.fn();
+const problem = (status: number, type: string, title = 'x') => ({ status, body: { type, title, status } });
+const wrongCredentials = problem(401, 'authentication-failed', '認証できませんでした');
+const TOO_MANY = '試行回数が上限に達しました。しばらく待ってから再度お試しください';
+const sent = (calls: ReturnType<typeof mockFetch>) => calls.map((c) => `${c.init?.method ?? 'GET'} ${c.url}`);
+const valueOf = (element: HTMLElement) => (element as HTMLInputElement).value;
+
+/** 本人確認のダイアログにパスワードを入れ直して確認する */
+async function confirmWith(dialog: HTMLElement, password: string) {
+  const input = within(dialog).getByLabelText('パスワード');
+  await userEvent.clear(input);
+  await userEvent.type(input, password);
+  await userEvent.click(within(dialog).getByRole('button', { name: '確認する' }));
+}
+
+describe('SecuritySettings: a wrong password at the identity check (016 US1)', () => {
+  const WRONG = 'wrong horse battery staple';
+  const RIGHT = 'correct horse battery staple';
+
+  beforeEach(() => {
+    state.me.hasPassword = true;
+    setUnauthorizedHandler(lostSession);
+  });
+  afterEach(() => {
+    setUnauthorizedHandler(() => undefined);
+  });
+
+  /** 1回目は stepUpReply、その後は成功にする */
+  const failingOnce = (stepUpReply: ReturnType<typeof problem>) => {
+    let failed = false;
+    return () => {
+      if (failed) return { status: 204 };
+      failed = true;
+      return stepUpReply;
+    };
+  };
+
+  async function startEmailChange() {
+    await userEvent.type(screen.getByLabelText('新しいメールアドレス'), 'new@example.com');
+    await userEvent.click(screen.getByRole('button', { name: '確認メールを送る' }));
+    return screen.findByRole('dialog', { name: '本人確認' });
+  }
+
+  async function deletePasskey() {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const item = (await screen.findByText('スマートフォン')).closest('li');
+    if (!item) throw new Error('li がありません');
+    await userEvent.click(within(item).getByRole('button', { name: '削除' }));
+    return screen.findByRole('dialog', { name: '本人確認' });
+  }
+
+  it('keeps both inputs and continues the email change with the right password (US1-1、US1-2)', async () => {
+    const calls = mockFetch({
+      '/api/v1/me/passkeys': { status: 200, body: [] },
+      'POST /api/v1/auth/step-up/password': failingOnce(wrongCredentials),
+      'POST /api/v1/me/email-change/start': { status: 202 },
+    });
+    renderPage();
+    const dialog = await startEmailChange();
+    await confirmWith(dialog, WRONG);
+    expect((await within(dialog).findByRole('alert')).textContent).toBe('パスワードが正しくありません');
+    expect(lostSession).not.toHaveBeenCalled();
+    expect(valueOf(within(dialog).getByLabelText('パスワード'))).toBe(WRONG);
+    expect(valueOf(screen.getByLabelText('新しいメールアドレス'))).toBe('new@example.com');
+    expect(sent(calls)).not.toContain('POST /api/v1/me/email-change/start');
+
+    await confirmWith(dialog, RIGHT);
+    expect(await screen.findByLabelText('ワンタイムパスワード')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(sent(calls)).toContain('POST /api/v1/me/email-change/start');
+  });
+
+  it('keeps the passkey name and adds the passkey with the right password (US1-3)', async () => {
+    const calls = mockFetch({
+      '/api/v1/me/passkeys': { status: 200, body: [] },
+      'POST /api/v1/auth/step-up/password': failingOnce(wrongCredentials),
+      'POST /api/v1/me/passkeys/options': options,
+      'POST /api/v1/me/passkeys/finish': { status: 201, body: {} },
+    });
+    renderPage();
+    await userEvent.type(screen.getByLabelText('新しいパスキーの名前'), 'タブレット');
+    await userEvent.click(screen.getByRole('button', { name: 'パスキーを追加' }));
+    const dialog = await screen.findByRole('dialog', { name: '本人確認' });
+    await confirmWith(dialog, WRONG);
+    await within(dialog).findByRole('alert');
+    expect(valueOf(screen.getByLabelText('新しいパスキーの名前'))).toBe('タブレット');
+    expect(sent(calls)).not.toContain('POST /api/v1/me/passkeys/options');
+
+    await confirmWith(dialog, RIGHT);
+    expect(await screen.findByText(/パスキーを追加しました/)).toBeTruthy();
+    expect(lostSession).not.toHaveBeenCalled();
+  });
+
+  it('does not delete the passkey until the password is right (US1-4、FR-010)', async () => {
+    const calls = mockFetch({
+      '/api/v1/me/passkeys': { status: 200, body: passkeys },
+      'POST /api/v1/auth/step-up/password': failingOnce(wrongCredentials),
+      'DELETE /api/v1/me/passkeys/p1': { status: 204 },
+    });
+    renderPage();
+    const dialog = await deletePasskey();
+    await confirmWith(dialog, WRONG);
+    await within(dialog).findByRole('alert');
+    expect(sent(calls)).not.toContain('DELETE /api/v1/me/passkeys/p1');
+
+    await confirmWith(dialog, RIGHT);
+    expect(await screen.findByText('パスキーを削除しました')).toBeTruthy();
+    expect(sent(calls)).toContain('DELETE /api/v1/me/passkeys/p1');
+    expect(lostSession).not.toHaveBeenCalled();
+  });
+
+  it('closes the dialog and stays on the settings screen when cancelled after a failure (US1-6)', async () => {
+    mockFetch({
+      '/api/v1/me/passkeys': { status: 200, body: [] },
+      'POST /api/v1/auth/step-up/password': wrongCredentials,
+    });
+    renderPage();
+    const dialog = await startEmailChange();
+    await confirmWith(dialog, WRONG);
+    await within(dialog).findByRole('alert');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'キャンセル' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(valueOf(screen.getByLabelText('新しいメールアドレス'))).toBe('new@example.com');
+    expect(lostSession).not.toHaveBeenCalled();
+  });
+
+  it('asks the user to wait when the attempts are used up (FR-008)', async () => {
+    mockFetch({
+      '/api/v1/me/passkeys': { status: 200, body: [] },
+      'POST /api/v1/auth/step-up/password': problem(429, 'too-many-requests', TOO_MANY),
+    });
+    renderPage();
+    const dialog = await startEmailChange();
+    await confirmWith(dialog, RIGHT);
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(TOO_MANY);
+    expect(lostSession).not.toHaveBeenCalled();
+  });
+
+  it('does not call an expired session a wrong password (US5-2)', async () => {
+    mockFetch({
+      '/api/v1/me/passkeys': { status: 200, body: [] },
+      'POST /api/v1/auth/step-up/password': problem(401, 'unauthorized', 'ログインが必要です'),
+    });
+    renderPage();
+    const dialog = await startEmailChange();
+    await confirmWith(dialog, RIGHT);
+    expect((await within(dialog).findByRole('alert')).textContent).not.toContain('パスワードが正しくありません');
+    expect(lostSession).toHaveBeenCalledOnce();
   });
 });

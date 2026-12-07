@@ -66,7 +66,7 @@ description: "本人確認の誤入力で /login に移されないようにす�
 
 ### Tests for User Story 1
 
-- [ ] T010 [P] [US1] `apps/web/tests/security-settings.test.tsx` に本人確認のテストを追加する(失敗を確認してコミット)。各テストで `setUnauthorizedHandler` に spy を登録し、後片付けで戻す:
+- [x] T010 [P] [US1] `apps/web/tests/security-settings.test.tsx` に本人確認のテストを追加する(失敗を確認してコミット)。各テストで `setUnauthorizedHandler` に spy を登録し、後片付けで戻す:
   - メールアドレスの変更: 誤ったパスワード → spy が呼ばれない、ダイアログに「パスワードが正しくありません」、ダイアログのパスワードの入力と「新しいメールアドレス」の入力が残る(US1-1)→ `step-up/password` を 204 にして再度確認 → alert が消え、`POST /me/email-change/start` が送られて OTP の入力欄が出る(US1-2)
   - パスキーの追加: 誤ったパスワードの後に正しいパスワードで `me/passkeys/options` と `finish` に進む。「新しいパスキーの名前」の入力が残る(US1-3)
   - パスキーの削除: 誤ったパスワード → `DELETE /me/passkeys/p1` が送られない → 正しいパスワードで送られる(US1-4、FR-010)
