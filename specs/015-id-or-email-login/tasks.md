@@ -263,5 +263,5 @@ T020 の回帰テストは、T014・T015 の実装のままですべて通った
 画面からのメールアドレスの変更が、本人確認の「確認する」で進まない(main でも起きる)。015 FR-004 の「変更した後のアドレスでログインする」ための操作が画面からできない。
 
 - [x] T028 `apps/web/tests/security-settings.test.tsx` に `<form>` の入れ子がないことと確認メールの送信まで進むことのテストを、`e2e/auth.spec.ts` に「(g)」(画面からメールアドレスを変更し、新しいアドレスでログインする)を加える(失敗を確認してコミット)
-- [ ] T029 `apps/web/src/features/auth/SecuritySettings.tsx` の本人確認のダイアログを `<form>` の外に出す(`EmailChange`。同じ書き方の `PasswordSettings` も直す)。T028 を通す
+- [x] T029 `apps/web/src/features/auth/SecuritySettings.tsx` の本人確認のダイアログを `<form>` の外に出す(`EmailChange`。同じ書き方の `PasswordSettings` も直す)。T028 を通す
 
