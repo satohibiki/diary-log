@@ -84,7 +84,7 @@ description: "ID またはメールアドレスとパスワードでのログイ
   - メールアドレスの変更の完了後は、新しいアドレスでログインでき、変更前のアドレスでは 401(Edge Cases)
   - `email_lookup` が NULL の行(補完前)は、アドレスでは 401、ID ではログインできる(research §7)
   - 1024文字を超える `identifier` → 400(contracts)
-- [ ] T013 [US1] 送信の項目名の変更に合わせてテストを変える(失敗を確認してコミット): `apps/server/tests/helpers/flows.ts` の `loginWithPassword` が `{ identifier, password }` を送るようにし(引数名も `identifier` に)、`apps/web/tests/auth.test.tsx` のパスワードでのログインのテストで、送信の本文が `{ identifier, password }` であること、401 のときのメッセージが「ID・メールアドレス、またはパスワードが正しくありません」であることを期待する(contracts/auth-api.md)
+- [x] T013 [US1] 送信の項目名の変更に合わせてテストを変える(失敗を確認してコミット): `apps/server/tests/helpers/flows.ts` の `loginWithPassword` が `{ identifier, password }` を送るようにし(引数名も `identifier` に)、`apps/web/tests/auth.test.tsx` のパスワードでのログインのテストで、送信の本文が `{ identifier, password }` であること、401 のときのメッセージが「ID・メールアドレス、またはパスワードが正しくありません」であることを期待する(contracts/auth-api.md)
 
 ### 実装
 

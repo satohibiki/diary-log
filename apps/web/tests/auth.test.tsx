@@ -67,7 +67,7 @@ describe('LoginPage', () => {
     await userEvent.type(screen.getByLabelText('パスワード'), 'correct horse battery staple');
     await userEvent.click(screen.getByRole('button', { name: 'ログイン' }));
     expect(await screen.findByText('ホーム画面')).toBeTruthy();
-    expect(JSON.parse(calls[0]?.init?.body as string)).toEqual({ handle: 'alice', password: 'correct horse battery staple' });
+    expect(JSON.parse(calls[0]?.init?.body as string)).toEqual({ identifier: 'alice', password: 'correct horse battery staple' });
   });
 
   it('asks a new device for the one-time password', async () => {
@@ -98,7 +98,7 @@ describe('LoginPage', () => {
     await userEvent.type(screen.getByLabelText('ID'), 'alice');
     await userEvent.type(screen.getByLabelText('パスワード'), 'wrong horse battery staple');
     await userEvent.click(screen.getByRole('button', { name: 'ログイン' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('ID またはパスワードが正しくありません');
+    expect((await screen.findByRole('alert')).textContent).toBe('ID・メールアドレス、またはパスワードが正しくありません');
     expect(screen.getByRole('link', { name: /パスワードを忘れた/ }).getAttribute('href')).toBe('/recover');
   });
 
