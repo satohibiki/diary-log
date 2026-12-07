@@ -271,3 +271,8 @@ T020 の回帰テストは、T014・T015 の実装のままですべて通った
 - 修正後: (g) は4つのブラウザの構成で成功した(本人確認 → 確認メールの送信 → OTP の入力 → 変更 → 新しいアドレスでログイン)。`npm run verify` は成功。
 - 全 E2E: chromium 147件成功。firefox 131件成功、16件スキップ。webkit 142件成功、5件スキップ。mobile-360 146件成功、**1件失敗**。
   - 失敗は `diary-reactions.spec.ts` の「keeps the display and shows an error when pressed offline (US1-6)」の時間切れ。main のコードでも10回中7回、同じように失敗するため、この PR とは無関係。変更していない。
+
+## Phase 8: 説明の文言(人間の指示でこの PR に含める)
+
+- [x] T030 `apps/web/src/features/legal/PrivacyPage.tsx`(保存するもの、メールアドレスの使い道)と `apps/web/src/features/auth/SignupPage.tsx` の説明に、メールアドレスをログインにも使うことを書く。`apps/web/tests/privacy.test.tsx` と `auth.test.tsx` に文言のテストを先に加える。登録の画面は「のみ使います」が正しくなるように、アカウントの安全に関わる通知も挙げる
+  - 結果(2026-12-07): 追加したテストは修正前に失敗し、修正後に `npm run verify` が成功した。E2E の `accessibility.spec.ts` と `auth.spec.ts` は4つのブラウザの構成で122件成功、2件スキップ
