@@ -65,7 +65,7 @@ description: "オフライン「いいね」の E2E が時間切れしないよ�
   - 押した後の `aria-pressed="false"` の確認(既存)は残す。`setOffline(false)` と `finally` の `w.close()` も変えない(Edge Cases)
   - 同じロケーターは `like` を使い回す(憲章 VII)。テスト名は変えない
   - mobile-360 で1回実行して合格することを確かめてからコミットする
-- [ ] T004 [US1] mobile-360 で連続 30 回(再試行なし)実行し、結果を `verification.md` に記録する(SC-001、US1-1、quickstart §3): `npx playwright test e2e/diary-reactions.spec.ts -g "US1-6" --project=mobile-360 --repeat-each=30`。1回でも失敗したら、失敗の場所と画面の状態を記録し、待ち方の不足か原因の判断の誤りかを切り分ける。原因の判断の誤りなら差し戻しの条件に当たる。待ち方の不足なら FR-003 の範囲で T003 を直して 30 回をやり直す
+- [X] T004 [US1] mobile-360 で連続 30 回(再試行なし)実行し、結果を `verification.md` に記録する(SC-001、US1-1、quickstart §3): `npx playwright test e2e/diary-reactions.spec.ts -g "US1-6" --project=mobile-360 --repeat-each=30`。1回でも失敗したら、失敗の場所と画面の状態を記録し、待ち方の不足か原因の判断の誤りかを切り分ける。原因の判断の誤りなら差し戻しの条件に当たる。待ち方の不足なら FR-003 の範囲で T003 を直して 30 回をやり直す
 
 **Checkpoint**: mobile-360 で安定して合格する(MVP)。
 
@@ -77,7 +77,7 @@ description: "オフライン「いいね」の E2E が時間切れしないよ�
 
 **Independent Test**: chromium・firefox・webkit で該当のテストを連続 10 回ずつ、同じファイルの全テストを 4 つのプロジェクトで、E2E 全体を1回実行する。
 
-- [ ] T005 [US2] chromium・firefox・webkit のそれぞれで該当のテストを連続 10 回(再試行なし)実行し、結果を `verification.md` に記録する(SC-002、US2-1): `npx playwright test e2e/diary-reactions.spec.ts -g "US1-6" --project=chromium --project=firefox --project=webkit --repeat-each=10`
+- [X] T005 [US2] chromium・firefox・webkit のそれぞれで該当のテストを連続 10 回(再試行なし)実行し、結果を `verification.md` に記録する(SC-002、US2-1): `npx playwright test e2e/diary-reactions.spec.ts -g "US1-6" --project=chromium --project=firefox --project=webkit --repeat-each=10`
 - [ ] T006 [US2] `npx playwright test e2e/diary-reactions.spec.ts`(4つのプロジェクト)と `npm run test:e2e`(E2E 全体)を実行し、結果を `verification.md` に記録する(US2-2、US2-3、SC-005)。失敗したテストがあれば、main(修正前)でも同じテストが失敗するかを確かめ、修正による新たな失敗でないことを記録する。修正による新たな失敗なら T003 に戻る
 
 **Checkpoint**: すべての受け入れ条件を確認できた。

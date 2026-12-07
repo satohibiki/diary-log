@@ -47,3 +47,56 @@ research §2 の判断と一致する。
 | mobile-360 | 5/5 | あり | なし | `click()` |
 
 **20 回すべてが同じ形で失敗した。** 原因は spec の「原因の切り分け」と一致するので、修正に進む。
+
+## T003: テストの修正
+
+`e2e/diary-reactions.spec.ts` の US1-6 だけを contracts §2 のとおりに直した。mobile-360 で1回合格。
+
+## T004: mobile-360 で連続 30 回(SC-001、US1-1)
+
+**30/30 合格**(再試行なし)。修正前は同じ環境で 10 回中 4 回失敗していた(T001)。
+
+## T005: chromium・firefox・webkit で連続 10 回(SC-002、US2-1)
+
+**30/30 合格**(各 10 回、再試行なし)。
+
+## T006: 同じファイルと E2E 全体(US2-2、US2-3、SC-005) — 未完了
+
+- `npx playwright test e2e/diary-reactions.spec.ts`(4プロジェクト): **40/40 合格**(US2-2)
+- `npm run test:e2e` は制限時間の都合で `--project` ごとに分けて実行した
+
+| プロジェクト | 結果 |
+|---|---|
+| chromium | 147 合格、**1 失敗**(下記) |
+| mobile-360 | 148 合格 |
+| firefox | 132 合格、16 skip |
+| webkit | **確認できていない**(19 合格、125 失敗、4 skip) |
+
+**webkit**: 実行中の 2026-12-07 23:56:35 に macOS の WindowServer が異常終了し(`Abort trap: 6`)、Mac が
+ログイン画面に戻った。Docker(開発用の DB を含む)が止まり、以後のテストはブラウザの起動と DB の接続で失敗した。
+この実行の失敗は、テストの合否として扱えない。異常終了の原因は特定していない(webkit の全体の実行を始めた
+約30秒後だった)。
+
+**chromium の失敗**: `diary-favorites.spec.ts:211`(US5-1、お気に入りの書き出しと取り込み)。お気に入りの一覧が
+空のまま比較された。このテストとアプリのコードは main と同じ(差分は `diary-reactions.spec.ts` だけ)なので、
+今回の修正は影響しない。ただし main で再び失敗するかは、DB が止まったため確かめていない。コードからの推定では、
+見出しの表示後に、自動で待たない `allTextContents()` で比較しているため。
+
+**性能のテストの注意**: 4173 番のポートでは、別の作業(PALH-6 の作業ディレクトリ)が残した preview サーバーが
+古いビルド(012 の時点)を配信していて、Playwright はそれを再利用した。`performance.spec.ts` の合格は、
+このブランチのビルドの確認になっていない(この修正はアプリを変えない)。
+
+## T007: 差分と品質ゲート — 未完了
+
+| 確認 | 結果 |
+|---|---|
+| `apps`・`packages`・`playwright.config.ts`・`e2e/helpers` の差分 | なし(SC-004) |
+| `e2e` の差分の追加行に禁止した直し方の文字列 | なし(FR-003) |
+| `e2e/tmp-017-repro.spec.ts` | 差分にも作業ツリーにもない |
+| `typecheck`・`lint`・`secrets` | 成功 |
+| `vitest`(shared・scripts・server-unit) | 204/204 合格 |
+| `vitest`(web) | 437/437 合格 |
+| `vitest`(server-integration) | **実行できていない**(DB が停止) |
+| `npm audit` | **実行できていない**(registry.npmjs.org の名前解決に失敗) |
+
+`npm run verify` が成功していないため、push していない(憲章「品質ゲート」)。
