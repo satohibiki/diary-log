@@ -153,3 +153,25 @@ test('(e) recovers on another device with a new password and signs the old devic
   await expect(other.page.getByRole('navigation', { name: 'メイン' })).toBeVisible();
   await other.context.close();
 });
+
+// 不具合の再現: 画面からのメールアドレスの変更が、本人確認の後に進まなかった(全ブラウザ)。
+// 015: 変更した後は、新しいアドレスでログインできる(US1-6)
+test('(g) changes the email address on the settings page after a password check, then logs in with it', async ({ page }) => {
+  const handle = uniqueHandle('chg');
+  const next = `${handle}.new@example.com`;
+  await signUp(page, handle, `${handle}@example.com`);
+  await page.goto('/settings/security');
+  await page.getByLabel('新しいメールアドレス').fill(next);
+  const sentAt = new Date();
+  await page.getByRole('button', { name: '確認メールを送る' }).click();
+  const dialog = page.getByRole('dialog', { name: '本人確認' });
+  await dialog.getByLabel('パスワード', { exact: true }).fill(PASSWORD);
+  await dialog.getByRole('button', { name: '確認する' }).click();
+  await page.getByLabel('ワンタイムパスワード').fill(await fetchOtp(next, sentAt));
+  await page.getByRole('button', { name: 'メールアドレスを変更' }).click();
+  await expect(page.getByText('メールアドレスを変更しました')).toBeVisible();
+
+  await logOut(page);
+  await logIn(page, next);
+  await expect(page.getByRole('navigation', { name: 'メイン' })).toBeVisible();
+});
