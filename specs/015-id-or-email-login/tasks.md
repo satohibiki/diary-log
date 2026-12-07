@@ -134,7 +134,7 @@ description: "ID またはメールアドレスとパスワードでのログイ
 
 ### 実装
 
-- [ ] T024 [US3] `apps/web/src/features/auth/LoginPage.tsx` の識別子の欄の `<label>` を「ID またはメールアドレス」にし、その下に案内の `<p id="login-identifier-hint">` を常に表示して、入力欄に `aria-describedby="login-identifier-hint"` を付ける。状態の変数名 `handle` を `identifier` に変える(パスキーの `login/verify` には従来どおり `handle` の項目名で送る)。コンポーネントの JSDoc に 015 FR-001、FR-008、FR-012 を加える。T022、T023 を通す
+- [x] T024 [US3] `apps/web/src/features/auth/LoginPage.tsx` の識別子の欄の `<label>` を「ID またはメールアドレス」にし、その下に案内の `<p id="login-identifier-hint">` を常に表示して、入力欄に `aria-describedby="login-identifier-hint"` を付ける。状態の変数名 `handle` を `identifier` に変える(パスキーの `login/verify` には従来どおり `handle` の項目名で送る)。コンポーネントの JSDoc に 015 FR-001、FR-008、FR-012 を加える。T022、T023 を通す
 
 **Checkpoint**: 画面だけで、メールアドレスでもログインできることと、重複時の案内が分かる。
 
