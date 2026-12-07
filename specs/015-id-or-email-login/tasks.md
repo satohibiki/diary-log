@@ -69,7 +69,7 @@ description: "ID またはメールアドレスとパスワードでのログイ
 
 ### テスト
 
-- [ ] T011 [P] [US1] `apps/server/tests/unit/login-identifier.test.ts` に `parseLoginIdentifier(raw)` の単体テストを書く(失敗を確認してコミット。research §1、data-model.md の表):
+- [x] T011 [P] [US1] `apps/server/tests/unit/login-identifier.test.ts` に `parseLoginIdentifier(raw)` の単体テストを書く(失敗を確認してコミット。research §1、data-model.md の表):
   - `taro_01` → `{ kind: 'handle', value: 'taro_01' }`、` Taro_01 ` → 同じ(US2-2)
   - ` Taro@Example.com ` → `{ kind: 'email', value: 'taro@example.com' }`(US1-2)
   - `a@`、`@`、`taro@@example.com`、255文字以上のアドレス、`ab`(短すぎる ID)、予約された ID、空文字、空白だけ → `{ kind: 'invalid' }`(Edge Cases)
