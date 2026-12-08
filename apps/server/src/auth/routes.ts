@@ -27,7 +27,9 @@ import {
   findPasskeyByCredential,
   insertPasskey,
   passkeysOf,
+  recordPasskeyUse,
   registrationOptions,
+  verifyAssertion,
   verifyAuthentication,
   verifyRegistration,
 } from './webauthn.ts';
@@ -168,17 +170,26 @@ export function authRoutes(api: ApiApp, deps: AppDeps): void {
     return c.json(await authenticationOptions(deps, 'login', null));
   });
 
+  // 004、019 FR-001: ID またはメールアドレスと、パスキー
   api.post('/auth/login/verify', async (c) => {
     const ip = deps.clientIp(c);
     await limit.consume('login-verify-ip', ip, 10, 60);
-    const body = await parseJson(c, z.object({ handle: handleSchema, challengeId: uuidSchema, credential: credentialSchema }));
+    const body = await parseJson(
+      c,
+      z.object({ identifier: z.string().max(1024), challengeId: uuidSchema, credential: credentialSchema }),
+    );
     // ID 単独では制限しない。第三者が本人を締め出せないようにするため(research.md §8)
-    await limit.consume('login-ip-handle', `${ip}|${body.handle}`, 5, 60);
+    await limit.consume('login-ip-handle', `${ip}|${body.identifier}`, 5, 60);
     const challenge = await consumeChallenge(deps, body.challengeId, 'login', null);
-    const user = await findUserByHandle(deps, body.handle);
+    const user = await resolveLoginUser(deps, body.identifier);
     const passkey = await findPasskeyByCredential(deps, body.credential.id);
-    if (!user || passkey?.userId !== user.id) throw errors.authenticationFailed();
-    await verifyAuthentication(deps, body.credential, challenge, passkey);
+    if (!passkey) throw errors.authenticationFailed();
+    // 019 research.md §3: 署名は識別子の照合の結果に関係なく検証する。省くと、自分のパスキーと他人のアドレスを
+    // 組み合わせた試行の応答時間から、アドレスの登録の有無が分かる
+    const newCounter = await verifyAssertion(deps, body.credential, challenge, passkey);
+    if (!user || passkey.userId !== user.id) throw errors.authenticationFailed();
+    // 利用の記録は成功時だけ(research.md §4)
+    await recordPasskeyUse(deps, passkey, newCounter);
     await signIn(c, user.id, 'full');
     return c.body(null, 204);
   });

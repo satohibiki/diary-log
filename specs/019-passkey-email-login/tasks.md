@@ -80,7 +80,7 @@ US1 と US2 は同じエンドポイント(`login/verify`)の同じ変更で満�
 
 ### Implementation for User Story 1・2
 
-- [ ] T007 [US1] [US2] `apps/server/src/auth/routes.ts` の `POST /auth/login/verify` を research §3 の順序にする: 本文を `z.object({ identifier: z.string().max(1024), challengeId: uuidSchema, credential: credentialSchema })` にし、`consumeChallenge` → `resolveLoginUser(deps, body.identifier)` → `findPasskeyByCredential` → パスキーがなければ 401 → `verifyAssertion`(識別子の結果に関係なく必ず) → `!user || passkey.userId !== user.id` なら 401 → `recordPasskeyUse` → `signIn(c, user.id, 'full')`。回数制限の `login-ip-handle` はこのタスクでは残す(本文の `identifier` をそのままキーにする。T009 で置き換える)。同じコミットで `apps/web/src/features/auth/LoginPage.tsx` の送信の本文を `{ identifier, challengeId, credential }` にする。T005 と T006 を通す
+- [x] T007 [US1] [US2] `apps/server/src/auth/routes.ts` の `POST /auth/login/verify` を research §3 の順序にする: 本文を `z.object({ identifier: z.string().max(1024), challengeId: uuidSchema, credential: credentialSchema })` にし、`consumeChallenge` → `resolveLoginUser(deps, body.identifier)` → `findPasskeyByCredential` → パスキーがなければ 401 → `verifyAssertion`(識別子の結果に関係なく必ず) → `!user || passkey.userId !== user.id` なら 401 → `recordPasskeyUse` → `signIn(c, user.id, 'full')`。回数制限の `login-ip-handle` はこのタスクでは残す(本文の `identifier` をそのままキーにする。T009 で置き換える)。同じコミットで `apps/web/src/features/auth/LoginPage.tsx` の送信の本文を `{ identifier, challengeId, credential }` にする。T005 と T006 を通す
 
 **Checkpoint**: メールアドレスでも ID でもパスキーでログインでき、失敗はすべて同じ 401。US1・US2 の受け入れ例がサーバーのテストで確かめられている。
 

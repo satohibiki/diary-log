@@ -50,7 +50,7 @@ export function LoginPage() {
   const withPasskey = useAction(async () => {
     const { challengeId, options } = await api<WebAuthnOptions<RequestJSON>>('/auth/login/options', { method: 'POST' });
     const credential = await getPasskey(options);
-    await api('/auth/login/verify', { method: 'POST', json: { handle: identifier, challengeId, credential } });
+    await api('/auth/login/verify', { method: 'POST', json: { identifier, challengeId, credential } });
     await navigate('/', { replace: true });
   });
 
