@@ -145,7 +145,8 @@ describe('PrivacyPage', () => {
     );
     const text = document.body.textContent;
     expect(text).toContain('メールアドレス(ログイン、確認、復旧、通知用)');
-    expect(text).toMatch(/メールアドレスは、ID の代わりに入力してパスワードでログインするとき、.*復旧.*通知.*にのみ使います/);
+    // 019: パスキーでのログインの識別子にも使うため、利用目的の説明を実際の動作に合わせて期待を変えた(憲章 III、V)
+    expect(text).toMatch(/メールアドレスは、ID の代わりに入力してログインするとき\(パスワード・パスキーのどちらでも\)、.*復旧.*通知.*にのみ使います/);
   });
 });
 
