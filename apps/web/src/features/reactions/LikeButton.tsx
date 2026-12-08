@@ -14,29 +14,31 @@ export function friendlyError(error: unknown): unknown {
 
 /**
  * 「いいね」の切り替えボタン(本人以外のみ)。確認なしで付け外しする(FR-002)。
- * ボタンの文字と名前は状態によらず「いいね」(押下状態は aria-pressed と記号 ♡ / ♥ で示す。WCAG 2.5.3)。
- * 楽観的な更新はしない。成功の応答を受けてから onChange で表示を変え、失敗では表示を変えずにエラーを示す(US1-6)
+ * 見える文字は記号(♡ / ♥)と件数だけで、名前に「いいね」と件数を含める(020 FR-001・FR-014、WCAG 2.5.3)。押下状態は aria-pressed。
+ * 楽観的な更新はせず、件数も自分で持たない。成功の応答を受けてから onChange で表示を変え、失敗では表示を変えずにエラーを示す(US1-6)
  */
 export function LikeButton({
   handle,
   date,
   liked,
-  label,
+  count,
+  target,
   onChange,
 }: {
   handle: string;
   date: string;
   liked: boolean;
-  /** 一覧で、どの日記への操作かを伝えるボタンの名前(見える文字は「いいね」のまま)。省略時は見える文字が名前 */
-  label?: string;
-  onChange: (liked: boolean) => void;
+  count: number;
+  /** 一覧で、どの日記への操作かを名前に加える。閲覧画面(1件の日記)では省略する */
+  target?: string;
+  onChange: (state: LikeState) => void;
 }) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const pressedRef = useRef(false);
   const toggle = useAction(async () => {
     try {
       const state = await api<LikeState>(`/users/${handle}/diaries/${date}/like`, { method: 'PUT', json: { liked: !liked } });
-      onChange(state.liked);
+      onChange(state);
     } catch (error) {
       throw friendlyError(error);
     }
@@ -53,7 +55,7 @@ export function LikeButton({
       <button
         ref={buttonRef}
         type="button"
-        aria-label={label}
+        aria-label={target === undefined ? `いいね ${count}件` : `いいね ${count}件(${target})`}
         aria-pressed={liked}
         disabled={toggle.pending}
         onClick={() => {
@@ -61,7 +63,7 @@ export function LikeButton({
           void toggle.run();
         }}
       >
-        <span aria-hidden="true">{liked ? '♥' : '♡'}</span> いいね
+        <span aria-hidden="true">{liked ? '♥' : '♡'}</span> {count}
       </button>
       <ErrorMessage error={toggle.error} />
     </div>

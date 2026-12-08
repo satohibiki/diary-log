@@ -98,11 +98,11 @@ description: "日記カードの「いいね」とコメントへの導線の表
 
 ### 画面(テスト → 実装)
 
-- [ ] T008 [P] [US1] `apps/web/tests/like-button.test.tsx` と `apps/web/tests/social.test.tsx` にテストを追加・変更する(失敗を確認してコミット。contracts/ui.md「LikeButton」):
+- [x] T008 [P] [US1] `apps/web/tests/like-button.test.tsx` と `apps/web/tests/social.test.tsx` にテストを追加・変更する(失敗を確認してコミット。contracts/ui.md「LikeButton」):
   - `LikeButton`: 見える文字が記号と件数だけで「いいね」を含まない(`♡ 0` の 0 を含む)。名前は `target` ありで `いいね 3件(<target>)`、なしで `いいね 3件`。成功の応答 `{ liked: true, likeCount: 4 }` を受けてから `onChange` に同じ値が渡る。送信中・404・429・500・切断で記号・`aria-pressed`・件数が変わらずエラーが出る。`<script>` を含む `target` が属性に文字として入る
   - `DiaryList`(一覧): 項目の `likeCount` がボタンに表示され、押すと応答の `likeCount` と `liked` に置き換わる(他の項目・「もっと見る」で読んだ項目は変わらない)。応答の前は変わらない
   - 既存の名前の検査(`'いいね'`、`likeName`)と、`reactions-panel.test.tsx` のボタンの名前を上の表のとおりに変える。一覧のモックに件数を加える
-- [ ] T009 [US1] `apps/web/src/features/reactions/LikeButton.tsx` を contracts/ui.md のとおりに変える(`count`・`target`・`onChange(state: LikeState)`、見える文字は記号と件数だけ)。呼び出し側を追従させる: `apps/web/src/features/social/DiaryList.tsx` は `count={d.likeCount}`・`target` を渡し、`onChange` で `liked`・`likeCount` を置き換える。`apps/web/src/features/reactions/ReactionsPanel.tsx` は当面 `count={likes.items.length}` を渡し、`onChange` で `liked` を置き換えて既存の再読み込みを行う(応答の件数の反映は T019)。T008 を通す
+- [x] T009 [US1] `apps/web/src/features/reactions/LikeButton.tsx` を contracts/ui.md のとおりに変える(`count`・`target`・`onChange(state: LikeState)`、見える文字は記号と件数だけ)。呼び出し側を追従させる: `apps/web/src/features/social/DiaryList.tsx` は `count={d.likeCount}`・`target` を渡し、`onChange` で `liked`・`likeCount` を置き換える。`apps/web/src/features/reactions/ReactionsPanel.tsx` は当面 `count={likes.items.length}` を渡し、`onChange` で `liked` を置き換えて既存の再読み込みを行う(応答の件数の反映は T019)。T008 を通す
 - [ ] T010 [US1] `e2e/diary-card-reactions.spec.ts` を新規作成し、US1 のシナリオを書く(失敗を確認してコミット): B の一覧で `♡ 1` → 押して `♥ 2` → `♡ 1`(US1-1〜3)、0件で `♡ 0`(US1-4)、B と F のブロックで F の分が除かれる(US1-5)、A が非公開にした後の操作でエラーが出て件数が変わらない(US1-6)、ユーザーページとカレンダーの「みんなの日記」で同じ(US1-7)、ボタンの名前に件数と書き手と日付が入り `aria-pressed` が変わる(US1-8)。`e2e/list-likes.spec.ts` の閲覧画面のボタンの名前を上の表のとおりに変える。T009 の後に通ることを確かめる
 
 **Checkpoint**: 一覧の「いいね」ボタンがアイコンと件数だけになり、成功の応答で件数が変わる(MVP)。

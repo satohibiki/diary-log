@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import type { Diary, ListedDiary, ListedDiaryPage } from '@diary/shared';
+import type { CountedDiary, ListedDiary, ListedDiaryPage } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
 import { formatJapaneseDate } from '../../lib/dates.ts';
@@ -13,7 +13,7 @@ import { LikeButton } from '../reactions/LikeButton.tsx';
  * likes: 項目を ListedDiary として扱い、本人以外の日記に「いいね」を付け外しするボタンを置く(012)
  */
 type Props = { path: string; empty: string; notFound?: string; linkToView?: boolean; likes?: boolean };
-type Item = Diary & Partial<Pick<ListedDiary, 'liked' | 'canLike'>>;
+type Item = CountedDiary & Partial<Pick<ListedDiary, 'liked' | 'canLike'>>;
 
 /** カーソルで続きを読み込む絵日記の一覧 */
 export function DiaryList({ path, empty, notFound, linkToView = false, likes = false }: Props) {
@@ -56,9 +56,10 @@ export function DiaryList({ path, empty, notFound, linkToView = false, likes = f
               handle={d.author.handle}
               date={d.date}
               liked={d.liked === true}
-              label={`いいね(${d.author.nickname}さんの${formatJapaneseDate(d.date)}の日記)`}
-              onChange={(liked) => {
-                setItems((prev) => prev?.map((x) => (x.author.handle === d.author.handle && x.date === d.date ? { ...x, liked } : x)) ?? prev);
+              count={d.likeCount}
+              target={`${d.author.nickname}さんの${formatJapaneseDate(d.date)}の日記`}
+              onChange={(state) => {
+                setItems((prev) => prev?.map((x) => (x.author.handle === d.author.handle && x.date === d.date ? { ...x, ...state } : x)) ?? prev);
               }}
             />
           )}

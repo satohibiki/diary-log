@@ -133,7 +133,8 @@ export function ReactionsPanel({ handle, date, isOwner }: { handle: string; date
             handle={handle}
             date={date}
             liked={likes.liked}
-            onChange={(liked) => {
+            count={likes.items.length}
+            onChange={({ liked }) => {
               setLikes({ ...likes, liked });
               void reloadLikes();
             }}
