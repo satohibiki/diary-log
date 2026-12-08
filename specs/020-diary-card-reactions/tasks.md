@@ -132,8 +132,8 @@ description: "日記カードの「いいね」とコメントへの導線の表
 
 **Independent Test**: B がコメントと「いいね」をした A の日記で、A のお気に入り・新しい反応の一覧・自分のユーザーページのカードに `♡ 1`(押せない)と `コメントを見る 1` が並ぶ(spec US3)。
 
-- [ ] T015 [P] [US3] `apps/web/tests/card-reactions.test.tsx` に追加する(失敗を確認してコミット): `LikeCount` が `button`・`a`・`tabindex`・`role` を持たず、読み上げのテキストが「いいね 3件」(♡ は `aria-hidden`)。`CardReactions` で `canLike: false` の項目と `liked`・`canLike` のない項目(お気に入り・新しい反応)は、先頭に `LikeCount`、後に「コメントを見る」で、「いいね」ボタンがない。新しい反応の一覧を表示しても既読化の API(`/me/diaries/…/reactions/read`)を呼ばない(FR-013)
-- [ ] T016 [US3] `apps/web/src/features/reactions/LikeCount.tsx` を新規作成し、`CardReactions.tsx` で本人の日記のときに使う。T015 を通す
+- [x] T015 [P] [US3] `apps/web/tests/card-reactions.test.tsx` に追加する(失敗を確認してコミット): `LikeCount` が `button`・`a`・`tabindex`・`role` を持たず、読み上げのテキストが「いいね 3件」(♡ は `aria-hidden`)。`CardReactions` で `canLike: false` の項目と `liked`・`canLike` のない項目(お気に入り・新しい反応)は、先頭に `LikeCount`、後に「コメントを見る」で、「いいね」ボタンがない。新しい反応の一覧を表示しても既読化の API(`/me/diaries/…/reactions/read`)を呼ばない(FR-013)
+- [x] T016 [US3] `apps/web/src/features/reactions/LikeCount.tsx` を新規作成し、`CardReactions.tsx` で本人の日記のときに使う。T015 を通す
 - [ ] T017 [US3] `e2e/diary-card-reactions.spec.ts` に US3-1〜5 を追加する(失敗を確認してコミット → T016 の後に通ることを確かめる): 3つの一覧で `♡ 1` と「コメントを見る 1」、「いいね」ボタンがない、`♡ 1` が Tab で止まらない、新しい反応の一覧を見るだけでは未読の印が消えない
 
 **Checkpoint**: 自分の日記のカードも、同じ並びで件数を表示する。

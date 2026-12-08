@@ -87,7 +87,9 @@ describe('LikeCount (US3、FR-004a)', () => {
 
 describe('CardReactions on the owner’s own diary (US3-1〜3、FR-008a)', () => {
   const own = (): CountedDiary => {
-    const { liked: _liked, canLike: _canLike, ...diary } = listed();
+    const diary: CountedDiary & Partial<Pick<ListedDiary, 'liked' | 'canLike'>> = listed();
+    delete diary.liked;
+    delete diary.canLike;
     return diary;
   };
 
