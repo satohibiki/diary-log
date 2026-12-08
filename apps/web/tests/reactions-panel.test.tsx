@@ -38,7 +38,7 @@ describe('ReactionsPanel likes', () => {
     expect(screen.getByText('読み込んでいます')).toBeTruthy();
     const heading = await screen.findByRole('heading', { name: 'いいね' });
     expect(heading.tagName).toBe('H3');
-    const button = screen.getByRole('button', { name: 'いいね' });
+    const button = screen.getByRole('button', { name: 'いいね 2件' });
     expect(button.getAttribute('aria-pressed')).toBe('true');
     const items = within(screen.getByRole('list', { name: 'いいねした人' })).getAllByRole('listitem');
     expect(items.map((i) => i.textContent)).toEqual(['ぼび', 'ふぃおな(あなた)']);
@@ -53,7 +53,7 @@ describe('ReactionsPanel likes', () => {
     mockFetch({ [`GET ${BASE}/likes`]: { status: 200, body: likeList({ canLike: false, liked: false }) } });
     renderPanel(true);
     await screen.findByRole('heading', { name: 'いいね' });
-    expect(screen.queryByRole('button', { name: 'いいね' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^いいね \d+件/ })).toBeNull();
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
   });
 
@@ -69,7 +69,7 @@ describe('ReactionsPanel likes', () => {
     renderPanel();
     expect((await screen.findByRole('alert')).textContent).toContain('反応を読み込めませんでした');
     expect(screen.queryByText('まだ「いいね」はありません')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'いいね' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^いいね \d+件/ })).toBeNull();
   });
 
   it('reloads when the retry button is pressed', async () => {
@@ -91,13 +91,13 @@ describe('ReactionsPanel likes', () => {
       [`GET ${BASE}/likes`]: () => ({ status: 200, body: state }),
       [`PUT ${BASE}/like`]: () => {
         state = likeList({ items: [{ id: 'like-9', author: { nickname: 'わたし', avatarUrl: null, isMe: true } }], liked: true });
-        return { status: 200, body: { liked: true } };
+        return { status: 200, body: { liked: true, likeCount: 1 } };
       },
     });
     renderPanel();
-    await userEvent.click(await screen.findByRole('button', { name: 'いいね' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^いいね \d+件$/ }));
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'いいね' }).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('button', { name: /^いいね \d+件$/ }).getAttribute('aria-pressed')).toBe('true');
     });
     expect((await screen.findAllByRole('listitem')).map((i) => i.textContent)).toEqual(['わたし(あなた)']);
     expect(calls.map((c) => `${c.init?.method ?? 'GET'} ${c.url}`)).toEqual([`GET ${BASE}/likes`, `GET ${BASE}/comments`, `PUT ${BASE}/like`, `GET ${BASE}/likes`]);
@@ -110,9 +110,9 @@ describe('ReactionsPanel likes', () => {
       [`PUT ${BASE}/like`]: { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } },
     });
     renderPanel();
-    await userEvent.click(await screen.findByRole('button', { name: 'いいね' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^いいね \d+件$/ }));
     expect((await screen.findByRole('alert')).textContent).toBe('サーバーでエラーが発生しました');
-    expect(screen.getByRole('button', { name: 'いいね' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: /^いいね \d+件$/ }).getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByText('まだ「いいね」はありません')).toBeTruthy();
   });
 
@@ -122,17 +122,17 @@ describe('ReactionsPanel likes', () => {
       [`GET ${BASE}/likes`]: () => ({ status: 200, body: likeList({ items: [], liked }) }),
       [`PUT ${BASE}/like`]: () => {
         liked = true;
-        return { status: 200, body: { liked: true } };
+        return { status: 200, body: { liked: true, likeCount: 1 } };
       },
     });
     renderPanel();
-    await screen.findByRole('button', { name: 'いいね' });
+    await screen.findByRole('button', { name: /^いいね \d+件$/ });
     const user = userEvent.setup();
     await user.tab();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'いいね' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^いいね \d+件$/ }));
     await user.keyboard('{Enter}');
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'いいね' }).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('button', { name: /^いいね \d+件$/ }).getAttribute('aria-pressed')).toBe('true');
     });
   });
 
@@ -162,7 +162,7 @@ describe('ReactionsPanel for the owner and load failures', () => {
     expect(screen.getByRole('heading', { name: 'コメント' })).toBeTruthy();
     expect(screen.getByText('こんにちは')).toBeTruthy();
     expect(screen.getAllByRole('listitem').length).toBeGreaterThanOrEqual(3);
-    expect(screen.queryByRole('button', { name: 'いいね' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^いいね \d+件/ })).toBeNull();
     // 本人の注意書き
     expect(screen.getByText('コメントは、あなたのフォロワーにも表示されます。')).toBeTruthy();
   });

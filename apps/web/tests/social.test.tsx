@@ -20,7 +20,14 @@ const author = { handle: 'carol', nickname: 'きゃろる', hasAvatar: false };
 const diary = (date: string, body: string, favorite = false) => ({ date, style: 'picture', body, weather: 'sunny', imageUrl: `/img/${date}`, author, favorite });
 
 // 012: 一覧の「いいね」(liked・canLike は閲覧者自身の状態だけ)
-const listed = (date: string, body: string, liked = false, canLike = true) => ({ ...diary(date, body), liked, canLike });
+// 020: 件数(閲覧者に見える「いいね」・コメントの数)
+const listed = (date: string, body: string, liked = false, canLike = true, likeCount = liked ? 1 : 0, commentCount = 0) => ({
+  ...diary(date, body),
+  liked,
+  canLike,
+  likeCount,
+  commentCount,
+});
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -227,21 +234,57 @@ describe('UserPage', () => {
   });
 });
 
-const likeName = (date: string) => `いいね(きゃろるさんの${formatJapaneseDate(date)}の日記)`;
+/** 件数は問わない一覧の「いいね」ボタンの名前 */
+const likeName = (date: string) => new RegExp(`^いいね \\d+件\\(きゃろるさんの${formatJapaneseDate(date).replace(/[()]/g, '\\$&')}の日記\\)$`);
 const likePath = (date: string) => `/api/v1/users/carol/diaries/${date}/like`;
 const tooMany = { status: 429, body: { type: 'too-many-requests', title: '試行回数が上限に達しました。', status: 429 } };
 
 describe('likes on the lists (012)', () => {
+  it('shows the count of each item and replaces it with the response only after success (020 US1-1〜3、FR-009)', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockFetch({
+      '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ', false, true, 1)], nextCursor: 'abc' } },
+      '/api/v1/feed?cursor=abc': { status: 200, body: { items: [listed('2026-11-01', 'ついたち', false, true, 7)], nextCursor: null } },
+      // 他の人の操作を含むため、前の件数 + 1 とは違う値を返す
+      [`PUT ${likePath('2026-11-03')}`]: { status: 200, body: { liked: true, likeCount: 5 } },
+    });
+    const mocked = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') await gate;
+      return mocked(input, init);
+    });
+    renderAt('/feed');
+    await userEvent.click(await screen.findByRole('button', { name: 'もっと見る' }));
+    expect(await screen.findByText('ついたち')).toBeTruthy();
+    const first = () => screen.getByRole('button', { name: likeName('2026-11-03') });
+    const other = () => screen.getByRole('button', { name: likeName('2026-11-01') });
+    expect(first().textContent).toBe('♡ 1');
+    expect(other().textContent).toBe('♡ 7');
+    await userEvent.click(first());
+    expect(first().textContent).toBe('♡ 1');
+    expect(first().getAttribute('aria-pressed')).toBe('false');
+    release();
+    await waitFor(() => {
+      expect(first().textContent).toBe('♥ 5');
+    });
+    expect(first().getAttribute('aria-pressed')).toBe('true');
+    expect(other().textContent).toBe('♡ 7');
+    expect(other().getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('shows a named toggle on the feed for likable items and sends the opposite state (US1-1、US1-2)', async () => {
     const calls = mockFetch({
       '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ'), listed('2026-11-02', 'ふつかめ', true)], nextCursor: null } },
-      [`PUT ${likePath('2026-11-03')}`]: { status: 200, body: { liked: true } },
+      [`PUT ${likePath('2026-11-03')}`]: { status: 200, body: { liked: true, likeCount: 1 } },
     });
     renderAt('/feed');
     expect(await screen.findByText('みっかめ')).toBeTruthy();
     const first = screen.getByRole('button', { name: likeName('2026-11-03') });
     expect(first.getAttribute('aria-pressed')).toBe('false');
-    expect(first.textContent).toBe('♡ いいね');
+    expect(first.textContent).toBe('♡ 0');
     expect(screen.getByRole('button', { name: likeName('2026-11-02') }).getAttribute('aria-pressed')).toBe('true');
     await userEvent.click(first);
     await waitFor(() => {
@@ -283,7 +326,7 @@ describe('likes on the lists (012)', () => {
     mockFetch({
       '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ')], nextCursor: 'abc' } },
       '/api/v1/feed?cursor=abc': { status: 200, body: { items: [listed('2026-11-01', 'ついたち')], nextCursor: null } },
-      [`PUT ${likePath('2026-11-03')}`]: { status: 200, body: { liked: true } },
+      [`PUT ${likePath('2026-11-03')}`]: { status: 200, body: { liked: true, likeCount: 1 } },
     });
     renderAt('/feed');
     await userEvent.click(await screen.findByRole('button', { name: likeName('2026-11-03') }));
@@ -303,7 +346,7 @@ describe('likes on the lists (012)', () => {
         status: 200,
         body: { items: [listed('2026-11-02', 'ふつかめ'), listed('2026-11-01', 'ついたち', false, false)], nextCursor: null },
       },
-      [`PUT ${likePath('2026-11-02')}`]: { status: 200, body: { liked: true } },
+      [`PUT ${likePath('2026-11-02')}`]: { status: 200, body: { liked: true, likeCount: 1 } },
     });
     renderAt('/users/carol');
     expect(await screen.findByText('ついたち')).toBeTruthy();
