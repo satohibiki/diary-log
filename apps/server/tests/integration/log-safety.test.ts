@@ -260,11 +260,11 @@ describe('log safety', () => {
     const writer = await createUser(ctx, { handle: 'writerlog3' });
     await follow(ctx, writer, owner);
     const o = await loginAs(ctx, owner);
-    await createDiary(o, '2026-12-08', 'けんすうの にっき');
+    await createDiary(o, '2020-03-04', 'けんすうの にっき');
     const w = await loginAs(ctx, writer);
     ctx.logs.length = 0;
 
-    expect((await w.put('/api/v1/users/ownerlog3/diaries/2026-12-08/like', { liked: true })).status).toBe(200);
+    expect((await w.put('/api/v1/users/ownerlog3/diaries/2020-03-04/like', { liked: true })).status).toBe(200);
     expect((await w.get('/api/v1/feed')).status).toBe(200);
     expect((await w.get('/api/v1/users/ownerlog3/diaries')).status).toBe(200);
     expect((await o.get('/api/v1/me/favorites')).status).toBe(200);
@@ -277,7 +277,7 @@ describe('log safety', () => {
       for (const key of ['count', 'likeCount', 'commentCount']) expect(Object.keys(line)).not.toContain(key);
     }
     const logs = ctx.logs.join('\n');
-    for (const secret of ['ownerlog3', 'writerlog3', '2026-12-08', 'likeCount', 'commentCount']) expect(logs).not.toContain(secret);
+    for (const secret of ['ownerlog3', 'writerlog3', '2020-03-04', 'likeCount', 'commentCount']) expect(logs).not.toContain(secret);
   });
 
   // 011 FR-021: 要求のログの path は一致したルートのパターンで、対象の日記(ハンドルと日付)が残らない
