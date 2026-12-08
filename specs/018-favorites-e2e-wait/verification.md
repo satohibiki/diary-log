@@ -56,3 +56,63 @@ Timeout: 5000ms
 + Received: Array []
   14 × locator resolved to 0 elements
 ```
+
+## T003: テストの修正
+
+`e2e/diary-favorites.spec.ts:244` の1行を、配列の `toHaveText` に置き換えた。webkit で1回実行して合格。
+
+T004〜T006 の前に `git fetch` で確認し、main は `80be0c8` から進んでいなかった(監査 L3)。
+
+## T004〜T005: 繰り返し実行(再試行なし)
+
+| 対象 | コマンドの要点 | 結果 |
+|---|---|---|
+| SC-001 / US1-1 | `-g "US5-1" --project=webkit --repeat-each=30` | **30 回すべて合格** |
+| SC-002 / US2-1 | `-g "US5-1"`、chromium・firefox・mobile-360、`--repeat-each=10` | **各 10 回、計 30 回すべて合格** |
+
+## T006: 他のテストへの影響(US2-2、US2-3、SC-005)
+
+- `npx playwright test e2e/diary-favorites.spec.ts`(4つのプロジェクト): **32 件すべて合格**。
+- `npm run test:e2e`: 1回の実行が長いため、`--project` で4回に分けて全体を1回ずつ実行した。
+  - 性能テスト `e2e/performance.spec.ts` は接続先が 4173 固定のため、実行の間だけ作業ツリーで 4183 に書き換え、終了後に元へ戻した(コミットしていない)。
+
+| プロジェクト | 合格 | 失敗 | 省略(既存の指定) |
+|---|---|---|---|
+| chromium | 147 | 1 | 0 |
+| firefox | 131 | 1 | 16 |
+| webkit | 143 | 0 | 5 |
+| mobile-360 | 148 | 0 | 0 |
+
+失敗した2件は、どちらも今回変更していないファイルのテストで、そのテスト・アプリ・補助関数・設定は origin/main と同じ内容であることを `git diff` で確認した。
+
+| 失敗したテスト | 内容 | 単独で10回繰り返した結果 | 判断 |
+|---|---|---|---|
+| chromium `diary-reactions.spec.ts` US1-6(オフラインの「いいね」) | 30 秒の時間切れ | 3 回失敗、7 回合格 | 修正と無関係の既存の不安定。PR #25(017)が対応中 |
+| firefox `toolbar.spec.ts` US3-5 | axe の実行中に `Page crashed` | 10 回すべて合格 | ブラウザーのクラッシュで、再現しない。修正と無関係 |
+
+修正によって新たに失敗するテストはない。ただし、このブランチでは E2E 全体がすべて合格した状態にはなっていない。
+
+## T007: 差分と品質ゲート
+
+- `git diff --stat origin/main...HEAD -- apps packages playwright.config.ts e2e/helpers`: 出力なし。
+- `git diff origin/main...HEAD -- e2e` に、禁止した書き方(`waitForTimeout`・`setTimeout`・`retries`・`test.skip`/`fixme`/`fail`・`page.route`・`timeout:`)と `tmp-018` は含まれない。`e2e/` の変更は1行だけ。
+- `npm run verify`: 成功(95 ファイル・1185 件合格、脆弱性 0 件)。テスト用の DB は `TEST_DATABASE_URL` で専用の `diary_palh11_test` にした。
+
+## 受け入れ条件の対応の結果
+
+| 受け入れ条件・成功基準 | 確認したタスク | 結果 |
+|---|---|---|
+| US1-1、SC-001 | T004 | 合格 |
+| US1-2、FR-001 | T003、T002 | 合格 |
+| US1-3、FR-002 | T003 | 合格 |
+| US1-4、FR-004、SC-003 | T001、T002 | 合格(手順を写した一時テストで確認) |
+| US1-5、SC-003 | T002 | 合格 |
+| US2-1、SC-002 | T005 | 合格 |
+| US2-2 | T006 | 合格 |
+| US2-3、SC-005 | T006 | 合格(新たな失敗なし。無関係の失敗2件は上記) |
+| FR-003 | T003、T007 | 合格 |
+| FR-005、SC-004 | T007 | 合格 |
+| FR-006 | T003、T002 | 合格 |
+| Edge Case: 読み込みの失敗で合格しない | T002(監査 M1) | 合格 |
+| Edge Case: 途中までの表示・余分な項目 | T003(件数の一致を求める) | 合格(アサーションの仕様による。個別の再現はしていない) |
+| Edge Case: 失敗してもコンテキストを閉じる | T003 | 合格(既存の `finally` を変えていない) |

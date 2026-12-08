@@ -66,7 +66,7 @@ description: "お気に入りの E2E が一覧の読み込み前に失敗しな�
   - `expect(await otherPage.locator('article.diary-page .ruled-text').allTextContents()).toEqual(['ほぞんの さん', 'ほぞんの いち']);` を `await expect(otherPage.locator('article.diary-page .ruled-text')).toHaveText(['ほぞんの さん', 'ほぞんの いち']);` に置き換える(FR-001、FR-002、FR-006、US1-2、US1-3)
   - 見出しの確認(直前の行)、`finally` の `other.close()`、テスト名、他のテスト(US2 を含む)は変えない
   - webkit で1回実行して合格することを確かめてからコミットする(例: `test: wait for the favorites list before checking its order (018)`)
-- [ ] T004 [US1] webkit で連続 30 回(再試行なし)実行し、結果を `verification.md` に記録する(SC-001、US1-1、quickstart §3): `npx playwright test e2e/diary-favorites.spec.ts -g "US5-1" --project=webkit --repeat-each=30`。1回でも失敗したら、失敗の場所と受け取った値を記録し、待ち方の不足か原因の判断の誤りかを切り分ける。原因の判断の誤り(一覧の読み込み後でも期待と違う)なら差し戻しの条件に当たる。待ち方の不足なら FR-003 の範囲で T003 を直して 30 回をやり直す
+- [X] T004 [US1] webkit で連続 30 回(再試行なし)実行し、結果を `verification.md` に記録する(SC-001、US1-1、quickstart §3): `npx playwright test e2e/diary-favorites.spec.ts -g "US5-1" --project=webkit --repeat-each=30`。1回でも失敗したら、失敗の場所と受け取った値を記録し、待ち方の不足か原因の判断の誤りかを切り分ける。原因の判断の誤り(一覧の読み込み後でも期待と違う)なら差し戻しの条件に当たる。待ち方の不足なら FR-003 の範囲で T003 を直して 30 回をやり直す
 
 **Checkpoint**: webkit で安定して合格する(MVP)。
 
@@ -78,8 +78,8 @@ description: "お気に入りの E2E が一覧の読み込み前に失敗しな�
 
 **Independent Test**: chromium・firefox・mobile-360 で該当のテストを連続 10 回ずつ、同じファイルの全テストを 4 つのプロジェクトで、E2E 全体を1回実行する。
 
-- [ ] T005 [US2] chromium・firefox・mobile-360 のそれぞれで該当のテストを連続 10 回(再試行なし)実行し、結果を `verification.md` に記録する(SC-002、US2-1): `npx playwright test e2e/diary-favorites.spec.ts -g "US5-1" --project=chromium --project=firefox --project=mobile-360 --repeat-each=10`
-- [ ] T006 [US2] `npx playwright test e2e/diary-favorites.spec.ts`(4つのプロジェクト)と `npm run test:e2e`(E2E 全体)を実行し、結果を `verification.md` に記録する(US2-2、US2-3、SC-005)。失敗したテストがあれば、main(修正前)でも同じテストが失敗するかを確かめ、修正による新たな失敗でないことを記録する。修正による新たな失敗なら T003 に戻る
+- [X] T005 [US2] chromium・firefox・mobile-360 のそれぞれで該当のテストを連続 10 回(再試行なし)実行し、結果を `verification.md` に記録する(SC-002、US2-1): `npx playwright test e2e/diary-favorites.spec.ts -g "US5-1" --project=chromium --project=firefox --project=mobile-360 --repeat-each=10`
+- [X] T006 [US2] `npx playwright test e2e/diary-favorites.spec.ts`(4つのプロジェクト)と `npm run test:e2e`(E2E 全体)を実行し、結果を `verification.md` に記録する(US2-2、US2-3、SC-005)。失敗したテストがあれば、main(修正前)でも同じテストが失敗するかを確かめ、修正による新たな失敗でないことを記録する。修正による新たな失敗なら T003 に戻る
 
 **Checkpoint**: すべての受け入れ条件を確認できた。
 
@@ -87,7 +87,7 @@ description: "お気に入りの E2E が一覧の読み込み前に失敗しな�
 
 ## Phase 5: Polish & Cross-Cutting Concerns
 
-- [ ] T007 差分と品質ゲートを確かめ、`verification.md` に記録する(SC-004、FR-003、FR-005、憲章「品質ゲート」。quickstart §4):
+- [X] T007 差分と品質ゲートを確かめ、`verification.md` に記録する(SC-004、FR-003、FR-005、憲章「品質ゲート」。quickstart §4):
   - `git diff --stat origin/main...HEAD -- apps packages playwright.config.ts e2e/helpers` が空であること
   - `git diff origin/main...HEAD -- e2e` に `waitForTimeout`・`setTimeout`・`retries`・`test.skip`/`fixme`/`fail`・`page.route`・`timeout:` が含まれないこと、`e2e/tmp-018-repro.spec.ts` が含まれないこと
   - `npm run verify` が成功すること
