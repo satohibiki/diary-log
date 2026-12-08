@@ -174,12 +174,14 @@ export function authRoutes(api: ApiApp, deps: AppDeps): void {
   api.post('/auth/login/verify', async (c) => {
     const ip = deps.clientIp(c);
     await limit.consume('login-verify-ip', ip, 10, 60);
+    // 019 research.md §5(ADR-0018): キーに識別子も照合結果のアカウントも含めない。識別子を含めると ID とメールアドレスの
+    // 使い分けで回数が増え、アカウントを含めると 429 の早さからアドレスの登録の有無が分かる。
+    // IP 単位のため、第三者が別の IP の本人を締め出すことはできない
+    await limit.consume('login-passkey-ip', ip, 5, 60);
     const body = await parseJson(
       c,
       z.object({ identifier: z.string().max(1024), challengeId: uuidSchema, credential: credentialSchema }),
     );
-    // ID 単独では制限しない。第三者が本人を締め出せないようにするため(research.md §8)
-    await limit.consume('login-ip-handle', `${ip}|${body.identifier}`, 5, 60);
     const challenge = await consumeChallenge(deps, body.challengeId, 'login', null);
     const user = await resolveLoginUser(deps, body.identifier);
     const passkey = await findPasskeyByCredential(deps, body.credential.id);
