@@ -12,6 +12,7 @@ import { diaries, users } from '../platform/db/schema.ts';
 import { errors } from '../platform/errors.ts';
 import { parse } from '../platform/validation.ts';
 import { likedDiaryIds } from '../reactions/repository.ts';
+import { countsFor, countVisibleReactions } from '../reactions/visibility.ts';
 import { resolveVisibleUser } from './users.ts';
 import { canViewDiaries, viewableOwnerCondition } from './view-policy.ts';
 
@@ -26,8 +27,9 @@ export function feedOwnerCondition(viewerId: string): SQL {
 }
 
 /**
- * 一覧の1ページ。各項目に閲覧者自身の「いいね」の状態(liked)と操作の可否(canLike)を加える(012)。
- * 行の取得と「いいね」の判定は、1つの読み取り専用トランザクションで同じ時点を見る(research.md §3)。
+ * 一覧の1ページ。各項目に閲覧者自身の「いいね」の状態(liked)と操作の可否(canLike)(012)、
+ * 閲覧者に見える反応の件数(020)を加える。件数は、閲覧条件を通って応答に含める日記についてだけ求める。
+ * 行の取得と「いいね」の判定・件数は、1つの読み取り専用トランザクションで同じ時点を見る(research.md §3)。
  * 閲覧者本人のユーザーページでは「いいね」を読まず、すべて liked: false・canLike: false にする
  */
 async function page(deps: AppDeps, viewerId: string, where: SQL, query: z.infer<typeof querySchema>): Promise<ListedDiaryPage> {
@@ -48,9 +50,12 @@ async function page(deps: AppDeps, viewerId: string, where: SQL, query: z.infer<
       const last = items.at(-1);
       const others = items.filter((r) => r.owner.id !== viewerId).map((r) => r.diary.id);
       const liked = await likedDiaryIds(deps, others, viewerId, tx);
+      const targets = items.map((r) => ({ id: r.diary.id, ownerId: r.owner.id }));
+      const counts = await countVisibleReactions(deps, targets, viewerId, tx);
       return {
         items: items.map((r) => ({
           ...toDiary(r.diary, readStored(deps, r.diary), summaryOf(r.owner)),
+          ...countsFor(counts, r.diary.id),
           liked: liked.has(r.diary.id),
           canLike: r.owner.id !== viewerId,
         })),

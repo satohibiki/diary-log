@@ -22,6 +22,13 @@ export function visibleWriter<T>(writerId: string, hidden: ReadonlySet<string>, 
   return hidden.has(writerId) ? undefined : writers.get(writerId);
 }
 
+/** countVisibleReactions に渡した日記の件数。ない場合は不具合なので失敗にする(0 件で隠さない。憲章 VIII) */
+export function countsFor(counts: ReadonlyMap<string, ReactionCounts>, diaryId: string): ReactionCounts {
+  const found = counts.get(diaryId);
+  if (!found) throw new Error('反応の件数を求めていません');
+  return found;
+}
+
 /**
  * 渡された日記ごとの、閲覧者に見える「いいね」・コメントの数。反応のない日記も 0 件として含める。
  * 呼ぶ側は、閲覧を許可された日記だけを渡す。件数は保存せず、全行を復号・検査して数える

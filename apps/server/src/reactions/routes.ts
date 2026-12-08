@@ -264,7 +264,7 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
   api.get('/me/reactions/unread', full, async (c) => {
     const query = parse(querySchema, c.req.query());
     const owner = await findUserById(deps, c.get('session').userId);
-    return c.json(await pageOwnDiaries(deps, owner, query, (rows) => diariesWithUnread(deps, rows.map((row) => row.id))));
+    return c.json(await pageOwnDiaries(deps, owner, query, (rows, tx) => diariesWithUnread(deps, rows.map((row) => row.id), tx)));
   });
 
   /** 未読の「いいね」・コメントの件数の合計(ツールバーの件数。014、ADR-0015)。対象を受け取らず、クエリは読まない */

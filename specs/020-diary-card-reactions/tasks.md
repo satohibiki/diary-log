@@ -67,7 +67,7 @@ description: "日記カードの「いいね」とコメントへの導線の表
   - (g) 数えた後も、すべての反応の未読の印が変わらない(`readLike`・`readComment` で確かめる。FR-013、脅威 T7)
   - (h) 同じ状態で、閲覧者の `GET …/likes` の `items.length` と、`GET …/comments` を `nextCursor` がなくなるまで読んだ項目の数が、それぞれの件数と一致する(ブロックの関係があるケースを含む。SC-003、脅威 T3)
 - [x] T003 `apps/server/src/reactions/visibility.ts` を新規作成し、T002 を通す: `apps/server/src/reactions/routes.ts` の `hiddenWriters` をここへ移し(`hiddenWriters(db, viewerId, ownerId)`)、「見える書き手か」の述語と `countVisibleReactions` を実装する(「いいね」とコメントをそれぞれ `diary_id IN (…)` の1回の問い合わせで読み、`readLike`/`readComment` で復号、`blockedUserIds` と `usersByIds` で除外)。`routes.ts` の `GET …/likes`・`GET …/comments`・アバターは同じ述語を使うように置き換える(動作は変えない。既存の `likes`・`comments`・`reactions-blocks` のテストがそのまま通ること)
-- [ ] T004 `apps/server/tests/integration/reaction-counts.test.ts` に一覧の応答のテストを追加し、既存のキーの検査を変える(失敗を確認してコミット。contracts/api.md):
+- [x] T004 `apps/server/tests/integration/reaction-counts.test.ts` に一覧の応答のテストを追加し、既存のキーの検査を変える(失敗を確認してコミット。contracts/api.md):
   - `GET /api/v1/feed`・`GET /api/v1/feed?date=…`・`GET /api/v1/users/alice/diaries`(B から)の各項目のキーの集合が `Diary` のキー + `liked`・`canLike`・`likeCount`・`commentCount` と厳密に一致する
   - `GET /api/v1/me/favorites`・`GET /api/v1/me/reactions/unread` の各項目のキーの集合が `Diary` のキー + `likeCount`・`commentCount` と厳密に一致する(`liked`・`canLike` を含まない)
   - 値: F の「いいね」1件・F と A のコメント各1件の日記で、B の一覧に `likeCount: 1`・`commentCount: 2`。B と F の間のブロック(両方の向き)で F の分が除かれる。A の自分のユーザーページ・お気に入り・新しい反応の一覧では総数
@@ -76,7 +76,7 @@ description: "日記カードの「いいね」とコメントへの導線の表
   - 一覧の日記の反応の行を改ざんすると、一覧が 500 で、件数を省いた応答にならない(脅威 T4・T5)
   - A が `GET /me/reactions/unread` と `GET /users/alice/diaries` を読んだ後も、`GET /me/reactions/unread-count` が変わらない(FR-013)
   - 既存のテストの変更: `list-likes.test.ts`・`feed-date.test.ts` の `DIARY_KEYS` と `favorite-visibility.test.ts` の項目のキーに `likeCount`・`commentCount` を加える(上の表のとおり)
-- [ ] T005 件数を一覧の応答に加え、T004 を通す:
+- [x] T005 件数を一覧の応答に加え、T004 を通す:
   - `packages/shared/src/api.ts` に `ReactionCounts`・`CountedDiary`・`CountedDiaryPage` を追加し、`ListedDiary` を `CountedDiary & { liked; canLike }` にする(data-model.md の型と JSDoc のとおり)
   - `apps/server/src/social/feed.ts` の `page` で、既存のトランザクションの中で `likedDiaryIds` と同じ位置で `countVisibleReactions` を呼び、各項目に `likeCount`・`commentCount` を加える
   - `apps/server/src/diaries/own-list.ts` の `pageOwnDiaries` を、走査・`pick`・件数の読み込みを1つの読み取り専用トランザクション(`repeatable read`)で行うようにし、本人を閲覧者として件数を加えた `CountedDiaryPage` を返す(`pick` に実行者を渡す。`favorites.ts`・`reactions/routes.ts` の呼び出しを追従させる)
