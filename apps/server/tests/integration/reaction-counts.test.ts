@@ -269,3 +269,44 @@ describe('counts on the diary lists (T004)', () => {
     expect(await unread()).toEqual({ count: 2 });
   });
 });
+
+// ---- T006: 「いいね」の操作の応答 ----
+describe('likeCount on PUT like (FR-009、T11)', () => {
+  const put = (client: TestClient, liked: unknown, path = diaryPath()) => client.put(`${path}/like`, { liked });
+  const stateOf = async (res: Response) => {
+    expect(res.status).toBe(200);
+    return await res.json();
+  };
+
+  it('returns the number visible after the write, including others’ likes', async () => {
+    const w = await setup();
+    await insertLike(ctx.deps, w.first.id, w.fiona.id);
+    expect(await stateOf(await put(w.b, true))).toEqual({ liked: true, likeCount: 2 });
+    expect(await stateOf(await put(w.b, true))).toEqual({ liked: true, likeCount: 2 });
+    expect(await stateOf(await put(w.b, false))).toEqual({ liked: false, likeCount: 1 });
+    expect(await stateOf(await put(w.b, false))).toEqual({ liked: false, likeCount: 1 });
+  });
+
+  it('leaves out the likes of a blocked writer', async () => {
+    const w = await setup();
+    await insertLike(ctx.deps, w.first.id, w.fiona.id);
+    await block(ctx, w.bobby, w.fiona);
+    expect(await stateOf(await put(w.b, true))).toEqual({ liked: true, likeCount: 1 });
+  });
+
+  it('adds no count to any refusal', async () => {
+    const w = await setup();
+    await insertLike(ctx.deps, w.first.id, w.fiona.id);
+    const carol = await createUser(ctx, { handle: 'carol' });
+    const c = await loginAs(ctx, carol);
+    const missing = await put(c, true, '/api/v1/users/nobody/diaries/2026-12-01');
+    const denied = await put(c, true);
+    expect(denied.status).toBe(404);
+    expect(await denied.text()).toBe(await missing.text());
+    const refusals = [await put(w.a, true), await put(w.b, 'yes'), await put(ctx.client(), true)];
+    for (let i = 0; i < 30; i += 1) await put(w.b, true);
+    refusals.push(await put(w.b, true));
+    expect(refusals.map((r) => r.status)).toEqual([409, 422, 401, 429]);
+    for (const res of refusals) expect(await res.text()).not.toContain('likeCount');
+  });
+});
