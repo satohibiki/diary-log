@@ -36,7 +36,7 @@ description: "お気に入りの E2E が一覧の読み込み前に失敗しな�
 
 **Purpose**: 修正前のテストが、一覧の読み込みの前に読み取ると `[]` で失敗し、読み込み後なら期待どおりの一覧になることを確かめる(FR-004、SC-003)。ここで判断と異なれば以降に進まない。
 
-- [ ] T001 修正前の自然な失敗を観察し、`specs/018-favorites-e2e-wait/verification.md` を新規作成して記録する(quickstart §1、research §2-1)。`e2e/` は変更しない:
+- [X] T001 修正前の自然な失敗を観察し、`specs/018-favorites-e2e-wait/verification.md` を新規作成して記録する(quickstart §1、research §2-1)。`e2e/` は変更しない:
   - 冒頭に実行日・コミット・Playwright のバージョンを書く(plan「SC-003 の記録方法」)
   - `npx playwright test e2e/diary-favorites.spec.ts -g "US5-1" --project=webkit --repeat-each=15` を実行し、合格・失敗の回数を記録する
   - 失敗したそれぞれについて、エラーの出力と `test-results/**/error-context.md`・トレースで (a) 失敗した行が並び順の確認(`toEqual`、修正前の `e2e/diary-favorites.spec.ts:244`)であること、(b) 受け取った値が `[]` であること、を確かめて記録する(トレースのファイル自体はコミットしない)
