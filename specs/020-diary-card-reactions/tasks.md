@@ -32,6 +32,10 @@ description: "日記カードの「いいね」とコメントへの導線の表
 | `e2e/list-likes.spec.ts` | 「この日記を開く」→「コメントを見る」、閲覧画面のボタン `name: 'いいね', exact: true` → `いいね <n>件` | FR-005・FR-016 | T010・T014 |
 | `e2e/diary-reactions.spec.ts` | 閲覧画面のボタンの名前、新しい反応の一覧の「この日記を開く」→「コメントを見る」 | FR-005・FR-016 | T014・T020 |
 | `e2e/calendar-friends.spec.ts`・`e2e/diary-favorites.spec.ts`・`e2e/toolbar.spec.ts` | 「この日記を開く」→「コメントを見る」 | FR-005・FR-008 | T014 |
+| `apps/web/tests/reactions-panel.test.tsx`・`like-button.test.tsx`、`e2e/diary-reactions.spec.ts` の「ボタンがないこと」の検査(`name: 'いいね'` の完全一致。監査 M1 (a)) | 正規表現 `/^いいね \d+件/` に変え、名前にかかわらず「いいね」ボタンが1つもないことを確かめる。`like-button.test.tsx` の `target` ありの検査は、`target` のない名前 `/^いいね \d+件$/` のボタンがないことを確かめる | FR-001・FR-016 でボタンの名前に件数が入り、完全一致のままではボタンがあっても通り、何も確かめない検査になる(憲章 V) | T008・T020 |
+| `apps/web/tests/social.test.tsx`「shows no counts, writers, comments or read calls on the list」(監査 M1 (b)) | 「件数を出さない」の部分だけを「件数は『いいね』ボタンと『コメントを見る』リンクに数字だけで出し、ほかの場所に件数・人数を出さない」に置き換え、テスト名を改める。書き手・コメントの内容を出さないことと、既読化の API を呼ばないことの検査は残す | 012 FR-004 の「件数を出さない」を FR-001〜FR-007 で置き換える | T012 |
+| `e2e/list-likes.spec.ts`・`calendar-friends.spec.ts` の一覧の「いいね」ボタンの名前 `^いいね\(`(監査 M1 (c)。calendar-friends は実装の時に追記)、`apps/web/tests/diary-view.test.tsx` の `/^いいね\(きゃろるさんの/`(同) | 名前を `^いいね \d+件\(…さんの` に変える | FR-014 で一覧のボタンの名前に件数が入る | T008・T010・T014 |
+| `apps/web/tests/new-reactions-page.test.tsx` の「件数は表示しない」の検査(`\d+\s*件` がない。実装の時に追記) | 項目ごとの件数が押せない「いいね」の表示と「コメントを見る」リンクにだけ出ることの厳密な検査に置き換える。「いいね」ボタンがないことの検査は残す | FR-004a・FR-006 で新しい反応の一覧にも件数を出す | T012・T015 |
 
 ここにない既存のテストを変える必要が出た場合は、この表に行を追記してから変える。
 
@@ -114,7 +118,7 @@ description: "日記カードの「いいね」とコメントへの導線の表
 - [ ] T011 [P] [US2] `apps/web/tests/card-reactions.test.tsx` を新規作成する(失敗を確認してコミット。contracts/ui.md「CommentLink」「CardReactions」):
   - `CommentLink`: 子の順序が吹き出しの SVG(`aria-hidden="true"`、`focusable="false"`)→「コメントを見る」→ 件数。0 件で `0`。`href` が `/users/<handle>/diaries/<date>`。名前が `コメントを見る 2件(<ニックネーム>さんの<日付>の日記)`。`img`・外部の URL を含まない
   - `CardReactions`(`canLike: true` の項目): `.card-reactions` の子が「いいね」ボタン → 「コメントを見る」リンクの順(DOM の順序)で、Tab の順序も同じ
-- [ ] T012 [US2] `apps/web/tests/social.test.tsx`・`favorites-page.test.tsx`・`new-reactions-page.test.tsx`・`diary-view.test.tsx` の「この日記を開く」の検査を、上の表のとおりに「コメントを見る」の検査に変え、5つの画面(みんなの日記・ユーザーページ・カレンダーの「みんなの日記」・お気に入り・新しい反応)で「この日記を開く」が表示されないことを加える。一覧の読み込みが 500 のとき、日記カード・件数(「0」)が出ずにエラーが出ることを加える(FR-012、脅威 T5)。モックに件数を加える(失敗を確認してコミット)
+- [ ] T012 [US2] `apps/web/tests/social.test.tsx`・`favorites-page.test.tsx`・`new-reactions-page.test.tsx`・`diary-view.test.tsx` の「この日記を開く」の検査を、上の表のとおりに「コメントを見る」の検査に変え、5つの画面(みんなの日記・ユーザーページ・カレンダーの「みんなの日記」・お気に入り・新しい反応)で「この日記を開く」が表示されないことを加える。一覧の読み込みが 500 のとき、日記カード・件数(「0」)が出ずにエラーが出ることを加える(FR-012、脅威 T5)。件数が数値でない項目(欠けている・文字列・`null`)を受け取った場合も、一覧の読み込みの失敗として `ErrorMessage` を出し、カードを出さないことを加える(監査 M2)。モックに件数を加える(失敗を確認してコミット)
 - [ ] T013 [US2] 実装して T011・T012 を通す: `apps/web/src/components/icons.tsx` に `CommentIcon` を追加(research.md §6)、`apps/web/src/features/reactions/CommentLink.tsx` と `apps/web/src/features/reactions/CardReactions.tsx`(`diaryTarget` を含む)を新規作成、`apps/web/src/features/social/DiaryList.tsx` は `CardReactions` を使い、012 の「いいね」ボタンと「この日記を開く」を削除し、`linkToView` を削除する。呼び出し側(`FeedPage.tsx`・`UserPage.tsx`・`FriendsDiaries.tsx`・`apps/web/src/features/favorites/FavoritesPage.tsx`・`apps/web/src/features/reactions/NewReactionsPage.tsx`)から `linkToView` を外す。`apps/web/src/styles.css` に `.card-reactions` を追加(contracts/ui.md「スタイル」)。本人の日記のカードの先頭は US3 まで空(T016 で `LikeCount` を入れる)
 - [ ] T014 [US2] E2E を書いて変える(失敗を確認してコミット → T013 の後に通ることを確かめる): `e2e/diary-card-reactions.spec.ts` に US2-1〜8(リンクが「いいね」ボタンと同じ行の右にある(要素の位置の `y` がそろい、`x` が後)、選ぶと閲覧画面、0件、ブロックの除外、「この日記を開く」がない、Tab の順序と Enter、名前、幅 320px で横スクロールなし(`document.documentElement.scrollWidth <= clientWidth`))と axe の検査を追加する。既存の `e2e/list-likes.spec.ts`・`diary-reactions.spec.ts`・`calendar-friends.spec.ts`・`diary-favorites.spec.ts`・`toolbar.spec.ts` の「この日記を開く」を、上の表のとおりに「コメントを見る」に変える
 
