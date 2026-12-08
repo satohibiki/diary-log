@@ -254,6 +254,32 @@ describe('log safety', () => {
     }
   });
 
+  // 020 FR-011・脅威 T8: 件数を返す一覧と「いいね」の操作は、要求のログだけを出し、件数・ハンドル・日付を持たない
+  it('writes only request logs, without counts, handles or dates, for the counted lists and the like toggle', async () => {
+    const owner = await createUser(ctx, { handle: 'ownerlog3', visibility: 'public' });
+    const writer = await createUser(ctx, { handle: 'writerlog3' });
+    await follow(ctx, writer, owner);
+    const o = await loginAs(ctx, owner);
+    await createDiary(o, '2026-12-08', 'けんすうの にっき');
+    const w = await loginAs(ctx, writer);
+    ctx.logs.length = 0;
+
+    expect((await w.put('/api/v1/users/ownerlog3/diaries/2026-12-08/like', { liked: true })).status).toBe(200);
+    expect((await w.get('/api/v1/feed')).status).toBe(200);
+    expect((await w.get('/api/v1/users/ownerlog3/diaries')).status).toBe(200);
+    expect((await o.get('/api/v1/me/favorites')).status).toBe(200);
+    expect((await o.get('/api/v1/me/reactions/unread')).status).toBe(200);
+
+    const lines = ctx.logs.map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(lines).toHaveLength(5);
+    for (const line of lines) {
+      expect(line.event).toBe('request');
+      for (const key of ['count', 'likeCount', 'commentCount']) expect(Object.keys(line)).not.toContain(key);
+    }
+    const logs = ctx.logs.join('\n');
+    for (const secret of ['ownerlog3', 'writerlog3', '2026-12-08', 'likeCount', 'commentCount']) expect(logs).not.toContain(secret);
+  });
+
   // 011 FR-021: 要求のログの path は一致したルートのパターンで、対象の日記(ハンドルと日付)が残らない
   describe('request log path (011)', () => {
     const requestLogs = () =>

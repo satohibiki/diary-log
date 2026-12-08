@@ -159,7 +159,7 @@ description: "日記カードの「いいね」とコメントへの導線の表
 
 - [x] T021 [P] `apps/web/tests/privacy.test.tsx` にテストを追加する(失敗を確認してコミット): プライバシーの説明に、一覧に件数を表示すること・閲覧画面で見られる分だけを数えること・ブロックの関係の分を数えないこと・「コメントを見る」から開くことが書かれ、「この日記を開く」と「他の人の『いいね』やコメントは表示されません」の記述がない(FR-015)
 - [x] T022 `apps/web/src/features/legal/PrivacyPage.tsx` の段落を contracts/ui.md「プライバシーの説明」のとおりに置き換える。T021 を通す
-- [ ] T023 [P] `apps/server/tests/integration/log-safety.test.ts` に、4つの一覧の取得と `PUT …/like` で、ログに件数・ハンドル・日付が出ないことを加える(FR-011、脅威 T8)。既存の実装で通る見込みの回帰のテストとして置く。通らなかった場合は失敗を確かめてから直すタスクを追加する
+- [x] T023 [P] `apps/server/tests/integration/log-safety.test.ts` に、4つの一覧の取得と `PUT …/like` で、ログに件数・ハンドル・日付が出ないことを加える(FR-011、脅威 T8)。既存の実装で通る見込みの回帰のテストとして置く。通らなかった場合は失敗を確かめてから直すタスクを追加する
 - [ ] T024 [P] `e2e/diary-card-reactions.spec.ts` に、一覧・閲覧画面の表示中にページが同じ配信元以外へ要求を出さないこと(`page.on('request')` で記録。脅威 T9)を加える。既存の実装で通る見込みの回帰のテスト
 - [ ] T025 スタイルの確認(見た目だけの調整で TDD の対象外): `mobile-360` と幅 320px で、3桁の件数でも「いいね」と「コメントを見る」が横に並び、横スクロールがないことを目視とスクリーンショットで確かめ、必要なら `apps/web/src/styles.css` の `.card-reactions` を調整する(FR-008b)
 - [ ] T026 `npm run verify:encryption` と `npm run verify` と `npm run test:e2e`(4 プロジェクト)を通す
