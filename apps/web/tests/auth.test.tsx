@@ -208,6 +208,23 @@ describe('LoginPage passkey failures', () => {
     expect(screen.queryByText('ホーム画面')).toBeNull();
   });
 
+  // FR-011: 直前のパスワードの失敗の表示が残って、パスキーの失敗の表示が隠れない
+  it('replaces the message of an earlier password failure', async () => {
+    const failed = { status: 401, body: { type: 'authentication-failed', title: '認証できませんでした', status: 401 } };
+    mockFetch({
+      'POST /api/v1/auth/login/password': failed,
+      'POST /api/v1/auth/login/options': options,
+      'POST /api/v1/auth/login/verify': failed,
+    });
+    renderAt('/login');
+    await userEvent.type(identifierField(), 'alice');
+    await userEvent.type(screen.getByLabelText('パスワード'), 'wrong horse battery staple');
+    await userEvent.click(screen.getByRole('button', { name: 'ログイン' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('ID・メールアドレス、またはパスワードが正しくありません');
+    await userEvent.click(passkeyButton());
+    expect((await screen.findByRole('alert')).textContent).toBe('ID・メールアドレス、またはパスキーが正しくありません');
+  });
+
   // US3-4: キャンセルと時間切れの表示は変えない
   it('keeps the message for a cancelled or timed out passkey operation', async () => {
     mockFetch({ 'POST /api/v1/auth/login/options': options });
