@@ -76,7 +76,7 @@ US1 と US2 は同じエンドポイント(`login/verify`)の同じ変更で満�
     - 未登録の ID、形式の誤り `a@@b`・`abc!` → 422 ではなく 401(US2-3、US3-2、SC-005)
   - 1024文字を超える `identifier` は、登録の有無と関係しない不正な要求として 422(`parseJson` の検証。`validation.ts` の `parse`)。`email-login.test.ts` の「rejects an identifier longer than 1024 characters…」と同じ形で、`${'a'.repeat(1013)}@example.com`(1025文字)は 422、`${'a'.repeat(1012)}@example.com`(1024文字、未登録)は 401 を確かめる(contracts)
   - `apps/web/tests/auth.test.tsx` の「still signs in with a passkey」で、送信の本文が `{ identifier: 'alice', challengeId: 'c1' }` を含むことを期待する(上の「既存のテストの変更」)。メールアドレス `alice@example.com` を入力しても同じ本文の形で送ることを加える
-- [ ] T006 [P] [US1] `apps/server/tests/integration/log-safety.test.ts` に、メールアドレスでのパスキーのログイン(成功と、別のアカウントのパスキーでの失敗、未登録のアドレスでの失敗)で、ログにアドレス、ID、`credential.id` が出ないことを加える(FR-013、SC-006)。現在の実装でも通る場合は、回帰を防ぐテストとしてそのままコミットする(理由をコミットメッセージに書く)
+- [x] T006 [P] [US1] `apps/server/tests/integration/log-safety.test.ts` に、メールアドレスでのパスキーのログイン(成功と、別のアカウントのパスキーでの失敗、未登録のアドレスでの失敗)で、ログにアドレス、ID、`credential.id` が出ないことを加える(FR-013、SC-006)。現在の実装でも通る場合は、回帰を防ぐテストとしてそのままコミットする(理由をコミットメッセージに書く)
 
 ### Implementation for User Story 1・2
 
