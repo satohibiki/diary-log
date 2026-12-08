@@ -37,7 +37,7 @@ describe('NewReactionsPage', () => {
     // 012 FR-010: 一覧の「いいね」は新しい反応の画面には出ない
     expect(screen.queryByRole('button', { name: /いいね/ })).toBeNull();
     expect(links[0]?.getAttribute('aria-label')).toBe('コメントを見る 4件(ありすさんの2026年12月2日(水)の日記)');
-    expect(links.map((l) => l.textContent?.trim())).toEqual(['コメントを見る 4', 'コメントを見る 4']);
+    expect(links.map((l) => l.textContent.trim())).toEqual(['コメントを見る 4', 'コメントを見る 4']);
     expect(screen.queryByText('この日記を開く')).toBeNull();
   });
 

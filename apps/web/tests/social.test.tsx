@@ -94,7 +94,7 @@ describe('FeedPage', () => {
     expect(await screen.findByText('みっかめ')).toBeTruthy();
     const links = screen.getAllByRole('link', { name: /^コメントを見る/ });
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['/users/carol/diaries/2026-11-03', '/users/carol/diaries/2026-11-02']);
-    expect(links[0]?.textContent?.trim()).toBe('コメントを見る 0');
+    expect(links[0]?.textContent.trim()).toBe('コメントを見る 0');
     expect(links[0]?.getAttribute('aria-label')).toBe(`コメントを見る 0件(きゃろるさんの${formatJapaneseDate('2026-11-03')}の日記)`);
     expect(screen.queryByText('この日記を開く')).toBeNull();
   });
@@ -209,7 +209,7 @@ describe('UserPage', () => {
     expect(await screen.findByText('ついたち')).toBeTruthy();
     const link = screen.getByRole('link', { name: /^コメントを見る/ });
     expect(link.getAttribute('href')).toBe('/users/carol/diaries/2026-11-01');
-    expect(link.textContent?.trim()).toBe('コメントを見る 0');
+    expect(link.textContent.trim()).toBe('コメントを見る 0');
     expect(link.getAttribute('aria-label')).toBe(`コメントを見る 0件(きゃろるさんの${formatJapaneseDate('2026-11-01')}の日記)`);
     expect(screen.queryByText('この日記を開く')).toBeNull();
   });
@@ -371,7 +371,7 @@ describe('likes on the lists (012)', () => {
     const { container } = renderAt('/feed');
     expect(await screen.findByText('みっかめ')).toBeTruthy();
     expect(screen.getByRole('button', { name: likeName('2026-11-03') }).textContent).toBe('♥ 3');
-    expect(screen.getByRole('link', { name: /^コメントを見る/ }).textContent?.trim()).toBe('コメントを見る 12');
+    expect(screen.getByRole('link', { name: /^コメントを見る/ }).textContent.trim()).toBe('コメントを見る 12');
     expect(screen.queryByRole('heading', { name: 'コメント' })).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('list', { name: 'いいねした人' })).toBeNull();
@@ -389,8 +389,9 @@ describe('likes on the lists (012)', () => {
     ['a string', { likeCount: '1', commentCount: 0 }],
     ['null', { likeCount: 0, commentCount: null }],
   ])('fails the list when a count is %s', async (_name, counts) => {
-    const { likeCount: _like, commentCount: _comment, ...item } = listed('2026-11-03', 'みっかめ');
-    mockFetch({ '/api/v1/feed': { status: 200, body: { items: [{ ...item, ...counts }], nextCursor: null } } });
+    // JSON にすると undefined のキーは落ちるため、件数のない項目になる
+    const item = { ...listed('2026-11-03', 'みっかめ'), likeCount: undefined, commentCount: undefined, ...counts };
+    mockFetch({ '/api/v1/feed': { status: 200, body: { items: [item], nextCursor: null } } });
     renderAt('/feed');
     expect((await screen.findByRole('alert')).textContent).toBe('一覧を読み込めませんでした');
     expect(screen.queryByText('みっかめ')).toBeNull();

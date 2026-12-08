@@ -10,7 +10,7 @@ import { formatJapaneseDate } from '../src/lib/dates.ts';
 
 const TARGET = `ありすさんの${formatJapaneseDate('2026-12-05')}の日記`;
 
-const listed = (over: Partial<ListedDiary> = {}): ListedDiary => ({
+const listed = (over: Partial<Pick<ListedDiary, 'liked' | 'canLike' | 'likeCount' | 'commentCount'>> = {}): ListedDiary => ({
   date: '2026-12-05',
   style: 'text',
   body: 'にっき',
@@ -37,7 +37,7 @@ describe('CommentLink', () => {
     expect(icon?.getAttribute('aria-hidden')).toBe('true');
     expect(icon?.getAttribute('focusable')).toBe('false');
     expect(link.firstChild).toBe(icon);
-    expect(link.textContent?.trim()).toBe('コメントを見る 2');
+    expect(link.textContent.trim()).toBe('コメントを見る 2');
     // アイコンは同じ配信元の SVG の要素で、画像や外部の URL を読み込まない(T9)
     expect(container.querySelector('img, image, use')).toBeNull();
     expect(container.innerHTML).not.toMatch(/https?:/);
@@ -45,7 +45,7 @@ describe('CommentLink', () => {
 
   it('shows 0 when there are no comments (US2-3)', () => {
     inRouter(<CommentLink handle="alice" date="2026-12-05" count={0} target={TARGET} />);
-    expect(screen.getByRole('link', { name: `コメントを見る 0件(${TARGET})` }).textContent?.trim()).toBe('コメントを見る 0');
+    expect(screen.getByRole('link', { name: `コメントを見る 0件(${TARGET})` }).textContent.trim()).toBe('コメントを見る 0');
   });
 });
 

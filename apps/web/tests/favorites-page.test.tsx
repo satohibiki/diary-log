@@ -45,7 +45,7 @@ describe('FavoritesPage', () => {
 
     const links = screen.getAllByRole('link', { name: /^コメントを見る/ });
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['/users/alice/diaries/2026-11-03', '/users/alice/diaries/2026-11-01']);
-    expect(links[0]?.textContent?.trim()).toBe('コメントを見る 2');
+    expect(links[0]?.textContent.trim()).toBe('コメントを見る 2');
     expect(links[0]?.getAttribute('aria-label')).toBe('コメントを見る 2件(ありすさんの2026年11月3日(火)の日記)');
     expect(screen.queryByText('この日記を開く')).toBeNull();
     await userEvent.click(links[0] as HTMLElement);

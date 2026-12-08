@@ -8,7 +8,6 @@ export function FavoritesPage() {
       <DiaryList
         path="/me/favorites"
         empty="お気に入りの日記はまだありません。日記を開いて「お気に入りに登録」を押すと、ここに表示されます。"
-        linkToView
       />
     </section>
   );

@@ -870,6 +870,26 @@ fieldset.visibility legend {
   margin: 0.5rem 0;
 }
 
+/* 020: 日記カードの「いいね」と「コメントを見る」の1行。件数は省略せず、狭い幅では折り返して横スクロールを出さない */
+.card-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+
+.card-reactions .like-button {
+  margin: 0;
+}
+
+.card-reactions .icon {
+  width: 1.25em;
+  height: 1.25em;
+  vertical-align: middle;
+}
+
 .reaction-list {
   list-style: none;
   margin: 0.5rem 0;
