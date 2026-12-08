@@ -42,7 +42,7 @@ description: "お気に入りの E2E が一覧の読み込み前に失敗しな�
   - 失敗したそれぞれについて、エラーの出力と `test-results/**/error-context.md`・トレースで (a) 失敗した行が並び順の確認(`toEqual`、修正前の `e2e/diary-favorites.spec.ts:244`)であること、(b) 受け取った値が `[]` であること、を確かめて記録する(トレースのファイル自体はコミットしない)
   - 失敗が 0 回なら、回数をそのまま記録して T002 に進む(T002 で決定的に確かめる)
   - (a)・(b) と異なる失敗があれば、差し戻しの条件に当たる。記録をコミットして止める
-- [ ] T002 一覧の読み込みを保留した状態で、修正前の判定が毎回 `[]` で失敗し、修正後の判定が毎回合格することを決定的に確かめ、`verification.md` に記録する(quickstart §2、research §2-2、SC-003、US1-4、US1-5):
+- [X] T002 一覧の読み込みを保留した状態で、修正前の判定が毎回 `[]` で失敗し、修正後の判定が毎回合格することを決定的に確かめ、`verification.md` に記録する(quickstart §2、research §2-2、SC-003、US1-4、US1-5):
   - コミットしない一時的なテスト `e2e/tmp-018-repro.spec.ts` を作る。US5-1 のテストの手順(データの用意・エクスポート・インポート・カレンダーの確認)を `diary-favorites.spec.ts` から写し、インポート先のページで、共通メニューの「お気に入り」を押す**前**に `**/api/v1/me/favorites` の GET を保留する `page.route` を登録する
   - **修正前の版**: 見出しの表示を確かめた後に `allTextContents()` で読み、`toEqual(['ほぞんの さん', 'ほぞんの いち'])` で比べる。保留した通信は `finally` で `route.continue()` する
   - **修正後の版**: `const check = expect(locator).toHaveText(['ほぞんの さん', 'ほぞんの いち']);` でアサーションを開始し、`await expect(locator).toHaveCount(0)` で一覧がまだ空であることを確かめてから `route.continue()` で応答を通し、`await check` する
