@@ -147,8 +147,8 @@ description: "日記カードの「いいね」とコメントへの導線の表
 
 **Independent Test**: F が「いいね」した A の日記の閲覧画面で、B のボタンが `♡ 1`、押すと `♥ 2` になり「いいねした人」に B が出る(spec US4)。
 
-- [ ] T018 [P] [US4] `apps/web/tests/reactions-panel.test.tsx` にテストを追加する(失敗を確認してコミット): ボタンの見える文字が記号と `items.length` だけで、名前が `いいね 1件`(日記を含まない)。成功の応答 `{ liked: true, likeCount: 2 }` の直後に `♥ 2` になり、その後の再読み込みの `items.length` に合わせる。失敗では記号・件数が変わらない。本人の画面ではボタンも件数の表示も出ない。見出し「いいね」と「いいねした人」の一覧は変わらない
-- [ ] T019 [US4] `apps/web/src/features/reactions/ReactionsPanel.tsx` で、件数を `GET …/likes` の読み込みでは `items.length`、操作の成功では `state.likeCount` にする(contracts/ui.md「閲覧画面」)。T018 を通す
+- [x] T018 [P] [US4] `apps/web/tests/reactions-panel.test.tsx` にテストを追加する(失敗を確認してコミット): ボタンの見える文字が記号と `items.length` だけで、名前が `いいね 1件`(日記を含まない)。成功の応答 `{ liked: true, likeCount: 2 }` の直後に `♥ 2` になり、その後の再読み込みの `items.length` に合わせる。失敗では記号・件数が変わらない。本人の画面ではボタンも件数の表示も出ない。見出し「いいね」と「いいねした人」の一覧は変わらない
+- [x] T019 [US4] `apps/web/src/features/reactions/ReactionsPanel.tsx` で、件数を `GET …/likes` の読み込みでは `items.length`、操作の成功では `state.likeCount` にする(contracts/ui.md「閲覧画面」)。T018 を通す
 - [ ] T020 [US4] `e2e/diary-card-reactions.spec.ts` に US4-1〜6 を追加し、`e2e/diary-reactions.spec.ts` の閲覧画面のボタンの名前(`name: 'いいね', exact: true`)を上の表のとおりに変える(失敗を確認してコミット → T019 の後に通ることを確かめる): ブロックの関係で件数と「いいねした人」の人数が一致する(US4-4)を含む
 
 **Checkpoint**: すべてのストーリーが動く。
