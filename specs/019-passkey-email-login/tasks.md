@@ -112,7 +112,7 @@ US1 と US2 は同じエンドポイント(`login/verify`)の同じ変更で満�
 
 ### Implementation for User Story 3
 
-- [ ] T011 [US3] `apps/web/src/features/auth/LoginPage.tsx` の `withPasskey` を変える(research §7): 最初に `identifier === ''` なら `throw new UserFacingError('ID またはメールアドレスを入力してください')`(`login/options` の前)。`login/verify` の 401 を `UserFacingError('ID・メールアドレス、またはパスキーが正しくありません')` に置き換える(既存の `wrongCredentials` と同じ形で、パスキー用の関数を作る。401 以外はそのまま投げる)。コンポーネントのコメント「パスキー(ID が必要)」を「パスキー(ID またはメールアドレス)」に直す。T010 を通す
+- [x] T011 [US3] `apps/web/src/features/auth/LoginPage.tsx` の `withPasskey` を変える(research §7): 最初に `identifier === ''` なら `throw new UserFacingError('ID またはメールアドレスを入力してください')`(`login/options` の前)。`login/verify` の 401 を `UserFacingError('ID・メールアドレス、またはパスキーが正しくありません')` に置き換える(既存の `wrongCredentials` と同じ形で、パスキー用の関数を作る。401 以外はそのまま投げる)。コンポーネントのコメント「パスキー(ID が必要)」を「パスキー(ID またはメールアドレス)」に直す。T010 を通す
 
 **Checkpoint**: すべてのユーザーストーリーが完了。
 
