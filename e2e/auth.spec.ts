@@ -37,6 +37,17 @@ async function logIn(page: Page, handle: string, password = PASSWORD) {
   await page.getByRole('button', { name: 'ログイン', exact: true }).click();
 }
 
+/** パスワードで本人確認をして、パスキーを追加する */
+async function addPasskey(page: Page, name: string) {
+  await page.goto('/settings/security');
+  await page.getByLabel('新しいパスキーの名前').fill(name);
+  await page.getByRole('button', { name: 'パスキーを追加' }).click();
+  const dialog = page.getByRole('dialog', { name: '本人確認' });
+  await dialog.getByLabel('パスワード', { exact: true }).fill(PASSWORD);
+  await dialog.getByRole('button', { name: '確認する' }).click();
+  await expect(page.getByText(/パスキーを追加しました/)).toBeVisible();
+}
+
 async function newDevice(browser: Browser) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   return { context, page: await context.newPage() };
@@ -110,17 +121,28 @@ test('(d) adds a passkey after a password check and logs in with it', async ({ p
   await addVirtualAuthenticator(context, page);
   const handle = uniqueHandle('pk');
   await signUp(page, handle, `${handle}@example.com`);
-  await page.goto('/settings/security');
-  await page.getByLabel('新しいパスキーの名前').fill('このパソコン');
-  await page.getByRole('button', { name: 'パスキーを追加' }).click();
-  const dialog = page.getByRole('dialog', { name: '本人確認' });
-  await dialog.getByLabel('パスワード', { exact: true }).fill(PASSWORD);
-  await dialog.getByRole('button', { name: '確認する' }).click();
-  await expect(page.getByText(/パスキーを追加しました/)).toBeVisible();
+  await addPasskey(page, 'このパソコン');
   await expect(page.getByText('このパソコン')).toBeVisible();
 
   await logOut(page);
   await page.getByLabel('ID').fill(handle);
+  await page.getByRole('button', { name: 'パスキーでログイン' }).click();
+  await expect(page.getByRole('navigation', { name: 'メイン' })).toBeVisible();
+});
+
+// 019 US1-1、US1-2、US3-1、SC-001: メールアドレスでもパスキーでログインできる。仮想認証器は Chromium のみ
+test('(i) logs in with the email address and a passkey, and asks for the identifier when empty', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Chromium の仮想認証器が必要');
+  await addVirtualAuthenticator(context, page);
+  const handle = uniqueHandle('pkm');
+  await signUp(page, handle, `${handle}@example.com`);
+  await addPasskey(page, 'このパソコン');
+  await logOut(page);
+
+  await page.getByRole('button', { name: 'パスキーでログイン' }).click();
+  await expect(page.getByRole('alert')).toHaveText('ID またはメールアドレスを入力してください');
+
+  await page.getByLabel('ID またはメールアドレス').fill(` ${handle.toUpperCase()}@Example.COM `);
   await page.getByRole('button', { name: 'パスキーでログイン' }).click();
   await expect(page.getByRole('navigation', { name: 'メイン' })).toBeVisible();
 });
