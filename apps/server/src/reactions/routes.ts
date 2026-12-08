@@ -265,7 +265,7 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
 
   // ---- 本人専用(:handle を受け取らない。セッションの本人の日記だけを対象にする。FR-014、FR-014d) ----
 
-  /** 未読の「いいね」・コメントがある、本人の日記の一覧。件数を返さない。新しい反応の一覧の画面が使う */
+  /** 未読の「いいね」・コメントがある、本人の日記の一覧。各項目に反応の件数を持つ(未読の件数は返さない。020)。新しい反応の一覧の画面が使う */
   api.get('/me/reactions/unread', full, async (c) => {
     const query = parse(querySchema, c.req.query());
     const owner = await findUserById(deps, c.get('session').userId);
