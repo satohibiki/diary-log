@@ -22,14 +22,15 @@ afterEach(() => {
 });
 afterAll(closeDb);
 
-async function login(handle: string, authenticator: SoftwareAuthenticator, ip = '203.0.113.1') {
+// 019: API の項目名を handle から identifier に変えた(contracts/auth-api.md、research.md §2)。期待は変えない
+async function login(identifier: string, authenticator: SoftwareAuthenticator, ip = '203.0.113.1') {
   const client = ctx.client();
   const headers = { 'x-test-ip': ip };
   const opts = await client.request('POST', '/api/v1/auth/login/options', { headers });
   const { challengeId, options } = (await opts.json()) as { challengeId: string; options: { challenge: string } };
   const res = await client.request('POST', '/api/v1/auth/login/verify', {
     headers,
-    json: { handle, challengeId, credential: authenticator.get(options) },
+    json: { identifier, challengeId, credential: authenticator.get(options) },
   });
   return { client, res };
 }
@@ -49,6 +50,13 @@ describe('login with a passkey', () => {
     const { client, res } = await login('alice', authenticator);
     expect(res.status).toBe(204);
     expect((await client.get('/api/v1/me')).status).toBe(200);
+  });
+
+  // 019 US2-2
+  it('ignores letter case of the ID', async () => {
+    const { authenticator } = await createPasskeyUser(ctx, 'alice');
+    const { res } = await login('Alice', authenticator);
+    expect(res.status).toBe(204);
   });
 
   it('does not ask a new device for a one-time password', async () => {
@@ -82,7 +90,7 @@ describe('login with a passkey', () => {
       challengeId: string;
       options: { challenge: string };
     };
-    const body = { handle: 'alice', challengeId, credential: authenticator.get(options) };
+    const body = { identifier: 'alice', challengeId, credential: authenticator.get(options) };
     expect((await client.post('/api/v1/auth/login/verify', body)).status).toBe(204);
     const replay = { ...body, credential: authenticator.get(options) };
     expect((await ctx.client().post('/api/v1/auth/login/verify', replay)).status).toBe(401);

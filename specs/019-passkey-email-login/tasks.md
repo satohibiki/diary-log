@@ -59,7 +59,7 @@ US1 と US2 は同じエンドポイント(`login/verify`)の同じ変更で満�
 
 ### Tests for User Story 1・2(先に書き、失敗を確認する)
 
-- [ ] T005 [US1] [US2] パスキーでのログインのテストを書く(失敗を確認してコミット):
+- [x] T005 [US1] [US2] パスキーでのログインのテストを書く(失敗を確認してコミット):
   - `apps/server/tests/integration/login.test.ts`: `login()` の補助と「cannot reuse a challenge」の本文の項目名を `identifier` にする(上の「既存のテストの変更」)。ID でのログイン、大文字を含む ID(`Alice` → `alice` として成功。US2-2)、未登録の ID と別のアカウントのパスキーの 401 が同じ本文(US2-3)は、項目名の変更の後も通ることを期待する
   - `apps/server/tests/integration/passkey-email-login.test.ts` を新規作成する(時刻は `login.test.ts` と同じく固定し、IP は失敗のテストごとに変えて回数制限に当たらないようにする)。成功:
     - 登録済みのメールアドレスでログインでき、`/api/v1/me` が同じアカウントを返す(US1-1)

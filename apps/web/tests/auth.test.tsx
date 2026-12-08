@@ -102,6 +102,7 @@ describe('LoginPage', () => {
     expect(screen.getByRole('link', { name: /パスワードを忘れた/ }).getAttribute('href')).toBe('/recover');
   });
 
+  // 019: 送信の項目名を handle から identifier に変えた(contracts/auth-api.md の画面の表)
   it('still signs in with a passkey', async () => {
     const calls = mockFetch({ 'POST /api/v1/auth/login/options': options, 'POST /api/v1/auth/login/verify': { status: 204 } });
     renderAt('/login');
@@ -109,7 +110,17 @@ describe('LoginPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'パスキーでログイン' }));
     expect(await screen.findByText('ホーム画面')).toBeTruthy();
     expect(webauthn.startAuthentication).toHaveBeenCalledOnce();
-    expect(JSON.parse(calls[1]?.init?.body as string)).toMatchObject({ handle: 'alice', challengeId: 'c1' });
+    expect(JSON.parse(calls[1]?.init?.body as string)).toMatchObject({ identifier: 'alice', challengeId: 'c1' });
+  });
+
+  // 019 US1-1
+  it('sends an email address for a passkey login in the same shape', async () => {
+    const calls = mockFetch({ 'POST /api/v1/auth/login/options': options, 'POST /api/v1/auth/login/verify': { status: 204 } });
+    renderAt('/login');
+    await userEvent.type(screen.getByLabelText('ID またはメールアドレス'), 'alice@example.com');
+    await userEvent.click(screen.getByRole('button', { name: 'パスキーでログイン' }));
+    expect(await screen.findByText('ホーム画面')).toBeTruthy();
+    expect(JSON.parse(calls[1]?.init?.body as string)).toMatchObject({ identifier: 'alice@example.com', challengeId: 'c1' });
   });
 
   it('disables only the passkey button when passkeys are unsupported', async () => {
