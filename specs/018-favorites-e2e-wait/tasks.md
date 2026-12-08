@@ -62,7 +62,7 @@ description: "お気に入りの E2E が一覧の読み込み前に失敗しな�
 
 ### Implementation for User Story 1(テストの修正)
 
-- [ ] T003 [US1] `e2e/diary-favorites.spec.ts` の `round-trips favorites to another account and shows them on the favorites page and the calendar (US5-1, SC-005)` を直す(contracts/favorites-e2e.md §2、research §3):
+- [X] T003 [US1] `e2e/diary-favorites.spec.ts` の `round-trips favorites to another account and shows them on the favorites page and the calendar (US5-1, SC-005)` を直す(contracts/favorites-e2e.md §2、research §3):
   - `expect(await otherPage.locator('article.diary-page .ruled-text').allTextContents()).toEqual(['ほぞんの さん', 'ほぞんの いち']);` を `await expect(otherPage.locator('article.diary-page .ruled-text')).toHaveText(['ほぞんの さん', 'ほぞんの いち']);` に置き換える(FR-001、FR-002、FR-006、US1-2、US1-3)
   - 見出しの確認(直前の行)、`finally` の `other.close()`、テスト名、他のテスト(US2 を含む)は変えない
   - webkit で1回実行して合格することを確かめてからコミットする(例: `test: wait for the favorites list before checking its order (018)`)

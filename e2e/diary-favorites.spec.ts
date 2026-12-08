@@ -241,7 +241,7 @@ test.describe('US5: export and import', () => {
 
       await otherPage.getByRole('link', { name: 'お気に入り', exact: true }).click();
       await expect(otherPage.getByRole('heading', { level: 1, name: 'お気に入り' })).toBeVisible();
-      expect(await otherPage.locator('article.diary-page .ruled-text').allTextContents()).toEqual(['ほぞんの さん', 'ほぞんの いち']);
+      await expect(otherPage.locator('article.diary-page .ruled-text')).toHaveText(['ほぞんの さん', 'ほぞんの いち']);
     } finally {
       await other.close();
     }
