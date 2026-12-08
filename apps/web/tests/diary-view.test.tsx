@@ -237,8 +237,9 @@ describe('DiaryView friends diaries (013)', () => {
     expect(within(section).getByText('あんの日記')).toBeTruthy();
     expect(within(section).getAllByText('きゃろる')).not.toHaveLength(0);
     expect(within(section).getByRole('button', { name: /^いいね \d+件\(きゃろるさんの/ })).toBeTruthy();
-    const open = within(section).getByRole('link', { name: /^この日記を開く\(きゃろるさんの/ });
+    const open = within(section).getByRole('link', { name: /^コメントを見る 0件\(きゃろるさんの/ });
     expect(open.getAttribute('href')).toBe(`/users/carol/diaries/${DAY}`);
+    expect(within(section).queryByText('この日記を開く')).toBeNull();
   });
 
   it('says there are none when the list is empty (US1-4、FR-016)', async () => {
