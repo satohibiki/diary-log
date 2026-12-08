@@ -18,7 +18,9 @@
 | `challengeId` | uuid | 変更なし |
 | `credential` | object | 変更なし |
 
-- `identifier` が文字列でない・1024文字を超える、`challengeId`・`credential` の形が誤り → 既存の `parseJson` のとおり 400/422(識別子の登録の有無と関係しない不正な要求。画面からは起こらない)。
+- 本文が JSON として読めない → 400 `invalid-json`(既存の `parseJson`)。
+- `identifier` が文字列でない・1024文字を超える、`challengeId`・`credential` の形が誤り → 422 `validation`(既存の `parseJson` の検証。015 の `login/password` と同じ)。識別子の登録の有無と関係しない不正な要求で、画面からは起こらない。
+- spec FR-005 の「入力の形式の誤りに 422 を返さない」は、1024文字以内の識別子が ID・メールアドレスの形式に合わない場合(401 にする)のことで、上の上限を超える要求や本文の形の誤りには当てはまらない。
 
 ### 処理の順序(research §3)
 

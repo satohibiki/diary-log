@@ -29,7 +29,7 @@
 ## 2. 要求の項目名と形式の検証(FR-005、SC-005)
 
 - **Decision**: 本文を `{ identifier: z.string().max(1024), challengeId: uuidSchema, credential: credentialSchema }` にする。`handle` から `identifier` に名前を変える(015 の `login/password` と同じ)。識別子の形式の誤りは本文の検証(422)ではなく、`resolveLoginUser` の「相手なし」として扱い、401 にする。
-- **Rationale**: ID の形式を本文の検証で弾くと 422 になり、メールアドレスや形式の誤りが 401 と区別できる(FR-005 に反する)。1024文字を超える、文字列でない、`challengeId` や `credential` の形が誤り、の場合は既存の `parseJson` のとおり 400/422 のままにする。これらは識別子の登録の有無と関係せず、利用者の画面からは起こらない。
+- **Rationale**: ID の形式を本文の検証で弾くと 422 になり、メールアドレスや形式の誤りが 401 と区別できる(FR-005 に反する)。1024文字を超える、文字列でない、`challengeId` や `credential` の形が誤り、の場合は既存の `parseJson` のとおり 422 のままにする(JSON として読めない本文だけ 400)。FR-005 の「422 を返さない」は、上限以内の識別子の形式の誤りについての要件で、これらには当てはまらない。これらは識別子の登録の有無と関係せず、利用者の画面からは起こらない。
 - **Alternatives considered**: `handle` と `identifier` の両方を受け付ける: アプリとサーバーは同じイメージで同時にデプロイされるため不要(015 research §8 と同じ。憲章 VI)。
 
 ## 3. 区別できない失敗(FR-005、FR-006、FR-007、SC-003、SC-004)

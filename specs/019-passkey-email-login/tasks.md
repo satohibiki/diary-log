@@ -20,6 +20,8 @@ description: "パスキーでのログインでもメールアドレスを使え
 - `apps/server/tests/integration/login.test.ts` の「limits attempts per IP and ID…」(T007): FR-008 により、パスキーでのログインの制限の単位が「IP と ID の組」から「IP」に変わる(research §5、ADR-0018)。同じ IP から**別の識別子でも** 6回目が 429 になること、別の IP からは成功することを確かめるように書き換える。期待値は緩めない(より厳しくなる)。理由をテストのコメントとコミットメッセージに書く。
 - `apps/web/tests/auth.test.tsx` の「still signs in with a passkey」の送信の本文 `{ handle: 'alice', … }` → `{ identifier: 'alice', … }`(T005): contracts の画面の表による。
 
+- `apps/web/tests/privacy.test.tsx` のメールアドレスの使い道の期待(「ID の代わりに入力してパスワードでログインするとき」)(T012): この機能でメールアドレスをパスキーでのログインの識別子にも使うため、利用目的の説明を実際の動作に合わせる(憲章 III、spec の「扱うデータと憲章 II・III との関係」)。期待は緩めず、「パスワード・パスキーのどちらでも」を含む文に変える。理由をテストのコメントに書く。
+
 ## Format: `[ID] [P?] [Story] Description`
 
 - **[P]**: 並行して進められる(別のファイルで、未完了のタスクに依存しない)
@@ -72,7 +74,7 @@ US1 と US2 は同じエンドポイント(`login/verify`)の同じ変更で満�
     - 退会したアカウントのアドレス(Edge Cases)
     - 2つのアカウントが `taro@example.com` と `Taro@Example.com` を使い、正しいパスキー + そのアドレス → 401。同じ利用者が ID なら 204(US1-8、FR-004)。片方が退会した後はアドレスで 204(Edge Cases)
     - 未登録の ID、形式の誤り `a@@b`・`abc!` → 422 ではなく 401(US2-3、US3-2、SC-005)
-  - 1024文字を超える `identifier` は 400(contracts)
+  - 1024文字を超える `identifier` は、登録の有無と関係しない不正な要求として 422(`parseJson` の検証。`validation.ts` の `parse`)。`email-login.test.ts` の「rejects an identifier longer than 1024 characters…」と同じ形で、`${'a'.repeat(1013)}@example.com`(1025文字)は 422、`${'a'.repeat(1012)}@example.com`(1024文字、未登録)は 401 を確かめる(contracts)
   - `apps/web/tests/auth.test.tsx` の「still signs in with a passkey」で、送信の本文が `{ identifier: 'alice', challengeId: 'c1' }` を含むことを期待する(上の「既存のテストの変更」)。メールアドレス `alice@example.com` を入力しても同じ本文の形で送ることを加える
 - [ ] T006 [P] [US1] `apps/server/tests/integration/log-safety.test.ts` に、メールアドレスでのパスキーのログイン(成功と、別のアカウントのパスキーでの失敗、未登録のアドレスでの失敗)で、ログにアドレス、ID、`credential.id` が出ないことを加える(FR-013、SC-006)。現在の実装でも通る場合は、回帰を防ぐテストとしてそのままコミットする(理由をコミットメッセージに書く)
 
@@ -118,8 +120,10 @@ US1 と US2 は同じエンドポイント(`login/verify`)の同じ変更で満�
 
 ## Phase 5: Polish & Cross-Cutting Concerns
 
-- [ ] T012 `e2e/auth.spec.ts` にテストを追加する(Chromium のみ、仮想認証器): パスワードで登録し、本人確認をしてパスキーを追加した後にログアウトし、識別子の入力欄に大文字を混ぜたメールアドレスを入力して「パスキーでログイン」でログインできる(US1-1、US1-2、SC-001)。入力欄を空のまま押すと入力を求めるメッセージが出る(US3-1)。既存の (d) の手順を参考にし、共通の手順は既存の補助を使う。テストとして先に書き、T007・T011 の後なので通ることを確かめてコミットする
-- [ ] T013 `npm run verify` と `npx playwright test e2e/auth.spec.ts` を実行し、すべて通ることを確かめる。`specs/019-passkey-email-login/quickstart.md` の手動の確認を行い、結果を記録する。`grep -rn "login-ip-handle" apps` が 0件であることを確かめる
+- [ ] T012 `apps/web/tests/privacy.test.tsx` の「メールアドレスの使い道」の期待(148行目付近)を、`/メールアドレスは、ID の代わりに入力してログインするとき\(パスワード・パスキーのどちらでも\)、.*復旧.*通知.*にのみ使います/` に変える(失敗を確認してコミット)。変更の理由(019 でパスキーでのログインにも使うため。憲章 III、V)をテストのコメントに書く。147行目の見出しの期待「メールアドレス(ログイン、確認、復旧、通知用)」は変えない
+- [ ] T013 `apps/web/src/features/legal/PrivacyPage.tsx` の「メールアドレスの使い道」の文(22行目付近)の「ID の代わりに入力してパスワードでログインするとき」を「ID の代わりに入力してログインするとき(パスワード・パスキーのどちらでも)」に直す。ほかの文は変えない。`SignupPage.tsx` の「ID またはメールアドレスと、パスワードでログインします」は登録の手順の説明として正しいため変えない。T012 を通す
+- [ ] T014 `e2e/auth.spec.ts` にテストを追加する(Chromium のみ、仮想認証器): パスワードで登録し、本人確認をしてパスキーを追加した後にログアウトし、識別子の入力欄に大文字を混ぜたメールアドレスを入力して「パスキーでログイン」でログインできる(US1-1、US1-2、SC-001)。入力欄を空のまま押すと入力を求めるメッセージが出る(US3-1)。既存の (d) の手順を参考にし、共通の手順は既存の補助を使う。テストとして先に書き、T007・T011 の後なので通ることを確かめてコミットする
+- [ ] T015 `npm run verify` と `npx playwright test e2e/auth.spec.ts` を実行し、すべて通ることを確かめる。`specs/019-passkey-email-login/quickstart.md` の手動の確認を行い、結果を記録する。`grep -rn "login-ip-handle" apps/server/src` が 0件(テストには T008 の「行がないこと」の確認で残るため、対象を実装に絞る)であることを確かめる
 
 ---
 
@@ -129,12 +133,13 @@ US1 と US2 は同じエンドポイント(`login/verify`)の同じ変更で満�
 - **Phase 2**(T002〜T004): T002・T003・T004 は別のファイルで、互いに依存しない(並行可)。Phase 3 の前に完了する。
 - **Phase 3**: T005・T006 → T007 → T008 → T009。T006 は T005 と別のファイルで並行可。
 - **Phase 4**: T010 → T011。T011 は `LoginPage.tsx` を変えるため、同じファイルを変える T007 の後にする。
-- **Phase 5**: T012 は T007・T011 の後。T013 は最後。
+- **Phase 5**: T012 → T013(Phase 2〜4 と独立。いつでも進められる)。T014 は T007・T011 の後。T015 は最後。
 
 ### Parallel Opportunities
 
 - T002、T003、T004 は並行可。
 - T005 と T006 は並行可。
+- T012・T013(プライバシーの説明)は、ほかのタスクと並行可。
 - T010(画面のテスト)は、T007 の後であればサーバー側の T008・T009 と並行可。
 
 ## Implementation Strategy
@@ -148,11 +153,11 @@ US1 と US2 は同じエンドポイント(`login/verify`)の同じ変更で満�
 
 | spec | タスク |
 |---|---|
-| US1-1〜US1-4 | T005、T007、T012 |
+| US1-1〜US1-4 | T005、T007、T014 |
 | US1-5〜US1-8 | T005、T007 |
 | US2-1〜US2-3 | T005、T007 |
 | US2-4(パスワードでのログインは影響なし) | T002(既存の `email-login.test.ts`・`login.test.ts` が通る) |
-| US3-1 | T010、T011、T012 |
+| US3-1 | T010、T011、T014 |
 | US3-2、US3-3 | T005(サーバーの 401)、T010、T011 |
 | US3-4、US3-5 | T010、T011 |
 | FR-001〜FR-004 | T002、T005、T007 |
@@ -161,5 +166,6 @@ US1 と US2 は同じエンドポイント(`login/verify`)の同じ変更で満�
 | FR-009 | T005、T007 |
 | FR-010、FR-011、FR-012 | T010、T011 |
 | FR-013 | T006 |
-| FR-014、SC-006 | スキーマの変更なし(data-model.md)。T006、T013 |
-| SC-001〜SC-005 | T005、T007、T008、T012、T013 |
+| 憲章 III(メールアドレスの利用目的の説明。spec の「扱うデータと憲章 II・III との関係」) | T012、T013 |
+| FR-014、SC-006 | スキーマの変更なし(data-model.md)。T006、T015 |
+| SC-001〜SC-005 | T005、T007、T008、T014、T015 |
