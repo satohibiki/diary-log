@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { diaries, diaryComments, diaryLikes } from '../../src/platform/db/schema.ts';
 import { insertComment, insertLike, readComment, readLike } from '../../src/reactions/repository.ts';
 import { countVisibleReactions } from '../../src/reactions/visibility.ts';
-import { buildTestContext } from '../helpers/app.ts';
+import { buildTestContext, type TestClient } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { createDiary } from '../helpers/diaries.ts';
 import { block, createUser, follow, loginAs, type TestUser } from '../helpers/users.ts';
@@ -14,7 +14,7 @@ beforeEach(resetDb);
 afterAll(closeDb);
 
 const DATES = ['2026-12-01', '2026-12-02', '2026-12-03'] as const;
-const [DATE] = DATES;
+const [DATE, SECOND] = DATES;
 const diaryPath = (date: string = DATE) => `/api/v1/users/alice/diaries/${date}`;
 
 async function diaryId(date: string): Promise<string> {
@@ -143,5 +143,129 @@ describe('countVisibleReactions (T002)', () => {
       } while (cursor);
       expect((await counts(w, viewer))[0]).toEqual({ likeCount: likes.items.length, commentCount: comments });
     }
+  });
+});
+
+// ---- T004: 一覧の応答 ----
+type Item = { date: string; likeCount: number; commentCount: number } & Record<string, unknown>;
+type Page = { items: Item[]; nextCursor: string | null };
+
+const DIARY = ['author', 'body', 'date', 'favorite', 'imageUrl', 'style', 'weather'];
+const LISTED_KEYS = [...DIARY, 'canLike', 'commentCount', 'likeCount', 'liked'].sort();
+const OWN_KEYS = [...DIARY, 'commentCount', 'likeCount'].sort();
+const FOLLOWER_LISTS = ['/api/v1/feed', `/api/v1/feed?date=${DATE}`, '/api/v1/users/alice/diaries'];
+const OWN_LISTS = ['/api/v1/me/favorites', '/api/v1/me/reactions/unread'];
+
+async function list(client: TestClient, path: string): Promise<Page> {
+  const res = await client.get(path);
+  expect(res.status).toBe(200);
+  expect(res.headers.get('cache-control')).toBe('no-store');
+  return (await res.json()) as Page;
+}
+const countsOf = (page: Page, date: string = DATE) => {
+  const item = page.items.find((i) => i.date === date);
+  return item && { likeCount: item.likeCount, commentCount: item.commentCount };
+};
+
+/** すべての日記をお気に入りにし、反応を付ける(自分の一覧にも現れるようにする) */
+async function setupLists() {
+  const w = await setup();
+  await react(w);
+  for (const date of DATES) expect((await w.a.put(`/api/v1/me/diaries/${date}/favorite`, { favorite: true })).status).toBeLessThan(300);
+  return w;
+}
+
+describe('counts on the diary lists (T004)', () => {
+  it('adds exactly likeCount and commentCount to the follower lists', async () => {
+    const w = await setupLists();
+    for (const path of FOLLOWER_LISTS) {
+      const page = await list(w.b, path);
+      expect(page.items.length).toBeGreaterThan(0);
+      for (const item of page.items) expect(Object.keys(item).sort()).toEqual(LISTED_KEYS);
+      expect(countsOf(page)).toEqual({ likeCount: 1, commentCount: 2 });
+    }
+    expect(countsOf(await list(w.b, '/api/v1/feed'), SECOND)).toEqual(none);
+  });
+
+  it('adds only likeCount and commentCount to the owner’s favorites and new reactions', async () => {
+    const w = await setupLists();
+    for (const path of OWN_LISTS) {
+      const page = await list(w.a, path);
+      expect(page.items.length).toBeGreaterThan(0);
+      for (const item of page.items) expect(Object.keys(item).sort()).toEqual(OWN_KEYS);
+      expect(countsOf(page)).toEqual({ likeCount: 1, commentCount: 2 });
+    }
+  });
+
+  it.each([
+    ['the viewer blocked the writer', (w: World) => block(ctx, w.bobby, w.fiona)],
+    ['the writer blocked the viewer', (w: World) => block(ctx, w.fiona, w.bobby)],
+  ])('leaves the writer out for the viewer but not for the owner when %s', async (_name, arrange) => {
+    const w = await setupLists();
+    await arrange(w);
+    for (const path of FOLLOWER_LISTS) expect(countsOf(await list(w.b, path))).toEqual({ likeCount: 0, commentCount: 1 });
+    for (const path of ['/api/v1/users/alice/diaries', ...OWN_LISTS]) {
+      expect(countsOf(await list(w.a, path))).toEqual({ likeCount: 1, commentCount: 2 });
+    }
+  });
+
+  it('counts correctly on every following page', async () => {
+    const w = await setupLists();
+    await insertLike(ctx.deps, w.third.id, w.fiona.id);
+    await insertLike(ctx.deps, w.third.id, w.bobby.id);
+    for (const [client, path] of [[w.b, '/api/v1/feed'], [w.b, '/api/v1/users/alice/diaries'], [w.a, '/api/v1/me/favorites']] as const) {
+      const seen: Record<string, unknown> = {};
+      let cursor: string | null = null;
+      do {
+        const page: Page = await list(client, `${path}?limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+        for (const item of page.items) seen[item.date] = countsOf(page, item.date);
+        cursor = page.nextCursor;
+      } while (cursor);
+      expect(seen).toEqual({
+        [DATES[0]]: { likeCount: 1, commentCount: 2 },
+        [DATES[1]]: none,
+        [DATES[2]]: { likeCount: 2, commentCount: 0 },
+      });
+    }
+  });
+
+  it.each([
+    ['the owner is private', (w: World) => ctx.deps.db.execute(sql`UPDATE users SET visibility = 'private' WHERE id = ${w.alice.id}`)],
+    ['the follow is not approved', (w: World) => ctx.deps.db.execute(sql`UPDATE follows SET status = 'pending', approved_at = NULL WHERE follower_id = ${w.bobby.id}`)],
+    ['the viewer unfollowed', (w: World) => ctx.deps.db.execute(sql`DELETE FROM follows WHERE follower_id = ${w.bobby.id}`)],
+    ['the owner blocked the viewer', (w: World) => block(ctx, w.alice, w.bobby)],
+    ['the viewer blocked the owner', (w: World) => block(ctx, w.bobby, w.alice)],
+  ])('shows neither the diaries nor their counts when %s (FR-010、T1)', async (_name, arrange) => {
+    const w = await setupLists();
+    await arrange(w);
+    for (const path of ['/api/v1/feed', `/api/v1/feed?date=${DATE}`]) expect((await list(w.b, path)).items).toEqual([]);
+    const page = await w.b.get('/api/v1/users/alice/diaries');
+    expect(page.status).toBe(404);
+    expect(await page.text()).not.toMatch(/likeCount|commentCount/);
+  });
+
+  it('fails the whole list when a reaction row is tampered with (T4、T5)', async () => {
+    const w = await setupLists();
+    const [like] = await ctx.deps.db.select().from(diaryLikes);
+    if (!like) throw new Error('行がありません');
+    await ctx.deps.db.update(diaryLikes).set({ authorTag: Buffer.alloc(like.authorTag.length) }).where(eq(diaryLikes.id, like.id));
+    for (const [client, path] of [
+      ...FOLLOWER_LISTS.map((p) => [w.b, p] as const),
+      ...OWN_LISTS.map((p) => [w.a, p] as const),
+    ]) {
+      const res = await client.get(path);
+      expect(res.status).toBe(500);
+      expect(await res.text()).not.toMatch(/likeCount|commentCount|items/);
+    }
+  });
+
+  it('does not mark anything as read (FR-013)', async () => {
+    const w = await setupLists();
+    const unread = async () => (await (await w.a.get('/api/v1/me/reactions/unread-count')).json()) as { count: number };
+    expect(await unread()).toEqual({ count: 2 });
+    await list(w.a, '/api/v1/me/reactions/unread');
+    await list(w.a, '/api/v1/users/alice/diaries');
+    await list(w.a, '/api/v1/me/favorites');
+    expect(await unread()).toEqual({ count: 2 });
   });
 });
