@@ -172,6 +172,69 @@ describe('LoginPage', () => {
   });
 });
 
+// 019 US3: パスキーでのログインの失敗が分かりやすい
+describe('LoginPage passkey failures', () => {
+  const passkeyButton = () => screen.getByRole('button', { name: 'パスキーでログイン' });
+  const identifierField = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'ID またはメールアドレス' });
+
+  // US3-1、FR-010
+  it.each(['', '   '])('asks for the identifier before using the passkey when it is %j', async (value) => {
+    const calls = mockFetch({});
+    renderAt('/login');
+    if (value) await userEvent.type(identifierField(), value);
+    await userEvent.click(passkeyButton());
+    expect((await screen.findByRole('alert')).textContent).toBe('ID またはメールアドレスを入力してください');
+    expect(calls).toHaveLength(0);
+    expect(webauthn.startAuthentication).not.toHaveBeenCalled();
+  });
+
+  // US3-2、US3-3、US3-5、FR-011、FR-012
+  it('does not tell what was wrong, keeps the identifier, and keeps the hint', async () => {
+    mockFetch({
+      'POST /api/v1/auth/login/options': options,
+      'POST /api/v1/auth/login/verify': {
+        status: 401,
+        body: { type: 'authentication-failed', title: '認証できませんでした', status: 401 },
+      },
+    });
+    renderAt('/login');
+    const hint = '複数のアカウントで同じメールアドレスを使っている場合は、ID でログインしてください。';
+    expect(screen.getByText(hint)).toBeTruthy();
+    await userEvent.type(identifierField(), 'alice@example.com');
+    await userEvent.click(passkeyButton());
+    expect((await screen.findByRole('alert')).textContent).toBe('ID・メールアドレス、またはパスキーが正しくありません');
+    expect(identifierField().value).toBe('alice@example.com');
+    expect(screen.getByText(hint)).toBeTruthy();
+    expect(screen.queryByText('ホーム画面')).toBeNull();
+  });
+
+  // US3-4: キャンセルと時間切れの表示は変えない
+  it('keeps the message for a cancelled or timed out passkey operation', async () => {
+    mockFetch({ 'POST /api/v1/auth/login/options': options });
+    webauthn.startAuthentication.mockImplementationOnce(() =>
+      Promise.reject(Object.assign(new Error('cancelled'), { name: 'NotAllowedError' })),
+    );
+    renderAt('/login');
+    await userEvent.type(identifierField(), 'alice@example.com');
+    await userEvent.click(passkeyButton());
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'パスキーの操作がキャンセルされたか、時間切れになりました。もう一度お試しください',
+    );
+  });
+
+  it('shows the title of other errors such as the rate limit as it is', async () => {
+    const title = '試行回数が多すぎます。しばらくしてから再度お試しください';
+    mockFetch({
+      'POST /api/v1/auth/login/options': options,
+      'POST /api/v1/auth/login/verify': { status: 429, body: { type: 'too-many-requests', title, status: 429 } },
+    });
+    renderAt('/login');
+    await userEvent.type(identifierField(), 'alice');
+    await userEvent.click(passkeyButton());
+    expect((await screen.findByRole('alert')).textContent).toBe(title);
+  });
+});
+
 // 004 FR-001: 登録はパスワードで行い、パスキーを求めない(パスキーでの登録のテストを書き換えた)
 describe('SignupPage', () => {
   // 015: 登録の前に、メールアドレスがログインにも使われることを伝える

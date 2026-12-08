@@ -103,7 +103,7 @@ US1 と US2 は同じエンドポイント(`login/verify`)の同じ変更で満�
 
 ### Tests for User Story 3(先に書き、失敗を確認する)
 
-- [ ] T010 [US3] `apps/web/tests/auth.test.tsx` にテストを書く(失敗を確認してコミット):
+- [x] T010 [US3] `apps/web/tests/auth.test.tsx` にテストを書く(失敗を確認してコミット):
   - 識別子が空のまま「パスキーでログイン」を押すと、`/api/v1/auth/login/options` も `webauthn.startAuthentication` も呼ばれず、`role="alert"` に「ID またはメールアドレスを入力してください」が出る。空白だけを入力した場合も同じ(US3-1、FR-010)
   - `login/verify` が 401 を返すと、`role="alert"` に「ID・メールアドレス、またはパスキーが正しくありません」が出て、ログイン画面にとどまり、入力欄の値(例: `alice@example.com`)が残る(US3-2、US3-3、FR-011)
   - `startAuthentication` が `NotAllowedError` を投げると、これまでどおり「パスキーの操作がキャンセルされたか、時間切れになりました。もう一度お試しください」が出る(US3-4。変更しないことの確認)
