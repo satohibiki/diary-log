@@ -19,6 +19,9 @@ type PasskeyRow = typeof passkeys.$inferSelect;
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
+/** テストが署名の検証の回数を数えられるようにする */
+export const internals = { verifyAuthenticationResponse };
+
 async function storeChallenge(deps: Deps, challenge: string, purpose: Purpose, subjectId: string | null) {
   const id = randomUUID();
   await deps.db.insert(webauthnChallenges).values({
@@ -98,11 +101,11 @@ export async function authenticationOptions(
   return { challengeId, options };
 }
 
-/** 認証の応答を検証し、署名カウンターと最終利用日時を更新する */
-export async function verifyAuthentication(deps: Deps, response: unknown, expectedChallenge: string, passkey: PasskeyRow) {
+/** 認証の応答の署名を検証し、新しい署名カウンターを返す。DB には書かない(019 research.md §4) */
+export async function verifyAssertion(deps: Deps, response: unknown, expectedChallenge: string, passkey: PasskeyRow): Promise<number> {
   let result;
   try {
-    result = await verifyAuthenticationResponse({
+    result = await internals.verifyAuthenticationResponse({
       response: response as AuthenticationResponseJSON,
       expectedChallenge,
       expectedOrigin: deps.config.appOrigin,
@@ -119,10 +122,21 @@ export async function verifyAuthentication(deps: Deps, response: unknown, expect
     throw errors.authenticationFailed();
   }
   if (!result.verified) throw errors.authenticationFailed();
+  return result.authenticationInfo.newCounter;
+}
+
+/** パスキーの利用を記録する(署名カウンターと最終利用日時) */
+export async function recordPasskeyUse(deps: Deps, passkey: PasskeyRow, newCounter: number): Promise<void> {
   await deps.db
     .update(passkeys)
-    .set({ signCount: result.authenticationInfo.newCounter, lastUsedAt: deps.now() })
+    .set({ signCount: newCounter, lastUsedAt: deps.now() })
     .where(eq(passkeys.id, passkey.id));
+}
+
+/** 認証の応答を検証し、成功したら利用を記録する */
+export async function verifyAuthentication(deps: Deps, response: unknown, expectedChallenge: string, passkey: PasskeyRow) {
+  const newCounter = await verifyAssertion(deps, response, expectedChallenge, passkey);
+  await recordPasskeyUse(deps, passkey, newCounter);
 }
 
 /** 応答の id から登録済みのパスキーを探す */
