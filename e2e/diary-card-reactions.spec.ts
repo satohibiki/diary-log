@@ -194,25 +194,29 @@ test.describe('US2: view comments from the diary cards', () => {
     }
   });
 
-  test('keeps one row without horizontal scroll at 320px, even with long counts, and has no serious violations (US2-8、SC-006)', async ({ browser, context, page }) => {
+  // Firefox は、追加のコンテキストがある状態の画面を axe で調べると異常終了するため、閲覧者の画面だけを使う
+  test('keeps one row without horizontal scroll at 320px, even with long counts, and has no serious violations (US2-8、SC-006)', async ({ context, page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
-    const w = await world(browser, context);
-    try {
-      // 3桁の件数は、応答を差し替えて作る(データの作成を省く)
-      await page.route('**/api/v1/feed', async (route) => {
-        const response = await route.fetch();
-        const body = (await response.json()) as { items: Record<string, unknown>[] };
-        await route.fulfill({ response, json: { ...body, items: body.items.map((i) => ({ ...i, likeCount: 999, commentCount: 999 })) } });
-      });
-      await page.goto('/feed');
-      await expect(commentLink(page, w.owner)).toHaveText('コメントを見る 999');
-      await expectSideBySide(listLike(page, w.owner), commentLink(page, w.owner));
-      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
-      await expectNoSeriousViolations(page);
-      await page.screenshot({ path: test.info().outputPath('cards-320.png'), fullPage: true });
-    } finally {
-      await w.close();
-    }
+    const owner = await seedUser(uniqueHandle('cro'), 'public');
+    const viewer = await seedUser(uniqueHandle('crv'), 'public');
+    await seedFollow(viewer, owner);
+    await seedStyledDiary(owner, DATE, { style: 'text', body: 'けんすうを みる にっき', weather: 'sunny' });
+    await signInAs(context, viewer);
+    // 3桁の件数は、応答を差し替えて作る(データの作成を省く)
+    await page.route('**/api/v1/feed', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { items: Record<string, unknown>[] };
+      await route.fulfill({ response, json: { ...body, items: body.items.map((i) => ({ ...i, likeCount: 999, commentCount: 999 })) } });
+    });
+    await page.goto('/feed');
+    // Firefox は、ロールで要素を調べた後に axe を実行するとページが異常終了することがあるため、axe を先に実行する
+    await page.locator('.card-reactions').waitFor();
+    await expectNoSeriousViolations(page);
+    await expect(commentLink(page, owner)).toHaveText('コメントを見る 999');
+    await expect(listLike(page, owner)).toHaveText('♡ 999');
+    await expectSideBySide(listLike(page, owner), commentLink(page, owner));
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: test.info().outputPath('cards-320.png'), fullPage: true });
   });
 });
 
