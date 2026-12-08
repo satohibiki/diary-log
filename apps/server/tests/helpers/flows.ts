@@ -39,8 +39,8 @@ export async function registerUser(
  * 既存のパスキーだけの利用者を作る(004 でパスキーでの登録の経路を削除したため。research.md §6)。
  * DB に直接ユーザーを作り、本人確認済みのセッションでパスキーを登録する
  */
-export async function createPasskeyUser(ctx: TestContext, handle: string) {
-  const user: TestUser = await createUser(ctx, { handle });
+export async function createPasskeyUser(ctx: TestContext, handle: string, overrides?: { email?: string }) {
+  const user: TestUser = await createUser(ctx, { handle, email: overrides?.email });
   const client = await loginAs(ctx, user);
   const token = client.cookies.get(SESSION_COOKIE);
   if (!token) throw new Error('セッションがありません');
