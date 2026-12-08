@@ -57,7 +57,7 @@ description: "日記カードの「いいね」とコメントへの導線の表
 **Purpose**: 「閲覧者に見える反応」の判定を1箇所にまとめ、4つの一覧の応答に件数を加える。US1〜US3 の画面はこの件数を表示する。
 
 - [x] T001 `docs/adr/0019-reaction-counts-on-diary-cards.md` を作成し、`docs/adr/0013-diary-likes-comments.md`・`docs/adr/0015-unread-reaction-count.md` の Status に「ADR-0019 で一部置き換え」の注記を足す(本文は書き換えない。憲章「ADR」)。Solution Architect が計画の段階で作成済み。文書だけで動作を変えないため TDD の対象外。注: 0018 は未マージの 019 が使用済みのため 0019 とした
-- [ ] T002 `apps/server/tests/integration/reaction-counts.test.ts` を新規作成し、`countVisibleReactions(deps, diaries, viewerId, db)` のテストを書く(失敗を確認してコミット。research.md §2、data-model.md):
+- [x] T002 `apps/server/tests/integration/reaction-counts.test.ts` を新規作成し、`countVisibleReactions(deps, diaries, viewerId, db)` のテストを書く(失敗を確認してコミット。research.md §2、data-model.md):
   - (a) 反応のない日記も結果に含まれ、`{ likeCount: 0, commentCount: 0 }`
   - (b) 他の利用者の「いいね」・コメントと、日記の本人のコメント(返信)を数える。未読・既読のどちらも数える
   - (c) 閲覧者が本人でないとき、閲覧者がブロックした利用者・閲覧者をブロックした利用者の反応を除く(両方の向き。脅威 T2)
@@ -66,7 +66,7 @@ description: "日記カードの「いいね」とコメントへの導線の表
   - (f) 行の `author_tag` を書き換える・`content_enc` を差し替えると失敗する(`invalidStored`。脅威 T4)
   - (g) 数えた後も、すべての反応の未読の印が変わらない(`readLike`・`readComment` で確かめる。FR-013、脅威 T7)
   - (h) 同じ状態で、閲覧者の `GET …/likes` の `items.length` と、`GET …/comments` を `nextCursor` がなくなるまで読んだ項目の数が、それぞれの件数と一致する(ブロックの関係があるケースを含む。SC-003、脅威 T3)
-- [ ] T003 `apps/server/src/reactions/visibility.ts` を新規作成し、T002 を通す: `apps/server/src/reactions/routes.ts` の `hiddenWriters` をここへ移し(`hiddenWriters(db, viewerId, ownerId)`)、「見える書き手か」の述語と `countVisibleReactions` を実装する(「いいね」とコメントをそれぞれ `diary_id IN (…)` の1回の問い合わせで読み、`readLike`/`readComment` で復号、`blockedUserIds` と `usersByIds` で除外)。`routes.ts` の `GET …/likes`・`GET …/comments`・アバターは同じ述語を使うように置き換える(動作は変えない。既存の `likes`・`comments`・`reactions-blocks` のテストがそのまま通ること)
+- [x] T003 `apps/server/src/reactions/visibility.ts` を新規作成し、T002 を通す: `apps/server/src/reactions/routes.ts` の `hiddenWriters` をここへ移し(`hiddenWriters(db, viewerId, ownerId)`)、「見える書き手か」の述語と `countVisibleReactions` を実装する(「いいね」とコメントをそれぞれ `diary_id IN (…)` の1回の問い合わせで読み、`readLike`/`readComment` で復号、`blockedUserIds` と `usersByIds` で除外)。`routes.ts` の `GET …/likes`・`GET …/comments`・アバターは同じ述語を使うように置き換える(動作は変えない。既存の `likes`・`comments`・`reactions-blocks` のテストがそのまま通ること)
 - [ ] T004 `apps/server/tests/integration/reaction-counts.test.ts` に一覧の応答のテストを追加し、既存のキーの検査を変える(失敗を確認してコミット。contracts/api.md):
   - `GET /api/v1/feed`・`GET /api/v1/feed?date=…`・`GET /api/v1/users/alice/diaries`(B から)の各項目のキーの集合が `Diary` のキー + `liked`・`canLike`・`likeCount`・`commentCount` と厳密に一致する
   - `GET /api/v1/me/favorites`・`GET /api/v1/me/reactions/unread` の各項目のキーの集合が `Diary` のキー + `likeCount`・`commentCount` と厳密に一致する(`liked`・`canLike` を含まない)

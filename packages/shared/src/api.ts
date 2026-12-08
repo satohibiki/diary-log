@@ -42,6 +42,14 @@ export type FavoriteState = { favorite: boolean };
 
 export type DiaryPage = { items: Diary[]; nextCursor: string | null };
 
+/** 020: 日記カードに表示する件数。閲覧者が閲覧画面で見られる「いいね」・コメントの数(保存しない) */
+export type ReactionCounts = {
+  /** 閲覧者に見える「いいね」の数 */
+  likeCount: number;
+  /** 閲覧者に見えるコメントの数(日記の本人のコメントを含む) */
+  commentCount: number;
+};
+
 /** 012: みんなの日記の一覧・ユーザーページの項目。閲覧者本人の状態だけを持つ(件数・書き手・コメント・未読を持たない) */
 export type ListedDiary = Diary & {
   /** 閲覧者自身がこの日記に「いいね」済みか */

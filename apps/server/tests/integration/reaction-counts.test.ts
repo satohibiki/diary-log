@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { diaries, diaryComments, diaryLikes } from '../../src/platform/db/schema.ts';
 import { insertComment, insertLike, readComment, readLike } from '../../src/reactions/repository.ts';
 import { countVisibleReactions } from '../../src/reactions/visibility.ts';
-import { buildTestContext, type TestClient } from '../helpers/app.ts';
+import { buildTestContext } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { createDiary } from '../helpers/diaries.ts';
 import { block, createUser, follow, loginAs, type TestUser } from '../helpers/users.ts';
@@ -14,7 +14,7 @@ beforeEach(resetDb);
 afterAll(closeDb);
 
 const DATES = ['2026-12-01', '2026-12-02', '2026-12-03'] as const;
-const [DATE, SECOND] = DATES;
+const [DATE] = DATES;
 const diaryPath = (date: string = DATE) => `/api/v1/users/alice/diaries/${date}`;
 
 async function diaryId(date: string): Promise<string> {
