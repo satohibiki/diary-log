@@ -78,7 +78,7 @@ description: "オフライン「いいね」の E2E が時間切れしないよ�
 **Independent Test**: chromium・firefox・webkit で該当のテストを連続 10 回ずつ、同じファイルの全テストを 4 つのプロジェクトで、E2E 全体を1回実行する。
 
 - [X] T005 [US2] chromium・firefox・webkit のそれぞれで該当のテストを連続 10 回(再試行なし)実行し、結果を `verification.md` に記録する(SC-002、US2-1): `npx playwright test e2e/diary-reactions.spec.ts -g "US1-6" --project=chromium --project=firefox --project=webkit --repeat-each=10`
-- [ ] T006 [US2] `npx playwright test e2e/diary-reactions.spec.ts`(4つのプロジェクト)と `npm run test:e2e`(E2E 全体)を実行し、結果を `verification.md` に記録する(US2-2、US2-3、SC-005)。失敗したテストがあれば、main(修正前)でも同じテストが失敗するかを確かめ、修正による新たな失敗でないことを記録する。修正による新たな失敗なら T003 に戻る
+- [X] T006 [US2] `npx playwright test e2e/diary-reactions.spec.ts`(4つのプロジェクト)と `npm run test:e2e`(E2E 全体)を実行し、結果を `verification.md` に記録する(US2-2、US2-3、SC-005)。失敗したテストがあれば、main(修正前)でも同じテストが失敗するかを確かめ、修正による新たな失敗でないことを記録する。修正による新たな失敗なら T003 に戻る
 
 **Checkpoint**: すべての受け入れ条件を確認できた。
 
@@ -86,7 +86,7 @@ description: "オフライン「いいね」の E2E が時間切れしないよ�
 
 ## Phase 5: Polish & Cross-Cutting Concerns
 
-- [ ] T007 差分と品質ゲートを確かめ、`verification.md` に記録する(SC-004、FR-003、FR-005、憲章「品質ゲート」。quickstart §4):
+- [X] T007 差分と品質ゲートを確かめ、`verification.md` に記録する(SC-004、FR-003、FR-005、憲章「品質ゲート」。quickstart §4):
   - `git diff --stat origin/main...HEAD -- apps packages playwright.config.ts e2e/helpers` が空であること
   - `git diff origin/main...HEAD -- e2e` に `waitForTimeout`・`setTimeout`・`retries`・`test.skip`/`fixme`/`fail`・`page.route`・`timeout:` が含まれないこと、`e2e/tmp-017-repro.spec.ts` が含まれないこと
   - `npm run verify` が成功すること
