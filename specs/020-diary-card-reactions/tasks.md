@@ -93,8 +93,8 @@ description: "日記カードの「いいね」とコメントへの導線の表
 
 ### サーバー(テスト → 実装)
 
-- [ ] T006 [US1] `apps/server/tests/integration/reaction-counts.test.ts` に `PUT …/like` の `likeCount` のテストを追加し、`likes.test.ts` の応答の期待値を変える(失敗を確認してコミット): 付けると `{ liked: true, likeCount: 2 }`(F の分を含む)、外すと `{ liked: false, likeCount: 1 }`、同じ状態への操作でも現在の件数、B がブロックした F の「いいね」は `likeCount` に含まれない、拒否(404・409・422・429)の本文・ヘッダーは変わらず件数を含まない(脅威 T11)
-- [ ] T007 [US1] `packages/shared/src/api.ts` の `LikeState` を `{ liked: boolean; likeCount: number }` にし、`apps/server/src/reactions/routes.ts` の `PUT …/like` で、書き込みの後に `countVisibleReactions` で数えた値を `likeCount` として返す。T006 を通す
+- [x] T006 [US1] `apps/server/tests/integration/reaction-counts.test.ts` に `PUT …/like` の `likeCount` のテストを追加し、`likes.test.ts` の応答の期待値を変える(失敗を確認してコミット): 付けると `{ liked: true, likeCount: 2 }`(F の分を含む)、外すと `{ liked: false, likeCount: 1 }`、同じ状態への操作でも現在の件数、B がブロックした F の「いいね」は `likeCount` に含まれない、拒否(404・409・422・429)の本文・ヘッダーは変わらず件数を含まない(脅威 T11)
+- [x] T007 [US1] `packages/shared/src/api.ts` の `LikeState` を `{ liked: boolean; likeCount: number }` にし、`apps/server/src/reactions/routes.ts` の `PUT …/like` で、書き込みの後に `countVisibleReactions` で数えた値を `likeCount` として返す。T006 を通す
 
 ### 画面(テスト → 実装)
 

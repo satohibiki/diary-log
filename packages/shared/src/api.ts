@@ -75,7 +75,9 @@ export type ReactionAuthor = { nickname: string; avatarUrl: string | null; isMe:
 export type Like = { id: string; author: ReactionAuthor };
 /** canLike: 閲覧者が本人でないとき true。liked: 閲覧者自身の「いいね」の有無。件数・日時・未読を持たない */
 export type LikeList = { items: Like[]; liked: boolean; canLike: boolean };
-export type LikeState = { liked: boolean };
+
+/** 011・020: PUT …/like の成功の応答。likeCount は操作の後に閲覧者に見える「いいね」の数 */
+export type LikeState = { liked: boolean; likeCount: number };
 
 /**
  * 014: GET /me/reactions/unread-count の応答。本人専用で、本人の日記に他人が付けた未読の「いいね」・コメントの件数の合計。

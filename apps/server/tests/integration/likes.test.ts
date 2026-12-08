@@ -110,7 +110,7 @@ describe('PUT like and GET likes (US1)', () => {
     const date = '2026-12-05';
     const form = await diaryForm({ date, style, body: 'いちぎょう', weather: 'sunny', image: style === 'picture' ? await makeImage('jpeg') : null });
     expect((await a.postForm('/api/v1/me/diaries', form)).status).toBe(201);
-    expect(await (await put(b, true, base('alice', date))).json()).toEqual({ liked: true });
+    expect(await (await put(b, true, base('alice', date))).json()).toEqual({ liked: true, likeCount: 1 });
     expect((await likes(a, base('alice', date))).items).toHaveLength(1);
   });
 

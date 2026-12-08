@@ -41,7 +41,7 @@ import { parse, uuidSchema } from '../platform/validation.ts';
 import { diaryDateSchema } from '@diary/shared';
 import { findUserById } from '../profile/account.ts';
 import { resolveViewableDiary } from '../social/view-policy.ts';
-import { hiddenWriters, visibleWriter } from './visibility.ts';
+import { countsFor, countVisibleReactions, hiddenWriters, visibleWriter } from './visibility.ts';
 
 /** 回数制限の値(research.md §10)。拒否された要求も数える */
 const LIKE_LIMIT = { name: 'like-toggle', limit: 30, windowSeconds: 60 } as const;
@@ -152,7 +152,12 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
     if (owner.id === userId) throw errors.conflict('cannot-like-own-diary', '自分の日記に「いいね」を付けることはできません');
     if (body.data.liked) await guardDeleted(() => insertLike(deps, row.id, userId));
     else await deleteLike(deps, row.id, userId);
-    return c.json({ liked: body.data.liked } satisfies LikeState);
+    // 書き込みの後に、閲覧画面と同じ規則で数える。画面はこの値で表示を変え、自分で増減しない(020 FR-009)
+    const counts = await deps.db.transaction(
+      (tx) => countVisibleReactions(deps, [{ id: row.id, ownerId: owner.id }], userId, tx),
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+    return c.json({ liked: body.data.liked, likeCount: countsFor(counts, row.id).likeCount } satisfies LikeState);
   });
 
   const commentOf = (
