@@ -25,7 +25,7 @@ const renderPage = () => renderRoutes([{ path: '/reactions', element: <NewReacti
 
 describe('NewReactionsPage', () => {
   it('lists the diaries with new reactions, newest first, each with a link to open it (US6-2)', async () => {
-    mockFetch({
+    const calls = mockFetch({
       '/api/v1/me/reactions/unread': { status: 200, body: { items: [diary('2026-12-02', 'ふつかめ'), diary('2026-12-01', 'いちにちめ')], nextCursor: null } },
     });
     renderPage();
@@ -39,6 +39,11 @@ describe('NewReactionsPage', () => {
     expect(links[0]?.getAttribute('aria-label')).toBe('コメントを見る 4件(ありすさんの2026年12月2日(水)の日記)');
     expect(links.map((l) => l.textContent.trim())).toEqual(['コメントを見る 4', 'コメントを見る 4']);
     expect(screen.queryByText('この日記を開く')).toBeNull();
+    // 020 FR-004a: 押せない「いいね」の件数を、「コメントを見る」の前に表示する
+    expect([...document.querySelectorAll('.card-reactions .like-count')].map((e) => e.textContent)).toEqual(['♡いいね 3件', '♡いいね 3件']);
+    expect(document.querySelectorAll('.card-reactions')).toHaveLength(2);
+    // 020 FR-013: 件数を表示しても、既読化の API を呼ばない
+    expect(calls.map((c) => c.url)).toEqual(['/api/v1/me/reactions/unread']);
   });
 
   it('says there is nothing new when the list is empty (US6-8)', async () => {

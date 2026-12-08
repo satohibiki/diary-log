@@ -3,9 +3,10 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import type { ListedDiary } from '@diary/shared';
+import type { CountedDiary, ListedDiary } from '@diary/shared';
 import { CardReactions } from '../src/features/reactions/CardReactions.tsx';
 import { CommentLink } from '../src/features/reactions/CommentLink.tsx';
+import { LikeCount } from '../src/features/reactions/LikeCount.tsx';
 import { formatJapaneseDate } from '../src/lib/dates.ts';
 
 const TARGET = `ありすさんの${formatJapaneseDate('2026-12-05')}の日記`;
@@ -63,5 +64,43 @@ describe('CardReactions', () => {
     expect(document.activeElement).toBe(like);
     await user.tab();
     expect(document.activeElement).toBe(link);
+  });
+});
+
+describe('LikeCount (US3、FR-004a)', () => {
+  it('reads いいね 3件 with the symbol hidden, and is not a control', async () => {
+    const { container } = render(<LikeCount count={3} />);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.querySelector('[aria-hidden="true"]')?.textContent).toBe('♡');
+    const spoken = root.cloneNode(true) as HTMLElement;
+    spoken.querySelector('[aria-hidden="true"]')?.remove();
+    expect(spoken.textContent.trim()).toBe('いいね 3件');
+    // 見える文字は記号と数だけ
+    const shown = root.cloneNode(true) as HTMLElement;
+    for (const hidden of shown.querySelectorAll('.visually-hidden')) hidden.remove();
+    expect(shown.textContent).toBe('♡ 3');
+    expect(container.querySelector('button, a, [tabindex], [role]')).toBeNull();
+    await userEvent.setup().tab();
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('CardReactions on the owner’s own diary (US3-1〜3、FR-008a)', () => {
+  const own = (): CountedDiary => {
+    const { liked: _liked, canLike: _canLike, ...diary } = listed();
+    return diary;
+  };
+
+  it.each([
+    ['an item with canLike false', () => listed({ canLike: false })],
+    ['an item without liked and canLike (favorites, new reactions)', own],
+  ])('shows the like count before the link and no like button for %s', (_name, diary) => {
+    const { container } = inRouter(<CardReactions diary={diary()} onLikeChange={() => undefined} />);
+    expect(screen.queryByRole('button')).toBeNull();
+    const row = container.querySelector('.card-reactions');
+    expect(row?.children).toHaveLength(2);
+    expect(row?.children[0]?.classList.contains('like-count')).toBe(true);
+    expect(row?.children[0]?.textContent).toContain('1');
+    expect(row?.children[1]).toBe(screen.getByRole('link', { name: `コメントを見る 2件(${TARGET})` }));
   });
 });
