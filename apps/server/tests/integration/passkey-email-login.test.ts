@@ -3,10 +3,10 @@ import { asc } from 'drizzle-orm';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SESSION_COOKIE } from '../../src/auth/session.ts';
 import { internals } from '../../src/auth/webauthn.ts';
-import { passkeys } from '../../src/platform/db/schema.ts';
+import { passkeys, rateLimits } from '../../src/platform/db/schema.ts';
 import { buildTestContext, lastOtp, type TestClient } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
-import { createPasskeyUser, stepUp } from '../helpers/flows.ts';
+import { createPasskeyUser, loginWithPassword, stepUp } from '../helpers/flows.ts';
 import { SoftwareAuthenticator } from '../helpers/software-authenticator.ts';
 
 // 回数制限の時間枠の境界をまたがないよう、時刻を固定する
@@ -185,5 +185,25 @@ describe('failures of passkey login', () => {
     const { authenticator } = await createPasskeyUser(ctx, 'alice');
     expect(await statusOf(`${'a'.repeat(1013)}@example.com`, authenticator)).toBe(422);
     expect(await statusOf(`${'a'.repeat(1012)}@example.com`, authenticator)).toBe(401);
+  });
+});
+
+// FR-008、ADR-0018: 制限は IP 単位で、識別子をキーに含めない
+describe('rate limit of passkey login', () => {
+  it('keys the limit on the IP only', async () => {
+    const { authenticator } = await createPasskeyUser(ctx, 'alice');
+    expect(await statusOf('alice@example.com', authenticator)).toBe(204);
+    // bucket は「名前:秒:キーの HMAC」
+    const names = (await ctx.deps.db.select({ bucket: rateLimits.bucket }).from(rateLimits)).map((row) => row.bucket.split(':')[0]);
+    expect(names).not.toContain('login-ip-handle');
+    expect(names).toContain('login-passkey-ip');
+  });
+
+  it('does not share the limit with password login', async () => {
+    const { authenticator } = await createPasskeyUser(ctx, 'alice');
+    const ip = freshIp();
+    for (let i = 0; i < 5; i += 1) await loginWithPassword(ctx, 'alice', 'wrong horse battery staple', { ip });
+    expect((await loginWithPassword(ctx, 'alice', 'wrong horse battery staple', { ip })).res.status).toBe(429);
+    expect((await login('alice', authenticator, ip)).res.status).toBe(204);
   });
 });

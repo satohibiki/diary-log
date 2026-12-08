@@ -86,7 +86,7 @@ US1 と US2 は同じエンドポイント(`login/verify`)の同じ変更で満�
 
 ### 試行の制限(FR-008)
 
-- [ ] T008 [US1] 回数制限のテストを書く(失敗を確認してコミット。research §5):
+- [x] T008 [US1] 回数制限のテストを書く(失敗を確認してコミット。research §5):
   - `apps/server/tests/integration/login.test.ts` の「limits attempts per IP and ID…」を書き換える: 同じ IP から ID・メールアドレス・大文字を変えた表記を交互に使って5回試すと6回目は 429、別の IP からは 204(上の「既存のテストの変更」)
   - `apps/server/tests/integration/passkey-email-login.test.ts`: 試行の後、`rate_limits` に `bucket = 'login-ip-handle'` の行がなく、`login-passkey-ip` の行があること。パスワードでのログインを同じ IP から5回失敗しても、パスキーでのログインは 429 にならないこと(`login-password-ip` と共用しない)
 - [ ] T009 [US1] `apps/server/src/auth/routes.ts` の `POST /auth/login/verify` で、`login-ip-handle` を `await limit.consume('login-passkey-ip', ip, 5, 60)` に置き換え、`login-verify-ip` の直後(本文の検証の前)に置く。キーに識別子も照合の結果も含めない理由(research §5、ADR-0018)をコメントに書く。T008 を通す

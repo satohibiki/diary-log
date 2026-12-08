@@ -96,10 +96,14 @@ describe('login with a passkey', () => {
     expect((await ctx.client().post('/api/v1/auth/login/verify', replay)).status).toBe(401);
   });
 
-  it('limits attempts per IP and ID, without locking the owner out from another IP', async () => {
+  // 019 FR-008(ADR-0018): 制限の単位を「IP と ID の組」から「IP」に変えたため書き換えた(「limits attempts per IP and ID」)。
+  // ID とメールアドレスの使い分けで回数を増やせないようにするためで、別の識別子でも制限する分、期待は厳しくなる
+  it('limits attempts per IP, whichever identifier is tried, without locking the owner out from another IP', async () => {
     const { authenticator } = await createPasskeyUser(ctx, 'alice');
-    for (let i = 0; i < 5; i += 1) await login('alice', authenticator, '198.51.100.9');
-    expect((await login('alice', authenticator, '198.51.100.9')).res.status).toBe(429);
+    for (const identifier of ['alice', 'alice@example.com', 'ALICE', 'Alice@Example.com', 'nobody']) {
+      await login(identifier, authenticator, '198.51.100.9');
+    }
+    expect((await login('somebody@example.com', authenticator, '198.51.100.9')).res.status).toBe(429);
     expect((await login('alice', authenticator, '203.0.113.50')).res.status).toBe(204);
   });
 });
