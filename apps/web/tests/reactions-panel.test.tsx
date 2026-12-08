@@ -136,7 +136,7 @@ describe('ReactionsPanel likes', () => {
     });
   });
 
-  it('never shows a handle, an email address or a count (US5-4)', async () => {
+  it('never shows a handle or an email address (US5-4)', async () => {
     mockFetch({ [`GET ${BASE}/likes`]: { status: 200, body: likeList() } });
     renderPanel();
     await screen.findByRole('heading', { name: 'いいね' });
@@ -340,5 +340,72 @@ describe('ReactionsPanel marks the shown reactions as read for the owner', () =>
     expect((await screen.findByRole('alert')).textContent).toBe('新しい反応の印を更新できませんでした');
     expect(screen.getByText('いち')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'いいね' })).toBeTruthy();
+  });
+});
+
+// 020 US4: 閲覧画面の「いいね」ボタンは記号と件数だけ(FR-016)
+describe('ReactionsPanel like button shows only the symbol and the count (020 US4)', () => {
+  const others = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `like-${String(i)}`, author: { nickname: `ひと${String(i)}`, avatarUrl: null, isMe: false } }));
+  const button = () => screen.getByRole('button', { name: /^いいね/ });
+
+  it('shows the number of listed likes, without the diary in the name (US4-1、US4-5)', async () => {
+    mockFetch({ [`GET ${BASE}/likes`]: { status: 200, body: likeList({ items: others(1), liked: false }) } });
+    renderPanel();
+    await screen.findByRole('heading', { name: 'いいね' });
+    expect(button().getAttribute('aria-label')).toBe('いいね 1件');
+    expect(button().textContent).toBe('♡ 1');
+    expect(within(screen.getByRole('list', { name: 'いいねした人' })).getAllByRole('listitem')).toHaveLength(1);
+  });
+
+  it('shows the count of the response right after success, then follows the reloaded list (US4-2、FR-009)', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let liked = false;
+    mockFetch({
+      [`GET ${BASE}/likes`]: () => ({ status: 200, body: likeList({ items: others(liked ? 3 : 1), liked }) }),
+      [`PUT ${BASE}/like`]: () => {
+        liked = true;
+        return { status: 200, body: { liked: true, likeCount: 2 } };
+      },
+    });
+    const mocked = globalThis.fetch;
+    let reads = 0;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      // 操作の後の「いいね」の読み直しだけを止めて、応答の件数が表示されることを確かめる
+      if (init?.method !== 'PUT' && typeof input === 'string' && input.endsWith('/likes') && (reads += 1) > 1) await gate;
+      return mocked(input, init);
+    });
+    renderPanel();
+    await userEvent.click(await screen.findByRole('button', { name: 'いいね 1件' }));
+    await waitFor(() => {
+      expect(button().textContent).toBe('♥ 2');
+    });
+    expect(button().getAttribute('aria-label')).toBe('いいね 2件');
+    release();
+    await waitFor(() => {
+      expect(button().textContent).toBe('♥ 3');
+    });
+  });
+
+  it('keeps the symbol and the count when the toggle fails (US4-3)', async () => {
+    mockFetch({
+      [`GET ${BASE}/likes`]: { status: 200, body: likeList({ items: others(4), liked: false }) },
+      [`PUT ${BASE}/like`]: { status: 404, body: { type: 'not-found', title: '見つかりません', status: 404 } },
+    });
+    renderPanel();
+    await userEvent.click(await screen.findByRole('button', { name: 'いいね 4件' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('見つかりません');
+    expect(button().textContent).toBe('♡ 4');
+    expect(button().getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('adds neither a button nor a count to the owner’s screen (US4-6)', async () => {
+    mockFetch({ [`GET ${BASE}/likes`]: { status: 200, body: likeList({ items: others(4), canLike: false, liked: false }) } });
+    renderPanel(true);
+    const heading = await screen.findByRole('heading', { name: 'いいね' });
+    expect(screen.queryByRole('button', { name: /^いいね \d+件/ })).toBeNull();
+    expect(heading.closest('section')?.textContent).not.toMatch(/[♡♥]|4/);
   });
 });

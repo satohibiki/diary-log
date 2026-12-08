@@ -36,6 +36,7 @@ description: "日記カードの「いいね」とコメントへの導線の表
 | `apps/web/tests/social.test.tsx`「shows no counts, writers, comments or read calls on the list」(監査 M1 (b)) | 「件数を出さない」の部分だけを「件数は『いいね』ボタンと『コメントを見る』リンクに数字だけで出し、ほかの場所に件数・人数を出さない」に置き換え、テスト名を改める。書き手・コメントの内容を出さないことと、既読化の API を呼ばないことの検査は残す | 012 FR-004 の「件数を出さない」を FR-001〜FR-007 で置き換える | T012 |
 | `e2e/list-likes.spec.ts`・`calendar-friends.spec.ts` の一覧の「いいね」ボタンの名前 `^いいね\(`(監査 M1 (c)。calendar-friends は実装の時に追記)、`apps/web/tests/diary-view.test.tsx` の `/^いいね\(きゃろるさんの/`(同) | 名前を `^いいね \d+件\(…さんの` に変える | FR-014 で一覧のボタンの名前に件数が入る | T008・T010・T014 |
 | `apps/web/tests/new-reactions-page.test.tsx` の「件数は表示しない」の検査(`\d+\s*件` がない。実装の時に追記) | 項目ごとの件数が押せない「いいね」の表示と「コメントを見る」リンクにだけ出ることの厳密な検査に置き換える。「いいね」ボタンがないことの検査は残す | FR-004a・FR-006 で新しい反応の一覧にも件数を出す | T012・T015 |
+| `apps/web/tests/reactions-panel.test.tsx`「never shows a handle, an email address or a count (US5-4)」(実装の時に追記) | テスト名から「or a count」を外す。検査(ID・メールアドレスを出さない)は変えない | FR-016 で閲覧画面の「いいね」ボタンに件数を出す | T018 |
 
 ここにない既存のテストを変える必要が出た場合は、この表に行を追記してから変える。
 
