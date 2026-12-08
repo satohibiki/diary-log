@@ -61,10 +61,16 @@ test.describe('US1: likes', () => {
     try {
       await w.followerPage.goto(viewPath(w.owner));
       await expect(w.followerPage.getByText('みんなに みせる にっき')).toBeVisible();
+      // 反応の欄は本文の後に別の通信で読み込まれる。読み込みの前にオフラインにすると、ボタンが出ない
+      const like = w.followerPage.getByRole('button', { name: 'いいね', exact: true });
+      await expect(like).toHaveAttribute('aria-pressed', 'false');
+      await expect(like).toBeEnabled();
       await w.followerPage.context().setOffline(true);
-      await w.followerPage.getByRole('button', { name: 'いいね', exact: true }).click();
-      await expect(w.followerPage.getByRole('alert')).toBeVisible();
-      await expect(w.followerPage.getByRole('button', { name: 'いいね', exact: true })).toHaveAttribute('aria-pressed', 'false');
+      await like.click();
+      // オフラインでは他の通知も出うるので、押した「いいね」の通知に絞る
+      const likeArea = w.followerPage.locator('.like-button').filter({ has: like });
+      await expect(likeArea.getByRole('alert')).toHaveText('インターネットに接続できません。接続を確認してから、もう一度お試しください');
+      await expect(like).toHaveAttribute('aria-pressed', 'false');
       await w.followerPage.context().setOffline(false);
     } finally {
       await w.close();
