@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,4 +31,4 @@
 
 ## Notes
 
-- 人間への質問 Q1(自分の日記カードの「いいね」件数)と Q2(閲覧画面の「いいね」ボタンへの適用)の回答待ち。回答後に spec.md の [NEEDS CLARIFICATION] を置き換え、この項目を完了にする。
+- 人間の回答(Q1: A、Q2: A)を spec.md に反映し、[NEEDS CLARIFICATION] はすべて解消した(2026-12-08)。
