@@ -116,11 +116,11 @@ test.describe('date screen (US1、US3)', () => {
     await expect(section.getByText('しーの じゅうににち')).toBeVisible();
     // 自分の日記は欄に重ねて出ない
     await expect(section.getByText('びーの じゅうににち')).toHaveCount(0);
-    const like = section.getByRole('button', { name: new RegExp(`^いいね\\(${w.a.handle}さんの`) });
+    const like = section.getByRole('button', { name: new RegExp(`^いいね \\d+件\\(${w.a.handle}さんの`) });
     await expect(like).toHaveAttribute('aria-pressed', 'false');
     await like.click();
     await expect(like).toHaveAttribute('aria-pressed', 'true');
-    await section.getByRole('link', { name: new RegExp(`^この日記を開く\\(${w.a.handle}さんの`) }).click();
+    await section.getByRole('link', { name: new RegExp(`^コメントを見る \\d+件\\(${w.a.handle}さんの`) }).click();
     await expect(page).toHaveURL(`/users/${w.a.handle}/diaries/${day(12)}`);
   });
 
@@ -181,9 +181,9 @@ test.describe('keyboard, layout and accessibility (FR-020、FR-021、US2-8)', ()
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`/users/${w.b.handle}/diaries/${day(11)}`);
     await expect(sectionOf(page).getByText('えーの じゅういちにち')).toBeVisible();
-    await tabTo(page, new RegExp(`^いいね\\(${w.a.handle}さんの`), 'button');
+    await tabTo(page, new RegExp(`^いいね \\d+件\\(${w.a.handle}さんの`), 'button');
     await page.keyboard.press('Enter');
-    await expect(sectionOf(page).getByRole('button', { name: new RegExp(`^いいね\\(${w.a.handle}さんの`) })).toHaveAttribute('aria-pressed', 'true');
+    await expect(sectionOf(page).getByRole('button', { name: new RegExp(`^いいね \\d+件\\(${w.a.handle}さんの`) })).toHaveAttribute('aria-pressed', 'true');
     await tabTo(page, 'この日の日記を書く', 'link');
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`/diaries/new?date=${day(11)}`);

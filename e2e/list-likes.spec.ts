@@ -29,8 +29,8 @@ async function world(
 }
 
 const viewPath = (owner: SeededUser) => `/users/${owner.handle}/diaries/${DATE}`;
-const listLike = (page: Page, owner: SeededUser) => page.getByRole('button', { name: new RegExp(`^いいね\\(${owner.handle}さんの`) });
-const openLink = (page: Page, owner: SeededUser) => page.getByRole('link', { name: new RegExp(`^この日記を開く\\(${owner.handle}さんの`) });
+const listLike = (page: Page, owner: SeededUser) => page.getByRole('button', { name: new RegExp(`^いいね \\d+件\\(${owner.handle}さんの`) });
+const openLink = (page: Page, owner: SeededUser) => page.getByRole('link', { name: new RegExp(`^コメントを見る \\d+件\\(${owner.handle}さんの`) });
 
 test.describe('US1: like from the list', () => {
   test('likes on the feed, sees it on the view screen, and unlikes there so the list shows it off (US1-4、US1-7、SC-003)', async ({ browser, context, page }) => {
@@ -44,7 +44,7 @@ test.describe('US1: like from the list', () => {
 
       await openLink(w.followerPage, w.owner).click();
       await expect(w.followerPage).toHaveURL(viewPath(w.owner));
-      const viewLike = w.followerPage.getByRole('button', { name: 'いいね', exact: true });
+      const viewLike = w.followerPage.getByRole('button', { name: /^いいね \d+件$/ });
       await expect(viewLike).toHaveAttribute('aria-pressed', 'true');
       await viewLike.click();
       await expect(viewLike).toHaveAttribute('aria-pressed', 'false');
@@ -132,10 +132,10 @@ test.describe('keyboard, layout and accessibility', () => {
     try {
       await w.followerPage.goto('/feed');
       await expect(w.followerPage.getByText('いちらんで みる にっき')).toBeVisible();
-      await tabTo(w.followerPage, new RegExp(`^いいね\\(${w.owner.handle}さんの`), 'button');
+      await tabTo(w.followerPage, new RegExp(`^いいね \\d+件\\(${w.owner.handle}さんの`), 'button');
       await w.followerPage.keyboard.press('Enter');
       await expect(listLike(w.followerPage, w.owner)).toHaveAttribute('aria-pressed', 'true');
-      await tabTo(w.followerPage, new RegExp(`^この日記を開く\\(${w.owner.handle}さんの`), 'link');
+      await tabTo(w.followerPage, new RegExp(`^コメントを見る \\d+件\\(${w.owner.handle}さんの`), 'link');
       await w.followerPage.keyboard.press('Enter');
       await expect(w.followerPage).toHaveURL(viewPath(w.owner));
     } finally {

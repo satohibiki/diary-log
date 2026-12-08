@@ -355,7 +355,7 @@ test.describe('US2: unread count', () => {
       await countIs(page, '4件');
       await expect(reactions(page).locator('.unread-badge')).toHaveText('4');
       await reactions(page).click();
-      await expect(page.getByRole('link', { name: /この日記を開く/ })).toHaveCount(2);
+      await expect(page.getByRole('link', { name: /^コメントを見る/ })).toHaveCount(2);
       await toolbarLink(page, 'フォロー').click();
       await countIs(page, '4件');
 

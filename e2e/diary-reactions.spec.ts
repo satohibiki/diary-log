@@ -28,11 +28,11 @@ test.describe('US1: likes', () => {
     try {
       await w.followerPage.goto(viewPath(w.owner));
       await expect(w.followerPage.getByText('みんなに みせる にっき')).toBeVisible();
-      const like = w.followerPage.getByRole('button', { name: 'いいね', exact: true });
+      const like = w.followerPage.getByRole('button', { name: /^いいね \d+件$/ });
       await expect(like).toHaveAttribute('aria-pressed', 'false');
       await expect(w.followerPage.getByText('まだ「いいね」はありません')).toBeVisible();
 
-      await tabTo(w.followerPage, 'いいね', 'button');
+      await tabTo(w.followerPage, /^いいね \d+件$/, 'button');
       await w.followerPage.keyboard.press('Enter');
       await expect(like).toHaveAttribute('aria-pressed', 'true');
       const list = w.followerPage.getByRole('list', { name: 'いいねした人' });
@@ -41,14 +41,14 @@ test.describe('US1: likes', () => {
       // 本人の画面には、フォロワーのニックネームが見える。本人は「いいね」を付けられない(ボタンがない)
       await w.ownerPage.goto(viewPath(w.owner));
       await expect(w.ownerPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
-      await expect(w.ownerPage.getByRole('button', { name: 'いいね', exact: true })).toHaveCount(0);
+      await expect(w.ownerPage.getByRole('button', { name: /^いいね \d+件/ })).toHaveCount(0);
 
       // 再読み込みしても残る。Space で外すと、本人の画面からも消える
       await w.followerPage.reload();
-      await expect(w.followerPage.getByRole('button', { name: 'いいね', exact: true })).toHaveAttribute('aria-pressed', 'true');
-      await tabTo(w.followerPage, 'いいね', 'button');
+      await expect(w.followerPage.getByRole('button', { name: /^いいね \d+件$/ })).toHaveAttribute('aria-pressed', 'true');
+      await tabTo(w.followerPage, /^いいね \d+件$/, 'button');
       await w.followerPage.keyboard.press('Space');
-      await expect(w.followerPage.getByRole('button', { name: 'いいね', exact: true })).toHaveAttribute('aria-pressed', 'false');
+      await expect(w.followerPage.getByRole('button', { name: /^いいね \d+件$/ })).toHaveAttribute('aria-pressed', 'false');
       await w.ownerPage.reload();
       await expect(w.ownerPage.getByText('まだ「いいね」はありません')).toBeVisible();
     } finally {
@@ -62,7 +62,7 @@ test.describe('US1: likes', () => {
       await w.followerPage.goto(viewPath(w.owner));
       await expect(w.followerPage.getByText('みんなに みせる にっき')).toBeVisible();
       // 反応の欄は本文の後に別の通信で読み込まれる。読み込みの前にオフラインにすると、ボタンが出ない
-      const like = w.followerPage.getByRole('button', { name: 'いいね', exact: true });
+      const like = w.followerPage.getByRole('button', { name: /^いいね \d+件$/ });
       await expect(like).toHaveAttribute('aria-pressed', 'false');
       await expect(like).toBeEnabled();
       await w.followerPage.context().setOffline(true);
@@ -108,7 +108,7 @@ test.describe('US2: comments', () => {
       // 本人の画面: コメントが見え、「いいね」のボタンはなく、返信できる
       await w.ownerPage.goto(viewPath(w.owner));
       await expect(w.ownerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('すてきな にっきですね');
-      await expect(w.ownerPage.getByRole('button', { name: 'いいね', exact: true })).toHaveCount(0);
+      await expect(w.ownerPage.getByRole('button', { name: /^いいね \d+件/ })).toHaveCount(0);
       await expect(w.ownerPage.getByText('コメントは、あなたのフォロワーにも表示されます。')).toBeVisible();
       await w.ownerPage.getByLabel('コメントを書く').fill('ありがとう');
       await w.ownerPage.getByRole('button', { name: '投稿する' }).click();
@@ -237,7 +237,7 @@ test.describe('US5: blocked users’ reactions', () => {
     try {
       // B と F(third)が反応する
       await w.followerPage.goto(viewPath(w.owner));
-      await w.followerPage.getByRole('button', { name: 'いいね', exact: true }).click();
+      await w.followerPage.getByRole('button', { name: /^いいね \d+件$/ }).click();
       // 「いいね」の反映が済んでから入力する(反映の再描画と入力が重なると、WebKit で入力が失われて不安定になる)
       await expect(w.followerPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
       await w.followerPage.getByLabel('コメントを書く').fill('びーの こめんと');
@@ -282,8 +282,8 @@ test.describe('US6: new reactions', () => {
 
       // B が2件の日記に反応する(1件は「いいね」、1件はコメント)
       await w.followerPage.goto(viewPath(w.owner));
-      await w.followerPage.getByRole('button', { name: 'いいね', exact: true }).click();
-      await expect(w.followerPage.getByRole('button', { name: 'いいね', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await w.followerPage.getByRole('button', { name: /^いいね \d+件$/ }).click();
+      await expect(w.followerPage.getByRole('button', { name: /^いいね \d+件$/ })).toHaveAttribute('aria-pressed', 'true');
       await w.followerPage.goto(`/users/${w.owner.handle}/diaries/${SECOND}`);
       await w.followerPage.getByLabel('コメントを書く').fill('ふつかめも すてき');
       await w.followerPage.getByRole('button', { name: '投稿する' }).click();
@@ -295,20 +295,20 @@ test.describe('US6: new reactions', () => {
       await tabTo(w.ownerPage, marked(2), 'link');
       await w.ownerPage.keyboard.press('Enter');
       await expect(w.ownerPage.getByRole('heading', { level: 1, name: '新しい反応' })).toBeVisible();
-      const open = w.ownerPage.getByRole('link', { name: /この日記を開く/ });
+      const open = w.ownerPage.getByRole('link', { name: /^コメントを見る/ });
       await expect(open).toHaveCount(2);
       await expect(w.ownerPage.getByText('ふつかめの にっき')).toBeVisible();
 
       // 1件目(新しいほう)を開くと既読になり、一覧から外れる。残りの件数は1
-      await tabTo(w.ownerPage, /この日記を開く/, 'link');
+      await tabTo(w.ownerPage, /^コメントを見る/, 'link');
       await w.ownerPage.keyboard.press('Enter');
       await expect(w.ownerPage.getByText('ふつかめも すてき')).toBeVisible();
       await expect(w.ownerPage.getByRole('link', { name: marked(1) })).toBeVisible();
       await w.ownerPage.getByRole('link', { name: /^新しい反応/ }).click();
-      await expect(w.ownerPage.getByRole('link', { name: /この日記を開く/ })).toHaveCount(1);
+      await expect(w.ownerPage.getByRole('link', { name: /^コメントを見る/ })).toHaveCount(1);
 
       // 2件目を開くと、印が消える
-      await w.ownerPage.getByRole('link', { name: /この日記を開く/ }).click();
+      await w.ownerPage.getByRole('link', { name: /^コメントを見る/ }).click();
       await expect(w.ownerPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
       await expect(w.ownerPage.getByRole('link', { name: '新しい反応', exact: true })).toBeVisible();
       await w.ownerPage.getByRole('link', { name: '新しい反応', exact: true }).click();

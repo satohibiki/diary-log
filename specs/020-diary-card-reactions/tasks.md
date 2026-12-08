@@ -104,7 +104,7 @@ description: "日記カードの「いいね」とコメントへの導線の表
   - `DiaryList`(一覧): 項目の `likeCount` がボタンに表示され、押すと応答の `likeCount` と `liked` に置き換わる(他の項目・「もっと見る」で読んだ項目は変わらない)。応答の前は変わらない
   - 既存の名前の検査(`'いいね'`、`likeName`)と、`reactions-panel.test.tsx` のボタンの名前を上の表のとおりに変える。一覧のモックに件数を加える
 - [x] T009 [US1] `apps/web/src/features/reactions/LikeButton.tsx` を contracts/ui.md のとおりに変える(`count`・`target`・`onChange(state: LikeState)`、見える文字は記号と件数だけ)。呼び出し側を追従させる: `apps/web/src/features/social/DiaryList.tsx` は `count={d.likeCount}`・`target` を渡し、`onChange` で `liked`・`likeCount` を置き換える。`apps/web/src/features/reactions/ReactionsPanel.tsx` は当面 `count={likes.items.length}` を渡し、`onChange` で `liked` を置き換えて既存の再読み込みを行う(応答の件数の反映は T019)。T008 を通す
-- [ ] T010 [US1] `e2e/diary-card-reactions.spec.ts` を新規作成し、US1 のシナリオを書く(失敗を確認してコミット): B の一覧で `♡ 1` → 押して `♥ 2` → `♡ 1`(US1-1〜3)、0件で `♡ 0`(US1-4)、B と F のブロックで F の分が除かれる(US1-5)、A が非公開にした後の操作でエラーが出て件数が変わらない(US1-6)、ユーザーページとカレンダーの「みんなの日記」で同じ(US1-7)、ボタンの名前に件数と書き手と日付が入り `aria-pressed` が変わる(US1-8)。`e2e/list-likes.spec.ts` の閲覧画面のボタンの名前を上の表のとおりに変える。T009 の後に通ることを確かめる
+- [x] T010 [US1] `e2e/diary-card-reactions.spec.ts` を新規作成し、US1 のシナリオを書く(失敗を確認してコミット): B の一覧で `♡ 1` → 押して `♥ 2` → `♡ 1`(US1-1〜3)、0件で `♡ 0`(US1-4)、B と F のブロックで F の分が除かれる(US1-5)、A が非公開にした後の操作でエラーが出て件数が変わらない(US1-6)、ユーザーページとカレンダーの「みんなの日記」で同じ(US1-7)、ボタンの名前に件数と書き手と日付が入り `aria-pressed` が変わる(US1-8)。`e2e/list-likes.spec.ts` の閲覧画面のボタンの名前を上の表のとおりに変える。T009 の後に通ることを確かめる
 
 **Checkpoint**: 一覧の「いいね」ボタンがアイコンと件数だけになり、成功の応答で件数が変わる(MVP)。
 
@@ -121,7 +121,7 @@ description: "日記カードの「いいね」とコメントへの導線の表
   - `CardReactions`(`canLike: true` の項目): `.card-reactions` の子が「いいね」ボタン → 「コメントを見る」リンクの順(DOM の順序)で、Tab の順序も同じ
 - [x] T012 [US2] `apps/web/tests/social.test.tsx`・`favorites-page.test.tsx`・`new-reactions-page.test.tsx`・`diary-view.test.tsx` の「この日記を開く」の検査を、上の表のとおりに「コメントを見る」の検査に変え、5つの画面(みんなの日記・ユーザーページ・カレンダーの「みんなの日記」・お気に入り・新しい反応)で「この日記を開く」が表示されないことを加える。一覧の読み込みが 500 のとき、日記カード・件数(「0」)が出ずにエラーが出ることを加える(FR-012、脅威 T5)。件数が数値でない項目(欠けている・文字列・`null`)を受け取った場合も、一覧の読み込みの失敗として `ErrorMessage` を出し、カードを出さないことを加える(監査 M2)。モックに件数を加える(失敗を確認してコミット)
 - [x] T013 [US2] 実装して T011・T012 を通す: `apps/web/src/components/icons.tsx` に `CommentIcon` を追加(research.md §6)、`apps/web/src/features/reactions/CommentLink.tsx` と `apps/web/src/features/reactions/CardReactions.tsx`(`diaryTarget` を含む)を新規作成、`apps/web/src/features/social/DiaryList.tsx` は `CardReactions` を使い、012 の「いいね」ボタンと「この日記を開く」を削除し、`linkToView` を削除する。呼び出し側(`FeedPage.tsx`・`UserPage.tsx`・`FriendsDiaries.tsx`・`apps/web/src/features/favorites/FavoritesPage.tsx`・`apps/web/src/features/reactions/NewReactionsPage.tsx`)から `linkToView` を外す。`apps/web/src/styles.css` に `.card-reactions` を追加(contracts/ui.md「スタイル」)。本人の日記のカードの先頭は US3 まで空(T016 で `LikeCount` を入れる)
-- [ ] T014 [US2] E2E を書いて変える(失敗を確認してコミット → T013 の後に通ることを確かめる): `e2e/diary-card-reactions.spec.ts` に US2-1〜8(リンクが「いいね」ボタンと同じ行の右にある(要素の位置の `y` がそろい、`x` が後)、選ぶと閲覧画面、0件、ブロックの除外、「この日記を開く」がない、Tab の順序と Enter、名前、幅 320px で横スクロールなし(`document.documentElement.scrollWidth <= clientWidth`))と axe の検査を追加する。既存の `e2e/list-likes.spec.ts`・`diary-reactions.spec.ts`・`calendar-friends.spec.ts`・`diary-favorites.spec.ts`・`toolbar.spec.ts` の「この日記を開く」を、上の表のとおりに「コメントを見る」に変える
+- [x] T014 [US2] E2E を書いて変える(失敗を確認してコミット → T013 の後に通ることを確かめる): `e2e/diary-card-reactions.spec.ts` に US2-1〜8(リンクが「いいね」ボタンと同じ行の右にある(要素の位置の `y` がそろい、`x` が後)、選ぶと閲覧画面、0件、ブロックの除外、「この日記を開く」がない、Tab の順序と Enter、名前、幅 320px で横スクロールなし(`document.documentElement.scrollWidth <= clientWidth`))と axe の検査を追加する。既存の `e2e/list-likes.spec.ts`・`diary-reactions.spec.ts`・`calendar-friends.spec.ts`・`diary-favorites.spec.ts`・`toolbar.spec.ts` の「この日記を開く」を、上の表のとおりに「コメントを見る」に変える
 
 **Checkpoint**: すべての日記カードに「コメントを見る」が「いいね」ボタンの右に表示される。
 
@@ -135,7 +135,7 @@ description: "日記カードの「いいね」とコメントへの導線の表
 
 - [x] T015 [P] [US3] `apps/web/tests/card-reactions.test.tsx` に追加する(失敗を確認してコミット): `LikeCount` が `button`・`a`・`tabindex`・`role` を持たず、読み上げのテキストが「いいね 3件」(♡ は `aria-hidden`)。`CardReactions` で `canLike: false` の項目と `liked`・`canLike` のない項目(お気に入り・新しい反応)は、先頭に `LikeCount`、後に「コメントを見る」で、「いいね」ボタンがない。新しい反応の一覧を表示しても既読化の API(`/me/diaries/…/reactions/read`)を呼ばない(FR-013)
 - [x] T016 [US3] `apps/web/src/features/reactions/LikeCount.tsx` を新規作成し、`CardReactions.tsx` で本人の日記のときに使う。T015 を通す
-- [ ] T017 [US3] `e2e/diary-card-reactions.spec.ts` に US3-1〜5 を追加する(失敗を確認してコミット → T016 の後に通ることを確かめる): 3つの一覧で `♡ 1` と「コメントを見る 1」、「いいね」ボタンがない、`♡ 1` が Tab で止まらない、新しい反応の一覧を見るだけでは未読の印が消えない
+- [x] T017 [US3] `e2e/diary-card-reactions.spec.ts` に US3-1〜5 を追加する(失敗を確認してコミット → T016 の後に通ることを確かめる): 3つの一覧で `♡ 1` と「コメントを見る 1」、「いいね」ボタンがない、`♡ 1` が Tab で止まらない、新しい反応の一覧を見るだけでは未読の印が消えない
 
 **Checkpoint**: 自分の日記のカードも、同じ並びで件数を表示する。
 
@@ -149,7 +149,7 @@ description: "日記カードの「いいね」とコメントへの導線の表
 
 - [x] T018 [P] [US4] `apps/web/tests/reactions-panel.test.tsx` にテストを追加する(失敗を確認してコミット): ボタンの見える文字が記号と `items.length` だけで、名前が `いいね 1件`(日記を含まない)。成功の応答 `{ liked: true, likeCount: 2 }` の直後に `♥ 2` になり、その後の再読み込みの `items.length` に合わせる。失敗では記号・件数が変わらない。本人の画面ではボタンも件数の表示も出ない。見出し「いいね」と「いいねした人」の一覧は変わらない
 - [x] T019 [US4] `apps/web/src/features/reactions/ReactionsPanel.tsx` で、件数を `GET …/likes` の読み込みでは `items.length`、操作の成功では `state.likeCount` にする(contracts/ui.md「閲覧画面」)。T018 を通す
-- [ ] T020 [US4] `e2e/diary-card-reactions.spec.ts` に US4-1〜6 を追加し、`e2e/diary-reactions.spec.ts` の閲覧画面のボタンの名前(`name: 'いいね', exact: true`)を上の表のとおりに変える(失敗を確認してコミット → T019 の後に通ることを確かめる): ブロックの関係で件数と「いいねした人」の人数が一致する(US4-4)を含む
+- [x] T020 [US4] `e2e/diary-card-reactions.spec.ts` に US4-1〜6 を追加し、`e2e/diary-reactions.spec.ts` の閲覧画面のボタンの名前(`name: 'いいね', exact: true`)を上の表のとおりに変える(失敗を確認してコミット → T019 の後に通ることを確かめる): ブロックの関係で件数と「いいねした人」の人数が一致する(US4-4)を含む
 
 **Checkpoint**: すべてのストーリーが動く。
 
@@ -160,7 +160,7 @@ description: "日記カードの「いいね」とコメントへの導線の表
 - [x] T021 [P] `apps/web/tests/privacy.test.tsx` にテストを追加する(失敗を確認してコミット): プライバシーの説明に、一覧に件数を表示すること・閲覧画面で見られる分だけを数えること・ブロックの関係の分を数えないこと・「コメントを見る」から開くことが書かれ、「この日記を開く」と「他の人の『いいね』やコメントは表示されません」の記述がない(FR-015)
 - [x] T022 `apps/web/src/features/legal/PrivacyPage.tsx` の段落を contracts/ui.md「プライバシーの説明」のとおりに置き換える。T021 を通す
 - [x] T023 [P] `apps/server/tests/integration/log-safety.test.ts` に、4つの一覧の取得と `PUT …/like` で、ログに件数・ハンドル・日付が出ないことを加える(FR-011、脅威 T8)。既存の実装で通る見込みの回帰のテストとして置く。通らなかった場合は失敗を確かめてから直すタスクを追加する
-- [ ] T024 [P] `e2e/diary-card-reactions.spec.ts` に、一覧・閲覧画面の表示中にページが同じ配信元以外へ要求を出さないこと(`page.on('request')` で記録。脅威 T9)を加える。既存の実装で通る見込みの回帰のテスト
+- [x] T024 [P] `e2e/diary-card-reactions.spec.ts` に、一覧・閲覧画面の表示中にページが同じ配信元以外へ要求を出さないこと(`page.on('request')` で記録。脅威 T9)を加える。既存の実装で通る見込みの回帰のテスト
 - [ ] T025 スタイルの確認(見た目だけの調整で TDD の対象外): `mobile-360` と幅 320px で、3桁の件数でも「いいね」と「コメントを見る」が横に並び、横スクロールがないことを目視とスクリーンショットで確かめ、必要なら `apps/web/src/styles.css` の `.card-reactions` を調整する(FR-008b)
 - [ ] T026 `npm run verify:encryption` と `npm run verify` と `npm run test:e2e`(4 プロジェクト)を通す
 - [ ] T027 件数の計算の時間を計測する(ADR-0019「影響」、脅威 T12): 50件の日記に反応を合計 5,000 件(「いいね」とコメントを混ぜ、書き手 100 人、うち数人はブロックの関係)作り、`GET /api/v1/feed` を5回計測する(結合テストの中、ローカルの PostgreSQL)。各回の値と件数の合計が正しいことを、`docs/adr/0019-reaction-counts-on-diary-cards.md` の「実装結果」とこの tasks.md の「実装結果」に記録する。見積もりの 500 ms を大きく超える場合は、実装を進めず人間に相談する。計測用のコードは ADR-0015 と同じくコミットしない(手順を「実装結果」に書く)。記録の後に ADR-0019 の Status を「採択」にする
