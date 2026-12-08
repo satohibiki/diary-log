@@ -13,8 +13,8 @@ import { isUniqueViolation } from '../platform/db/errors.ts';
 import { AppError, errors } from '../platform/errors.ts';
 import { credentialSchema, parseJson, uuidSchema } from '../platform/validation.ts';
 import { decryptEmail, findUserByHandle, findUserById } from '../profile/account.ts';
-import { emailLookupOf, findUserByEmailLookup } from '../profile/email-lookup.ts';
-import { parseLoginIdentifier } from './login-identifier.ts';
+import { emailLookupOf } from '../profile/email-lookup.ts';
+import { resolveLoginUser } from './login-identifier.ts';
 import { requireAuth, type AuthEnv } from './middleware.ts';
 import type { OtpPurpose } from '../platform/mail.ts';
 import { issueOtp, verifyOtp } from './otp.ts';
@@ -67,14 +67,6 @@ export function authRoutes(api: ApiApp, deps: AppDeps): void {
       deps.logger.errorFrom('mail-failed', error);
       throw mailFailed();
     }
-  };
-
-  /** パスワードでのログインの照合の相手。いない場合と一意に決まらない場合は undefined(015 FR-002、FR-011) */
-  const findLoginUser = async (raw: string) => {
-    const identifier = parseLoginIdentifier(raw);
-    if (identifier.kind === 'handle') return findUserByHandle(deps, identifier.value);
-    if (identifier.kind === 'email') return findUserByEmailLookup(deps, identifier.value);
-    return undefined;
   };
 
   const pendingFor = async (registrationId: string) => {
@@ -202,7 +194,7 @@ export function authRoutes(api: ApiApp, deps: AppDeps): void {
     await limit.consume('login-password-ip', ip, 5, 60);
     // 形式の誤り、相手がいない、アドレスが重複している、パスワードを持たない場合も、同じ計算をして同じ 401 を返す
     // (ID とメールアドレスの列挙の防止)
-    const user = await findLoginUser(raw.identifier);
+    const user = await resolveLoginUser(deps, raw.identifier);
     const matched = await matchesPassword(raw.password, user?.passwordHash ?? null);
     if (!user || !matched) throw errors.authenticationFailed();
 
