@@ -20,4 +20,9 @@ describe('nextAvatarVersion', () => {
     expect(first).toBeGreaterThan(0);
     expect(second).toBeGreaterThan(first);
   });
+
+  // プロフィール画面は 0 から数えた ?v= を使う。同じ URL になると、ブラウザが変更前の画像を使い回す
+  it('does not collide with the small numbers of the profile screen (FR-010)', () => {
+    expect(nextAvatarVersion()).toBeGreaterThan(1_000_000);
+  });
 });

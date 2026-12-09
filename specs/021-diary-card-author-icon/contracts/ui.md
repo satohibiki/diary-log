@@ -11,7 +11,9 @@ API の変更はない(research.md §1)。使う既存の契約:
 /** プロフィール画像のパス。ハンドルは encodeURIComponent で包む */
 export function avatarPath(handle: string): string; // '/api/v1/users/<handle>/avatar'
 
-/** 文書の中で単調に増える正の整数。日記の読み込みごとに1つ採る */
+/** 文書の中で単調に増える正の整数。日記の読み込みごとに1つ採る。
+ *  プロフィール画面の番号(0 から)と同じ URL にならないよう、1,000,001 から数える
+ *  (同じ URL になると、Firefox・WebKit がプロフィール画面で変更前の画像を使い回す) */
 export function nextAvatarVersion(): number;
 ```
 

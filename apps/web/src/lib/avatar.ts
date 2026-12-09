@@ -5,7 +5,8 @@ export function avatarPath(handle: string): string {
   return `/api/v1/users/${encodeURIComponent(handle)}/avatar`;
 }
 
-let version = 0;
+// プロフィール画面は画像を変えた回数(0 から)を ?v= に使う。同じ URL にならないよう、離れた値から数える
+let version = 1_000_000;
 
 /**
  * 日記の読み込みごとに1つ採る番号。ブラウザは同じ文書の中で同じ URL の画像を使い回すため、
