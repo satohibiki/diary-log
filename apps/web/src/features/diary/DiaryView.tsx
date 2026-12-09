@@ -5,16 +5,19 @@ import { DiaryPage } from '../../components/DiaryPage.tsx';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { useMe } from '../../components/RequireAuth.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
+import { nextAvatarVersion } from '../../lib/avatar.ts';
 import { formatDiaryDay, formatJapaneseDate, todayLocal } from '../../lib/dates.ts';
 import { useAction } from '../../lib/use-action.ts';
 import { FriendsDiaries } from '../social/FriendsDiaries.tsx';
 import { ReactionsPanel } from '../reactions/ReactionsPanel.tsx';
 import { ShareDialog } from '../share/ShareDialog.tsx';
+import { AuthorIcon } from './AuthorIcon.tsx';
 import { FavoriteStar } from './FavoriteStar.tsx';
 import { FavoriteToggle } from './FavoriteToggle.tsx';
 import { WEATHER_ICONS, WEATHER_LABELS } from '../../lib/weather.ts';
 
-export function DiaryCard({ diary }: { diary: Diary }) {
+/** avatarVersion: 日記を読み込んだときに採った番号。書き手のアイコンの URL に付ける(021) */
+export function DiaryCard({ diary, avatarVersion }: { diary: Diary; avatarVersion: number }) {
   const fullDate = formatJapaneseDate(diary.date);
   return (
     <DiaryPage
@@ -22,7 +25,10 @@ export function DiaryCard({ diary }: { diary: Diary }) {
         <header className="diary-page__heading">
           <h2>{fullDate}</h2>
           <FavoriteStar favorite={diary.favorite} />
-          <p>{diary.author.nickname}</p>
+          <p className="diary-page__author">
+            <AuthorIcon author={diary.author} version={avatarVersion} />
+            <span className="diary-page__nickname">{diary.author.nickname}</span>
+          </p>
         </header>
       }
       // 008: 絵の枠は絵日記だけ。1行日記は罫線1行のページ(FR-011)
@@ -54,6 +60,7 @@ export function DiaryView() {
   const navigate = useNavigate();
   const { handle = '', date = '' } = useParams();
   const [diary, setDiary] = useState<Diary | null>(null);
+  const [avatarVersion, setAvatarVersion] = useState(0);
   const [sharing, setSharing] = useState(false);
   const shareButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -62,7 +69,9 @@ export function DiaryView() {
       // 同じルートで handle・date が変わったとき、前の画面の日記を残さない(013 FR-011)
       setDiary(null);
       setSharing(false);
-      setDiary(await api<Diary>(`/users/${handle}/diaries/${date}`));
+      const loaded = await api<Diary>(`/users/${handle}/diaries/${date}`);
+      setAvatarVersion(nextAvatarVersion());
+      setDiary(loaded);
     }, [handle, date]),
   );
   const { run } = load;
@@ -92,7 +101,7 @@ export function DiaryView() {
       ) : (
         <ErrorMessage error={load.error} />
       )}
-      {diary && <DiaryCard diary={diary} />}
+      {diary && <DiaryCard diary={diary} avatarVersion={avatarVersion} />}
       {diary?.author.handle === me.handle && (
         <FavoriteToggle
           date={date}

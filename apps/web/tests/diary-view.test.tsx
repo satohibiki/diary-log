@@ -24,7 +24,7 @@ const diary: Diary = {
 
 describe('DiaryCard', () => {
   it('shows the diary as a diary page with the year outside and the day inside', () => {
-    const { container } = render(<DiaryCard diary={diary} />);
+    const { container } = render(<DiaryCard diary={diary} avatarVersion={1} />);
     const page = container.querySelector('article.diary-page');
     expect(page).not.toBeNull();
     const sheet = page?.querySelector('.diary-page__sheet');
@@ -35,7 +35,7 @@ describe('DiaryCard', () => {
   });
 
   it('shows the weather with a heading in the weather field and hides the icon from screen readers', () => {
-    const { container } = render(<DiaryCard diary={diary} />);
+    const { container } = render(<DiaryCard diary={diary} avatarVersion={1} />);
     const weather = container.querySelector('.diary-page__weather');
     expect(weather?.textContent).toContain('天気');
     expect(weather?.textContent).toContain('晴れ');
@@ -43,7 +43,7 @@ describe('DiaryCard', () => {
   });
 
   it('shows the body as plain text on ruled lines, keeping line breaks', () => {
-    const { container } = render(<DiaryCard diary={diary} />);
+    const { container } = render(<DiaryCard diary={diary} avatarVersion={1} />);
     const body = screen.getByLabelText('文章');
     expect(body.tagName).toBe('P');
     expect(body.classList.contains('ruled-text')).toBe(true);
@@ -53,7 +53,7 @@ describe('DiaryCard', () => {
   });
 
   it('puts the picture in the picture frame with a descriptive alt text', () => {
-    const { container } = render(<DiaryCard diary={diary} />);
+    const { container } = render(<DiaryCard diary={diary} avatarVersion={1} />);
     const img = screen.getByRole('img', { name: '2026年11月8日(日)の絵' });
     expect(container.querySelector('.diary-page__picture')?.contains(img)).toBe(true);
   });
@@ -67,12 +67,12 @@ describe('DiaryCard styles', () => {
   const lineNoWeather: Diary = { ...line, weather: null };
 
   it('keeps the picture diary as before', () => {
-    const { container } = render(<DiaryCard diary={diary} />);
+    const { container } = render(<DiaryCard diary={diary} avatarVersion={1} />);
     expect(container.querySelector('figure.diary-page__picture img')).not.toBeNull();
   });
 
   it('shows a text diary without a picture frame, with the date, weather and ruled body', () => {
-    const { container } = render(<DiaryCard diary={text} />);
+    const { container } = render(<DiaryCard diary={text} avatarVersion={1} />);
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('figure')).toBeNull();
     expect(container.querySelector('.diary-page__day')?.textContent).toBe('11月 9日(月)');
@@ -84,7 +84,7 @@ describe('DiaryCard styles', () => {
   });
 
   it('shows a one line diary with the weather when it has one', () => {
-    const { container } = render(<DiaryCard diary={line} />);
+    const { container } = render(<DiaryCard diary={line} avatarVersion={1} />);
     expect(container.querySelector('article.diary-page--line')).not.toBeNull();
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('.diary-page__weather')?.textContent).toContain('くもり');
@@ -95,7 +95,7 @@ describe('DiaryCard styles', () => {
   });
 
   it('leaves the weather empty but keeps its heading for a one line diary without weather', () => {
-    const { container } = render(<DiaryCard diary={lineNoWeather} />);
+    const { container } = render(<DiaryCard diary={lineNoWeather} avatarVersion={1} />);
     const weather = container.querySelector('.diary-page__weather');
     expect(weather?.textContent.trim()).toBe('天気');
     expect(weather?.querySelector('[aria-hidden="true"]')).toBeNull();
