@@ -43,7 +43,7 @@ describe('PUT like and GET likes (US1)', () => {
     const { b } = await setup();
     const res = await put(b, true);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ liked: true });
+    expect(await res.json()).toEqual({ liked: true, likeCount: 1 });
     const list = await likes(b);
     expect(list.liked).toBe(true);
     expect(list.canLike).toBe(true);
@@ -52,7 +52,7 @@ describe('PUT like and GET likes (US1)', () => {
 
     const off = await put(b, false);
     expect(off.status).toBe(200);
-    expect(await off.json()).toEqual({ liked: false });
+    expect(await off.json()).toEqual({ liked: false, likeCount: 0 });
     expect(await likes(b)).toEqual({ items: [], liked: false, canLike: true });
   });
 
@@ -90,9 +90,9 @@ describe('PUT like and GET likes (US1)', () => {
   it('is idempotent (FR-002)', async () => {
     const { b } = await setup();
     expect((await put(b, false)).status).toBe(200);
-    expect(await (await put(b, false)).json()).toEqual({ liked: false });
+    expect(await (await put(b, false)).json()).toEqual({ liked: false, likeCount: 0 });
     await put(b, true);
-    expect(await (await put(b, true)).json()).toEqual({ liked: true });
+    expect(await (await put(b, true)).json()).toEqual({ liked: true, likeCount: 1 });
     expect(await ctx.deps.db.select().from(diaryLikes)).toHaveLength(1);
   });
 
@@ -110,7 +110,7 @@ describe('PUT like and GET likes (US1)', () => {
     const date = '2026-12-05';
     const form = await diaryForm({ date, style, body: 'いちぎょう', weather: 'sunny', image: style === 'picture' ? await makeImage('jpeg') : null });
     expect((await a.postForm('/api/v1/me/diaries', form)).status).toBe(201);
-    expect(await (await put(b, true, base('alice', date))).json()).toEqual({ liked: true });
+    expect(await (await put(b, true, base('alice', date))).json()).toEqual({ liked: true, likeCount: 1 });
     expect((await likes(a, base('alice', date))).items).toHaveLength(1);
   });
 

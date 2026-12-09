@@ -5,7 +5,7 @@ export function NewReactionsPage() {
   return (
     <section aria-labelledby="new-reactions-heading">
       <h1 id="new-reactions-heading">新しい反応</h1>
-      <DiaryList path="/me/reactions/unread" empty="新しい「いいね」やコメントはありません" linkToView />
+      <DiaryList path="/me/reactions/unread" empty="新しい「いいね」やコメントはありません" />
     </section>
   );
 }

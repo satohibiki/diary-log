@@ -208,6 +208,8 @@ describe('DiaryView friends diaries (013)', () => {
     imageUrl: `/img/${handle}`,
     liked: false,
     canLike: true,
+    likeCount: 0,
+    commentCount: 0,
   });
   const notFound = { status: 404, body: { type: 'not-found', title: '見つかりません', status: 404 } };
   const own: Diary = { ...diary, date: DAY, body: 'じぶんの日記' };
@@ -234,9 +236,10 @@ describe('DiaryView friends diaries (013)', () => {
     expect(await within(section).findByText('きゃろるの日記')).toBeTruthy();
     expect(within(section).getByText('あんの日記')).toBeTruthy();
     expect(within(section).getAllByText('きゃろる')).not.toHaveLength(0);
-    expect(within(section).getByRole('button', { name: /^いいね\(きゃろるさんの/ })).toBeTruthy();
-    const open = within(section).getByRole('link', { name: /^この日記を開く\(きゃろるさんの/ });
+    expect(within(section).getByRole('button', { name: /^いいね \d+件\(きゃろるさんの/ })).toBeTruthy();
+    const open = within(section).getByRole('link', { name: /^コメントを見る 0件\(きゃろるさんの/ });
     expect(open.getAttribute('href')).toBe(`/users/carol/diaries/${DAY}`);
+    expect(within(section).queryByText('この日記を開く')).toBeNull();
   });
 
   it('says there are none when the list is empty (US1-4、FR-016)', async () => {

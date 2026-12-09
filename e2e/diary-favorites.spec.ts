@@ -101,7 +101,7 @@ test.describe('US2: favorites page', () => {
     const order = await page.locator('article.diary-page .ruled-text').allTextContents();
     expect(order).toEqual(['にっき2', 'にっき0']);
 
-    await tabTo(page, /^この日記を開く/, 'link');
+    await tabTo(page, /^コメントを見る/, 'link');
     await page.keyboard.press('Enter');
     await expect(page.getByText('にっき2')).toBeVisible();
     await expect(page.getByRole('button', { name: 'お気に入り', exact: true })).toHaveAttribute('aria-pressed', 'true');

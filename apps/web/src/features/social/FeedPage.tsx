@@ -8,7 +8,6 @@ export function FeedPage() {
       <DiaryList
         path="/feed"
         likes
-        linkToView
         empty="まだ読める絵日記がありません。フォローを申請し、承認されると、公開中の絵日記がここに表示されます。"
       />
       <p>

@@ -1,5 +1,5 @@
 // 011: 反応の欄(contracts/ui.md の ReactionsPanel・「いいね」の一覧)
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CommentPage, LikeList } from '@diary/shared';
@@ -38,7 +38,7 @@ describe('ReactionsPanel likes', () => {
     expect(screen.getByText('読み込んでいます')).toBeTruthy();
     const heading = await screen.findByRole('heading', { name: 'いいね' });
     expect(heading.tagName).toBe('H3');
-    const button = screen.getByRole('button', { name: 'いいね' });
+    const button = screen.getByRole('button', { name: 'いいね 2件' });
     expect(button.getAttribute('aria-pressed')).toBe('true');
     const items = within(screen.getByRole('list', { name: 'いいねした人' })).getAllByRole('listitem');
     expect(items.map((i) => i.textContent)).toEqual(['ぼび', 'ふぃおな(あなた)']);
@@ -53,7 +53,7 @@ describe('ReactionsPanel likes', () => {
     mockFetch({ [`GET ${BASE}/likes`]: { status: 200, body: likeList({ canLike: false, liked: false }) } });
     renderPanel(true);
     await screen.findByRole('heading', { name: 'いいね' });
-    expect(screen.queryByRole('button', { name: 'いいね' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^いいね \d+件/ })).toBeNull();
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
   });
 
@@ -69,7 +69,7 @@ describe('ReactionsPanel likes', () => {
     renderPanel();
     expect((await screen.findByRole('alert')).textContent).toContain('反応を読み込めませんでした');
     expect(screen.queryByText('まだ「いいね」はありません')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'いいね' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^いいね \d+件/ })).toBeNull();
   });
 
   it('reloads when the retry button is pressed', async () => {
@@ -91,13 +91,13 @@ describe('ReactionsPanel likes', () => {
       [`GET ${BASE}/likes`]: () => ({ status: 200, body: state }),
       [`PUT ${BASE}/like`]: () => {
         state = likeList({ items: [{ id: 'like-9', author: { nickname: 'わたし', avatarUrl: null, isMe: true } }], liked: true });
-        return { status: 200, body: { liked: true } };
+        return { status: 200, body: { liked: true, likeCount: 1 } };
       },
     });
     renderPanel();
-    await userEvent.click(await screen.findByRole('button', { name: 'いいね' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^いいね \d+件$/ }));
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'いいね' }).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('button', { name: /^いいね \d+件$/ }).getAttribute('aria-pressed')).toBe('true');
     });
     expect((await screen.findAllByRole('listitem')).map((i) => i.textContent)).toEqual(['わたし(あなた)']);
     expect(calls.map((c) => `${c.init?.method ?? 'GET'} ${c.url}`)).toEqual([`GET ${BASE}/likes`, `GET ${BASE}/comments`, `PUT ${BASE}/like`, `GET ${BASE}/likes`]);
@@ -110,9 +110,9 @@ describe('ReactionsPanel likes', () => {
       [`PUT ${BASE}/like`]: { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } },
     });
     renderPanel();
-    await userEvent.click(await screen.findByRole('button', { name: 'いいね' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^いいね \d+件$/ }));
     expect((await screen.findByRole('alert')).textContent).toBe('サーバーでエラーが発生しました');
-    expect(screen.getByRole('button', { name: 'いいね' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: /^いいね \d+件$/ }).getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByText('まだ「いいね」はありません')).toBeTruthy();
   });
 
@@ -122,21 +122,21 @@ describe('ReactionsPanel likes', () => {
       [`GET ${BASE}/likes`]: () => ({ status: 200, body: likeList({ items: [], liked }) }),
       [`PUT ${BASE}/like`]: () => {
         liked = true;
-        return { status: 200, body: { liked: true } };
+        return { status: 200, body: { liked: true, likeCount: 1 } };
       },
     });
     renderPanel();
-    await screen.findByRole('button', { name: 'いいね' });
+    await screen.findByRole('button', { name: /^いいね \d+件$/ });
     const user = userEvent.setup();
     await user.tab();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'いいね' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^いいね \d+件$/ }));
     await user.keyboard('{Enter}');
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'いいね' }).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('button', { name: /^いいね \d+件$/ }).getAttribute('aria-pressed')).toBe('true');
     });
   });
 
-  it('never shows a handle, an email address or a count (US5-4)', async () => {
+  it('never shows a handle or an email address (US5-4)', async () => {
     mockFetch({ [`GET ${BASE}/likes`]: { status: 200, body: likeList() } });
     renderPanel();
     await screen.findByRole('heading', { name: 'いいね' });
@@ -162,7 +162,7 @@ describe('ReactionsPanel for the owner and load failures', () => {
     expect(screen.getByRole('heading', { name: 'コメント' })).toBeTruthy();
     expect(screen.getByText('こんにちは')).toBeTruthy();
     expect(screen.getAllByRole('listitem').length).toBeGreaterThanOrEqual(3);
-    expect(screen.queryByRole('button', { name: 'いいね' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^いいね \d+件/ })).toBeNull();
     // 本人の注意書き
     expect(screen.getByText('コメントは、あなたのフォロワーにも表示されます。')).toBeTruthy();
   });
@@ -340,5 +340,139 @@ describe('ReactionsPanel marks the shown reactions as read for the owner', () =>
     expect((await screen.findByRole('alert')).textContent).toBe('新しい反応の印を更新できませんでした');
     expect(screen.getByText('いち')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'いいね' })).toBeTruthy();
+  });
+});
+
+// 020 US4: 閲覧画面の「いいね」ボタンは記号と件数だけ(FR-016)
+describe('ReactionsPanel like button shows only the symbol and the count (020 US4)', () => {
+  const others = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `like-${String(i)}`, author: { nickname: `ひと${String(i)}`, avatarUrl: null, isMe: false } }));
+  const button = () => screen.getByRole('button', { name: /^いいね/ });
+
+  it('shows the number of listed likes, without the diary in the name (US4-1、US4-5)', async () => {
+    mockFetch({ [`GET ${BASE}/likes`]: { status: 200, body: likeList({ items: others(1), liked: false }) } });
+    renderPanel();
+    await screen.findByRole('heading', { name: 'いいね' });
+    expect(button().getAttribute('aria-label')).toBe('いいね 1件');
+    expect(button().textContent).toBe('♡ 1');
+    expect(within(screen.getByRole('list', { name: 'いいねした人' })).getAllByRole('listitem')).toHaveLength(1);
+  });
+
+  it('shows the count of the response right after success, then follows the reloaded list (US4-2、FR-009)', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let liked = false;
+    mockFetch({
+      [`GET ${BASE}/likes`]: () => ({ status: 200, body: likeList({ items: others(liked ? 3 : 1), liked }) }),
+      [`PUT ${BASE}/like`]: () => {
+        liked = true;
+        return { status: 200, body: { liked: true, likeCount: 2 } };
+      },
+    });
+    const mocked = globalThis.fetch;
+    let reads = 0;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      // 操作の後の「いいね」の読み直しだけを止めて、応答の件数が表示されることを確かめる
+      if (init?.method !== 'PUT' && typeof input === 'string' && input.endsWith('/likes') && (reads += 1) > 1) await gate;
+      return mocked(input, init);
+    });
+    renderPanel();
+    await userEvent.click(await screen.findByRole('button', { name: 'いいね 1件' }));
+    await waitFor(() => {
+      expect(button().textContent).toBe('♥ 2');
+    });
+    expect(button().getAttribute('aria-label')).toBe('いいね 2件');
+    release();
+    await waitFor(() => {
+      expect(button().textContent).toBe('♥ 3');
+    });
+  });
+
+  it('keeps the symbol and the count when the toggle fails (US4-3)', async () => {
+    mockFetch({
+      [`GET ${BASE}/likes`]: { status: 200, body: likeList({ items: others(4), liked: false }) },
+      [`PUT ${BASE}/like`]: { status: 404, body: { type: 'not-found', title: '見つかりません', status: 404 } },
+    });
+    renderPanel();
+    await userEvent.click(await screen.findByRole('button', { name: 'いいね 4件' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('見つかりません');
+    expect(button().textContent).toBe('♡ 4');
+    expect(button().getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('adds neither a button nor a count to the owner’s screen (US4-6)', async () => {
+    mockFetch({ [`GET ${BASE}/likes`]: { status: 200, body: likeList({ items: others(4), canLike: false, liked: false }) } });
+    renderPanel(true);
+    const heading = await screen.findByRole('heading', { name: 'いいね' });
+    expect(screen.queryByRole('button', { name: /^いいね \d+件/ })).toBeNull();
+    expect(heading.closest('section')?.textContent).not.toMatch(/[♡♥]|4/);
+  });
+});
+
+// 続けて押したとき、前の操作の後の読み直しが遅れて届いても、後の状態を古い内容で上書きしない(020 SC-005、FR-009)
+describe('ReactionsPanel ignores a likes reload that was overtaken (020 US4)', () => {
+  const mine = { id: 'like-mine', author: { nickname: 'ぼび', avatarUrl: null, isMe: true } };
+  const button = () => screen.getByRole('button', { name: /^いいね/ });
+
+  /** 「いいね」済みの画面を開き、次の読み直しだけを、内容は要求の時点のまま、届くのを release まで遅らせる */
+  async function toggleTwiceWithHeldReload(held: (response: Response) => Response) {
+    let liked = true;
+    mockFetch({
+      [`GET ${BASE}/likes`]: () => ({ status: 200, body: likeList({ items: liked ? [mine] : [], liked }) }),
+      [`PUT ${BASE}/like`]: (init) => {
+        liked = (JSON.parse(init?.body as string) as { liked: boolean }).liked;
+        return { status: 200, body: { liked, likeCount: liked ? 1 : 0 } };
+      },
+    });
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const mocked = globalThis.fetch;
+    let reads = 0;
+    let delivered = false;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const isRead = init?.method !== 'PUT' && typeof input === 'string' && input.endsWith('/likes');
+      const nth = isRead ? (reads += 1) : 0;
+      const response = await mocked(input, init);
+      if (nth !== 2) return response;
+      await gate;
+      delivered = true;
+      return held(response);
+    });
+    renderPanel();
+    await userEvent.click(await screen.findByRole('button', { name: 'いいね 1件' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'いいね 0件' }));
+    await waitFor(() => {
+      expect(reads).toBe(3);
+      expect(button().textContent).toBe('♥ 1');
+    });
+    return async () => {
+      await act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(delivered).toBe(true);
+    };
+  }
+
+  const expectLatest = () => {
+    expect(button().textContent).toBe('♥ 1');
+    expect(button().getAttribute('aria-pressed')).toBe('true');
+    expect(within(screen.getByRole('list', { name: 'いいねした人' })).getAllByRole('listitem')).toHaveLength(1);
+  };
+
+  it('keeps the latest state, count and people when the older reload arrives last', async () => {
+    const deliver = await toggleTwiceWithHeldReload((response) => response);
+    await deliver();
+    expectLatest();
+  });
+
+  it('does not switch to the error view when the older reload fails last', async () => {
+    const deliver = await toggleTwiceWithHeldReload(() => new Response(null, { status: 500 }));
+    await deliver();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expectLatest();
   });
 });

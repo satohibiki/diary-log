@@ -189,13 +189,13 @@ export async function deleteComment(deps: Pick<AppDeps, 'db'>, commentId: string
 }
 
 /** 本人の日記のうち、未読の「いいね」・コメントを1件以上持つ日記の ID(本人専用。件数は求めない) */
-export async function diariesWithUnread(deps: Deps, diaryIds: readonly string[]): Promise<Set<string>> {
+export async function diariesWithUnread(deps: Deps, diaryIds: readonly string[], db: Executor = deps.db): Promise<Set<string>> {
   if (diaryIds.length === 0) return new Set();
   const result = new Set<string>();
-  for (const row of await deps.db.select().from(diaryLikes).where(inArray(diaryLikes.diaryId, [...diaryIds]))) {
+  for (const row of await db.select().from(diaryLikes).where(inArray(diaryLikes.diaryId, [...diaryIds]))) {
     if (!result.has(row.diaryId) && readLike(deps, row).unread) result.add(row.diaryId);
   }
-  for (const row of await deps.db.select().from(diaryComments).where(inArray(diaryComments.diaryId, [...diaryIds]))) {
+  for (const row of await db.select().from(diaryComments).where(inArray(diaryComments.diaryId, [...diaryIds]))) {
     if (!result.has(row.diaryId) && readComment(deps, row).unread) result.add(row.diaryId);
   }
   return result;

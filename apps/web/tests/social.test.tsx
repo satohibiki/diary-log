@@ -17,10 +17,17 @@ afterEach(() => {
 });
 
 const author = { handle: 'carol', nickname: 'きゃろる', hasAvatar: false };
-const diary = (date: string, body: string, favorite = false) => ({ date, style: 'picture', body, weather: 'sunny', imageUrl: `/img/${date}`, author, favorite });
+const diary = (date: string, body: string, favorite = false) => ({ date, style: 'picture', body, weather: 'sunny', imageUrl: `/img/${date}`, author, favorite, likeCount: 0, commentCount: 0 });
 
 // 012: 一覧の「いいね」(liked・canLike は閲覧者自身の状態だけ)
-const listed = (date: string, body: string, liked = false, canLike = true) => ({ ...diary(date, body), liked, canLike });
+// 020: 件数(閲覧者に見える「いいね」・コメントの数)
+const listed = (date: string, body: string, liked = false, canLike = true, likeCount = liked ? 1 : 0, commentCount = 0) => ({
+  ...diary(date, body),
+  liked,
+  canLike,
+  likeCount,
+  commentCount,
+});
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -47,8 +54,8 @@ describe('FeedPage', () => {
         status: 200,
         body: {
           items: [
-            { date: '2026-11-03', style: 'line', body: 'いちぎょう', weather: null, imageUrl: null, author },
-            { date: '2026-11-02', style: 'text', body: 'てきすと', weather: 'rainy', imageUrl: null, author },
+            { date: '2026-11-03', style: 'line', body: 'いちぎょう', weather: null, imageUrl: null, author, likeCount: 0, commentCount: 0 },
+            { date: '2026-11-02', style: 'text', body: 'てきすと', weather: 'rainy', imageUrl: null, author, likeCount: 0, commentCount: 0 },
             diary('2026-11-01', 'えにっき'),
           ],
           nextCursor: null,
@@ -80,15 +87,16 @@ describe('FeedPage', () => {
     expect(screen.queryByRole('button', { name: 'もっと見る' })).toBeNull();
   });
 
-  // 012 FR-003: みんなの日記の各項目に、閲覧画面を開くリンクがある(名前にニックネームと日付を含む)
-  it('shows an open-diary link to the view screen on each feed item (FR-003、US2-1、US2-3)', async () => {
+  // 012 FR-003・020 FR-005: みんなの日記の各項目に、閲覧画面を開くリンクがある(名前にニックネームと日付を含む)
+  it('shows a view-comments link to the view screen on each feed item (020 FR-005、FR-006、FR-014)', async () => {
     mockFetch({ '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ'), listed('2026-11-02', 'ふつかめ')], nextCursor: null } } });
     renderAt('/feed');
     expect(await screen.findByText('みっかめ')).toBeTruthy();
-    const links = screen.getAllByRole('link', { name: /^この日記を開く/ });
+    const links = screen.getAllByRole('link', { name: /^コメントを見る/ });
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['/users/carol/diaries/2026-11-03', '/users/carol/diaries/2026-11-02']);
-    expect(links[0]?.textContent).toBe('この日記を開く');
-    expect(links[0]?.getAttribute('aria-label')).toBe(`この日記を開く(きゃろるさんの${formatJapaneseDate('2026-11-03')}の日記)`);
+    expect(links[0]?.textContent.trim()).toBe('コメントを見る 0');
+    expect(links[0]?.getAttribute('aria-label')).toBe(`コメントを見る 0件(きゃろるさんの${formatJapaneseDate('2026-11-03')}の日記)`);
+    expect(screen.queryByText('この日記を開く')).toBeNull();
   });
 
   // 010 US4-3: フォロワーには相手のお気に入りの星マークだけが見え、切り替えボタンはない
@@ -118,6 +126,8 @@ describe('FeedPage', () => {
     mockFetch({ '/api/v1/feed': { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } } });
     renderAt('/feed');
     expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラー');
+    expect(document.querySelector('article.diary-page, .card-reactions')).toBeNull();
+    expect(document.body.textContent).not.toContain('0');
   });
 });
 
@@ -190,17 +200,18 @@ describe('UserPage', () => {
     expect(await screen.findByText('ついたち')).toBeTruthy();
   });
 
-  it('shows an open-diary link on the user page, also for one’s own diaries (FR-003、US2-1、US2-5)', async () => {
+  it('shows a view-comments link on the user page, also for one’s own diaries (020 FR-005、FR-008)', async () => {
     mockFetch({
       '/api/v1/users/carol': { status: 200, body: author },
       '/api/v1/users/carol/diaries': { status: 200, body: { items: [listed('2026-11-01', 'ついたち', false, false)], nextCursor: null } },
     });
     renderAt('/users/carol');
     expect(await screen.findByText('ついたち')).toBeTruthy();
-    const link = screen.getByRole('link', { name: /^この日記を開く/ });
+    const link = screen.getByRole('link', { name: /^コメントを見る/ });
     expect(link.getAttribute('href')).toBe('/users/carol/diaries/2026-11-01');
-    expect(link.textContent).toBe('この日記を開く');
-    expect(link.getAttribute('aria-label')).toBe(`この日記を開く(きゃろるさんの${formatJapaneseDate('2026-11-01')}の日記)`);
+    expect(link.textContent.trim()).toBe('コメントを見る 0');
+    expect(link.getAttribute('aria-label')).toBe(`コメントを見る 0件(きゃろるさんの${formatJapaneseDate('2026-11-01')}の日記)`);
+    expect(screen.queryByText('この日記を開く')).toBeNull();
   });
 
   it('moves to the view screen route when the link is chosen (US2-1)', async () => {
@@ -213,7 +224,7 @@ describe('UserPage', () => {
         </Routes>
       </MemoryRouter>,
     );
-    await userEvent.click(await screen.findByRole('link', { name: /^この日記を開く/ }));
+    await userEvent.click(await screen.findByRole('link', { name: /^コメントを見る/ }));
     expect(await screen.findByText('閲覧画面')).toBeTruthy();
   });
 
@@ -227,21 +238,57 @@ describe('UserPage', () => {
   });
 });
 
-const likeName = (date: string) => `いいね(きゃろるさんの${formatJapaneseDate(date)}の日記)`;
+/** 件数は問わない一覧の「いいね」ボタンの名前 */
+const likeName = (date: string) => new RegExp(`^いいね \\d+件\\(きゃろるさんの${formatJapaneseDate(date).replace(/[()]/g, '\\$&')}の日記\\)$`);
 const likePath = (date: string) => `/api/v1/users/carol/diaries/${date}/like`;
 const tooMany = { status: 429, body: { type: 'too-many-requests', title: '試行回数が上限に達しました。', status: 429 } };
 
 describe('likes on the lists (012)', () => {
+  it('shows the count of each item and replaces it with the response only after success (020 US1-1〜3、FR-009)', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockFetch({
+      '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ', false, true, 1)], nextCursor: 'abc' } },
+      '/api/v1/feed?cursor=abc': { status: 200, body: { items: [listed('2026-11-01', 'ついたち', false, true, 7)], nextCursor: null } },
+      // 他の人の操作を含むため、前の件数 + 1 とは違う値を返す
+      [`PUT ${likePath('2026-11-03')}`]: { status: 200, body: { liked: true, likeCount: 5 } },
+    });
+    const mocked = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') await gate;
+      return mocked(input, init);
+    });
+    renderAt('/feed');
+    await userEvent.click(await screen.findByRole('button', { name: 'もっと見る' }));
+    expect(await screen.findByText('ついたち')).toBeTruthy();
+    const first = () => screen.getByRole('button', { name: likeName('2026-11-03') });
+    const other = () => screen.getByRole('button', { name: likeName('2026-11-01') });
+    expect(first().textContent).toBe('♡ 1');
+    expect(other().textContent).toBe('♡ 7');
+    await userEvent.click(first());
+    expect(first().textContent).toBe('♡ 1');
+    expect(first().getAttribute('aria-pressed')).toBe('false');
+    release();
+    await waitFor(() => {
+      expect(first().textContent).toBe('♥ 5');
+    });
+    expect(first().getAttribute('aria-pressed')).toBe('true');
+    expect(other().textContent).toBe('♡ 7');
+    expect(other().getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('shows a named toggle on the feed for likable items and sends the opposite state (US1-1、US1-2)', async () => {
     const calls = mockFetch({
       '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ'), listed('2026-11-02', 'ふつかめ', true)], nextCursor: null } },
-      [`PUT ${likePath('2026-11-03')}`]: { status: 200, body: { liked: true } },
+      [`PUT ${likePath('2026-11-03')}`]: { status: 200, body: { liked: true, likeCount: 1 } },
     });
     renderAt('/feed');
     expect(await screen.findByText('みっかめ')).toBeTruthy();
     const first = screen.getByRole('button', { name: likeName('2026-11-03') });
     expect(first.getAttribute('aria-pressed')).toBe('false');
-    expect(first.textContent).toBe('♡ いいね');
+    expect(first.textContent).toBe('♡ 0');
     expect(screen.getByRole('button', { name: likeName('2026-11-02') }).getAttribute('aria-pressed')).toBe('true');
     await userEvent.click(first);
     await waitFor(() => {
@@ -266,6 +313,7 @@ describe('likes on the lists (012)', () => {
     await userEvent.click(await screen.findByRole('button', { name: likeName('2026-11-03') }));
     expect((await screen.findByRole('alert')).textContent).toBe(message);
     expect(screen.getByRole('button', { name: likeName('2026-11-03') }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: likeName('2026-11-03') }).textContent).toBe('♡ 0');
   });
 
   it('keeps the state and shows an alert when the connection is lost (FR-007)', async () => {
@@ -283,7 +331,7 @@ describe('likes on the lists (012)', () => {
     mockFetch({
       '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ')], nextCursor: 'abc' } },
       '/api/v1/feed?cursor=abc': { status: 200, body: { items: [listed('2026-11-01', 'ついたち')], nextCursor: null } },
-      [`PUT ${likePath('2026-11-03')}`]: { status: 200, body: { liked: true } },
+      [`PUT ${likePath('2026-11-03')}`]: { status: 200, body: { liked: true, likeCount: 1 } },
     });
     renderAt('/feed');
     await userEvent.click(await screen.findByRole('button', { name: likeName('2026-11-03') }));
@@ -303,7 +351,7 @@ describe('likes on the lists (012)', () => {
         status: 200,
         body: { items: [listed('2026-11-02', 'ふつかめ'), listed('2026-11-01', 'ついたち', false, false)], nextCursor: null },
       },
-      [`PUT ${likePath('2026-11-02')}`]: { status: 200, body: { liked: true } },
+      [`PUT ${likePath('2026-11-02')}`]: { status: 200, body: { liked: true, likeCount: 1 } },
     });
     renderAt('/users/carol');
     expect(await screen.findByText('ついたち')).toBeTruthy();
@@ -315,17 +363,40 @@ describe('likes on the lists (012)', () => {
     });
   });
 
-  it('shows no counts, writers, comments or read calls on the list (FR-004、FR-006)', async () => {
+  // 020 で 012 FR-004 の「件数を出さない」を置き換えた。書き手・コメントの内容を出さず、既読にしないことは変えない
+  it('shows counts only on the like button and the view-comments link, and no writers, comments or read calls (020 FR-001〜FR-007、FR-013)', async () => {
     const calls = mockFetch({
-      '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ', true)], nextCursor: null } },
+      '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ', true, true, 3, 12)], nextCursor: null } },
     });
-    renderAt('/feed');
+    const { container } = renderAt('/feed');
     expect(await screen.findByText('みっかめ')).toBeTruthy();
+    expect(screen.getByRole('button', { name: likeName('2026-11-03') }).textContent).toBe('♥ 3');
+    expect(screen.getByRole('link', { name: /^コメントを見る/ }).textContent.trim()).toBe('コメントを見る 12');
     expect(screen.queryByRole('heading', { name: 'コメント' })).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'いいねした人' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'コメント一覧' })).toBeNull();
     expect(document.body.textContent).not.toMatch(/\d+\s*(件|人)/);
+    container.querySelector('.card-reactions')?.remove();
+    expect(document.body.textContent).not.toMatch(/いいね|コメント|[♡♥]/);
     expect(calls.map((c) => c.url)).toEqual(['/api/v1/feed']);
     expect(calls.some((c) => c.url.includes('/reactions/read'))).toBe(false);
+  });
+
+  // 020 FR-012・監査 M2: 件数のない応答は、空欄や 0 で表示せず、一覧の読み込みの失敗にする(憲章 VIII)
+  it.each([
+    ['missing', {}],
+    ['a string', { likeCount: '1', commentCount: 0 }],
+    ['null', { likeCount: 0, commentCount: null }],
+  ])('fails the list when a count is %s', async (_name, counts) => {
+    // JSON にすると undefined のキーは落ちるため、件数のない項目になる
+    const item = { ...listed('2026-11-03', 'みっかめ'), likeCount: undefined, commentCount: undefined, ...counts };
+    mockFetch({ '/api/v1/feed': { status: 200, body: { items: [item], nextCursor: null } } });
+    renderAt('/feed');
+    expect((await screen.findByRole('alert')).textContent).toBe('一覧を読み込めませんでした');
+    expect(screen.queryByText('みっかめ')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^いいね/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^コメントを見る/ })).toBeNull();
   });
 
   // US3-2: 一覧を開いた後に権限がなくなった日記への「いいね」は、見つからないエラーになり、状態は変わらない
@@ -346,7 +417,7 @@ describe('DiaryList with a query in path (013)', () => {
   const renderList = (path: string) =>
     render(
       <MemoryRouter>
-        <DiaryList path={path} empty="なし" likes linkToView />
+        <DiaryList path={path} empty="なし" likes />
       </MemoryRouter>,
     );
 

@@ -12,16 +12,19 @@ import { useUnread } from './unread.tsx';
 const LOAD_FAILED = new UserFacingError('反応を読み込めませんでした');
 const MARK_FAILED = new UserFacingError('新しい反応の印を更新できませんでした');
 
+/** 「いいね」の一覧と、ボタンに表示する件数。件数は読み込みでは一覧の数、操作の成功の直後は応答の値(020 research.md §4) */
+type Likes = LikeList & { likeCount: number };
+
 /** サーバーが既読化の 1 回で受け付ける ID の数(apps/server の READ_IDS_MAX と同じ) */
 const READ_IDS_MAX = 1000;
 
 /**
  * 閲覧画面の「いいね」・コメントの欄。日記の読み込みに成功したときだけ描画する(読み込めない日記には出さない。FR-006)。
  * どちらかの読み込みに失敗したときは「まだありません」と示さず、エラーと再読み込みを出す(US5-3)。
- * 件数・日時・未読は表示しない(FR-014d、FR-017)。端末には何も保存しない
+ * 件数は「いいね」ボタンにだけ表示し(020 FR-016)、日時・未読は表示しない(FR-014d、FR-017)。端末には何も保存しない
  */
 export function ReactionsPanel({ handle, date, isOwner }: { handle: string; date: string; isOwner: boolean }) {
-  const [likes, setLikes] = useState<LikeList | null>(null);
+  const [likes, setLikes] = useState<Likes | null>(null);
   const [comments, setComments] = useState<CommentPage | null>(null);
   const [failed, setFailed] = useState(false);
   const [shownComments, setShownComments] = useState<string[] | null>(null);
@@ -29,7 +32,10 @@ export function ReactionsPanel({ handle, date, isOwner }: { handle: string; date
   /** すでに既読にするよう送った反応の ID(同じ画面で二重に送らない) */
   const reportedRef = useRef(new Set<string>());
 
-  const fetchLikes = useCallback(() => api<LikeList>(`/users/${handle}/diaries/${date}/likes`), [handle, date]);
+  const fetchLikes = useCallback(async (): Promise<Likes> => {
+    const list = await api<LikeList>(`/users/${handle}/diaries/${date}/likes`);
+    return { ...list, likeCount: list.items.length };
+  }, [handle, date]);
   const fetchComments = useCallback(() => api<CommentPage>(`/users/${handle}/diaries/${date}/comments`), [handle, date]);
 
   /** 読み込みの失敗は、古い内容を残さず、エラーと再読み込みの表示に切り替える */
@@ -60,13 +66,17 @@ export function ReactionsPanel({ handle, date, isOwner }: { handle: string; date
     void runLoadAll();
   }, [runLoadAll]);
 
-  const reloadLikes = useCallback(
-    () =>
-      guarded(async () => {
-        setLikes(await fetchLikes());
-      }),
-    [guarded, fetchLikes],
-  );
+  /** 操作の後の「いいね」の読み直しの通し番号。続けて操作したとき、追い越された読み直しの結果は(失敗も)反映しない */
+  const latestLikesReloadRef = useRef(0);
+  const reloadLikes = useCallback(async () => {
+    const request = ++latestLikesReloadRef.current;
+    const reading = fetchLikes();
+    await Promise.allSettled([reading]);
+    if (request !== latestLikesReloadRef.current) return;
+    await guarded(async () => {
+      setLikes(await reading);
+    });
+  }, [guarded, fetchLikes]);
   const reloadComments = useCallback(
     () =>
       guarded(async () => {
@@ -133,8 +143,10 @@ export function ReactionsPanel({ handle, date, isOwner }: { handle: string; date
             handle={handle}
             date={date}
             liked={likes.liked}
-            onChange={(liked) => {
-              setLikes({ ...likes, liked });
+            count={likes.likeCount}
+            onChange={(state) => {
+              // 操作の間に読み直しが届いていても、その内容を古い描画の値で戻さない
+              setLikes((current) => current && { ...current, ...state });
               void reloadLikes();
             }}
           />

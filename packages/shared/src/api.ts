@@ -42,8 +42,20 @@ export type FavoriteState = { favorite: boolean };
 
 export type DiaryPage = { items: Diary[]; nextCursor: string | null };
 
-/** 012: みんなの日記の一覧・ユーザーページの項目。閲覧者本人の状態だけを持つ(件数・書き手・コメント・未読を持たない) */
-export type ListedDiary = Diary & {
+/** 020: 日記カードに表示する件数。閲覧者が閲覧画面で見られる「いいね」・コメントの数(保存しない) */
+export type ReactionCounts = {
+  /** 閲覧者に見える「いいね」の数 */
+  likeCount: number;
+  /** 閲覧者に見えるコメントの数(日記の本人のコメントを含む) */
+  commentCount: number;
+};
+
+/** 020: 件数を持つ日記(お気に入り一覧・新しい反応の一覧の項目) */
+export type CountedDiary = Diary & ReactionCounts;
+export type CountedDiaryPage = { items: CountedDiary[]; nextCursor: string | null };
+
+/** 012・020: みんなの日記の一覧・ユーザーページの項目。閲覧者本人の状態と、閲覧者に見える件数を持つ(書き手・コメントの内容・未読を持たない) */
+export type ListedDiary = CountedDiary & {
   /** 閲覧者自身がこの日記に「いいね」済みか */
   liked: boolean;
   /** 閲覧者が日記の本人でないとき true(本人の日記には操作を出さない) */
@@ -63,7 +75,9 @@ export type ReactionAuthor = { nickname: string; avatarUrl: string | null; isMe:
 export type Like = { id: string; author: ReactionAuthor };
 /** canLike: 閲覧者が本人でないとき true。liked: 閲覧者自身の「いいね」の有無。件数・日時・未読を持たない */
 export type LikeList = { items: Like[]; liked: boolean; canLike: boolean };
-export type LikeState = { liked: boolean };
+
+/** 011・020: PUT …/like の成功の応答。likeCount は操作の後に閲覧者に見える「いいね」の数 */
+export type LikeState = { liked: boolean; likeCount: number };
 
 /**
  * 014: GET /me/reactions/unread-count の応答。本人専用で、本人の日記に他人が付けた未読の「いいね」・コメントの件数の合計。

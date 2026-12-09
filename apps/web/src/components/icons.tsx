@@ -78,3 +78,10 @@ export const BellIcon = () => (
     <path d="M10 21h4" />
   </Icon>
 );
+
+/** コメント(吹き出し。020 の日記カード) */
+export const CommentIcon = () => (
+  <Icon>
+    <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />
+  </Icon>
+);

@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 const author = { handle: 'alice', nickname: 'ありす', hasAvatar: false };
-const entry = (date: string, body: string) => ({ date, style: 'line', body, weather: null, imageUrl: null, author, favorite: true });
+const entry = (date: string, body: string) => ({ date, style: 'line', body, weather: null, imageUrl: null, author, favorite: true, likeCount: 1, commentCount: 2 });
 
 function renderPage() {
   return render(
@@ -43,10 +43,11 @@ describe('FavoritesPage', () => {
     expect(screen.queryByRole('button', { name: /いいね/ })).toBeNull();
     expect(screen.getAllByRole('img', { name: 'お気に入り' })).toHaveLength(2);
 
-    const links = screen.getAllByRole('link', { name: /^この日記を開く/ });
+    const links = screen.getAllByRole('link', { name: /^コメントを見る/ });
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['/users/alice/diaries/2026-11-03', '/users/alice/diaries/2026-11-01']);
-    expect(links[0]?.textContent).toBe('この日記を開く');
-    expect(links[0]?.getAttribute('aria-label')).toBe('この日記を開く(2026年11月3日(火))');
+    expect(links[0]?.textContent.trim()).toBe('コメントを見る 2');
+    expect(links[0]?.getAttribute('aria-label')).toBe('コメントを見る 2件(ありすさんの2026年11月3日(火)の日記)');
+    expect(screen.queryByText('この日記を開く')).toBeNull();
     await userEvent.click(links[0] as HTMLElement);
     expect(await screen.findByText('閲覧画面')).toBeTruthy();
   });
@@ -75,5 +76,7 @@ describe('FavoritesPage', () => {
     renderPage();
     expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラーが発生しました');
     expect(screen.queryByText(/お気に入りの日記はまだありません/)).toBeNull();
+    expect(document.querySelector('article.diary-page, .card-reactions')).toBeNull();
+    expect(document.body.textContent).not.toContain('0');
   });
 });

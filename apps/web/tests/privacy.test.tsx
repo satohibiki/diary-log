@@ -150,3 +150,23 @@ describe('PrivacyPage', () => {
   });
 });
 
+
+// 020 FR-015: 一覧に件数を表示し、閲覧画面は「コメントを見る」から開く
+describe('PrivacyPage about the counts on the lists (020)', () => {
+  it('explains the counts, whose reactions they count, and where comments are read', () => {
+    render(
+      <MemoryRouter>
+        <PrivacyPage />
+      </MemoryRouter>,
+    );
+    const text = document.body.textContent;
+    expect(text).toContain('一覧の日記には、「いいね」とコメントの件数を表示します。');
+    expect(text).toContain('件数は、その日記を読める人(日記を書いた人と、その人の承認済みのフォロワー)にだけ表示し、');
+    expect(text).toContain('あなたが閲覧画面で見られる「いいね」とコメントだけを数えます(お互いにブロックしている人どうしの分は数えません)。');
+    expect(text).toContain('件数は保存しません。');
+    expect(text).toContain('一覧には、「いいね」を付けた人やコメントの文章は表示されません。');
+    expect(text).toContain('コメントは、一覧の「コメントを見る」から開く閲覧画面で読み書きします。');
+    expect(text).not.toContain('この日記を開く');
+    expect(text).not.toContain('他の人の「いいね」やコメントは表示されません');
+  });
+});

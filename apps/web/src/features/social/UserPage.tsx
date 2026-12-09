@@ -32,7 +32,6 @@ export function UserPage() {
           <DiaryList
             path={`/users/${user.handle}/diaries`}
             likes
-            linkToView
             empty="まだ絵日記がありません。"
             notFound="フォローの申請が承認されると、この人が公開している絵日記を読めます。"
           />

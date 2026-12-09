@@ -18,7 +18,6 @@ import { pageOwnDiaries } from '../diaries/own-list.ts';
 import { findDiary } from '../diaries/repository.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { aad } from '../platform/crypto.ts';
-import type { Db } from '../platform/db/client.ts';
 import { isForeignKeyViolation } from '../platform/db/errors.ts';
 import type { UserRow } from '../profile/account.ts';
 import {
@@ -41,7 +40,8 @@ import { errors } from '../platform/errors.ts';
 import { parse, uuidSchema } from '../platform/validation.ts';
 import { diaryDateSchema } from '@diary/shared';
 import { findUserById } from '../profile/account.ts';
-import { blockedUserIds, resolveViewableDiary } from '../social/view-policy.ts';
+import { resolveViewableDiary } from '../social/view-policy.ts';
+import { countsFor, countVisibleReactions, hiddenWriters, visibleWriter } from './visibility.ts';
 
 /** 回数制限の値(research.md §10)。拒否された要求も数える */
 const LIKE_LIMIT = { name: 'like-toggle', limit: 30, windowSeconds: 60 } as const;
@@ -90,13 +90,6 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
   const viewable = (c: { get: (key: 'session') => { userId: string }; req: { param: (name: string) => string } }) =>
     resolveViewableDiary(deps, c.get('session').userId, c.req.param('handle'), c.req.param('date'));
 
-  /**
-   * 閲覧者から見えない書き手の集合(FR-008c、ADR-0013 決定6)。日記の本人には常にすべて見せるため空。
-   * 本人でない閲覧者には、どちらかの向きにブロックがある利用者の反応を除く。除いたことは応答のどこにも示さない
-   */
-  const hiddenWriters = (viewerId: string, owner: UserRow, db: Pick<Db, 'select'> = deps.db): Promise<ReadonlySet<string>> =>
-    owner.id === viewerId ? Promise.resolve(new Set<string>()) : blockedUserIds(db, viewerId);
-
   /** 判定の後に日記が削除されていた場合(外部キー違反)は、存在しない日記と同じ 404 にする(research.md §3) */
   const guardDeleted = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
@@ -130,16 +123,16 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
     const items = await deps.db.transaction(
       async (tx) => {
         const found = await listLikes(deps, row.id, tx);
-        const hidden = await hiddenWriters(userId, owner, tx);
+        const hidden = await hiddenWriters(tx, userId, owner.id);
         const visible = found.filter((f) => !hidden.has(f.stored.userId));
         const writers = await usersByIds(deps, visible.map((f) => f.stored.userId), tx);
-        return { found: visible, writers };
+        return { found: visible, hidden, writers };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
     const list: LikeList = {
       items: items.found.flatMap(({ row: like, stored }) => {
-        const writer = items.writers.get(stored.userId);
+        const writer = visibleWriter(stored.userId, items.hidden, items.writers);
         return writer ? [{ id: like.id, author: authorOf(owner, row.diaryDate, like.id, writer, userId) }] : [];
       }),
       liked: items.found.some((f) => f.stored.userId === userId),
@@ -159,7 +152,12 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
     if (owner.id === userId) throw errors.conflict('cannot-like-own-diary', '自分の日記に「いいね」を付けることはできません');
     if (body.data.liked) await guardDeleted(() => insertLike(deps, row.id, userId));
     else await deleteLike(deps, row.id, userId);
-    return c.json({ liked: body.data.liked } satisfies LikeState);
+    // 書き込みの後に、閲覧画面と同じ規則で数える。画面はこの値で表示を変え、自分で増減しない(020 FR-009)
+    const counts = await deps.db.transaction(
+      (tx) => countVisibleReactions(deps, [{ id: row.id, ownerId: owner.id }], userId, tx),
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+    return c.json({ liked: body.data.liked, likeCount: countsFor(counts, row.id).likeCount } satisfies LikeState);
   });
 
   const commentOf = (
@@ -189,14 +187,14 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
     const found = await deps.db.transaction(
       async (tx) => {
         // 見えない書き手(ブロックの関係・退会済み)の項目を除いてから limit 件にする。除いたことは件数にもカーソルにも現れない
-        const hidden = await hiddenWriters(userId, owner, tx);
+        const hidden = await hiddenWriters(tx, userId, owner.id);
         const visible: { row: CommentRow; stored: StoredComment; writer: UserRow }[] = [];
         let after = afterSeq;
         for (;;) {
           const rows = await listComments(deps, row.id, after, limit + 1, tx);
           const writers = await usersByIds(deps, rows.filter((r) => !hidden.has(r.stored.authorId)).map((r) => r.stored.authorId), tx);
           for (const r of rows) {
-            const writer = hidden.has(r.stored.authorId) ? undefined : writers.get(r.stored.authorId);
+            const writer = visibleWriter(r.stored.authorId, hidden, writers);
             if (writer) visible.push({ ...r, writer });
           }
           if (visible.length > limit || rows.length < limit + 1) return visible;
@@ -258,7 +256,7 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
     if (!reactionId.success) throw errors.notFound();
     const writerId = await findReactionWriter(deps, row.id, reactionId.data);
     // ブロックの関係にある書き手のアバターも、存在しない反応と同じ 404(FR-008c)
-    if (writerId !== undefined && (await hiddenWriters(userId, owner)).has(writerId)) throw errors.notFound();
+    if (writerId !== undefined && (await hiddenWriters(deps.db, userId, owner.id)).has(writerId)) throw errors.notFound();
     const writer = writerId === undefined ? undefined : (await usersByIds(deps, [writerId])).get(writerId);
     if (!writer?.avatarEnc) throw errors.notFound();
     const image = deps.cipher.decrypt(writer.avatarEnc, writer.keyVersion, aad('user.avatar', writer.id));
@@ -267,11 +265,11 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
 
   // ---- 本人専用(:handle を受け取らない。セッションの本人の日記だけを対象にする。FR-014、FR-014d) ----
 
-  /** 未読の「いいね」・コメントがある、本人の日記の一覧。件数を返さない。新しい反応の一覧の画面が使う */
+  /** 未読の「いいね」・コメントがある、本人の日記の一覧。各項目に反応の件数を持つ(未読の件数は返さない。020)。新しい反応の一覧の画面が使う */
   api.get('/me/reactions/unread', full, async (c) => {
     const query = parse(querySchema, c.req.query());
     const owner = await findUserById(deps, c.get('session').userId);
-    return c.json(await pageOwnDiaries(deps, owner, query, (rows) => diariesWithUnread(deps, rows.map((row) => row.id))));
+    return c.json(await pageOwnDiaries(deps, owner, query, (rows, tx) => diariesWithUnread(deps, rows.map((row) => row.id), tx)));
   });
 
   /** 未読の「いいね」・コメントの件数の合計(ツールバーの件数。014、ADR-0015)。対象を受け取らず、クエリは読まない */
