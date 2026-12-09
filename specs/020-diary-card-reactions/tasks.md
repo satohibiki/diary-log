@@ -31,6 +31,7 @@ description: "日記カードの「いいね」とコメントへの導線の表
 | 一覧の応答をモックしている web のテスト(`social.test.tsx`・`favorites-page.test.tsx`・`new-reactions-page.test.tsx`・`diary-view.test.tsx`・`app-shell.test.tsx`) | モックの項目に `likeCount`・`commentCount` を加える | 契約(contracts/api.md)で必須のキーになる | T008・T012(使う箇所で) |
 | `e2e/list-likes.spec.ts` | 「この日記を開く」→「コメントを見る」、閲覧画面のボタン `name: 'いいね', exact: true` → `いいね <n>件` | FR-005・FR-016 | T010・T014 |
 | `apps/server/tests/integration/log-safety.test.ts` の日記の日付 | `2026-12-XX` を過去の固定値 `2020-12-XX` に変える(検査する文字列と件数は同じ) | ログの `time` は実行した時刻のため、実行日(UTC)が検査対象の日付と同じだと、漏えいがなくても失敗する。`main` でも同じ。この PR で直すことは人間が決定した(PALH-15) | T032 |
+| `e2e/list-likes.spec.ts`「a list like marks new reactions for the owner…」 | 閲覧画面を離れる前に、既読化の応答(204)を待って確かめる(期待値は変えない) | 一覧の表示直後の `goto` は送信中の既読化を中断することがあり、CI の WebKit で未読の印が残った | T033 |
 | `e2e/diary-reactions.spec.ts` | 閲覧画面のボタンの名前、新しい反応の一覧の「この日記を開く」→「コメントを見る」 | FR-005・FR-016 | T014・T020 |
 | `e2e/calendar-friends.spec.ts`・`e2e/diary-favorites.spec.ts`・`e2e/toolbar.spec.ts` | 「この日記を開く」→「コメントを見る」 | FR-005・FR-008 | T014 |
 | `apps/web/tests/reactions-panel.test.tsx`・`like-button.test.tsx`、`e2e/diary-reactions.spec.ts` の「ボタンがないこと」の検査(`name: 'いいね'` の完全一致。監査 M1 (a)) | 正規表現 `/^いいね \d+件/` に変え、名前にかかわらず「いいね」ボタンが1つもないことを確かめる。`like-button.test.tsx` の `target` ありの検査は、`target` のない名前 `/^いいね \d+件$/` のボタンがないことを確かめる | FR-001・FR-016 でボタンの名前に件数が入り、完全一致のままではボタンがあっても通り、何も確かめない検査になる(憲章 V) | T008・T020 |
@@ -265,3 +266,4 @@ Task: "T008 LikeButton と一覧のボタンのテスト(apps/web/tests/like-but
 
 読み直しに通し番号を付け、最新の要求の結果だけを反映する(`unread.tsx` と同じ方法)。同じ再読み込みは `main` にもあり、♡/♥ と「いいねした人」の食い違いも同じ修正で直る。既存のテストは変えていない。
 - [x] T032 `apps/server/tests/integration/log-safety.test.ts` の日付の検査が、実行日に左右されないようにする(憲章 V、上の表)
+- [x] T033 `e2e/list-likes.spec.ts` が、既読化の完了を待ってから閲覧画面を離れるようにする(CI の失敗の修正、上の表)
