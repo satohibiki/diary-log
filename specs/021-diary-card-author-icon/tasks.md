@@ -114,7 +114,7 @@ description: "日記の見出しに書き手のプロフィール画像を表示
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T014 quickstart.md の自動テストと手動の確認シナリオ(1〜10)を実施し、結果を PR の説明に記録する。共有(006)の既存のテストとエクスポートのテストがそのまま通ることを確かめる(FR-011、脅威 T8)。`npm run verify` と `npm run test:e2e` を通す
+- [X] T014 quickstart.md の自動テストと手動の確認シナリオ(1〜10)を実施し、結果を PR の説明に記録する。共有(006)の既存のテストとエクスポートのテストがそのまま通ることを確かめる(FR-011、脅威 T8)。`npm run verify` と `npm run test:e2e` を通す
 
 ---
 
