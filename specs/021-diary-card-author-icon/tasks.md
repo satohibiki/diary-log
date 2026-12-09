@@ -70,7 +70,7 @@ description: "日記の見出しに書き手のプロフィール画像を表示
 
 **Independent Test**: アイコンを登録した B の公開日記を、承認済みのフォロワー A がみんなの日記の一覧と閲覧画面で表示し、日付と B の名前の間に B のアイコンが出る(spec US1)。
 
-- [ ] T006 [US1] `apps/web/tests/diary-view.test.tsx` と `apps/web/tests/social.test.tsx` にテストを追加する(失敗を確認してコミット。contracts/ui.md「DiaryCard」「番号の採り方」):
+- [X] T006 [US1] `apps/web/tests/diary-view.test.tsx` と `apps/web/tests/social.test.tsx` にテストを追加する(失敗を確認してコミット。contracts/ui.md「DiaryCard」「番号の採り方」):
   - `DiaryCard`: `header.diary-page__heading` の子が `h2`(日付)→ `p.diary-page__author` の順で、`p` の中が `AuthorIcon` → ニックネームの順(US1-1・2)。お気に入りでは `h2` → `★` → `p.diary-page__author`(US1-3)。`hasAvatar: false` で既定のアイコン(US1-6)。見出しの文字は日付・ニックネームだけで ID を含まない(FR-001)。`<script>` を含むニックネームが文字として表示される(脅威 T6)。見出しのアクセシブルな内容にアイコンが含まれない(FR-008)
   - `DiaryList`(`/feed`): B と C の日記が並ぶとき、それぞれの `img` の `src` が `/api/v1/users/bob/avatar?v=<n>`・`/api/v1/users/carol/avatar?v=<n>` で取り違えがない(US1-5、SC-002)。同じページの同じ書き手の `src` が一致する(脅威 T10)。「もっと見る」で読んだページは新しい番号になり、先のページの `src` は変わらない。「いいね」を付け外ししても `src` が変わらない
   - `DiaryList` を使う5画面(みんなの日記・ユーザーページ・カレンダーの「みんなの日記」・お気に入り・新しい反応)で見出しにアイコンが出る(FR-002、SC-001)
