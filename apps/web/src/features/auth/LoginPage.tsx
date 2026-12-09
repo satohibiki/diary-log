@@ -13,9 +13,13 @@ import { PasskeyUnsupported } from './Unsupported.tsx';
 const wrongCredentials = (error: unknown) =>
   error instanceof ApiError && error.status === 401 ? new UserFacingError('ID・メールアドレス、またはパスワードが正しくありません') : error;
 
+/** 識別子とパスキーのどちらが違うかを示さない(019 FR-011) */
+const wrongPasskey = (error: unknown) =>
+  error instanceof ApiError && error.status === 401 ? new UserFacingError('ID・メールアドレス、またはパスキーが正しくありません') : error;
+
 /**
  * ログイン(004 FR-002、FR-012、FR-015、015 FR-001、FR-008、FR-012)。ID またはメールアドレスとパスワードが標準で、
- * パスキー(ID が必要)は別のボタン。初めて使う端末では、メールのワンタイムパスワードを求める
+ * パスキー(ID またはメールアドレス)は別のボタン。初めて使う端末では、メールのワンタイムパスワードを求める
  */
 export function LoginPage() {
   const navigate = useNavigate();
@@ -48,9 +52,15 @@ export function LoginPage() {
     await api('/auth/login/device/resend', { method: 'POST' });
   });
   const withPasskey = useAction(async () => {
+    // 019 FR-010: 空の入力では、端末での認証を始める前に入力を求める
+    if (identifier === '') throw new UserFacingError('ID またはメールアドレスを入力してください');
     const { challengeId, options } = await api<WebAuthnOptions<RequestJSON>>('/auth/login/options', { method: 'POST' });
     const credential = await getPasskey(options);
-    await api('/auth/login/verify', { method: 'POST', json: { handle: identifier, challengeId, credential } });
+    try {
+      await api('/auth/login/verify', { method: 'POST', json: { identifier, challengeId, credential } });
+    } catch (error) {
+      throw wrongPasskey(error);
+    }
     await navigate('/', { replace: true });
   });
 
@@ -134,7 +144,11 @@ export function LoginPage() {
           type="button"
           disabled={!supported || withPasskey.pending}
           aria-describedby={supported ? undefined : 'passkey-unsupported'}
-          onClick={() => void withPasskey.run()}
+          onClick={() => {
+            // 前のパスワードでの失敗の表示を残さない(残すと、パスキーの失敗の表示が隠れる)
+            withPassword.setError(null);
+            void withPasskey.run();
+          }}
         >
           パスキーでログイン
         </button>

@@ -6,7 +6,8 @@ import { buildTestContext, lastOtp } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { createDiary, diaryForm } from '../helpers/diaries.ts';
 import { makeImage } from '../helpers/images.ts';
-import { loginWithPassword, registerUser, stepUpWithPassword } from '../helpers/flows.ts';
+import { createPasskeyUser, loginWithPassword, registerUser, stepUpWithPassword } from '../helpers/flows.ts';
+import type { SoftwareAuthenticator } from '../helpers/software-authenticator.ts';
 import { createUser, follow, loginAs } from '../helpers/users.ts';
 
 const ctx = buildTestContext({ now: () => new Date('2027-01-01T00:00:00Z') });
@@ -185,6 +186,30 @@ describe('log safety', () => {
     for (const secret of [email, email.toLowerCase(), 'unknown-secret@example.com', 'twin-secret@example.com', 'maillog', password, 'log-wrong-passphrase-2026', ...lookups]) {
       expect(logs).not.toContain(secret);
     }
+  });
+
+  // 019 FR-013、SC-006: メールアドレスでのパスキーのログイン(成功と失敗)で、識別子とパスキーの情報をログに出さない
+  it('never writes the identifier or the credential id to logs when logging in with a passkey and an email', async () => {
+    const alice = await createPasskeyUser(ctx, 'passlog', { email: 'Pass-Secret@Example.com' });
+    const bobby = await createPasskeyUser(ctx, 'otherlog');
+    ctx.logs.length = 0;
+    const credentialIds: string[] = [];
+    const status = async (identifier: string, authenticator: SoftwareAuthenticator) => {
+      const client = ctx.client();
+      const opts = await client.post('/api/v1/auth/login/options');
+      const { challengeId, options } = (await opts.json()) as { challengeId: string; options: { challenge: string } };
+      const credential = authenticator.get(options);
+      credentialIds.push(credential.id);
+      return (await client.post('/api/v1/auth/login/verify', { identifier, challengeId, credential })).status;
+    };
+    expect(await status('Pass-Secret@Example.com', alice.authenticator)).toBe(204);
+    expect(await status('Pass-Secret@Example.com', bobby.authenticator)).toBe(401);
+    expect(await status('unknown-pass@example.com', alice.authenticator)).toBe(401);
+
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(5);
+    const secrets = ['Pass-Secret@Example.com', 'pass-secret@example.com', 'unknown-pass@example.com', 'passlog', 'otherlog'];
+    for (const secret of [...secrets, ...credentialIds]) expect(logs).not.toContain(secret);
   });
 
   // 011 FR-021: コメントの投稿(成功・検証エラー・回数制限)で、本文・ハンドル・日付をログに出さない

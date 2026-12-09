@@ -13,8 +13,8 @@ import { isUniqueViolation } from '../platform/db/errors.ts';
 import { AppError, errors } from '../platform/errors.ts';
 import { credentialSchema, parseJson, uuidSchema } from '../platform/validation.ts';
 import { decryptEmail, findUserByHandle, findUserById } from '../profile/account.ts';
-import { emailLookupOf, findUserByEmailLookup } from '../profile/email-lookup.ts';
-import { parseLoginIdentifier } from './login-identifier.ts';
+import { emailLookupOf } from '../profile/email-lookup.ts';
+import { resolveLoginUser } from './login-identifier.ts';
 import { requireAuth, type AuthEnv } from './middleware.ts';
 import type { OtpPurpose } from '../platform/mail.ts';
 import { issueOtp, verifyOtp } from './otp.ts';
@@ -27,7 +27,9 @@ import {
   findPasskeyByCredential,
   insertPasskey,
   passkeysOf,
+  recordPasskeyUse,
   registrationOptions,
+  verifyAssertion,
   verifyAuthentication,
   verifyRegistration,
 } from './webauthn.ts';
@@ -67,14 +69,6 @@ export function authRoutes(api: ApiApp, deps: AppDeps): void {
       deps.logger.errorFrom('mail-failed', error);
       throw mailFailed();
     }
-  };
-
-  /** パスワードでのログインの照合の相手。いない場合と一意に決まらない場合は undefined(015 FR-002、FR-011) */
-  const findLoginUser = async (raw: string) => {
-    const identifier = parseLoginIdentifier(raw);
-    if (identifier.kind === 'handle') return findUserByHandle(deps, identifier.value);
-    if (identifier.kind === 'email') return findUserByEmailLookup(deps, identifier.value);
-    return undefined;
   };
 
   const pendingFor = async (registrationId: string) => {
@@ -176,17 +170,28 @@ export function authRoutes(api: ApiApp, deps: AppDeps): void {
     return c.json(await authenticationOptions(deps, 'login', null));
   });
 
+  // 004、019 FR-001: ID またはメールアドレスと、パスキー
   api.post('/auth/login/verify', async (c) => {
     const ip = deps.clientIp(c);
     await limit.consume('login-verify-ip', ip, 10, 60);
-    const body = await parseJson(c, z.object({ handle: handleSchema, challengeId: uuidSchema, credential: credentialSchema }));
-    // ID 単独では制限しない。第三者が本人を締め出せないようにするため(research.md §8)
-    await limit.consume('login-ip-handle', `${ip}|${body.handle}`, 5, 60);
+    // 019 research.md §5(ADR-0018): キーに識別子も照合結果のアカウントも含めない。識別子を含めると ID とメールアドレスの
+    // 使い分けで回数が増え、アカウントを含めると 429 の早さからアドレスの登録の有無が分かる。
+    // IP 単位のため、第三者が別の IP の本人を締め出すことはできない
+    await limit.consume('login-passkey-ip', ip, 5, 60);
+    const body = await parseJson(
+      c,
+      z.object({ identifier: z.string().max(1024), challengeId: uuidSchema, credential: credentialSchema }),
+    );
     const challenge = await consumeChallenge(deps, body.challengeId, 'login', null);
-    const user = await findUserByHandle(deps, body.handle);
+    const user = await resolveLoginUser(deps, body.identifier);
     const passkey = await findPasskeyByCredential(deps, body.credential.id);
-    if (!user || passkey?.userId !== user.id) throw errors.authenticationFailed();
-    await verifyAuthentication(deps, body.credential, challenge, passkey);
+    if (!passkey) throw errors.authenticationFailed();
+    // 019 research.md §3: 署名は識別子の照合の結果に関係なく検証する。省くと、自分のパスキーと他人のアドレスを
+    // 組み合わせた試行の応答時間から、アドレスの登録の有無が分かる
+    const newCounter = await verifyAssertion(deps, body.credential, challenge, passkey);
+    if (!user || passkey.userId !== user.id) throw errors.authenticationFailed();
+    // 利用の記録は成功時だけ(research.md §4)
+    await recordPasskeyUse(deps, passkey, newCounter);
     await signIn(c, user.id, 'full');
     return c.body(null, 204);
   });
@@ -202,7 +207,7 @@ export function authRoutes(api: ApiApp, deps: AppDeps): void {
     await limit.consume('login-password-ip', ip, 5, 60);
     // 形式の誤り、相手がいない、アドレスが重複している、パスワードを持たない場合も、同じ計算をして同じ 401 を返す
     // (ID とメールアドレスの列挙の防止)
-    const user = await findLoginUser(raw.identifier);
+    const user = await resolveLoginUser(deps, raw.identifier);
     const matched = await matchesPassword(raw.password, user?.passwordHash ?? null);
     if (!user || !matched) throw errors.authenticationFailed();
 
