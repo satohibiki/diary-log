@@ -66,13 +66,17 @@ export function ReactionsPanel({ handle, date, isOwner }: { handle: string; date
     void runLoadAll();
   }, [runLoadAll]);
 
-  const reloadLikes = useCallback(
-    () =>
-      guarded(async () => {
-        setLikes(await fetchLikes());
-      }),
-    [guarded, fetchLikes],
-  );
+  /** 操作の後の「いいね」の読み直しの通し番号。続けて操作したとき、追い越された読み直しの結果は(失敗も)反映しない */
+  const latestLikesReloadRef = useRef(0);
+  const reloadLikes = useCallback(async () => {
+    const request = ++latestLikesReloadRef.current;
+    const reading = fetchLikes();
+    await Promise.allSettled([reading]);
+    if (request !== latestLikesReloadRef.current) return;
+    await guarded(async () => {
+      setLikes(await reading);
+    });
+  }, [guarded, fetchLikes]);
   const reloadComments = useCallback(
     () =>
       guarded(async () => {
@@ -141,7 +145,8 @@ export function ReactionsPanel({ handle, date, isOwner }: { handle: string; date
             liked={likes.liked}
             count={likes.likeCount}
             onChange={(state) => {
-              setLikes({ ...likes, ...state });
+              // 操作の間に読み直しが届いていても、その内容を古い描画の値で戻さない
+              setLikes((current) => current && { ...current, ...state });
               void reloadLikes();
             }}
           />

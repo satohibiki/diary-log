@@ -256,3 +256,10 @@ Task: "T008 LikeButton と一覧のボタンのテスト(apps/web/tests/like-but
 ## Phase 8: Convergence
 
 - [x] T029 `apps/server/src/reactions/routes.ts` の `GET /me/reactions/unread` の説明の「件数を返さない」を、各項目に反応の件数を返す現在の動作に合わせる per FR-007 / contracts/api.md (partial)
+
+## Phase 9: QA の差し戻し(続けて押したときの読み直し)
+
+- [x] T030 閲覧画面で「いいね」を続けて押し、前の操作の後の `GET …/likes` が遅れて届く(または失敗する)場合の失敗するテストを、`apps/web/tests/reactions-panel.test.tsx` と `e2e/diary-card-reactions.spec.ts` に追加する per SC-005 / FR-009
+- [x] T031 `apps/web/src/features/reactions/ReactionsPanel.tsx` で、追い越された読み直しの結果(失敗も)を反映しないようにする per SC-005 / FR-009
+
+読み直しに通し番号を付け、最新の要求の結果だけを反映する(`unread.tsx` と同じ方法)。同じ再読み込みは `main` にもあり、♡/♥ と「いいねした人」の食い違いも同じ修正で直る。既存のテストは変えていない。
