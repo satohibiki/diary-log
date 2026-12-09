@@ -80,9 +80,12 @@ test.describe('US1: like from the list', () => {
       await expect(openLink(w.ownerPage, w.owner)).toBeVisible();
       await w.ownerPage.goto('/calendar');
       await expect(mark).toBeVisible();
-      // 閲覧画面を開くと消える
+      // 閲覧画面を開くと消える。既読化は画面の表示の後に送るため、完了を待ってから離れる
+      // (goto で離れると送信中の要求は中断され、印が残る)
+      const read = w.ownerPage.waitForResponse((res) => res.url().endsWith(`/me/diaries/${DATE}/reactions/read`));
       await w.ownerPage.goto(viewPath(w.owner));
       await expect(w.ownerPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
+      expect((await read).status()).toBe(204);
       await w.ownerPage.goto('/calendar');
       await expect(w.ownerPage.getByRole('link', { name: '新しい反応', exact: true })).toBeVisible();
       await expect(mark).toHaveCount(0);
