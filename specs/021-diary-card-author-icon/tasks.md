@@ -43,7 +43,7 @@ description: "日記の見出しに書き手のプロフィール画像を表示
 
 **Purpose**: サーバーの前提を確かめ、アイコンの URL と出し分けの部品を作る。
 
-- [ ] T001 [P] `apps/server/tests/integration/diary-author-avatar.test.ts` を新規作成し、既存の動作を確かめるテストを書く(サーバーのコードは変えない。research.md §1):
+- [X] T001 [P] `apps/server/tests/integration/diary-author-avatar.test.ts` を新規作成し、既存の動作を確かめるテストを書く(サーバーのコードは変えない。research.md §1):
   - (a) B がアイコンを登録した後、A(承認済みフォロワー)の `GET /feed`・`GET /users/bob/diaries`・`GET /users/bob/diaries/:date` の `author.hasAvatar` が `true`。B が `DELETE /me/avatar` した直後は `false`(FR-010 の前提)
   - (b) A が自分の日記について `GET /me/favorites`・`GET /me/reactions/unread`・`GET /users/alice/diaries/:date` の `author.hasAvatar` が登録・削除の状態と一致する
   - (c) B の日記を閲覧できる A は `GET /users/bob/avatar` で 200・`image/webp`・`Cache-Control: no-store`(FR-004・FR-005 の前提)
