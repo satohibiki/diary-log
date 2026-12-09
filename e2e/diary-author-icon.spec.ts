@@ -145,3 +145,78 @@ test.describe('US1: icons of other authors', () => {
     expect(avatarRequests).not.toContain(`/api/v1/users/${w.d.handle}/avatar`);
   });
 });
+
+/** 文書を読み込み直さずに(SPA の画面遷移で)プロフィールを開く */
+async function openProfile(page: Page) {
+  await page.getByRole('navigation', { name: 'メイン' }).getByRole('link', { name: 'プロフィール' }).click();
+  await expect(page.getByLabel('プロフィール画像', { exact: true })).toBeVisible();
+}
+
+/** 表示している画像の中央の色 */
+const shownColor = (img: Locator) =>
+  img.evaluate(async (el: HTMLImageElement) => {
+    await el.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    const draw = canvas.getContext('2d');
+    if (!draw) throw new Error('canvas が使えません');
+    draw.drawImage(el, el.naturalWidth / 2, el.naturalHeight / 2, 1, 1, 0, 0, 1, 1);
+    const [r = 0, g = 0, b = 0] = draw.getImageData(0, 0, 1, 1).data;
+    return { r, g, b };
+  });
+
+/** WebP への変換と色の管理による差を許して比べる */
+async function expectColor(img: Locator, color: Color) {
+  const shown = await shownColor(img);
+  for (const key of ['r', 'g', 'b'] as const) expect(Math.abs(shown[key] - color[key]), key).toBeLessThan(40);
+}
+
+test.describe('US2: one’s own icon follows the profile', () => {
+  // 一覧(自分のユーザーページ)と閲覧画面の両方で確かめる
+  for (const screen of ['view screen', 'user page'] as const) {
+    test(`shows the changed and the deleted avatar on the ${screen} without reloading the document (US2-1〜3)`, async ({ context, page }) => {
+      const me = await seedUser(uniqueHandle('aim'), 'private');
+      await seedStyledDiary(me, DATE, { style: 'text', body: 'じぶんの にっき', weather: 'sunny' });
+      await uploadAvatar(context, me, RED);
+      const path = screen === 'view screen' ? viewPath(me) : `/users/${me.handle}`;
+      const img = heading(page, me).locator('img.avatar');
+
+      await page.goto(path);
+      await page.evaluate(() => {
+        document.body.dataset['sameDocument'] = 'yes';
+      });
+      await expectAvatarOf(heading(page, me), me);
+      await expectColor(img, RED);
+      const before = await img.getAttribute('src');
+
+      await openProfile(page);
+      await page.getByLabel('プロフィール画像', { exact: true }).setInputFiles({
+        name: 'blue.png',
+        mimeType: 'image/png',
+        buffer: await sharp({ create: { width: 200, height: 200, channels: 3, background: BLUE } }).png().toBuffer(),
+      });
+      await expect(page.getByRole('button', { name: '画像を削除' })).toBeVisible();
+      await expect.poll(() => shownColor(page.getByRole('img', { name: 'プロフィール画像' })).then((c) => c.b)).toBeGreaterThan(150);
+
+      const requested = page.waitForResponse((r) => {
+        const url = new URL(r.url());
+        return url.pathname === `/api/v1/users/${me.handle}/avatar` && url.search !== '' && url.pathname + url.search !== before;
+      });
+      await page.goBack();
+      await expectAvatarOf(heading(page, me), me);
+      const response = await requested;
+      expect(response.status()).toBe(200);
+      expect(await img.getAttribute('src')).not.toBe(before);
+      await expectColor(img, BLUE);
+
+      await openProfile(page);
+      await page.getByRole('button', { name: '画像を削除' }).click();
+      await expect(page.getByRole('button', { name: '画像を削除' })).toHaveCount(0);
+      await page.goBack();
+      await expect(heading(page, me).locator('svg.avatar--default')).toBeVisible();
+      await expect(heading(page, me).locator('img')).toHaveCount(0);
+      expect(await page.evaluate(() => document.body.dataset['sameDocument'])).toBe('yes');
+    });
+  }
+});
