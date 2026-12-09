@@ -85,3 +85,11 @@ export const CommentIcon = () => (
     <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />
   </Icon>
 );
+
+/** 021: アイコンを登録していない書き手の既定のアイコン(人の形)。画像を取得せず、バンドルの中で描く(FR-006) */
+export const DefaultAvatarIcon = () => (
+  <svg className="avatar small avatar--default" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">
+    <circle cx="12" cy="9" r="4" />
+    <path d="M4 22c0-4.4 3.6-7 8-7s8 2.6 8 7Z" />
+  </svg>
+);

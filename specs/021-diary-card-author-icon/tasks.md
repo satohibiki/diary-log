@@ -58,7 +58,7 @@ description: "日記の見出しに書き手のプロフィール画像を表示
   - `img` に `error` を起こすと `img` が消えて既定のアイコンになり、代替テキストもエラーの表示もない。`console.error`・`console.warn` が呼ばれない(FR-009、脅威 T7)
   - `error` の後に `version` が変わると、新しい URL の `img` を再び描く
   - リンク・ボタン・`tabindex` を持たない
-- [ ] T005 `apps/web/src/components/icons.tsx` に `DefaultAvatarIcon` を追加し(research.md §2)、`apps/web/src/features/diary/AuthorIcon.tsx` を新規作成して T004 を通す
+- [X] T005 `apps/web/src/components/icons.tsx` に `DefaultAvatarIcon` を追加し(research.md §2)、`apps/web/src/features/diary/AuthorIcon.tsx` を新規作成して T004 を通す
 
 **Checkpoint**: アイコンの URL と出し分けの部品ができた。画面はまだ変わっていない。
 
