@@ -105,8 +105,8 @@ description: "日記の見出しに書き手のプロフィール画像を表示
 
 **Independent Test**: 閲覧を許可されていない状態、通信の記録、アイコンの読み込みの失敗を作り、それぞれの結果を確かめる(spec US3)。
 
-- [ ] T012 [US3] `e2e/diary-author-icon.spec.ts` に US3-1〜3 を追加する: B が非公開・A が未承認・どちらかの向きのブロックのとき、A のどの一覧・閲覧画面にも B の日記の見出しとアイコンが出ない(US3-1、SC-005)。6画面の表示中の要求がすべて同じ配信元(`data:`・`blob:` を除く。US3-2、SC-004)。`page.route` で `**/api/v1/users/*/avatar*` を失敗(`abort`)させると、既定のアイコンが出て `img` がなく、日付・名前・本文・絵が表示され、エラーの表示がない(US3-3、SC-006)
-- [ ] T013 [US3] `e2e/diary-author-icon.spec.ts` に US3-4・5 を追加する: 見出しのアクセシビリティツリーに日付と名前があり、アイコンの名前がない(US3-4)。axe の検査で違反なし。幅 360px と 320px で、20文字程度の長いニックネームの書き手の日記を一覧と閲覧画面に出し、`document.documentElement.scrollWidth <= clientWidth`、アイコンと名前が同じ行にある(US3-5、SC-007)。結果が崩れた場合は T008 の CSS を直す(見た目の調整)
+- [X] T012 [US3] `e2e/diary-author-icon.spec.ts` に US3-1〜3 を追加する: B が非公開・A が未承認・どちらかの向きのブロックのとき、A のどの一覧・閲覧画面にも B の日記の見出しとアイコンが出ない(US3-1、SC-005)。6画面の表示中の要求がすべて同じ配信元(`data:`・`blob:` を除く。US3-2、SC-004)。`page.route` で `**/api/v1/users/*/avatar*` を失敗(`abort`)させると、既定のアイコンが出て `img` がなく、日付・名前・本文・絵が表示され、エラーの表示がない(US3-3、SC-006)
+- [X] T013 [US3] `e2e/diary-author-icon.spec.ts` に US3-4・5 を追加する: 見出しのアクセシビリティツリーに日付と名前があり、アイコンの名前がない(US3-4)。axe の検査で違反なし。幅 360px と 320px で、20文字程度の長いニックネームの書き手の日記を一覧と閲覧画面に出し、`document.documentElement.scrollWidth <= clientWidth`、アイコンと名前が同じ行にある(US3-5、SC-007)。結果が崩れた場合は T008 の CSS を直す(見た目の調整)
 
 **Checkpoint**: spec のすべての受け入れ条件を自動テストで確かめた。
 

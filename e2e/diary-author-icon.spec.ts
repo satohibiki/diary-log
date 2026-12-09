@@ -1,8 +1,9 @@
 // 021: 日記の見出しの書き手のアイコン(6つの画面、変更・削除の反映、閲覧の規則、読み込みの失敗、読み上げ、狭い画面)
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { uniqueHandle } from './helpers/auth.ts';
-import { seedDiary, seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
+import { seedBlock, seedDiary, seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 
 const DATE = '2026-11-25';
 const ORIGIN = 'https://localhost:5173';
@@ -217,6 +218,143 @@ test.describe('US2: one’s own icon follows the profile', () => {
       await expect(heading(page, me).locator('svg.avatar--default')).toBeVisible();
       await expect(heading(page, me).locator('img')).toHaveCount(0);
       expect(await page.evaluate(() => document.body.dataset['sameDocument'])).toBe('yes');
+    });
+  }
+});
+
+const AVATAR_REQUESTS = '**/api/v1/users/*/avatar*';
+
+/** 6つの画面を順に開き、日記の見出しが出てから check を呼ぶ。新しい反応は、A が自分の日記を開く前に確かめる */
+async function visitScreens(page: Page, w: World, check: () => Promise<void>) {
+  expect((await page.request.put(`/api/v1/me/diaries/${DATE}/favorite`, { data: { favorite: true }, headers })).status()).toBe(200);
+  for (const path of ['/reactions', '/favorites', '/feed', `/users/${w.b.handle}`, viewPath(w.b), viewPath(w.a)]) {
+    await page.goto(path);
+    await expect(page.locator('.diary-page__heading').first()).toBeVisible();
+    // 閲覧画面は、自分の日記の下の「みんなの日記」の読み込みまで待つ
+    if (path === viewPath(w.a)) await expect(heading(page, w.b)).toBeVisible();
+    await check();
+  }
+}
+
+test.describe('US3: viewing rules, failures and accessibility', () => {
+  test('shows neither the heading nor the icon of diaries the viewer may not read (US3-1)', async ({ context, page }) => {
+    const a = await seedUser(uniqueHandle('aia'), 'public');
+    const visible = await seedUser(uniqueHandle('aiv'), 'public');
+    const hidden = {
+      private: await seedUser(uniqueHandle('aip'), 'private'),
+      pending: await seedUser(uniqueHandle('aiq'), 'public'),
+      blocksViewer: await seedUser(uniqueHandle('air'), 'public'),
+      blockedByViewer: await seedUser(uniqueHandle('ais'), 'public'),
+    };
+    await seedFollow(a, visible);
+    await seedFollow(a, hidden.private);
+    await seedFollow(a, hidden.pending, 'pending');
+    await seedFollow(a, hidden.blocksViewer);
+    await seedFollow(a, hidden.blockedByViewer);
+    await seedBlock(hidden.blocksViewer, a);
+    await seedBlock(a, hidden.blockedByViewer);
+    for (const user of [a, visible, ...Object.values(hidden)]) {
+      await seedStyledDiary(user, DATE, { style: 'text', body: `${user.handle} の にっき`, weather: 'sunny' });
+    }
+    for (const user of [visible, ...Object.values(hidden)]) await uploadAvatar(context, user, GREEN);
+    await signInAs(context, a);
+
+    const expectNoHidden = async () => {
+      for (const user of Object.values(hidden)) {
+        await expect(heading(page, user)).toHaveCount(0);
+        await expect(page.locator(`.diary-page__heading img[src*="/users/${user.handle}/"]`)).toHaveCount(0);
+      }
+    };
+    for (const path of ['/feed', viewPath(a)]) {
+      await page.goto(path);
+      await expect(heading(page, visible)).toBeVisible();
+      await expectNoHidden();
+    }
+    for (const user of Object.values(hidden)) {
+      for (const path of [viewPath(user), `/users/${user.handle}`]) {
+        const answered = page.waitForResponse((r) => new URL(r.url()).pathname.startsWith(`/api/v1/users/${user.handle}`) && r.status() === 404);
+        await page.goto(path);
+        await answered;
+        await expectNoHidden();
+      }
+    }
+    // お気に入りと新しい反応は自分の日記だけで、閲覧できない利用者の日記は並ばない
+    for (const path of ['/favorites', '/reactions']) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expectNoHidden();
+    }
+  });
+
+  test('requests nothing from other origins on the six screens (US3-2、SC-004)', async ({ context, page }) => {
+    const w = await world(context);
+    const origins = new Set<string>();
+    page.on('request', (r) => {
+      const url = new URL(r.url());
+      if (url.protocol !== 'data:' && url.protocol !== 'blob:') origins.add(url.origin);
+    });
+    await visitScreens(page, w, () => page.waitForLoadState('networkidle'));
+    expect([...origins]).toEqual([ORIGIN]);
+  });
+
+  test('shows the default icon and the whole diary when the avatars cannot be loaded (US3-3、SC-006)', async ({ context, page }) => {
+    const w = await world(context);
+    await page.route(AVATAR_REQUESTS, (route) => route.abort());
+    await visitScreens(page, w, async () => {
+      const first = page.locator('.diary-page__heading').first();
+      await expect(first.locator('svg.avatar--default')).toBeVisible();
+      await expect(page.locator('.diary-page__heading img')).toHaveCount(0);
+      await expect(first.locator('h2')).toBeVisible();
+      await expect(first.locator('.diary-page__nickname')).toBeVisible();
+      await expect(page.getByLabel('文章').first()).toBeVisible();
+      await expect(page.getByRole('alert')).toHaveCount(0);
+    });
+    // B の絵日記は、絵も表示される
+    await page.goto(viewPath(w.b));
+    await expect.poll(() => page.locator('figure img').evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+  });
+
+  test('reads out the date and the name but not the icon, with no serious violations (US3-4)', async ({ context, page }) => {
+    const w = await world(context);
+    for (const path of ['/feed', viewPath(w.b)]) {
+      await page.goto(path);
+      const own = heading(page, w.b);
+      // Firefox は expect(...) の直後に axe を実行するとページが落ちることがあるため、waitFor() で待って先に調べる(accessibility.spec.ts と同じ)
+      await own.locator('img.avatar').waitFor();
+      const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+      expect(serious.map((v) => `${v.id}: ${v.help} ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([]);
+
+      await expectAvatarOf(own, w.b);
+      await expect(own).toMatchAriaSnapshot(`
+        - heading /2026年11月25日/ [level=2]
+        - paragraph: ${w.b.handle}
+      `);
+      await expect(own.getByRole('img')).toHaveCount(0);
+    }
+  });
+
+  for (const nickname of ['ながいなまえのひとのえにっきのなまえです', 'W'.repeat(20)]) {
+    test(`keeps the icon beside a long name without horizontal scroll at 360px and 320px: ${nickname.slice(0, 4)} (US3-5、SC-007)`, async ({ context, page }) => {
+      const author = await seedUser(uniqueHandle('ail'), 'public');
+      await seedStyledDiary(author, DATE, { style: 'text', body: 'ながい なまえの にっき', weather: 'sunny' });
+      await uploadAvatar(context, author, BLUE);
+      expect((await context.request.patch('/api/v1/me', { data: { nickname }, headers })).status()).toBe(200);
+      const viewer = await seedUser(uniqueHandle('aia'), 'private');
+      await seedFollow(viewer, author);
+      await signInAs(context, viewer);
+
+      for (const width of [360, 320]) {
+        await page.setViewportSize({ width, height: 740 });
+        for (const path of ['/feed', viewPath(author)]) {
+          await page.goto(path);
+          const scope = page.locator('.diary-page__heading').filter({ hasText: nickname });
+          await expect(scope.locator('img.avatar')).toBeVisible();
+          await expectIconBeforeName(scope);
+          expect((await box(icon(scope))).width).toBeCloseTo(40, 0);
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+        }
+      }
     });
   }
 });
