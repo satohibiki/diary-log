@@ -78,7 +78,7 @@ description: "日記の見出しに書き手のプロフィール画像を表示
   - 既存のテストの変更は上の表のとおり
 - [X] T007 [US1] 実装して T006 を通す: `apps/web/src/features/diary/DiaryView.tsx` の `DiaryCard` に `avatarVersion` を加え、見出しを contracts/ui.md の構造にする。`DiaryView` は日記の読み込みの成功時に `nextAvatarVersion()` で番号を採って渡す(お気に入りの切り替えでは変えない)。`apps/web/src/features/social/DiaryList.tsx` はページの読み込みの成功時に番号を1つ採り、そのページの項目に `avatarVersion` として付けて `DiaryCard` に渡す。`diary-view.test.tsx` の既存の `render` に `avatarVersion={1}` を加える
 - [X] T008 [US1] `apps/web/src/styles.css` に `.diary-page__author`・`.diary-page__nickname`・`.avatar--default` を追加する(contracts/ui.md「スタイル」。見た目だけの調整のため TDD の対象外。幅の検査は T010・T013 の E2E)
-- [ ] T009 [US1] `e2e/diary-author-icon.spec.ts` を新規作成し、US1 のシナリオを書く(T007 の前に書いて失敗を確認してコミットしてもよい。T008 の後に通ることを確かめる): B と C が別々の画像(色の違う PNG を `/me/avatar` に登録)、D は未登録。A でみんなの日記の一覧と閲覧画面に「日付 → アイコン → 名前」の順(要素の `x` 座標の順、US1-1・2)、お気に入りで ★ がアイコンの前(US1-3)、ユーザーページ・カレンダーの「みんなの日記」・お気に入り一覧・新しい反応の一覧でも同じ(US1-4)、B・C のアイコンの要求がそれぞれの handle の URL で、画像が読み込み済み(`naturalWidth > 0`)(US1-5)、D は既定のアイコンで D のアイコンの要求がない(US1-6)
+- [X] T009 [US1] `e2e/diary-author-icon.spec.ts` を新規作成し、US1 のシナリオを書く(T007 の前に書いて失敗を確認してコミットしてもよい。T008 の後に通ることを確かめる): B と C が別々の画像(色の違う PNG を `/me/avatar` に登録)、D は未登録。A でみんなの日記の一覧と閲覧画面に「日付 → アイコン → 名前」の順(要素の `x` 座標の順、US1-1・2)、お気に入りで ★ がアイコンの前(US1-3)、ユーザーページ・カレンダーの「みんなの日記」・お気に入り一覧・新しい反応の一覧でも同じ(US1-4)、B・C のアイコンの要求がそれぞれの handle の URL で、画像が読み込み済み(`naturalWidth > 0`)(US1-5)、D は既定のアイコンで D のアイコンの要求がない(US1-6)
 
 **Checkpoint**: すべての対象画面の見出しに書き手のアイコンが出る(MVP)。
 
