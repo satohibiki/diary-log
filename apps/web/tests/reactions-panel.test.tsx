@@ -1,5 +1,5 @@
 // 011: 反応の欄(contracts/ui.md の ReactionsPanel・「いいね」の一覧)
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CommentPage, LikeList } from '@diary/shared';
@@ -407,5 +407,72 @@ describe('ReactionsPanel like button shows only the symbol and the count (020 US
     const heading = await screen.findByRole('heading', { name: 'いいね' });
     expect(screen.queryByRole('button', { name: /^いいね \d+件/ })).toBeNull();
     expect(heading.closest('section')?.textContent).not.toMatch(/[♡♥]|4/);
+  });
+});
+
+// 続けて押したとき、前の操作の後の読み直しが遅れて届いても、後の状態を古い内容で上書きしない(020 SC-005、FR-009)
+describe('ReactionsPanel ignores a likes reload that was overtaken (020 US4)', () => {
+  const mine = { id: 'like-mine', author: { nickname: 'ぼび', avatarUrl: null, isMe: true } };
+  const button = () => screen.getByRole('button', { name: /^いいね/ });
+
+  /** 「いいね」済みの画面を開き、次の読み直しだけを、内容は要求の時点のまま、届くのを release まで遅らせる */
+  async function toggleTwiceWithHeldReload(held: (response: Response) => Response) {
+    let liked = true;
+    mockFetch({
+      [`GET ${BASE}/likes`]: () => ({ status: 200, body: likeList({ items: liked ? [mine] : [], liked }) }),
+      [`PUT ${BASE}/like`]: (init) => {
+        liked = (JSON.parse(init?.body as string) as { liked: boolean }).liked;
+        return { status: 200, body: { liked, likeCount: liked ? 1 : 0 } };
+      },
+    });
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const mocked = globalThis.fetch;
+    let reads = 0;
+    let delivered = false;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const isRead = init?.method !== 'PUT' && typeof input === 'string' && input.endsWith('/likes');
+      const nth = isRead ? (reads += 1) : 0;
+      const response = await mocked(input, init);
+      if (nth !== 2) return response;
+      await gate;
+      delivered = true;
+      return held(response);
+    });
+    renderPanel();
+    await userEvent.click(await screen.findByRole('button', { name: 'いいね 1件' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'いいね 0件' }));
+    await waitFor(() => {
+      expect(reads).toBe(3);
+      expect(button().textContent).toBe('♥ 1');
+    });
+    return async () => {
+      await act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(delivered).toBe(true);
+    };
+  }
+
+  const expectLatest = () => {
+    expect(button().textContent).toBe('♥ 1');
+    expect(button().getAttribute('aria-pressed')).toBe('true');
+    expect(within(screen.getByRole('list', { name: 'いいねした人' })).getAllByRole('listitem')).toHaveLength(1);
+  };
+
+  it('keeps the latest state, count and people when the older reload arrives last', async () => {
+    const deliver = await toggleTwiceWithHeldReload((response) => response);
+    await deliver();
+    expectLatest();
+  });
+
+  it('does not switch to the error view when the older reload fails last', async () => {
+    const deliver = await toggleTwiceWithHeldReload(() => new Response(null, { status: 500 }));
+    await deliver();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expectLatest();
   });
 });

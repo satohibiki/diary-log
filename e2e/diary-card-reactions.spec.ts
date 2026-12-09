@@ -290,6 +290,48 @@ test.describe('US4: like button on the view page', () => {
   });
 });
 
+test.describe('US4: quick toggles on the view page', () => {
+  test('keeps the server state when an older likes reload arrives last (SC-005、FR-009)', async ({ browser, context, page }) => {
+    const w = await world(browser, context);
+    try {
+      await likeBy(page, w.owner);
+      await page.goto(viewPath(w.owner));
+      const like = viewLike(page);
+      const people = page.getByRole('list', { name: 'いいねした人' }).getByRole('listitem');
+      await expect(like).toHaveText('♥ 1');
+
+      // 次の「いいね」の読み直し1回だけ、内容は要求の時点のまま、届くのを 1.5 秒遅らせる
+      let reads = 0;
+      let delivered = false;
+      await page.route(`**${apiPath(w.owner, 'likes')}`, async (route) => {
+        const response = await route.fetch();
+        const held = reads++ === 0;
+        if (held) await new Promise((resolve) => setTimeout(resolve, 1500));
+        await route.fulfill({ response });
+        if (held) delivered = true;
+      });
+      await like.click();
+      await expect(like).toHaveText('♡ 0', SOON);
+      await like.click();
+      await expect(like).toHaveText('♥ 1', SOON);
+      await expect.poll(() => delivered).toBe(true);
+      // 遅れた応答が画面に届いた後の表示を確かめる
+      await page.waitForTimeout(500);
+      await expect(like).toHaveText('♥ 1', SOON);
+      await expect(like).toHaveAttribute('aria-pressed', 'true');
+      await expect(people.filter({ hasText: w.viewer.handle })).toHaveCount(1);
+
+      // 一覧も同じ状態(サーバーの状態)を示す
+      await page.goto('/feed');
+      const listed = listLike(page, w.owner);
+      await expect(listed).toHaveText('♥ 1');
+      await expect(listed).toHaveAttribute('aria-pressed', 'true');
+    } finally {
+      await w.close();
+    }
+  });
+});
+
 test.describe('privacy (T9)', () => {
   test('requests nothing outside this origin while showing the cards and the view page', async ({ browser, context, page }) => {
     const w = await world(browser, context);
