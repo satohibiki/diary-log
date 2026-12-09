@@ -52,7 +52,7 @@ description: "日記の見出しに書き手のプロフィール画像を表示
   - 注: 実装を伴わない確認テストのため、最初から通る想定。通らない場合は research.md §1 の前提の誤りとして作業を止め、Solution Architect に差し戻す
 - [X] T002 [P] `apps/web/tests/avatar.test.ts` を新規作成する(失敗を確認してコミット。contracts/ui.md「lib/avatar.ts」): `avatarPath('bob')` が `/api/v1/users/bob/avatar`、特殊な文字は `encodeURIComponent` で包まれる(脅威 T5)、`nextAvatarVersion()` が呼ぶたびに増える正の整数
 - [X] T003 `apps/web/src/lib/avatar.ts` を新規作成し T002 を通す。`apps/web/src/features/social/UserPage.tsx` と `apps/web/src/features/profile/ProfilePage.tsx` の URL の組み立てを `avatarPath` に置き換える(生成される URL は同じ。既存の `social.test.tsx`・`profile.test.tsx` がそのまま通ること。research.md §6)
-- [ ] T004 [P] `apps/web/tests/author-icon.test.tsx` を新規作成する(失敗を確認してコミット。contracts/ui.md「AuthorIcon」):
+- [X] T004 [P] `apps/web/tests/author-icon.test.tsx` を新規作成する(失敗を確認してコミット。contracts/ui.md「AuthorIcon」):
   - `hasAvatar: true`、`version: 3` で `img.avatar.small` の `src` が `/api/v1/users/bob/avatar?v=3`、`alt` が空(アクセシブルな名前なし。FR-008)
   - `hasAvatar: false` で `img` がなく、`svg.avatar--default`(`aria-hidden="true"`、`focusable="false"`)がある。`fetch` も画像の要求もない(FR-003・FR-006)
   - `img` に `error` を起こすと `img` が消えて既定のアイコンになり、代替テキストもエラーの表示もない。`console.error`・`console.warn` が呼ばれない(FR-009、脅威 T7)
