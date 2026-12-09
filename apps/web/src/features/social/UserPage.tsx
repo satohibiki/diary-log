@@ -3,6 +3,7 @@ import { useParams } from 'react-router';
 import type { UserSummary } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api } from '../../lib/api-client.ts';
+import { avatarPath } from '../../lib/avatar.ts';
 import { useAction } from '../../lib/use-action.ts';
 import { DiaryList } from './DiaryList.tsx';
 
@@ -25,7 +26,7 @@ export function UserPage() {
       {user && (
         <>
           <header className="user-header">
-            {user.hasAvatar && <img className="avatar" src={`/api/v1/users/${user.handle}/avatar`} alt="" />}
+            {user.hasAvatar && <img className="avatar" src={avatarPath(user.handle)} alt="" />}
             <h1>{user.nickname}</h1>
             <p>ID: {user.handle}</p>
           </header>
