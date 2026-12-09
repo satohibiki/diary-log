@@ -433,3 +433,42 @@ describe('DiaryView author icon (021)', () => {
     expect(iconSrc(section)).toMatch(/^\/api\/v1\/users\/carol\/avatar\?v=\d+$/);
   });
 });
+
+// 021 US2: 開き直すと、読み込んだときの登録の状態と新しい番号で表示する(FR-010)
+describe('DiaryView author icon after the avatar changed (021)', () => {
+  const PATH = '/api/v1/users/bobby/diaries/2026-11-08';
+  const reply = (hasAvatar: boolean) => ({ status: 200, body: { ...diary, author: { handle: 'bobby', nickname: 'ぼび', hasAvatar } } });
+
+  async function openTwice(second: boolean) {
+    let calls = 0;
+    mockFetch({ [PATH]: () => reply(++calls === 1 ? true : second) });
+    const { router, container } = renderRoutes(
+      [
+        { path: '/users/:handle/diaries/:date', element: <DiaryView /> },
+        { path: '/other', element: <p>べつの画面</p> },
+      ],
+      ['/users/bobby/diaries/2026-11-08'],
+    );
+    await screen.findByText('ぼび');
+    const first = container.querySelector('.diary-page__author img')?.getAttribute('src');
+    await router.navigate('/other');
+    await screen.findByText('べつの画面');
+    await router.navigate(-1);
+    await screen.findByText('ぼび');
+    return { container, first };
+  }
+
+  it('shows the default icon after the avatar was deleted (US2-3)', async () => {
+    const { container, first } = await openTwice(false);
+    expect(first).toBeTruthy();
+    expect(container.querySelector('.diary-page__author svg.avatar--default')).not.toBeNull();
+    expect(container.querySelector('.diary-page__author img')).toBeNull();
+  });
+
+  it('uses another URL after the avatar was changed (US2-2)', async () => {
+    const { container, first } = await openTwice(true);
+    const second = container.querySelector('.diary-page__author img')?.getAttribute('src');
+    expect(second).toBeTruthy();
+    expect(second).not.toBe(first);
+  });
+});
