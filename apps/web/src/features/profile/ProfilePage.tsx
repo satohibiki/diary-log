@@ -4,6 +4,7 @@ import { IMAGE_MAX_BYTES, type Me, type Visibility } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { useMeState } from '../../components/RequireAuth.tsx';
 import { api, apiBlob } from '../../lib/api-client.ts';
+import { avatarPath } from '../../lib/avatar.ts';
 import { clearAllDrafts } from '../../lib/draft-store.ts';
 import { UserFacingError } from '../../lib/errors.ts';
 import { useStepUp } from '../auth/StepUpDialog.tsx';
@@ -94,7 +95,7 @@ export function ProfilePage() {
           {me.nickname}
         </h2>
         <p>ID: {me.handle}</p>
-        {me.hasAvatar && <img className="avatar" src={`/api/v1/users/${me.handle}/avatar?v=${String(avatarVersion)}`} alt="プロフィール画像" />}
+        {me.hasAvatar && <img className="avatar" src={`${avatarPath(me.handle)}?v=${String(avatarVersion)}`} alt="プロフィール画像" />}
       </section>
 
       <form

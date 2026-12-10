@@ -24,7 +24,7 @@ const diary: Diary = {
 
 describe('DiaryCard', () => {
   it('shows the diary as a diary page with the year outside and the day inside', () => {
-    const { container } = render(<DiaryCard diary={diary} />);
+    const { container } = render(<DiaryCard diary={diary} avatarVersion={1} />);
     const page = container.querySelector('article.diary-page');
     expect(page).not.toBeNull();
     const sheet = page?.querySelector('.diary-page__sheet');
@@ -35,7 +35,7 @@ describe('DiaryCard', () => {
   });
 
   it('shows the weather with a heading in the weather field and hides the icon from screen readers', () => {
-    const { container } = render(<DiaryCard diary={diary} />);
+    const { container } = render(<DiaryCard diary={diary} avatarVersion={1} />);
     const weather = container.querySelector('.diary-page__weather');
     expect(weather?.textContent).toContain('天気');
     expect(weather?.textContent).toContain('晴れ');
@@ -43,7 +43,7 @@ describe('DiaryCard', () => {
   });
 
   it('shows the body as plain text on ruled lines, keeping line breaks', () => {
-    const { container } = render(<DiaryCard diary={diary} />);
+    const { container } = render(<DiaryCard diary={diary} avatarVersion={1} />);
     const body = screen.getByLabelText('文章');
     expect(body.tagName).toBe('P');
     expect(body.classList.contains('ruled-text')).toBe(true);
@@ -53,7 +53,7 @@ describe('DiaryCard', () => {
   });
 
   it('puts the picture in the picture frame with a descriptive alt text', () => {
-    const { container } = render(<DiaryCard diary={diary} />);
+    const { container } = render(<DiaryCard diary={diary} avatarVersion={1} />);
     const img = screen.getByRole('img', { name: '2026年11月8日(日)の絵' });
     expect(container.querySelector('.diary-page__picture')?.contains(img)).toBe(true);
   });
@@ -67,12 +67,12 @@ describe('DiaryCard styles', () => {
   const lineNoWeather: Diary = { ...line, weather: null };
 
   it('keeps the picture diary as before', () => {
-    const { container } = render(<DiaryCard diary={diary} />);
+    const { container } = render(<DiaryCard diary={diary} avatarVersion={1} />);
     expect(container.querySelector('figure.diary-page__picture img')).not.toBeNull();
   });
 
   it('shows a text diary without a picture frame, with the date, weather and ruled body', () => {
-    const { container } = render(<DiaryCard diary={text} />);
+    const { container } = render(<DiaryCard diary={text} avatarVersion={1} />);
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('figure')).toBeNull();
     expect(container.querySelector('.diary-page__day')?.textContent).toBe('11月 9日(月)');
@@ -84,7 +84,7 @@ describe('DiaryCard styles', () => {
   });
 
   it('shows a one line diary with the weather when it has one', () => {
-    const { container } = render(<DiaryCard diary={line} />);
+    const { container } = render(<DiaryCard diary={line} avatarVersion={1} />);
     expect(container.querySelector('article.diary-page--line')).not.toBeNull();
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('.diary-page__weather')?.textContent).toContain('くもり');
@@ -95,7 +95,7 @@ describe('DiaryCard styles', () => {
   });
 
   it('leaves the weather empty but keeps its heading for a one line diary without weather', () => {
-    const { container } = render(<DiaryCard diary={lineNoWeather} />);
+    const { container } = render(<DiaryCard diary={lineNoWeather} avatarVersion={1} />);
     const weather = container.querySelector('.diary-page__weather');
     expect(weather?.textContent.trim()).toBe('天気');
     expect(weather?.querySelector('[aria-hidden="true"]')).toBeNull();
@@ -335,5 +335,140 @@ describe('DiaryView friends diaries (013)', () => {
     await router.navigate(-1);
     expect(await screen.findByRole('link', { name: 'この日の日記を書く' })).toBeTruthy();
     expect(screen.queryByText('ともだちの日記')).toBeNull();
+  });
+});
+
+// 021: 日記の見出しの書き手のアイコン(contracts/ui.md「DiaryCard」「番号の採り方」)
+describe('DiaryCard author icon (021)', () => {
+  const withAvatar: Diary = { ...diary, author: { ...diary.author, hasAvatar: true } };
+  const headingOf = (container: HTMLElement) => container.querySelector('header.diary-page__heading') as HTMLElement;
+  const tags = (el: Element | null | undefined) => [...(el?.children ?? [])].map((c) => c.tagName.toLowerCase());
+
+  it('puts the icon between the date and the nickname, without the ID (US1-1、US1-2、FR-001)', () => {
+    const { container } = render(<DiaryCard diary={withAvatar} avatarVersion={7} />);
+    const heading = headingOf(container);
+    expect(tags(heading)).toEqual(['h2', 'p']);
+    const author = heading.querySelector('p.diary-page__author');
+    expect(tags(author)).toEqual(['img', 'span']);
+    expect(author?.querySelector('img')?.getAttribute('src')).toBe('/api/v1/users/alice/avatar?v=7');
+    expect(author?.querySelector('span.diary-page__nickname')?.textContent).toBe('ありす');
+    expect(heading.textContent).toBe('2026年11月8日(日)ありす');
+  });
+
+  it('keeps the favorite star before the icon (US1-3)', () => {
+    const { container } = render(<DiaryCard diary={{ ...withAvatar, favorite: true }} avatarVersion={7} />);
+    expect(tags(headingOf(container))).toEqual(['h2', 'span', 'p']);
+    expect(headingOf(container).querySelector('p.diary-page__author img')).not.toBeNull();
+  });
+
+  it('shows the default icon for an author without an avatar (US1-6)', () => {
+    const { container } = render(<DiaryCard diary={diary} avatarVersion={7} />);
+    expect(tags(headingOf(container).querySelector('p.diary-page__author'))).toEqual(['svg', 'span']);
+    expect(headingOf(container).querySelector('img')).toBeNull();
+  });
+
+  it('shows a nickname with markup as text (T6)', () => {
+    const nickname = '<script>alert(1)</script>';
+    const { container } = render(<DiaryCard diary={{ ...diary, author: { ...diary.author, nickname } }} avatarVersion={7} />);
+    expect(headingOf(container).querySelector('.diary-page__nickname')?.textContent).toBe(nickname);
+    expect(container.querySelector('script')).toBeNull();
+  });
+
+  it('adds nothing about the icon to what the heading reads out (FR-008)', () => {
+    const { container } = render(<DiaryCard diary={withAvatar} avatarVersion={7} />);
+    expect(within(headingOf(container)).queryByRole('img')).toBeNull();
+  });
+});
+
+describe('DiaryView author icon (021)', () => {
+  const author = (handle: string) => ({ handle, nickname: handle, hasAvatar: true });
+  const viewOf = (handle: string, date: string): Diary => ({ ...diary, date, body: `${handle}の${date}`, author: author(handle) });
+  const iconSrc = (container: HTMLElement) => container.querySelector('.diary-page__author img')?.getAttribute('src') ?? '';
+
+  it('takes a new version every time the diary is loaded again (FR-010)', async () => {
+    mockFetch({
+      '/api/v1/users/bobby/diaries/2026-11-08': { status: 200, body: viewOf('bobby', '2026-11-08') },
+      '/api/v1/users/bobby/diaries/2026-11-07': { status: 200, body: viewOf('bobby', '2026-11-07') },
+    });
+    const { router, container } = renderRoutes(
+      [{ path: '/users/:handle/diaries/:date', element: <DiaryView /> }],
+      ['/users/bobby/diaries/2026-11-08'],
+    );
+    await screen.findByText('bobbyの2026-11-08');
+    const first = iconSrc(container);
+    expect(first).toMatch(/^\/api\/v1\/users\/bobby\/avatar\?v=\d+$/);
+    await router.navigate('/users/bobby/diaries/2026-11-07');
+    await screen.findByText('bobbyの2026-11-07');
+    expect(iconSrc(container)).toMatch(/^\/api\/v1\/users\/bobby\/avatar\?v=\d+$/);
+    expect(iconSrc(container)).not.toBe(first);
+  });
+
+  it('keeps the same version while the favorite is toggled', async () => {
+    mockFetch({
+      '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: viewOf('alice', '2026-11-08') },
+      '/api/v1/feed?date=2026-11-08': { status: 200, body: { items: [], nextCursor: null } },
+      'PUT /api/v1/me/diaries/2026-11-08/favorite': { status: 200, body: { favorite: true } },
+    });
+    const { container } = renderRoutes(
+      [{ path: '/users/:handle/diaries/:date', element: <DiaryView /> }],
+      ['/users/alice/diaries/2026-11-08'],
+    );
+    await screen.findByText('aliceの2026-11-08');
+    const first = iconSrc(container);
+    expect(first).not.toBe('');
+    await userEvent.click(screen.getByRole('button', { name: 'お気に入り' }));
+    await screen.findByRole('img', { name: 'お気に入り' });
+    expect(iconSrc(container)).toBe(first);
+  });
+
+  it('shows the icons in the friends diaries of the day (FR-002)', async () => {
+    const friend = { ...viewOf('carol', '2026-11-05'), imageUrl: null, style: 'text', liked: false, canLike: true, likeCount: 0, commentCount: 0 };
+    mockFetch({
+      '/api/v1/users/alice/diaries/2026-11-05': { status: 200, body: viewOf('alice', '2026-11-05') },
+      '/api/v1/feed?date=2026-11-05': { status: 200, body: { items: [friend], nextCursor: null } },
+    });
+    renderRoutes([{ path: '/users/:handle/diaries/:date', element: <DiaryView /> }], ['/users/alice/diaries/2026-11-05']);
+    const section = (await screen.findByRole('heading', { level: 2, name: 'みんなの日記' })).closest('section') as HTMLElement;
+    await within(section).findByText('carolの2026-11-05');
+    expect(iconSrc(section)).toMatch(/^\/api\/v1\/users\/carol\/avatar\?v=\d+$/);
+  });
+});
+
+// 021 US2: 開き直すと、読み込んだときの登録の状態と新しい番号で表示する(FR-010)
+describe('DiaryView author icon after the avatar changed (021)', () => {
+  const PATH = '/api/v1/users/bobby/diaries/2026-11-08';
+  const reply = (hasAvatar: boolean) => ({ status: 200, body: { ...diary, author: { handle: 'bobby', nickname: 'ぼび', hasAvatar } } });
+
+  async function openTwice(second: boolean) {
+    let calls = 0;
+    mockFetch({ [PATH]: () => reply(++calls === 1 ? true : second) });
+    const { router, container } = renderRoutes(
+      [
+        { path: '/users/:handle/diaries/:date', element: <DiaryView /> },
+        { path: '/other', element: <p>べつの画面</p> },
+      ],
+      ['/users/bobby/diaries/2026-11-08'],
+    );
+    await screen.findByText('ぼび');
+    const first = container.querySelector('.diary-page__author img')?.getAttribute('src');
+    await router.navigate('/other');
+    await screen.findByText('べつの画面');
+    await router.navigate(-1);
+    await screen.findByText('ぼび');
+    return { container, first };
+  }
+
+  it('shows the default icon after the avatar was deleted (US2-3)', async () => {
+    const { container, first } = await openTwice(false);
+    expect(first).toBeTruthy();
+    expect(container.querySelector('.diary-page__author svg.avatar--default')).not.toBeNull();
+    expect(container.querySelector('.diary-page__author img')).toBeNull();
+  });
+
+  it('uses another URL after the avatar was changed (US2-2)', async () => {
+    const { container, first } = await openTwice(true);
+    const second = container.querySelector('.diary-page__author img')?.getAttribute('src');
+    expect(second).toBeTruthy();
+    expect(second).not.toBe(first);
   });
 });

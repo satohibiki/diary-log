@@ -6,6 +6,8 @@ import { DiaryList } from '../src/features/social/DiaryList.tsx';
 import { ConnectionsPage } from '../src/features/social/ConnectionsPage.tsx';
 import { FeedPage } from '../src/features/social/FeedPage.tsx';
 import { UserPage } from '../src/features/social/UserPage.tsx';
+import { FavoritesPage } from '../src/features/favorites/FavoritesPage.tsx';
+import { NewReactionsPage } from '../src/features/reactions/NewReactionsPage.tsx';
 import { formatJapaneseDate } from '../src/lib/dates.ts';
 import { me, mockFetch } from './helpers.ts';
 
@@ -441,5 +443,78 @@ describe('DiaryList with a query in path (013)', () => {
     renderList('/feed');
     await userEvent.click(await screen.findByRole('button', { name: 'もっと見る' }));
     await waitFor(() => { expect(calls.map((c) => c.url)).toEqual(['/api/v1/feed', '/api/v1/feed?cursor=abc']); });
+  });
+});
+
+// 021: 一覧の日記の見出しの書き手のアイコン(contracts/ui.md「番号の採り方」)
+describe('author icons on the diary lists (021)', () => {
+  const bob = { handle: 'bob', nickname: 'ぼぶ', hasAvatar: true };
+  const carol = { handle: 'carol', nickname: 'きゃろる', hasAvatar: true };
+  const by = (who: typeof bob, date: string) => ({ ...listed(date, `${who.handle} ${date}`), author: who });
+  const page = (items: unknown[], nextCursor: string | null = null) => ({ status: 200, body: { items, nextCursor } });
+  const iconSrcs = (container: HTMLElement) =>
+    [...container.querySelectorAll('.diary-page__author img')].map((img) => img.getAttribute('src') ?? '');
+
+  it('shows each author’s own icon, with one URL per author on a page (US1-5、SC-002、T10)', async () => {
+    mockFetch({ '/api/v1/feed': page([by(bob, '2026-11-03'), by(carol, '2026-11-02'), by(bob, '2026-11-01')]) });
+    const { container } = renderAt('/feed');
+    await screen.findByText('bob 2026-11-03');
+    const [first, second, third] = iconSrcs(container);
+    expect(first).toMatch(/^\/api\/v1\/users\/bob\/avatar\?v=\d+$/);
+    expect(second).toMatch(/^\/api\/v1\/users\/carol\/avatar\?v=\d+$/);
+    expect(third).toBe(first);
+  });
+
+  it('takes a new version for the next page and keeps the earlier icons', async () => {
+    mockFetch({
+      '/api/v1/feed': page([by(bob, '2026-11-03')], 'abc'),
+      '/api/v1/feed?cursor=abc': page([by(bob, '2026-11-01')]),
+    });
+    const { container } = renderAt('/feed');
+    await screen.findByText('bob 2026-11-03');
+    const [first] = iconSrcs(container);
+    await userEvent.click(screen.getByRole('button', { name: 'もっと見る' }));
+    await screen.findByText('bob 2026-11-01');
+    const after = iconSrcs(container);
+    expect(after).toHaveLength(2);
+    expect(after[0]).toBe(first);
+    expect(after[1]).not.toBe(first);
+  });
+
+  it('keeps the icon URL while a like is toggled', async () => {
+    mockFetch({
+      '/api/v1/feed': page([by(bob, '2026-11-03')]),
+      'PUT /api/v1/users/bob/diaries/2026-11-03/like': { status: 200, body: { liked: true, likeCount: 1 } },
+    });
+    const { container } = renderAt('/feed');
+    await screen.findByText('bob 2026-11-03');
+    const [first] = iconSrcs(container);
+    expect(first).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /^いいね 0件/ }));
+    await screen.findByRole('button', { name: /^いいね 1件/ });
+    expect(iconSrcs(container)).toEqual([first]);
+  });
+
+  // FR-002、SC-001。カレンダーの「みんなの日記」は diary-view.test.tsx で確かめる
+  it.each([
+    ['feed', '/api/v1/feed', <FeedPage key="p" />],
+    ['favorites', '/api/v1/me/favorites', <FavoritesPage key="p" />],
+    ['new reactions', '/api/v1/me/reactions/unread', <NewReactionsPage key="p" />],
+    ['user page', '/api/v1/users/bob/diaries', <DiaryList key="p" path="/users/bob/diaries" empty="なし" />],
+  ])('shows the icon on the %s list', async (_name, url, element) => {
+    mockFetch({ [url]: page([by(bob, '2026-11-03')]) });
+    const { container } = render(<MemoryRouter>{element}</MemoryRouter>);
+    await screen.findByText('bob 2026-11-03');
+    expect(iconSrcs(container)).toEqual([expect.stringMatching(/^\/api\/v1\/users\/bob\/avatar\?v=\d+$/)]);
+  });
+
+  it('shows the icon on the user page below the user header (FR-002)', async () => {
+    mockFetch({
+      '/api/v1/users/bob': { status: 200, body: bob },
+      '/api/v1/users/bob/diaries': page([by(bob, '2026-11-03')]),
+    });
+    const { container } = renderAt('/users/bob');
+    await screen.findByText('bob 2026-11-03');
+    expect(iconSrcs(container)).toHaveLength(1);
   });
 });

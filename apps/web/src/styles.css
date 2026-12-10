@@ -506,7 +506,8 @@ input[type='file'] {
   display: flex;
   flex-wrap: wrap;
   gap: 0 1rem;
-  align-items: baseline;
+  /* 021: アイコン(画像)があると文字のベースラインがそろわないため、中央でそろえる */
+  align-items: center;
   margin-bottom: 0.5rem;
 }
 
@@ -517,6 +518,22 @@ input[type='file'] {
 
 .diary-page__heading p {
   margin: 0;
+}
+
+/* 021: 書き手のアイコンと名前は1つのまとまりにして、折り返しても離さない */
+.diary-page__author {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.diary-page__author .avatar {
+  flex: none;
+}
+
+.diary-page__nickname {
+  overflow-wrap: anywhere;
 }
 
 .diary-page__weather-text {
@@ -710,6 +727,11 @@ label.weather-option {
 .avatar.small {
   width: 2.5rem;
   height: 2.5rem;
+}
+
+.avatar--default {
+  background: var(--paper);
+  color: var(--muted);
 }
 
 fieldset.visibility {

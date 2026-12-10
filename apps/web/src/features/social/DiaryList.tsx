@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { CountedDiary, CountedDiaryPage, ListedDiary, ListedDiaryPage } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
+import { nextAvatarVersion } from '../../lib/avatar.ts';
 import { UserFacingError } from '../../lib/errors.ts';
 import { useAction } from '../../lib/use-action.ts';
 import { DiaryCard } from '../diary/DiaryView.tsx';
@@ -9,7 +10,8 @@ import { CardReactions } from '../reactions/CardReactions.tsx';
 
 /** likes: 項目を ListedDiary として扱い、本人以外の日記に「いいね」を付け外しするボタンを置く(012) */
 type Props = { path: string; empty: string; notFound?: string; likes?: boolean };
-type Item = CountedDiary & Partial<Pick<ListedDiary, 'liked' | 'canLike'>>;
+/** avatarVersion: その項目を含むページを読み込んだときの番号(021) */
+type Item = CountedDiary & Partial<Pick<ListedDiary, 'liked' | 'canLike'>> & { avatarVersion: number };
 
 const LOAD_FAILED = '一覧を読み込めませんでした';
 
@@ -29,7 +31,10 @@ export function DiaryList({ path, empty, notFound, likes = false }: Props) {
           if (!page.items.every((d) => Number.isInteger(d.likeCount) && Number.isInteger(d.commentCount))) {
             throw new UserFacingError(LOAD_FAILED);
           }
-          setItems((prev) => (next && prev ? [...prev, ...page.items] : page.items));
+          // ページごとに1つ採る。同じページの同じ書き手は同じ URL になり、画像の取得は1回で済む
+          const avatarVersion = nextAvatarVersion();
+          const loaded = page.items.map((d) => ({ ...d, avatarVersion }));
+          setItems((prev) => (next && prev ? [...prev, ...loaded] : loaded));
           setCursor(page.nextCursor);
         } catch (error) {
           if (notFound && error instanceof ApiError && error.status === 404) {
@@ -53,7 +58,7 @@ export function DiaryList({ path, empty, notFound, likes = false }: Props) {
       {items?.length === 0 && <p>{empty}</p>}
       {items?.map((d) => (
         <div key={`${d.author.handle}-${d.date}`}>
-          <DiaryCard diary={d} />
+          <DiaryCard diary={d} avatarVersion={d.avatarVersion} />
           <CardReactions
             diary={likes ? d : { ...d, canLike: false }}
             onLikeChange={(state) => {
