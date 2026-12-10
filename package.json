@@ -24,7 +24,8 @@
     "private:up": "node scripts/private/up.ts",
     "private:deploy": "node scripts/private/deploy.ts",
     "private:backup": "node scripts/private/backup.ts",
-    "private:restore": "node scripts/private/restore.ts"
+    "private:restore": "node scripts/private/restore.ts",
+    "private:auto-deploy": "node scripts/private/auto-deploy.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
