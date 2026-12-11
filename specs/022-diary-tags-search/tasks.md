@@ -146,7 +146,7 @@ description: "日記のタグ付けと、タグ・本文キーワードによる
 - [x] T023 [US2] `apps/server/src/social/feed.ts` の `page` から、一覧の項目の組み立て(いいねの状態・閲覧者に見える反応の件数・`toDiary`)を関数 `toListedItems(deps, tx, viewerId, rows)` に切り出す(動作は変えない。既存の `feed.test.ts`・`list-likes.test.ts`・`reaction-counts.test.ts` が通ること。憲章 VII のための準備)
 - [x] T024 [US2] `apps/server/src/diaries/repository.ts` に `readSearchFields(deps, row)`(`parseStoredJson` の結果から `{ bodyKey: matchKey(body), tagKeys: Set<tagKey> }`)を加える
 - [x] T025 [US2] 新しいファイル `apps/server/src/diaries/search.ts` に `POST /search` を実装し、`apps/server/src/app.ts` に登録する: 回数制限(`rateLimiter.consume('search', userId, 30, 60)`)→ `searchRequestSchema` の検証 → 読み取り専用・`repeatable read` のトランザクションで `diaries JOIN users WHERE viewableOwnerCondition(viewerId)` を `diary_date DESC, id DESC` で 500 件ずつ走査し、`readSearchFields` のタグの条件で照合、`limit + 1` 件で停止、一致した行を `readStored` で検証して `toListedItems` で応答を作る。キーワードの照合は T034 で加える。T019〜T022 を通す
-- [ ] T026 [US2] 性能の計測を新しいファイル `apps/server/tests/perf/search.perf.test.ts` に書いて実行する(SC-002、ADR-0021 決定6、quickstart.md §5): A の日記 3,650 件と、A が承認済みでフォローする公開中の 10 人の日記 3,650 件ずつ(本文 400 文字、タグ 3 個)を、`seal` と同じ形式で一括の INSERT で入れ、一致 0 件のキーワードとよく一致するタグで `POST /search` を 5 回ずつ計測し、最大が 2,000 ms 未満であることを確かめる。**2,000 ms 以上なら以降のタスクに進まず、人間に相談する**(目標を緩めない)。結果を ADR-0021 に「実装結果」の節として記録する(キーワードの照合を加えた T034 の後にも再計測する)
+- [x] T026 [US2] 性能の計測を新しいファイル `apps/server/tests/perf/search.perf.test.ts` に書いて実行する(SC-002、ADR-0021 決定6、quickstart.md §5): A の日記 3,650 件と、A が承認済みでフォローする公開中の 10 人の日記 3,650 件ずつ(本文 400 文字、タグ 3 個)を、`seal` と同じ形式で一括の INSERT で入れ、一致 0 件のキーワードとよく一致するタグで `POST /search` を 5 回ずつ計測し、最大が 2,000 ms 未満であることを確かめる。**2,000 ms 以上なら以降のタスクに進まず、人間に相談する**(目標を緩めない)。結果を ADR-0021 に「実装結果」の節として記録する(キーワードの照合を加えた T034 の後にも再計測する)
 
 ### Web for User Story 2 ⚠️(テスト → 実装)
 

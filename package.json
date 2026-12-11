@@ -16,7 +16,7 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p packages/shared && tsc -p apps/server && tsc -p apps/web",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:perf": "PERF=1 vitest run --project server-perf",
+    "test:perf": "PERF=1 vitest run --project server-perf --disableConsoleIntercept",
     "test:e2e": "playwright test",
     "audit": "npm audit",
     "secrets": "git ls-files -z | xargs -0 secretlint",
