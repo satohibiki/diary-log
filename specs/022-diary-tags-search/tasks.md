@@ -213,7 +213,7 @@ description: "日記のタグ付けと、タグ・本文キーワードによる
 - [x] T041 [P] 共有の単体テストを `apps/web/tests/share-content.test.ts` に追加し(`tags` を持つ値を `ShareFields` として渡すと型エラーになること、`buildShareText` の結果にタグが出ないこと)、失敗を確かめてから `apps/web/src/features/share/share-content.ts` の `ShareFields` に `tags?: never` を加えて通す(FR-025、plan.md T13。型の確認は `// @ts-expect-error` で行う)
 - [x] T042 [P] `scripts/verify-encryption.ts` で、復号した日記の `tags` のうち 2 文字以上のものを平文の検出対象に加える(SC-005。既存の本文と同じ方法。誤検出を避ける長さの閾値はコメントに理由を書く)
 - [x] T043 [P] `e2e/accessibility.spec.ts` に、タグ付きの記入画面(候補を開いた状態)、タグ付きの閲覧画面、検索画面(結果あり・0 件・失敗)を追加し、axe の違反がないこと、360px で横スクロールがないことを確かめる(SC-007、Web プラットフォーム要件)。違反があれば修正する
-- [ ] T044 quickstart.md §2(既存データでの確認)と §4(ログ)を実施し、結果(既存の行の件数、検索で見つかったこと、`npm run verify:encryption` の結果)を ADR-0020 に「実装結果」の節として記録する。`npm run verify` と `npm run test:e2e` がすべて通ることを確かめる
+- [x] T044 quickstart.md §2(既存データでの確認)と §4(ログ)を実施し、結果(既存の行の件数、検索で見つかったこと、`npm run verify:encryption` の結果)を ADR-0020 に「実装結果」の節として記録する。`npm run verify` と `npm run test:e2e` がすべて通ることを確かめる
 
 ---
 
