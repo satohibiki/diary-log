@@ -46,7 +46,7 @@ description: "日記のタグ付けと、タグ・本文キーワードによる
 
 **⚠️ CRITICAL**: このフェーズが終わるまで、ユーザーストーリーの作業を始めない
 
-- [ ] T002 [P] タグの規則のテストを新しいファイル `packages/shared/tests/tags.test.ts` に書き、失敗を確かめる(data-model.md の「タグ」「共有の型」、research.md §2・§7・§8)。
+- [x] T002 [P] タグの規則のテストを新しいファイル `packages/shared/tests/tags.test.ts` に書き、失敗を確かめる(data-model.md の「タグ」「共有の型」、research.md §2・§7・§8)。
   - `normalizeTag`: `'ｔｒａｖｅｌ'` → `'travel'`、`'ﾘｮｺｳ'` → `'リョコウ'`、`'#旅行'`・`'##旅行'`・`'＃旅行'` → `'旅行'`、`'Travel'` → `'Travel'`(大文字・小文字を保つ)、`'#'` → `''`
   - `tagKey`: `'Travel'` と `'ｔｒａｖｅｌ'` が同じキー。`matchKey('Ｔｏｋｙｏ')` → `'tokyo'`
   - `splitTagInput('旅行 家族　Travel')` → `['旅行','家族','Travel']`。`splitKeywords('  花火　浴衣 ')` → `['花火','浴衣']`。`splitKeywords('   ')` → `[]`
@@ -54,7 +54,7 @@ description: "日記のタグ付けと、タグ・本文キーワードによる
   - `tagsSchema`: 10 個は通る、11 個は `too_many`。`['Travel','travel']` は `duplicate`。出力は正規化後の値
   - `tagsFormSchema`: `'["旅行"]'` は `['旅行']`、`'[]'` は `[]`。`'旅行'`(JSON でない)、`'{"a":1}'`、`'[1]'` は `invalid`
   - `searchRequestSchema`: `{ tags: ['旅行'] }`・`{ keywords: ['花火'] }` は通る(省略は `[]`、`limit` の既定は 20)。両方が空は `query`/`empty`。キーワード 11 個・51 書記素・空白を含む要素は失敗。未知のキー・`limit: 51`・`cursor` が 201 文字は失敗
-- [ ] T003 `packages/shared/src/tags.ts` を新しく作り(定数 `TAG_MAX_COUNT = 10`、`TAG_MAX_LENGTH = 20`、`KEYWORD_MAX_COUNT = 10`、`KEYWORD_MAX_LENGTH = 50`、`normalizeTag`、`tagKey`、`matchKey`、`splitTagInput`、`splitKeywords`、`tagSchema`、`tagsSchema`、`tagsFormSchema`、`searchRequestSchema`。書記素は既存の `graphemeLength` を使う)、`packages/shared/src/index.ts` から公開して T002 を通す
+- [x] T003 `packages/shared/src/tags.ts` を新しく作り(定数 `TAG_MAX_COUNT = 10`、`TAG_MAX_LENGTH = 20`、`KEYWORD_MAX_COUNT = 10`、`KEYWORD_MAX_LENGTH = 50`、`normalizeTag`、`tagKey`、`matchKey`、`splitTagInput`、`splitKeywords`、`tagSchema`、`tagsSchema`、`tagsFormSchema`、`searchRequestSchema`。書記素は既存の `graphemeLength` を使う)、`packages/shared/src/index.ts` から公開して T002 を通す
 - [ ] T004 保存形式の結合テストを新しいファイル `apps/server/tests/integration/tag-storage.test.ts` に書き、既存テストの期待値を更新して(理由は冒頭の記録)、失敗を確かめる(data-model.md の「`diaries.content_enc` の中身」、research.md §1・§3、plan.md T1)。
   - リポジトリの関数で `picture`・`text`・`line` を `tags: ['旅行','Travel']` と `[]` で保存し、`readStored` が `{ content, favorite, tags }` を返す。復号した JSON が必ず `tags` のキーを持つ(0 個なら `[]`)
   - 行の平文の列と `content_enc` のバイト列に、タグの文字列(UTF-8)が現れない(T1)
