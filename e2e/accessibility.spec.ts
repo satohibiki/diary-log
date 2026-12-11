@@ -168,6 +168,9 @@ test.describe('signed-in pages', () => {
     await page.getByLabel('絵(画像)').setInputFiles('e2e/fixtures/photo-with-gps.jpg');
     await page.getByLabel('文章').focus();
     await page.keyboard.type('きーぼーどだけで かきました');
+    // 022: 文章の次にタグの欄があり、その次が保存ボタン
+    await page.keyboard.press(tab);
+    await expect(page.getByRole('combobox', { name: 'タグ' })).toBeFocused();
     await page.keyboard.press(tab);
     await expect(page.getByRole('button', { name: '保存する' })).toBeFocused();
     await page.keyboard.press('Enter');
