@@ -36,7 +36,7 @@ description: "日記のタグ付けと、タグ・本文キーワードによる
 
 **Purpose**: 性能の計測(SC-002)を、既定のテストとは別に実行できるようにする
 
-- [ ] T001 `vitest.config.ts` に、環境変数 `PERF=1` のときだけ加わるプロジェクト `server-perf`(`include: ['apps/server/tests/perf/**/*.test.ts']`、`environment: 'node'`、`setupFiles` と `globalSetup` は `server-integration` と同じ、`fileParallelism: false`、`testTimeout: 600_000`)を追加し、ルートの `package.json` に `"test:perf": "PERF=1 vitest run --project server-perf"` を加える。`npm run test` に perf が含まれないことを確かめる(設定のみ。TDD の対象外)
+- [x] T001 `vitest.config.ts` に、環境変数 `PERF=1` のときだけ加わるプロジェクト `server-perf`(`include: ['apps/server/tests/perf/**/*.test.ts']`、`environment: 'node'`、`setupFiles` と `globalSetup` は `server-integration` と同じ、`fileParallelism: false`、`testTimeout: 600_000`)を追加し、ルートの `package.json` に `"test:perf": "PERF=1 vitest run --project server-perf"` を加える。`npm run test` に perf が含まれないことを確かめる(設定のみ。TDD の対象外)
 
 ---
 

@@ -1,6 +1,25 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 
+// 性能の計測(SC-002)は、環境変数 PERF=1 のときだけ加える(既定のテストには含めない)
+const perfProjects =
+  process.env.PERF === '1'
+    ? [
+        {
+          test: {
+            name: 'server-perf',
+            include: ['apps/server/tests/perf/**/*.test.ts'],
+            environment: 'node' as const,
+            setupFiles: ['apps/server/tests/helpers/env.ts'],
+            globalSetup: ['apps/server/tests/helpers/global-setup.ts'],
+            fileParallelism: false,
+            testTimeout: 600_000,
+            hookTimeout: 600_000,
+          },
+        },
+      ]
+    : [];
+
 export default defineConfig({
   test: {
     projects: [
@@ -48,6 +67,7 @@ export default defineConfig({
           setupFiles: ['apps/web/tests/setup.ts'],
         },
       },
+      ...perfProjects,
     ],
   },
 });
