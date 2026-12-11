@@ -30,7 +30,7 @@ async function parseRequest(body: () => Promise<unknown>): Promise<SearchRequest
   const fieldErrors: FieldError[] = [];
   for (const issue of parsed.error.issues) {
     const field = String(issue.path[0] ?? '(body)');
-    const code = issue.code === 'custom' ? issue.message : issue.code;
+    const code = issue.code === 'custom' ? issue.message : 'invalid';
     if (!seen.has(`${field}/${code}`)) {
       seen.add(`${field}/${code}`);
       fieldErrors.push({ field, code });

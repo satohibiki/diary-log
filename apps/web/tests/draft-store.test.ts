@@ -205,9 +205,11 @@ describe('draft store tags', () => {
     expect((await loadDraft('alice', '2026-11-01'))?.tags).toEqual(['家族']);
   });
 
-  it('reads a draft saved before tags existed as having no tags', async () => {
-    await saveNewDraft('alice', text('2026-11-07'));
-    expect((await loadNewDraft('alice', '2026-11-07'))?.tags).toEqual([]);
+  it('reads a draft saved before tags existed without tags, so it cannot be mistaken for "no tags" (US1, research.md §10)', async () => {
+    await saveNewDraft('alice', { ...text('2026-11-07'), body: 'ふるい' });
+    await saveDraft('alice', '2026-11-01', text('2026-11-01'));
+    expect((await loadNewDraft('alice', '2026-11-07'))?.tags).toBeUndefined();
+    expect((await loadDraft('alice', '2026-11-01'))?.tags).toBeUndefined();
   });
 
   it('keeps a draft that has only tags', async () => {

@@ -68,7 +68,7 @@ export function DiaryEditor() {
   const [tags, setTags] = useState<string[]>([]);
   const [tagError, setTagError] = useState<string | null>(null);
   const tagHandleRef = useRef<TagInputHandle | null>(null);
-  const ownTags = useOwnTags();
+  const { tags: ownTags, failed: ownTagsFailed } = useOwnTags();
   // 編集時の保存済みの画像。ほかのタブを選んでも保持し、絵日記に戻すと表示する(US5-5)
   const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null);
   // 編集時の保存済みのスタイル。画像の削除の確認の要否に使う(FR-015a)
@@ -107,7 +107,8 @@ export function DiaryEditor() {
         setBody(draft.body);
         setWeather(draft.weather as Weather | '');
         setImage(draft.image);
-        setTags(draft.tags);
+        // tags を持たない書きかけ(022 より前)では、保存済みのタグをそのまま残す
+        if (draft.tags !== undefined) setTags(draft.tags);
       }
     })()
       .catch((e: unknown) => {
@@ -446,6 +447,7 @@ export function DiaryEditor() {
           setTagError(null);
         }}
         suggestions={ownTags}
+        suggestionsFailed={ownTagsFailed}
         describedBy={TAGS_NOTICE_ID}
         error={tagError}
         handleRef={tagHandleRef}

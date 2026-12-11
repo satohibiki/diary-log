@@ -74,6 +74,24 @@ describe('TagInput', () => {
     expect(chips()).toEqual(['旅行', '家族']);
   });
 
+  it('joins pasted text with what is already typed around the cursor instead of dropping it', async () => {
+    render(<Harness />);
+    await userEvent.type(input(), '夏休');
+    await userEvent.paste('み 旅行');
+    // 「夏休」+「み」が1語になる。入力欄の文字は消えない
+    expect(chips()).toEqual(['夏休み', '旅行']);
+    expect((input() as HTMLInputElement).value).toBe('');
+  });
+
+  it('keeps the text after the cursor when pasting in the middle', async () => {
+    render(<Harness />);
+    await userEvent.type(input(), '前後');
+    (input() as HTMLInputElement).setSelectionRange(1, 1);
+    await userEvent.paste('A B');
+    expect(chips()).toEqual(['前A']);
+    expect((input() as HTMLInputElement).value).toBe('B後');
+  });
+
   it('drops a leading # when confirming (US1-7)', async () => {
     render(<Harness />);
     await userEvent.type(input(), '#旅行{Enter}');

@@ -62,6 +62,8 @@ type Props = {
   onChange: (tags: string[]) => void;
   /** 本人のタグ(候補の元)。絞り込みはここで行う */
   suggestions: string[];
+  /** 候補を読み込めなかったとき true。そのことを示す(記入は続けられる) */
+  suggestionsFailed?: boolean;
   /** ラベル。既定は記入画面の「タグ(任意・10個まで)」 */
   label?: string;
   /** 注意書きなど、入力欄を説明する要素の id */
@@ -71,7 +73,7 @@ type Props = {
   handleRef?: Ref<TagInputHandle | null>;
 };
 
-export function TagInput({ value, onChange, suggestions, label = `タグ(任意・${String(TAG_MAX_COUNT)}個まで)`, describedBy, error, handleRef }: Props) {
+export function TagInput({ value, onChange, suggestions, suggestionsFailed = false, label = `タグ(任意・${String(TAG_MAX_COUNT)}個まで)`, describedBy, error, handleRef }: Props) {
   const id = useId();
   const inputId = `${id}-input`;
   const listId = `${id}-list`;
@@ -115,22 +117,34 @@ export function TagInput({ value, onChange, suggestions, label = `タグ(任意�
     setActive(-1);
     // 変換中(IME)の空白は区切りではない
     const composing = 'isComposing' in event.nativeEvent && event.nativeEvent.isComposing === true;
-    if (composing || !/\s/u.test(next)) {
+    if (composing || !/\p{White_Space}/u.test(next)) {
       setText(next);
       return;
     }
-    // 空白を打ったら、そこまでの語を確定する。最後の語は、空白で終わっているときだけ確定する
+    commitValue(next);
+  };
+
+  /** 空白を含む入力欄の値を、そこまでの語を確定して分ける。最後の語は、空白で終わっているときだけ確定する */
+  const commitValue = (next: string) => {
     const tokens = splitTagInput(next);
-    const endsWithSpace = /\s$/u.test(next);
+    const endsWithSpace = /\p{White_Space}$/u.test(next);
     commitTokens(endsWithSpace ? tokens : tokens.slice(0, -1), value);
     if (!endsWithSpace) setText((rest) => [rest, tokens.at(-1) ?? ''].filter((t) => t !== '').join(' '));
   };
 
   const onPaste = (event: ClipboardEvent<HTMLInputElement>) => {
     const pasted = event.clipboardData.getData('text');
-    if (!/\s/u.test(pasted)) return;
+    if (!/\p{White_Space}/u.test(pasted)) return;
     event.preventDefault();
-    commitTokens(splitTagInput(pasted), value);
+    // 貼り付けた文字列を、選択範囲(なければカーソルの位置)に差し込んでから分ける。入力欄の文字を消さない
+    const field = event.currentTarget;
+    const start = field.selectionStart ?? text.length;
+    const end = field.selectionEnd ?? start;
+    setOpen(true);
+    setActive(-1);
+    // カーソルの後ろに文字が残っていなければ、貼り付けた最後の語まで確定する(末尾に空白を足して扱う)
+    const tail = text.slice(end);
+    commitValue(text.slice(0, start) + pasted + (tail === '' ? ' ' : tail));
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -209,7 +223,7 @@ export function TagInput({ value, onChange, suggestions, label = `タグ(任意�
         autoComplete="off"
         aria-autocomplete="list"
         aria-expanded={expanded}
-        aria-controls={listId}
+        aria-controls={expanded ? listId : undefined}
         aria-activedescendant={expanded && active >= 0 ? `${id}-option-${String(active)}` : undefined}
         aria-describedby={[describedBy, messageId].filter((v) => v !== undefined).join(' ')}
         value={text}
@@ -246,6 +260,7 @@ export function TagInput({ value, onChange, suggestions, label = `タグ(任意�
             {message.text}
           </p>
         )}
+        {suggestionsFailed && <p role="status">タグの候補を読み込めませんでした。タグの入力と保存はできます。</p>}
         {error && (
           <p role="alert" className="error">
             {error}

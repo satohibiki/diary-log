@@ -19,21 +19,23 @@ export function suggestTags(own: string[], typed: string, attached: string[]): s
 }
 
 /**
- * 本人のタグを1回読む。候補は入力の補助であり、読めなくても記入はできる(候補がないだけ)。
- * そのため失敗は画面にエラーとして出さず、候補を空にする
+ * 本人のタグを1回読む。読めなかったときは failed を返し、画面が利用者に示す(憲章 VIII。空の結果として隠さない)。
+ * 候補は入力の補助なので、読めなくても記入と保存は続けられる
  */
-export function useOwnTags(): string[] {
-  const [tags, setTags] = useState<string[]>([]);
+export function useOwnTags(): { tags: string[]; failed: boolean } {
+  const [state, setState] = useState<{ tags: string[]; failed: boolean }>({ tags: [], failed: false });
   useEffect(() => {
-    const state = { active: true };
+    const guard = { active: true };
     api<OwnTags>('/me/tags')
       .then((result) => {
-        if (state.active) setTags(result.tags);
+        if (guard.active) setState({ tags: result.tags, failed: false });
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (guard.active) setState({ tags: [], failed: true });
+      });
     return () => {
-      state.active = false;
+      guard.active = false;
     };
   }, []);
-  return tags;
+  return state;
 }

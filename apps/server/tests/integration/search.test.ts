@@ -168,7 +168,10 @@ describe('POST /search validation', () => {
   it('rejects unknown keys, a limit of 51 and a malformed cursor', async () => {
     const { client } = await alice();
     expect((await search(client, { tags: ['旅行'], extra: 1 })).status).toBe(422);
-    expect((await search(client, { tags: ['旅行'], limit: 51 })).status).toBe(422);
+    const tooBig = await search(client, { tags: ['旅行'], limit: 51 });
+    expect(tooBig.status).toBe(422);
+    // 契約: コードは data-model のものか invalid(Zod の内部のコードを返さない)
+    expect(await problem(tooBig)).toEqual([{ field: 'limit', code: 'invalid' }]);
     const res = await search(client, { tags: ['旅行'], cursor: 'not-a-cursor' });
     expect(res.status).toBe(422);
     expect(await problem(res)).toEqual([{ field: 'cursor', code: 'invalid' }]);

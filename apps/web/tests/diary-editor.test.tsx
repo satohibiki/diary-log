@@ -835,6 +835,34 @@ describe('DiaryEditor tags', () => {
     expect(formOf(calls).get('tags')).toBe('[]');
   });
 
+  it('keeps the saved tags when an edit draft from before tags existed is restored (research.md §10)', async () => {
+    // 022 より前の書きかけは tags を持たない。保存済みのタグを [] で上書きしてはならない
+    await saveDraft('alice', '2026-11-01', { date: '2026-11-01', style: 'picture', body: 'なおした', weather: 'rainy', image: null });
+    const calls = mockFetch({
+      '/api/v1/users/alice/diaries/2026-11-01': { status: 200, body: { ...diary, tags: ['旅行', '家族'] } },
+      'PUT /api/v1/me/diaries/2026-11-01': { status: 200, body: { ...diary, tags: ['旅行', '家族'] } },
+    });
+    renderEditor('/diaries/2026-11-01/edit');
+    expect(await screen.findByRole('button', { name: 'タグ「旅行」を外す' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'タグ「家族」を外す' })).toBeTruthy();
+    expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('なおした');
+    await vi.waitFor(() => {
+      expect(saveButton().disabled).toBe(false);
+    });
+    await userEvent.click(saveButton());
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
+    expect(formOf(calls).get('tags')).toBe('["旅行","家族"]');
+  });
+
+  it('tells the user when the tag suggestions cannot be loaded, and still lets them write (constitution VIII)', async () => {
+    mockFetch({ '/api/v1/me/tags': { status: 500, body: { type: 'internal', title: '失敗', status: 500 } } });
+    renderEditor();
+    await waitLoaded();
+    expect((await screen.findByRole('status')).textContent).toContain('候補を読み込めませんでした');
+    await userEvent.type(tagField(), '旅行{Enter}');
+    expect(screen.getByRole('button', { name: 'タグ「旅行」を外す' })).toBeTruthy();
+  });
+
   it('shows a 422 error for tags in the tag field and keeps the input (FR-005)', async () => {
     mockFetch({
       'POST /api/v1/me/diaries': { status: 422, body: { type: 'validation', title: '入力内容を確認してください', status: 422, errors: [{ field: 'tags', code: 'too_many' }] } },

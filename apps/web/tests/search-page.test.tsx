@@ -123,15 +123,15 @@ describe('SearchPage', () => {
   });
 
   it.each([
-    ['a server error', { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } }],
-    ['too many requests', { status: 429, body: { type: 'too-many-requests', title: '回数が多すぎます', status: 429 } }],
-  ])('shows a failure for %s, keeps the conditions and does not say 0 results (FR-026)', async (_name, reply) => {
+    ['a server error', { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } }, '検索できませんでした。接続を確認して、もう一度お試しください。'],
+    ['too many requests', { status: 429, body: { type: 'too-many-requests', title: '回数が多すぎます', status: 429 } }, '検索の回数が多すぎます。しばらく待ってから、もう一度お試しください。'],
+  ])('shows a failure for %s, keeps the conditions and does not say 0 results (FR-026)', async (_name, reply, message) => {
     mockFetch({ ...OWN_TAGS, [SEARCH]: reply });
     renderSearch();
     await userEvent.type(tagField(), '旅行{Enter}');
     await userEvent.type(keywordField(), '花火');
     await userEvent.click(searchButton());
-    expect((await screen.findByRole('alert')).textContent).toBe('検索できませんでした。接続を確認して、もう一度お試しください。');
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
     expect(screen.queryByText('該当する日記はありません。')).toBeNull();
     expect(screen.getByRole('button', { name: 'タグ「旅行」を外す' })).toBeTruthy();
     expect((keywordField() as HTMLInputElement).value).toBe('花火');

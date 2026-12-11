@@ -7,8 +7,11 @@ import { diaryDateSchema, diaryStyleSchema, type DiaryStyle } from '@diary/share
  * 絵日記として読み込む。読み込んだ書きかけは必ず style を持つ
  */
 export type Draft = { date: string; style?: DiaryStyle; body: string; weather: string; image: Blob | null; tags?: string[] };
-/** 読み込んだ書きかけは必ず style と tags を持つ。tags のない古い書きかけは、タグなしとして読む(022) */
-export type LoadedDraft = Draft & { style: DiaryStyle; tags: string[] };
+/**
+ * 読み込んだ書きかけは必ず style を持つ。tags は、022 より前の書きかけでは undefined のままにする。
+ * 「タグなし」と読むと、編集で保存済みのタグを黙って消してしまうため(research.md §10)
+ */
+export type LoadedDraft = Draft & { style: DiaryStyle };
 
 const DB_NAME = 'diary-drafts';
 const STORE = 'drafts';
@@ -69,7 +72,6 @@ function fromStored(stored: Stored): LoadedDraft {
   return {
     ...stored,
     style: style.data,
-    tags: stored.tags ?? [],
     image: stored.image ? new Blob([stored.image.data], { type: stored.image.type }) : null,
   };
 }

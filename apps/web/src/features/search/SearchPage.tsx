@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type SubmitEvent } from 'react';
 import { useLocation } from 'react-router';
 import { KEYWORD_MAX_COUNT, KEYWORD_MAX_LENGTH, searchRequestSchema, splitKeywords, type ListedDiaryPage } from '@diary/shared';
-import { api } from '../../lib/api-client.ts';
+import { api, ApiError } from '../../lib/api-client.ts';
 import { UserFacingError } from '../../lib/errors.ts';
 import { useOwnTags } from '../../lib/own-tags.ts';
 import { TagInput, type TagInputHandle } from '../diary/TagInput.tsx';
@@ -13,6 +13,7 @@ import { takePendingTag } from './pending-tag.ts';
 const NO_CONDITION = 'タグかキーワードを入力してください。';
 const TOO_MANY_KEYWORDS = `キーワードは${String(KEYWORD_MAX_COUNT)}個まで、1つあたり${String(KEYWORD_MAX_LENGTH)}文字までです。`;
 /** 失敗の文。タグ・キーワードを含めない(FR-019)。0 件の表示とは別に示す(FR-026) */
+const SEARCH_RATE_LIMITED = '検索の回数が多すぎます。しばらく待ってから、もう一度お試しください。';
 const SEARCH_FAILED = '検索できませんでした。接続を確認して、もう一度お試しください。';
 
 type Query = { tags: string[]; keywords: string[]; id: number };
@@ -21,7 +22,7 @@ type Summary = { count: number; more: boolean };
 export function SearchPage() {
   const location = useLocation();
   const keywordId = useId();
-  const ownTags = useOwnTags();
+  const { tags: ownTags, failed: ownTagsFailed } = useOwnTags();
   const [tags, setTags] = useState<string[]>([]);
   const [keywordText, setKeywordText] = useState('');
   const [query, setQuery] = useState<Query | null>(null);
@@ -76,8 +77,9 @@ export function SearchPage() {
         });
         setSummary((previous) => ({ count: (cursor !== null && previous ? previous.count : 0) + page.items.length, more: page.nextCursor !== null }));
         return page;
-      } catch {
-        throw new UserFacingError(SEARCH_FAILED);
+      } catch (error) {
+        // 回数制限は原因が違うため文を分ける。検索語は含めない(FR-019)
+        throw new UserFacingError(error instanceof ApiError && error.status === 429 ? SEARCH_RATE_LIMITED : SEARCH_FAILED);
       } finally {
         setPending(false);
       }
@@ -96,6 +98,7 @@ export function SearchPage() {
             setConditionError(null);
           }}
           suggestions={ownTags}
+          suggestionsFailed={ownTagsFailed}
           label="タグ"
           handleRef={tagHandleRef}
         />
