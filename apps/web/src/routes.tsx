@@ -8,6 +8,7 @@ import { DiaryEditor, NewDiaryEditor } from './features/diary/DiaryEditor.tsx';
 import { DiaryView } from './features/diary/DiaryView.tsx';
 import { FavoritesPage } from './features/favorites/FavoritesPage.tsx';
 import { NewReactionsPage } from './features/reactions/NewReactionsPage.tsx';
+import { SearchPage } from './features/search/SearchPage.tsx';
 import { CalendarPage } from './features/calendar/CalendarPage.tsx';
 import { ProfilePage } from './features/profile/ProfilePage.tsx';
 import { ConnectionsPage } from './features/social/ConnectionsPage.tsx';
@@ -30,6 +31,7 @@ export const routes: RouteDef[] = [
   { path: '/', element: <Navigate to="/calendar" replace /> },
   { path: '/calendar', element: <CalendarPage /> },
   { path: '/favorites', element: <FavoritesPage /> },
+  { path: '/search', element: <SearchPage /> },
   { path: '/reactions', element: <NewReactionsPage /> },
   { path: '/profile', element: <ProfilePage /> },
   { path: '/feed', element: <FeedPage /> },

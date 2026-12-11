@@ -106,3 +106,55 @@ test.describe('US1: tags on a diary', () => {
     await expect(page.getByText('こうかいの にっき')).toHaveCount(0);
   });
 });
+
+test.describe('US2: search by tag', () => {
+  test('opens the search from the menu with the keyboard, searches by tag and opens a diary (US2-1, US2-6)', async ({ page }) => {
+    await seedStyledDiary(owner, pastDate(5), { style: 'line', body: 'うみへ いった' }, ['旅行']);
+    await seedStyledDiary(owner, pastDate(2), { style: 'line', body: 'やまへ いった' }, ['旅行', '家族']);
+    await seedStyledDiary(owner, pastDate(3), { style: 'line', body: 'いえに いた' }, ['日常']);
+    await page.goto('/calendar');
+    await tabTo(page, '検索', 'link');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/search$/);
+    await tabTo(page, /タグ/, 'combobox');
+    await page.keyboard.type('旅行');
+    await page.keyboard.press('Enter');
+    await tabTo(page, '検索', 'button');
+    await page.keyboard.press('Enter');
+
+    const cards = page.getByRole('article');
+    await expect(cards).toHaveCount(2);
+    await expect(cards.first()).toContainText('やまへ いった');
+    await expect(cards.nth(1)).toContainText('うみへ いった');
+    await expect(page.getByRole('status')).toContainText('2 件見つかりました');
+    // 検索語は URL に載らない(FR-019)
+    await expect(page).toHaveURL(/\/search$/);
+
+    await page.getByRole('link', { name: 'この日記を開く' }).first().click();
+    await expect(page).toHaveURL(new RegExp(`/users/${handle}/diaries/${pastDate(2)}$`));
+    await expect(page.getByText('やまへ いった')).toBeVisible();
+  });
+
+  test('searches again from a tag on a diary, without the tag in the address bar (US2-5, FR-019)', async ({ page }) => {
+    await seedStyledDiary(owner, pastDate(2), { style: 'line', body: 'かぞくで おでかけ' }, ['家族']);
+    await seedStyledDiary(owner, pastDate(4), { style: 'line', body: 'かぞくと ごはん' }, ['家族']);
+    await seedStyledDiary(owner, pastDate(6), { style: 'line', body: 'ひとりで さんぽ' }, ['旅行']);
+    await page.goto(`/users/${handle}/diaries/${pastDate(2)}`);
+    await page.getByRole('button', { name: '家族 のタグで検索' }).click();
+    await expect(page).toHaveURL(/\/search$/);
+    await expect(page.getByRole('article')).toHaveCount(2);
+    await expect(page.getByText('ひとりで さんぽ')).toHaveCount(0);
+    // 再読み込みでは再検索しない
+    await page.reload();
+    await expect(page.getByRole('article')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /を外す/ })).toHaveCount(0);
+  });
+
+  test('requires a sign-in', async ({ browser }) => {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true });
+    const anonymous = await context.newPage();
+    await anonymous.goto('/search');
+    await expect(anonymous).toHaveURL(/\/login/);
+    await context.close();
+  });
+});

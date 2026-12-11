@@ -1,13 +1,14 @@
 import { useEffect, useRef, type FocusEvent, type MouseEvent } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { UnreadBadge, UnreadProvider } from '../features/reactions/unread.tsx';
-import { BellIcon, BookIcon, CalendarIcon, PenIcon, PeopleIcon, PersonIcon, StarIcon } from './icons.tsx';
+import { BellIcon, BookIcon, CalendarIcon, PenIcon, PeopleIcon, PersonIcon, SearchIcon, StarIcon } from './icons.tsx';
 
 /** ヘッダーの項目。アイコンだけを表示し、名前は文字で持つ(014 FR-007、FR-007a) */
 const HEADER = [
   { to: '/diaries/new', name: '書く', Icon: PenIcon },
   { to: '/calendar', name: 'カレンダー', Icon: CalendarIcon },
   { to: '/favorites', name: 'お気に入り', Icon: StarIcon },
+  { to: '/search', name: '検索', Icon: SearchIcon },
   { to: '/profile', name: 'プロフィール', Icon: PersonIcon },
 ];
 

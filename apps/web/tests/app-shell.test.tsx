@@ -96,6 +96,28 @@ describe('Layout menu', () => {
   });
 });
 
+// 022 FR-018: 共通メニューに「検索」(お気に入りの次)
+describe('Layout menu: search (022)', () => {
+  it('has the search link right after the favorites', () => {
+    mockFetch({ '/api/v1/me/reactions/unread-count': { status: 200, body: { count: 0 } } });
+    render(
+      <MemoryRouter initialEntries={['/search']}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/search" element={<p>本体</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    const names = screen.getAllByRole('link', { name: /.+/ }).filter((l) => l.closest('nav')).map((l) => l.textContent);
+    expect(names.indexOf('検索')).toBe(names.indexOf('お気に入り') + 1);
+    const search = screen.getByRole('link', { name: '検索' });
+    expect(search.getAttribute('href')).toBe('/search');
+    expect(search.getAttribute('aria-current')).toBe('page');
+    expect(search.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+  });
+});
+
 // 011・014: ツールバーの「新しい反応」と未読の件数(014 contracts/ui.md。011 の未読の印を件数の表示に置き換えた)
 describe('Layout menu: new reactions (011)', () => {
   const UNREAD = '/api/v1/me/reactions/unread-count';
@@ -321,14 +343,16 @@ describe('Layout header icons (014 US3)', () => {
   const calendar = () => screen.getByRole('link', { name: 'カレンダー' });
   const dismissed = () => calendar().hasAttribute('data-name-dismissed');
 
-  it('has the logo and exactly four links, in this order (US3-1、US3-2、FR-007)', async () => {
+  it('has the logo and exactly five links, in this order (US3-1、US3-2、FR-007)', async () => {
     await renderAt('/calendar');
     expect(within(header()).getByRole('link', { name: '絵日記' }).getAttribute('href')).toBe('/');
-    expect(within(header()).getAllByRole('link')).toHaveLength(5);
+    // 022 FR-018: 「お気に入り」の次に「検索」を加えた
+    expect(within(header()).getAllByRole('link')).toHaveLength(6);
     expect(menu().map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
       ['書く', '/diaries/new'],
       ['カレンダー', '/calendar'],
       ['お気に入り', '/favorites'],
+      ['検索', '/search'],
       ['プロフィール', '/profile'],
     ]);
   });
@@ -370,7 +394,7 @@ describe('Layout header icons (014 US3)', () => {
 
   it('marks the current screen with aria-current (US3-5、FR-013)', async () => {
     await renderAt('/calendar');
-    expect(menu().map((l) => l.getAttribute('aria-current'))).toEqual([null, 'page', null, null]);
+    expect(menu().map((l) => l.getAttribute('aria-current'))).toEqual([null, 'page', null, null, null]);
   });
 });
 

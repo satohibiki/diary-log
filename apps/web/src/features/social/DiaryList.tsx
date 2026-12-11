@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import type { CountedDiary, CountedDiaryPage, ListedDiary, ListedDiaryPage } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
@@ -9,14 +10,19 @@ import { DiaryCard } from '../diary/DiaryView.tsx';
 import { CardReactions } from '../reactions/CardReactions.tsx';
 
 /** likes: 項目を ListedDiary として扱い、本人以外の日記に「いいね」を付け外しするボタンを置く(012) */
-type Props = { path: string; empty: string; notFound?: string; likes?: boolean };
+type Common = { empty: string; notFound?: string; likes?: boolean; /** 022: 各項目に閲覧画面へのリンク「この日記を開く」を加える(検索の結果) */ openLink?: boolean };
+/**
+ * path: GET で読む一覧の URL。
+ * fetchPage(022): 最初のページ(cursor が null)と続きを、この関数で読む(検索の結果は POST /search)。path とは同時に指定しない
+ */
+type Props = Common & ({ path: string; fetchPage?: undefined } | { path?: undefined; fetchPage: (cursor: string | null) => Promise<ListedDiaryPage> });
 /** avatarVersion: その項目を含むページを読み込んだときの番号(021) */
 type Item = CountedDiary & Partial<Pick<ListedDiary, 'liked' | 'canLike'>> & { avatarVersion: number };
 
 const LOAD_FAILED = '一覧を読み込めませんでした';
 
 /** カーソルで続きを読み込む絵日記の一覧 */
-export function DiaryList({ path, empty, notFound, likes = false }: Props) {
+export function DiaryList({ path, fetchPage, empty, notFound, likes = false, openLink = false }: Props) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false);
@@ -25,8 +31,9 @@ export function DiaryList({ path, empty, notFound, likes = false }: Props) {
     useCallback(
       async (next: string | null) => {
         try {
-          const url = next ? `${path}${path.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(next)}` : path;
-          const page = await api<ListedDiaryPage | CountedDiaryPage>(url);
+          const page = fetchPage
+            ? await fetchPage(next)
+            : await api<ListedDiaryPage | CountedDiaryPage>(next ? `${path}${path.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(next)}` : path);
           // 件数のない応答は、空欄や 0 で表示せず、読み込みの失敗にする(020 FR-012、憲章 VIII)
           if (!page.items.every((d) => Number.isInteger(d.likeCount) && Number.isInteger(d.commentCount))) {
             throw new UserFacingError(LOAD_FAILED);
@@ -44,7 +51,7 @@ export function DiaryList({ path, empty, notFound, likes = false }: Props) {
           throw error;
         }
       },
-      [path, notFound],
+      [path, fetchPage, notFound],
     ),
   );
   const { run } = load;
@@ -55,10 +62,15 @@ export function DiaryList({ path, empty, notFound, likes = false }: Props) {
   if (hidden) return <p>{notFound}</p>;
   return (
     <>
-      {items?.length === 0 && <p>{empty}</p>}
+      {items?.length === 0 && <p {...(fetchPage ? { role: 'status' } : {})}>{empty}</p>}
       {items?.map((d) => (
         <div key={`${d.author.handle}-${d.date}`}>
           <DiaryCard diary={d} avatarVersion={d.avatarVersion} />
+          {openLink && (
+            <p>
+              <Link to={`/users/${d.author.handle}/diaries/${d.date}`}>この日記を開く</Link>
+            </p>
+          )}
           <CardReactions
             diary={likes ? d : { ...d, canLike: false }}
             onLikeChange={(state) => {

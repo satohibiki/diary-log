@@ -150,7 +150,7 @@ description: "日記のタグ付けと、タグ・本文キーワードによる
 
 ### Web for User Story 2 ⚠️(テスト → 実装)
 
-- [ ] T027 [P] [US2] 画面の単体テストを新しいファイル `apps/web/tests/search-page.test.tsx` に書き、`apps/web/tests/social.test.tsx`・`app-shell.test.tsx`・`diary-tags.test.tsx` に追加して、失敗を確かめる(contracts/ui.md の「検索画面」「共通メニュー」「`DiaryTags`」、plan.md T4・T17)。
+- [x] T027 [P] [US2] 画面の単体テストを新しいファイル `apps/web/tests/search-page.test.tsx` に書き、`apps/web/tests/social.test.tsx`・`app-shell.test.tsx`・`diary-tags.test.tsx` に追加して、失敗を確かめる(contracts/ui.md の「検索画面」「共通メニュー」「`DiaryTags`」、plan.md T4・T17)。
   - 共通メニューに「検索」(`/search`、「お気に入り」の次)がある
   - タグ欄に「旅行」を入れて検索すると `POST /api/v1/search` に `{ tags: ['旅行'], keywords: [] }` を送り、結果を `DiaryCard` で表示し、「この日記を開く」が `/users/<handle>/diaries/<日付>` を指す(US2-1、US2-6)。`role="status"` に件数
   - 条件なしでは送らず、「タグかキーワードを入力してください。」(US3-7)
@@ -158,9 +158,9 @@ description: "日記のタグ付けと、タグ・本文キーワードによる
   - 検索の後も `location.pathname` が `/search` で `location.search` が空、`history.state` に検索語がなく、`localStorage`・`sessionStorage` が空(FR-019)
   - `DiaryTags` のタグがボタン(名前「旅行 のタグで検索」)で、押すと `/search` に移り、そのタグで検索する。戻る・再読み込みでは再検索しない(US2-5)
   - `DiaryList` に `fetchPage` を渡すと、最初と続き(`cursor`)をその関数で読む。`path` の既存の動作は変わらない
-- [ ] T028 [US2] E2E を `e2e/diary-tags-search.spec.ts` に追加し、失敗を確かめる: キーボードだけで共通メニューの「検索」を開き、タグ「旅行」で検索して新しい順に表示、結果から閲覧画面を開く。閲覧画面の「#旅行」を押すと検索結果になり、アドレスバーが `/search` でクエリがない(US2-1、US2-5、US2-6、FR-019)。未ログインで `/search` → ログイン画面(US4-8)
-- [ ] T029 [US2] `apps/web/src/features/social/DiaryList.tsx` に任意の `fetchPage(cursor: string | null) => Promise<ListedDiaryPage>` を加える(`path` との両立。既存の画面の動作は変えない)
-- [ ] T030 [US2] 新しいファイル `apps/web/src/features/search/pending-tag.ts`(メモリ上の受け渡し。1回読むと消える)と `apps/web/src/features/search/SearchPage.tsx`(タグ欄は `TagInput` を再利用。この段階ではタグだけ)を実装し、`apps/web/src/routes.tsx` に `/search`、`apps/web/src/components/Layout.tsx`・`icons.tsx` に「検索」を加え、`DiaryTags` をボタンにして T027・T028 を通す。`apps/web/src/styles.css` に検索画面のスタイルを加える
+- [x] T028 [US2] E2E を `e2e/diary-tags-search.spec.ts` に追加し、失敗を確かめる: キーボードだけで共通メニューの「検索」を開き、タグ「旅行」で検索して新しい順に表示、結果から閲覧画面を開く。閲覧画面の「#旅行」を押すと検索結果になり、アドレスバーが `/search` でクエリがない(US2-1、US2-5、US2-6、FR-019)。未ログインで `/search` → ログイン画面(US4-8)
+- [x] T029 [US2] `apps/web/src/features/social/DiaryList.tsx` に任意の `fetchPage(cursor: string | null) => Promise<ListedDiaryPage>` を加える(`path` との両立。既存の画面の動作は変えない)
+- [x] T030 [US2] 新しいファイル `apps/web/src/features/search/pending-tag.ts`(メモリ上の受け渡し。1回読むと消える)と `apps/web/src/features/search/SearchPage.tsx`(タグ欄は `TagInput` を再利用。この段階ではタグだけ)を実装し、`apps/web/src/routes.tsx` に `/search`、`apps/web/src/components/Layout.tsx`・`icons.tsx` に「検索」を加え、`DiaryTags` をボタンにして T027・T028 を通す。`apps/web/src/styles.css` に検索画面のスタイルを加える
 
 **Checkpoint**: US1・US2 が動き、閲覧範囲(US4)とフォロー中の人の日記(US5)のサーバー側が満たされる
 
