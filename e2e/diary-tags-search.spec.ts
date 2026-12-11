@@ -191,3 +191,87 @@ test.describe('US3: search by keyword', () => {
     await expect(page).toHaveURL(/\/search$/);
   });
 });
+
+const ORIGIN = 'https://localhost:5173';
+
+test.describe('US4・US5: followed users’ diaries and revocation', () => {
+  /** 公開中の B を A(owner)が承認済みでフォローし、A と B がどちらも「旅行」の日記を持つ */
+  async function world() {
+    const bob = await seedUser(uniqueHandle('tagb'), 'public');
+    await seedFollow(owner, bob);
+    await seedStyledDiary(owner, pastDate(5), { style: 'line', body: 'わたしの たび' }, ['旅行']);
+    await seedStyledDiary(bob, pastDate(2), { style: 'line', body: 'ぼびの たび' }, ['旅行', 'ぼびだけ']);
+    return bob;
+  }
+
+  test('shows the followed user’s diary with the author, links from its tag, hides editing and never suggests their tags (US5-1, US5-3, US5-5, US5-6)', async ({ page }) => {
+    const bob = await world();
+    await page.goto('/search');
+    await page.getByRole('combobox', { name: 'タグ' }).fill('旅行');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    const cards = page.getByRole('article');
+    await expect(cards).toHaveCount(2);
+    await expect(cards.first()).toContainText(bob.handle);
+    await expect(cards.first()).toContainText('ぼびの たび');
+    await expect(cards.nth(1)).toContainText('わたしの たび');
+
+    // B の日記の閲覧画面: 編集の操作はなく、「#旅行」から A の日記も B の日記も見つかる
+    await page.goto(`/users/${bob.handle}/diaries/${pastDate(2)}`);
+    await expect(page.getByRole('link', { name: '編集する' })).toHaveCount(0);
+    await expect(page.getByRole('combobox')).toHaveCount(0);
+    await page.getByRole('button', { name: '旅行 のタグで検索' }).click();
+    await expect(page.getByRole('article')).toHaveCount(2);
+
+    // 候補に B だけのタグは出ない
+    await page.goto('/diaries/new');
+    await page.getByRole('combobox', { name: /タグ/ }).fill('ぼび');
+    await expect(page.getByRole('option')).toHaveCount(0);
+    await page.getByRole('combobox', { name: /タグ/ }).fill('旅');
+    await expect(page.getByRole('option', { name: '旅行' })).toBeVisible();
+  });
+
+  for (const [name, revoke] of [
+    ['unfollowing', 'unfollow'],
+    ['the owner blocking the viewer', 'block'],
+    ['the owner turning private', 'private'],
+  ] as const) {
+    test(`stops showing the diary right after ${name} (US4-3 to US4-5, US4-7, SC-004)`, async ({ page, browser }) => {
+      const bob = await world();
+      await page.goto('/search');
+      await page.getByRole('combobox', { name: 'タグ' }).fill('旅行');
+      await page.keyboard.press('Enter');
+      await page.getByRole('button', { name: '検索', exact: true }).click();
+      await expect(page.getByRole('article')).toHaveCount(2);
+
+      if (revoke === 'unfollow') {
+        const res = await page.request.delete(`/api/v1/users/${bob.handle}/follow`, { headers: { origin: ORIGIN } });
+        expect(res.status()).toBeLessThan(300);
+      } else {
+        const context = await browser.newContext({ ignoreHTTPSErrors: true });
+        await signInAs(context, bob);
+        const request = context.request;
+        const res =
+          revoke === 'block'
+            ? await request.put(`${ORIGIN}/api/v1/me/blocks/${handle}`, { headers: { origin: ORIGIN } })
+            : await request.patch(`${ORIGIN}/api/v1/me`, { headers: { origin: ORIGIN }, data: { visibility: 'private' } });
+        expect(res.status()).toBeLessThan(300);
+        await context.close();
+      }
+
+      // 表示済みの結果から開くと、日記もタグも出ない
+      await page.getByRole('link', { name: 'この日記を開く' }).first().click();
+      await expect(page.getByRole('alert')).toContainText('見つかりません');
+      await expect(page.getByText('ぼびの たび')).toHaveCount(0);
+      await expect(page.getByRole('list', { name: 'タグ' })).toHaveCount(0);
+
+      // 再検索すると、B の日記は出ない
+      await page.goto('/search');
+      await page.getByRole('combobox', { name: 'タグ' }).fill('旅行');
+      await page.keyboard.press('Enter');
+      await page.getByRole('button', { name: '検索', exact: true }).click();
+      await expect(page.getByRole('article')).toHaveCount(1);
+      await expect(page.getByText('ぼびの たび')).toHaveCount(0);
+    });
+  }
+});
