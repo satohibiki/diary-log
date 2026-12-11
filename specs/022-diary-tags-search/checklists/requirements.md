@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,5 +31,5 @@
 
 ## Notes
 
-- [NEEDS CLARIFICATION] が2件残っている(Q1: 検索の対象に承認済みフォロー先の日記を含めるか、Q2: タグを承認済みフォロワーに見せるか)。いずれもプロダクトの方向性に関わるため、PALH-18 で人間に質問した。回答を受けて spec.md を更新し、この項目を再確認する。
+- 2026-12-11: 人間の回答(Q1 = B: 承認済みフォロー先の閲覧できる日記も検索対象、Q2 = B: 閲覧できる承認済みフォロワーにもタグを表示)を spec.md に反映し、[NEEDS CLARIFICATION] は残っていない。全項目を再確認して合格。
 - SC-005 の `verify:encryption` は既存の検証の観点を示すための参照であり、実現方法は計画で決める。
