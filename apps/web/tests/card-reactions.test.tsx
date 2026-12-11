@@ -19,6 +19,7 @@ const listed = (over: Partial<Pick<ListedDiary, 'liked' | 'canLike' | 'likeCount
   imageUrl: null,
   author: { handle: 'alice', nickname: 'ありす', hasAvatar: false },
   favorite: false,
+  tags: [],
   liked: false,
   canLike: true,
   likeCount: 1,

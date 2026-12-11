@@ -33,6 +33,7 @@ const diary = {
   imageUrl: '/api/v1/users/alice/diaries/2026-11-07/image?v=1',
   author: { handle: 'alice', nickname: 'ありす', hasAvatar: false },
   favorite: false,
+  tags: [],
 } satisfies Diary;
 
 const pageFile = () => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], 'diary-2026-11-07.jpg', { type: 'image/jpeg' });
@@ -326,8 +327,8 @@ describe('ShareDialog (US3: failures and cancellation)', () => {
 // 008: 画像のない日記の共有(contracts/editor-ui.md §5、FR-018)
 describe('ShareDialog for diaries without a picture', () => {
   const author = { handle: 'alice', nickname: 'ありす', hasAvatar: false };
-  const text: Diary = { date: '2026-11-08', style: 'text', body: 'てきすとの ぶん', weather: 'rainy', imageUrl: null, author, favorite: false };
-  const line: Diary = { date: '2026-11-09', style: 'line', body: 'いちぎょう', weather: null, imageUrl: null, author, favorite: false };
+  const text: Diary = { date: '2026-11-08', style: 'text', body: 'てきすとの ぶん', weather: 'rainy', imageUrl: null, author, favorite: false, tags: [] };
+  const line: Diary = { date: '2026-11-09', style: 'line', body: 'いちぎょう', weather: null, imageUrl: null, author, favorite: false, tags: [] };
   const open = (d: Diary) => {
     const user = userEvent.setup();
     render(<ShareDialog diary={d} onClose={vi.fn()} />);

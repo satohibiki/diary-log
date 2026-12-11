@@ -61,8 +61,8 @@ description: "日記のタグ付けと、タグ・本文キーワードによる
   - 010〜021 の形式(`{ style, body, weather, favorite }`)、008〜009 の形式(`{ style, body, weather }`)、008 より前の形式(`{ body, weather }`)を `aad('diary.content', id)` で直接入れた行が `tags: []` で読め、読み込みの前後で `content_enc` のバイト列が変わらない(FR-023)
   - `tags` が `"旅行"`(配列でない)・`[1]`・`null` の JSON、`style` なしで `tags` ありの JSON は、内容を含まない固定のメッセージの例外になる(憲章 VIII)
 - [x] T005 `apps/server/src/diaries/repository.ts` に `parseStoredJson`(復号 + JSON の解釈 + 旧形式・`favorite`・`tags` の既定 + 型の確認。書記素を数えない)を切り出し、`readStored` をその上に作り直して `StoredDiary` に `tags: string[]` を加える。`seal`・`insertDiary`・`updateDiary` に `tags: string[]` を加え、必ず書き込む。呼び出し側(`service.ts` の作成は `[]`、編集とお気に入りの登録/解除は保存済みの `tags` を引き継ぐ、`export.ts` の読み込み)を追従させて T004 を通す(応答の形はまだ変えない)
-- [ ] T006 [P] 応答の `tags` のテストを `apps/server/tests/integration/diary-create.test.ts`(201 の `tags: []`)、`diary-update.test.ts`(200 の `tags: []`)、`feed.test.ts`(一覧の各項目に `tags`)、`favorites.test.ts`(お気に入り一覧の各項目に `tags`)に追加し、`calendar.test.ts` に「カレンダーの応答にタグのキー・値がない」を追加して、失敗を確かめる(contracts/api.md の「共通」、plan.md T13)
-- [ ] T007 `packages/shared/src/api.ts` の `Diary` に `tags: string[]` を、`OwnTags = { tags: string[] }` を加え、`apps/server/src/diaries/repository.ts` の `toDiary` で `stored.tags` を写す(タグを外に出す唯一の場所)。型の追従として、Web のフィクスチャ `apps/web/tests/helpers.ts` と `Diary` を作っている既存のテストに `tags: []` を加える(理由は冒頭の記録)。T006 を通す
+- [x] T006 [P] 応答の `tags` のテストを `apps/server/tests/integration/diary-create.test.ts`(201 の `tags: []`)、`diary-update.test.ts`(200 の `tags: []`)、`feed.test.ts`(一覧の各項目に `tags`)、`favorites.test.ts`(お気に入り一覧の各項目に `tags`)に追加し、`calendar.test.ts` に「カレンダーの応答にタグのキー・値がない」を追加して、失敗を確かめる(contracts/api.md の「共通」、plan.md T13)
+- [x] T007 `packages/shared/src/api.ts` の `Diary` に `tags: string[]` を、`OwnTags = { tags: string[] }` を加え、`apps/server/src/diaries/repository.ts` の `toDiary` で `stored.tags` を写す(タグを外に出す唯一の場所)。型の追従として、Web のフィクスチャ `apps/web/tests/helpers.ts` と `Diary` を作っている既存のテストに `tags: []` を加える(理由は冒頭の記録)。T006 を通す
 
 **Checkpoint**: タグを暗号化して保存・読み込みでき、既存データは `tags: []` で読め、`Diary` 応答に `tags` が入る
 

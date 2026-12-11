@@ -307,7 +307,7 @@ describe('PUT /me/diaries/:date/favorite', () => {
   });
 });
 
-type FavoritePage = { items: { date: string; favorite: boolean; body: string }[]; nextCursor: string | null };
+type FavoritePage = { items: { date: string; favorite: boolean; tags: string[]; body: string }[]; nextCursor: string | null };
 
 const favoritesPage = async (client: TestClient, query = '') => {
   const res = await client.get(`/api/v1/me/favorites${query}`);
@@ -339,6 +339,17 @@ describe('GET /me/favorites (US2)', () => {
     await createDiary(a, '2026-11-01');
     await favorite(a, '2026-11-01', true);
     expect(Object.keys(await favoritesPage(a)).sort()).toEqual(['items', 'nextCursor']);
+  });
+
+  it('includes tags on every item (022)', async () => {
+    const { a } = await setup();
+    await createDiary(a, '2026-11-01');
+    await createDiary(a, '2026-11-02');
+    await favorite(a, '2026-11-01', true);
+    await favorite(a, '2026-11-02', true);
+    const page = await favoritesPage(a);
+    expect(page.items).toHaveLength(2);
+    for (const item of page.items) expect(item.tags).toEqual([]);
   });
 
   it('returns an empty page when there are no favorites', async () => {

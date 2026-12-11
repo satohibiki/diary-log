@@ -208,10 +208,10 @@ export async function deleteDiary(deps: Pick<AppDeps, 'db'>, row: DiaryRow): Pro
   await deps.db.delete(diaries).where(eq(diaries.id, row.id));
 }
 
-/** 印を応答に出す唯一の場所(research.md §5) */
+/** 印とタグを応答に出す唯一の場所(010 research.md §5、022 research.md §5) */
 export function toDiary(row: Pick<DiaryRow, 'diaryDate' | 'updatedAt'>, stored: StoredDiary, author: UserSummary): Diary {
-  const { content, favorite } = stored;
-  const base = { date: row.diaryDate, body: content.body, author, favorite };
+  const { content, favorite, tags } = stored;
+  const base = { date: row.diaryDate, body: content.body, author, favorite, tags };
   switch (content.style) {
     case 'picture':
       return {

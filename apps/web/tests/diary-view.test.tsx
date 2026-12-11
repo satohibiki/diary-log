@@ -20,6 +20,7 @@ const diary: Diary = {
   imageUrl: '/api/v1/users/alice/diaries/2026-11-08/image?v=1',
   author: { handle: 'alice', nickname: 'ありす', hasAvatar: false },
   favorite: false,
+  tags: [],
 };
 
 describe('DiaryCard', () => {
@@ -62,8 +63,8 @@ describe('DiaryCard', () => {
 // 008: スタイルごとの表示(contracts/editor-ui.md §4、FR-011、FR-017)
 describe('DiaryCard styles', () => {
   const author = diary.author;
-  const text: Diary = { date: '2026-11-09', style: 'text', body: 'てきすと\n<b>x</b>', weather: 'rainy', imageUrl: null, author, favorite: false };
-  const line: Diary = { date: '2026-11-10', style: 'line', body: 'いちぎょう <b>x</b>', weather: 'cloudy', imageUrl: null, author, favorite: false };
+  const text: Diary = { date: '2026-11-09', style: 'text', body: 'てきすと\n<b>x</b>', weather: 'rainy', imageUrl: null, author, favorite: false, tags: [] };
+  const line: Diary = { date: '2026-11-10', style: 'line', body: 'いちぎょう <b>x</b>', weather: 'cloudy', imageUrl: null, author, favorite: false, tags: [] };
   const lineNoWeather: Diary = { ...line, weather: null };
 
   it('keeps the picture diary as before', () => {

@@ -150,7 +150,7 @@ describe('countVisibleReactions (T002)', () => {
 type Item = { date: string; likeCount: number; commentCount: number } & Record<string, unknown>;
 type Page = { items: Item[]; nextCursor: string | null };
 
-const DIARY = ['author', 'body', 'date', 'favorite', 'imageUrl', 'style', 'weather'];
+const DIARY = ['author', 'body', 'date', 'favorite', 'imageUrl', 'style', 'tags', 'weather'];
 const LISTED_KEYS = [...DIARY, 'canLike', 'commentCount', 'likeCount', 'liked'].sort();
 const OWN_KEYS = [...DIARY, 'commentCount', 'likeCount'].sort();
 const FOLLOWER_LISTS = ['/api/v1/feed', `/api/v1/feed?date=${DATE}`, '/api/v1/users/alice/diaries'];
