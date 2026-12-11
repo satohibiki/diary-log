@@ -3,8 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
+  DIARY_STYLES,
   bodySchema,
   diaryContentSchema,
+  matchKey,
+  tagKey,
   weatherSchema,
   type Diary,
   type DiaryContent,
@@ -131,6 +134,21 @@ export function readStored(deps: Pick<AppDeps, 'cipher'>, row: ContentRow): Stor
   const hasImage = 'hasImage' in row ? row.hasImage : row.imageEnc !== null;
   if ((content.style === 'picture') !== hasImage) throw invalidStoredContent();
   return { content, favorite, tags };
+}
+
+/** 検索の照合に使うキー(022 research.md §4・§8) */
+export type SearchFields = { bodyKey: string; tagKeys: ReadonlySet<string> };
+
+/**
+ * 検索の走査用に、本文とタグの照合キーを求める。書記素の数え上げなどの完全な検証はしない
+ * (走査する全行で数えると、それだけで性能の目標を使い切るため。research.md §4)。構造(型・スタイルの値・tags の形)は確かめ、
+ * 応答に含める行だけを readStored で完全に検証する。保存された JSON の解釈は parseStoredJson の1箇所
+ */
+export function readSearchFields(deps: Pick<AppDeps, 'cipher'>, row: Pick<DiaryRow, 'id' | 'contentEnc' | 'keyVersion'>): SearchFields {
+  const { rest, tags } = parseStoredJson(deps, row);
+  if (typeof rest.body !== 'string') throw invalidStoredContent();
+  if ('style' in rest && !(DIARY_STYLES as readonly unknown[]).includes(rest.style)) throw invalidStoredContent();
+  return { bodyKey: matchKey(rest.body), tagKeys: new Set(tags.map(tagKey)) };
 }
 
 export function readImage(deps: Pick<AppDeps, 'cipher'>, row: Pick<DiaryRow, 'id' | 'imageEnc' | 'keyVersion'>): Buffer {

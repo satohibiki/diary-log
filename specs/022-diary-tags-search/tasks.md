@@ -124,7 +124,7 @@ description: "日記のタグ付けと、タグ・本文キーワードによる
 
 ### Tests for User Story 2・4・5 ⚠️
 
-- [ ] T019 [US2] 検索の結合テストを新しいファイル `apps/server/tests/integration/search.test.ts` に書き、失敗を確かめる(contracts/api.md の `POST /search`、research.md §4・§7・§8・§12、plan.md T8・T9)。
+- [x] T019 [US2] 検索の結合テストを新しいファイル `apps/server/tests/integration/search.test.ts` に書き、失敗を確かめる(contracts/api.md の `POST /search`、research.md §4・§7・§8・§12、plan.md T8・T9)。
   - 「旅行」タグの日記(2026-08-10、2026-12-01)とタグなし(2026-10-05)→ `{ tags: ['旅行'] }` で 2026-12-01、2026-08-10 の順に2件(US2-1)
   - 「旅」→ 0 件(完全一致。US2-2)。「Travel」タグを `travel`・`ｔｒａｖｅｌ` で見つける(US2-3)。`['旅行','家族']` → 両方が付いた日記だけ(US2-4)
   - 本人の項目は `liked: false`・`canLike: false`、`likeCount`・`commentCount` が整数、`tags` がある。応答のキーが `items` と `nextCursor` だけ
@@ -133,19 +133,19 @@ description: "日記のタグ付けと、タグ・本文キーワードによる
   - 422: 両方が空(`query`/`empty`)、`tags` の不正(`too_many`・`too_long`・`duplicate`・`invalid_character`)、未知のキー、`limit: 51`、不正なカーソル(`cursor`/`invalid`)、JSON でない本文。エラーの本文に検索語が含まれない
   - 未ログイン → 401。31 回目の要求 → 429(回数制限。別の利用者は影響を受けない)
   - 閲覧できない日記の扱いは T020、フォロー中の人の日記は T021
-- [ ] T020 [US4] 閲覧範囲の結合テストを新しいファイル `apps/server/tests/integration/search-visibility.test.ts` に書き、失敗を確かめる(spec US4、FR-016、FR-017、plan.md T2・T6)。B の日記に、A のどの日記にもない本文「秘密の計画」とタグ「秘密」を付ける。
+- [x] T020 [US4] 閲覧範囲の結合テストを新しいファイル `apps/server/tests/integration/search-visibility.test.ts` に書き、失敗を確かめる(spec US4、FR-016、FR-017、plan.md T2・T6)。B の日記に、A のどの日記にもない本文「秘密の計画」とタグ「秘密」を付ける。
   - B が非公開 → A のタグ・キーワードの検索が `{ items: [], nextCursor: null }` で、本文のバイト列が「該当なし」の応答と同じ(US4-1)。承認待ち(US4-2)・未申請の C(US5-4)でも同じ
   - 公開・承認済みで結果に出ることを確かめたうえで、それぞれの直後(待たずに)の検索と閲覧: A のフォロー解除(US4-3)、B による A のブロック・A による B のブロック・B による A のフォロワーからの削除(US4-4)、B の非公開への変更(US4-5)、日記の削除・B の退会(US4-6)→ 検索の結果に出ない。`GET /users/b/diaries/:date` が 404 でタグを含まない(US4-7)。フィード・ユーザーページにも出ない
   - 削除した自分の日記は検索に出ず、`GET /me/tags` にも出ない(US4-9)
   - 未ログインの `POST /search` → 401(US4-8)
-- [ ] T021 [US5] フォロー中の人の日記の結合テストを新しいファイル `apps/server/tests/integration/search-following.test.ts` に書き、失敗を確かめる(spec US5): A の「旅行」(2026-08-10)と、A が承認済みでフォローする公開中の B の「旅行」(2026-09-01)→ 2026-09-01(B)、2026-08-10(A)の順で、B の項目の `author` が B のハンドル・ニックネーム・`hasAvatar`、`canLike: true`(US5-1)。同じ日付の A と B の日記が両方出る(Edge Cases)。B の日記のタグで検索した結果が、A の日記と B の日記の両方を含む(US5-3)
-- [ ] T022 [US2] `apps/server/tests/integration/log-safety.test.ts` と `security-headers.test.ts` にケースを追加し、失敗を確かめる: `POST /search`(成功・422・429・内部エラー)と `GET /me/tags` で、ログにタグ・キーワード・カーソルの値が出ず、パスはルートのパターン(FR-019、plan.md T4)。`POST /search` で Origin が違う → 403、JSON 以外の Content-Type → 415(plan.md T10)
+- [x] T021 [US5] フォロー中の人の日記の結合テストを新しいファイル `apps/server/tests/integration/search-following.test.ts` に書き、失敗を確かめる(spec US5): A の「旅行」(2026-08-10)と、A が承認済みでフォローする公開中の B の「旅行」(2026-09-01)→ 2026-09-01(B)、2026-08-10(A)の順で、B の項目の `author` が B のハンドル・ニックネーム・`hasAvatar`、`canLike: true`(US5-1)。同じ日付の A と B の日記が両方出る(Edge Cases)。B の日記のタグで検索した結果が、A の日記と B の日記の両方を含む(US5-3)
+- [x] T022 [US2] `apps/server/tests/integration/log-safety.test.ts` と `security-headers.test.ts` にケースを追加し、失敗を確かめる: `POST /search`(成功・422・429・内部エラー)と `GET /me/tags` で、ログにタグ・キーワード・カーソルの値が出ず、パスはルートのパターン(FR-019、plan.md T4)。`POST /search` で Origin が違う → 403、JSON 以外の Content-Type → 415(plan.md T10)
 
 ### Implementation for User Story 2・4・5
 
-- [ ] T023 [US2] `apps/server/src/social/feed.ts` の `page` から、一覧の項目の組み立て(いいねの状態・閲覧者に見える反応の件数・`toDiary`)を関数 `toListedItems(deps, tx, viewerId, rows)` に切り出す(動作は変えない。既存の `feed.test.ts`・`list-likes.test.ts`・`reaction-counts.test.ts` が通ること。憲章 VII のための準備)
-- [ ] T024 [US2] `apps/server/src/diaries/repository.ts` に `readSearchFields(deps, row)`(`parseStoredJson` の結果から `{ bodyKey: matchKey(body), tagKeys: Set<tagKey> }`)を加える
-- [ ] T025 [US2] 新しいファイル `apps/server/src/diaries/search.ts` に `POST /search` を実装し、`apps/server/src/app.ts` に登録する: 回数制限(`rateLimiter.consume('search', userId, 30, 60)`)→ `searchRequestSchema` の検証 → 読み取り専用・`repeatable read` のトランザクションで `diaries JOIN users WHERE viewableOwnerCondition(viewerId)` を `diary_date DESC, id DESC` で 500 件ずつ走査し、`readSearchFields` のタグの条件で照合、`limit + 1` 件で停止、一致した行を `readStored` で検証して `toListedItems` で応答を作る。キーワードの照合は T034 で加える。T019〜T022 を通す
+- [x] T023 [US2] `apps/server/src/social/feed.ts` の `page` から、一覧の項目の組み立て(いいねの状態・閲覧者に見える反応の件数・`toDiary`)を関数 `toListedItems(deps, tx, viewerId, rows)` に切り出す(動作は変えない。既存の `feed.test.ts`・`list-likes.test.ts`・`reaction-counts.test.ts` が通ること。憲章 VII のための準備)
+- [x] T024 [US2] `apps/server/src/diaries/repository.ts` に `readSearchFields(deps, row)`(`parseStoredJson` の結果から `{ bodyKey: matchKey(body), tagKeys: Set<tagKey> }`)を加える
+- [x] T025 [US2] 新しいファイル `apps/server/src/diaries/search.ts` に `POST /search` を実装し、`apps/server/src/app.ts` に登録する: 回数制限(`rateLimiter.consume('search', userId, 30, 60)`)→ `searchRequestSchema` の検証 → 読み取り専用・`repeatable read` のトランザクションで `diaries JOIN users WHERE viewableOwnerCondition(viewerId)` を `diary_date DESC, id DESC` で 500 件ずつ走査し、`readSearchFields` のタグの条件で照合、`limit + 1` 件で停止、一致した行を `readStored` で検証して `toListedItems` で応答を作る。キーワードの照合は T034 で加える。T019〜T022 を通す
 - [ ] T026 [US2] 性能の計測を新しいファイル `apps/server/tests/perf/search.perf.test.ts` に書いて実行する(SC-002、ADR-0021 決定6、quickstart.md §5): A の日記 3,650 件と、A が承認済みでフォローする公開中の 10 人の日記 3,650 件ずつ(本文 400 文字、タグ 3 個)を、`seal` と同じ形式で一括の INSERT で入れ、一致 0 件のキーワードとよく一致するタグで `POST /search` を 5 回ずつ計測し、最大が 2,000 ms 未満であることを確かめる。**2,000 ms 以上なら以降のタスクに進まず、人間に相談する**(目標を緩めない)。結果を ADR-0021 に「実装結果」の節として記録する(キーワードの照合を加えた T034 の後にも再計測する)
 
 ### Web for User Story 2 ⚠️(テスト → 実装)

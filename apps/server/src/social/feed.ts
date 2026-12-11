@@ -2,15 +2,16 @@
 // 閲覧条件は viewableOwnerCondition を使い、ここで再定義しない(憲章の原則 VII)
 import { and, asc, desc, eq, gte, lt, ne, or, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
-import { diaryDateSchema, type ListedDiaryPage } from '@diary/shared';
+import { diaryDateSchema, type ListedDiary, type ListedDiaryPage } from '@diary/shared';
 import type { ApiApp, AppDeps } from '../app.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { decodeCursor, encodeCursor, querySchema } from '../diaries/cursor.ts';
 import { summaryOf } from '../diaries/routes.ts';
-import { diaryListColumns, readStored, toDiary } from '../diaries/repository.ts';
+import { diaryListColumns, readStored, toDiary, type DiaryListRow, type Tx } from '../diaries/repository.ts';
 import { diaries, users } from '../platform/db/schema.ts';
 import { errors } from '../platform/errors.ts';
 import { parse } from '../platform/validation.ts';
+import type { UserRow } from '../profile/account.ts';
 import { likedDiaryIds } from '../reactions/repository.ts';
 import { countsFor, countVisibleReactions } from '../reactions/visibility.ts';
 import { resolveVisibleUser } from './users.ts';
@@ -26,12 +27,30 @@ export function feedOwnerCondition(viewerId: string): SQL {
   return where;
 }
 
+/** 一覧の1行: 日記の行と、その所有者 */
+export type ListedRow = { diary: DiaryListRow; owner: UserRow };
+
 /**
- * 一覧の1ページ。各項目に閲覧者自身の「いいね」の状態(liked)と操作の可否(canLike)(012)、
+ * 一覧の項目を作る。各項目に閲覧者自身の「いいね」の状態(liked)と操作の可否(canLike)(012)、
  * 閲覧者に見える反応の件数(020)を加える。件数は、閲覧条件を通って応答に含める日記についてだけ求める。
- * 行の取得と「いいね」の判定・件数は、1つの読み取り専用トランザクションで同じ時点を見る(research.md §3)。
- * 閲覧者本人のユーザーページでは「いいね」を読まず、すべて liked: false・canLike: false にする
+ * みんなの日記・ユーザーページ・検索(022)で共通。呼び出し側が、1つの読み取り専用トランザクション(tx)で
+ * 行の取得とこの関数を実行し、同じ時点を見る(research.md §3)。
+ * 閲覧者本人の日記は「いいね」を読まず、liked: false・canLike: false にする
  */
+export async function toListedItems(deps: AppDeps, tx: Tx, viewerId: string, rows: ListedRow[]): Promise<ListedDiary[]> {
+  const others = rows.filter((r) => r.owner.id !== viewerId).map((r) => r.diary.id);
+  const liked = await likedDiaryIds(deps, others, viewerId, tx);
+  const targets = rows.map((r) => ({ id: r.diary.id, ownerId: r.owner.id }));
+  const counts = await countVisibleReactions(deps, targets, viewerId, tx);
+  return rows.map((r) => ({
+    ...toDiary(r.diary, readStored(deps, r.diary), summaryOf(r.owner)),
+    ...countsFor(counts, r.diary.id),
+    liked: liked.has(r.diary.id),
+    canLike: r.owner.id !== viewerId,
+  }));
+}
+
+/** 一覧の1ページ。行の取得と「いいね」の判定・件数は、1つの読み取り専用トランザクションで同じ時点を見る(research.md §3) */
 async function page(deps: AppDeps, viewerId: string, where: SQL, query: z.infer<typeof querySchema>): Promise<ListedDiaryPage> {
   const cursor = query.cursor ? decodeCursor(query.cursor) : undefined;
   const after = cursor
@@ -48,17 +67,8 @@ async function page(deps: AppDeps, viewerId: string, where: SQL, query: z.infer<
         .limit(query.limit + 1);
       const items = rows.slice(0, query.limit);
       const last = items.at(-1);
-      const others = items.filter((r) => r.owner.id !== viewerId).map((r) => r.diary.id);
-      const liked = await likedDiaryIds(deps, others, viewerId, tx);
-      const targets = items.map((r) => ({ id: r.diary.id, ownerId: r.owner.id }));
-      const counts = await countVisibleReactions(deps, targets, viewerId, tx);
       return {
-        items: items.map((r) => ({
-          ...toDiary(r.diary, readStored(deps, r.diary), summaryOf(r.owner)),
-          ...countsFor(counts, r.diary.id),
-          liked: liked.has(r.diary.id),
-          canLike: r.owner.id !== viewerId,
-        })),
+        items: await toListedItems(deps, tx, viewerId, items),
         nextCursor: rows.length > query.limit && last ? encodeCursor({ date: last.diary.diaryDate, id: last.diary.id }) : null,
       };
     },
