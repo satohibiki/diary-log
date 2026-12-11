@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 const author = { handle: 'carol', nickname: 'きゃろる', hasAvatar: false };
-const diary = (date: string, body: string, favorite = false) => ({ date, style: 'picture', body, weather: 'sunny', imageUrl: `/img/${date}`, author, favorite, likeCount: 0, commentCount: 0 });
+const diary = (date: string, body: string, favorite = false) => ({ date, style: 'picture', body, weather: 'sunny', imageUrl: `/img/${date}`, author, favorite, tags: [], likeCount: 0, commentCount: 0 });
 
 // 012: 一覧の「いいね」(liked・canLike は閲覧者自身の状態だけ)
 // 020: 件数(閲覧者に見える「いいね」・コメントの数)
@@ -56,8 +56,8 @@ describe('FeedPage', () => {
         status: 200,
         body: {
           items: [
-            { date: '2026-11-03', style: 'line', body: 'いちぎょう', weather: null, imageUrl: null, author, likeCount: 0, commentCount: 0 },
-            { date: '2026-11-02', style: 'text', body: 'てきすと', weather: 'rainy', imageUrl: null, author, likeCount: 0, commentCount: 0 },
+            { date: '2026-11-03', style: 'line', body: 'いちぎょう', weather: null, imageUrl: null, author, tags: [], likeCount: 0, commentCount: 0 },
+            { date: '2026-11-02', style: 'text', body: 'てきすと', weather: 'rainy', imageUrl: null, author, tags: [], likeCount: 0, commentCount: 0 },
             diary('2026-11-01', 'えにっき'),
           ],
           nextCursor: null,

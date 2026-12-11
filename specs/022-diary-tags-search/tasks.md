@@ -89,15 +89,15 @@ description: "日記のタグ付けと、タグ・本文キーワードによる
   - 公開中の B のタグ付きの日記: B を承認済みでフォローする A が `GET /users/b/diaries/:date`・`GET /feed`・`GET /users/b/diaries` で `tags` を受け取る(US1-13)
   - B が非公開 → A の閲覧は 404、フィードに出ない(US1-14)。承認待ち・ブロック(どちらの向きも)・未ログイン(401)でも、タグを含む応答が得られない(FR-016a)
   - `GET /me/tags`: 本人の日記のタグを `tagKey` で重複なく返し、表記は最も新しい日記のもの、並びは新しい日記から見つかった順(US1-8)。A が承認済みでフォローする B の日記にだけあるタグを含まない(US5-5、FR-009)。削除した日記にだけ付いていたタグを含まない(US4-9)。タグがない → `{ tags: [] }`。応答のキーは `tags` だけ。未ログイン → 401
-- [ ] T010 [P] [US1] タグ欄の単体テストを新しいファイル `apps/web/tests/tag-input.test.tsx` に書き、失敗を確かめる(contracts/ui.md の `TagInput`)。
+- [x] T010 [P] [US1] タグ欄の単体テストを新しいファイル `apps/web/tests/tag-input.test.tsx` に書き、失敗を確かめる(contracts/ui.md の `TagInput`)。
   - `role="combobox"` の入力欄で「旅」と入力すると、渡した本人のタグのうち `matchKey` が前方一致する候補(最大 8 件)が `role="option"` で出る。↓ と Enter で選ぶとチップになる(US1-8)
   - 空白・Enter で確定。`'旅行 家族'` の貼り付けで2つのチップ。`'#旅行'` → チップ「旅行」(US1-7)
   - 「Travel」の後に「ｔｒａｖｅｌ」→ 追加されず、`role="status"` に「「Travel」は既に付いています。同じタグとしてまとめました。」(US1-6)
   - 10 個の後の 11 個目 → 追加されず、`role="alert"` に「タグは10個までです。」(US1-4)。21 文字 → チップにならず、超過量を含むエラー(US1-5)
   - 外すボタン(名前「タグ「旅行」を外す」)で外せる。Escape で候補が閉じる。キーボードだけで追加・選択・削除ができる(SC-007)
   - `<script>` のタグが文字として表示される(US1-11)
-- [ ] T011 [P] [US1] タグの表示の単体テストを新しいファイル `apps/web/tests/diary-tags.test.tsx` に書き、`apps/web/tests/diary-view.test.tsx` に追加して、失敗を確かめる(contracts/ui.md の `DiaryTags`): `tags` が `['旅行','家族']` の `DiaryCard` に `aria-label="タグ"` の一覧と「旅行」「家族」が出る。`[]` では一覧の要素が描画されない。`<b>x</b>` のタグが文字として出る。他人の日記の閲覧画面にタグを変える操作(編集へのリンク・タグ欄)が出ない(US1-10、US5-6)
-- [ ] T012 [P] [US1] 記入画面と書きかけの単体テストを `apps/web/tests/diary-editor.test.tsx`・`apps/web/tests/draft-store.test.ts` に追加し、失敗を確かめる(contracts/ui.md の「記入画面のタグ欄」)。
+- [x] T011 [P] [US1] タグの表示の単体テストを新しいファイル `apps/web/tests/diary-tags.test.tsx` に書き、`apps/web/tests/diary-view.test.tsx` に追加して、失敗を確かめる(contracts/ui.md の `DiaryTags`): `tags` が `['旅行','家族']` の `DiaryCard` に `aria-label="タグ"` の一覧と「旅行」「家族」が出る。`[]` では一覧の要素が描画されない。`<b>x</b>` のタグが文字として出る。他人の日記の閲覧画面にタグを変える操作(編集へのリンク・タグ欄)が出ない(US1-10、US5-6)
+- [x] T012 [P] [US1] 記入画面と書きかけの単体テストを `apps/web/tests/diary-editor.test.tsx`・`apps/web/tests/draft-store.test.ts` に追加し、失敗を確かめる(contracts/ui.md の「記入画面のタグ欄」)。
   - 3つのスタイルすべてでタグ欄が出る。注意書き「公開中の日記のタグは、日記を閲覧できる承認済みのフォロワーにも表示されます。」が、公開設定にかかわらず出て、入力欄の `aria-describedby` で結ばれている(US1-12、FR-016b)
   - 保存で `tags` 欄に JSON の配列の文字列を送る。確定していない入力欄の文字も確定して送る。編集画面を開くと保存済みのタグがチップで出る
   - 422 の `tags` のエラーがタグ欄に示され、入力が残る
@@ -108,9 +108,9 @@ description: "日記のタグ付けと、タグ・本文キーワードによる
 
 - [x] T014 [US1] `apps/server/src/diaries/service.ts` で、作成・編集の `tags` 欄を `tagsFormSchema` で検証する(作成の省略は `[]`、編集の省略は保存済みのタグ、`[]` で全部外す)。検証エラーは既存の `fieldErrors` に加え、判定の順序(404 → 検証 → 画像)を変えない。T008 を通す
 - [x] T015 [US1] 新しいファイル `apps/server/src/diaries/tags.ts` に `GET /me/tags`(本人の日記を `diaryListColumns` で新しい順に読み、`parseStoredJson` の `tags` を `tagKey` で重複なく集める)を実装し、`apps/server/src/app.ts` に登録して T009 を通す
-- [ ] T016 [US1] 新しいファイル `apps/web/src/lib/own-tags.ts`(`GET /me/tags` を1回読み、`matchKey` の前方一致で最大 8 件に絞る)と `apps/web/src/features/diary/TagInput.tsx` を実装し、`apps/web/src/styles.css` にチップと候補のスタイル(360px で横スクロールなし)を加えて T010 を通す
-- [ ] T017 [US1] 新しいファイル `apps/web/src/features/diary/DiaryTags.tsx`(この段階では文字の一覧。検索への移動は T030 で加える)を実装し、`apps/web/src/features/diary/DiaryView.tsx` の `DiaryCard` の本文の下に置いて T011 を通す
-- [ ] T018 [US1] `apps/web/src/features/diary/DiaryEditor.tsx` に `TagInput` と注意書きを置き、保存で `tags` を送り、422 の `tags` を示す。`apps/web/src/lib/draft-store.ts` の `Draft` に `tags?: string[]` を加え、空の判定でタグを入力として扱う。T012・T013 を通す
+- [x] T016 [US1] 新しいファイル `apps/web/src/lib/own-tags.ts`(`GET /me/tags` を1回読み、`matchKey` の前方一致で最大 8 件に絞る)と `apps/web/src/features/diary/TagInput.tsx` を実装し、`apps/web/src/styles.css` にチップと候補のスタイル(360px で横スクロールなし)を加えて T010 を通す
+- [x] T017 [US1] 新しいファイル `apps/web/src/features/diary/DiaryTags.tsx`(この段階では文字の一覧。検索への移動は T030 で加える)を実装し、`apps/web/src/features/diary/DiaryView.tsx` の `DiaryCard` の本文の下に置いて T011 を通す
+- [x] T018 [US1] `apps/web/src/features/diary/DiaryEditor.tsx` に `TagInput` と注意書きを置き、保存で `tags` を送り、422 の `tags` を示す。`apps/web/src/lib/draft-store.ts` の `Draft` に `tags?: string[]` を加え、空の判定でタグを入力として扱う。T012・T013 を通す
 
 **Checkpoint**: US1 が単独で動く(MVP)。タグを付け外しでき、本人と承認済みフォロワーに表示される
 

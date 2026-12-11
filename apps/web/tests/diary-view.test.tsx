@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Diary } from '@diary/shared';
 import { DiaryCard, DiaryView } from '../src/features/diary/DiaryView.tsx';
@@ -57,6 +58,38 @@ describe('DiaryCard', () => {
     const { container } = render(<DiaryCard diary={diary} avatarVersion={1} />);
     const img = screen.getByRole('img', { name: '2026年11月8日(日)の絵' });
     expect(container.querySelector('.diary-page__picture')?.contains(img)).toBe(true);
+  });
+});
+
+// 022: DiaryCard にタグを出し、他人の日記ではタグを変える操作を出さない
+describe('DiaryCard tags', () => {
+  it('shows the tags under the body (US1-10)', () => {
+    render(
+      <MemoryRouter>
+        <DiaryCard diary={{ ...diary, tags: ['旅行', '家族'] }} avatarVersion={1} />
+      </MemoryRouter>,
+    );
+    const list = screen.getByRole('list', { name: 'タグ' });
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['#旅行', '#家族']);
+  });
+
+  it('shows no tag list for a diary without tags', () => {
+    render(
+      <MemoryRouter>
+        <DiaryCard diary={diary} avatarVersion={1} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('list', { name: 'タグ' })).toBeNull();
+  });
+
+  it('shows the tags of another user’s diary without any way to change them (US1-10, US5-6)', async () => {
+    const other: Diary = { ...diary, author: { handle: 'bobby', nickname: 'ぼび', hasAvatar: false }, tags: ['旅行'] };
+    mockFetch({ '/api/v1/users/bobby/diaries/2026-11-08': { status: 200, body: other } });
+    renderRoutes([{ path: '/users/:handle/diaries/:date', element: <DiaryView /> }], ['/users/bobby/diaries/2026-11-08']);
+    expect(await screen.findByRole('list', { name: 'タグ' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: '編集する' })).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /を外す/ })).toBeNull();
   });
 });
 

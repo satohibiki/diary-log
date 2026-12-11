@@ -195,3 +195,26 @@ describe('draft store with styles', () => {
   });
 });
 
+
+// 022: タグを書きかけに保持する(US1-9)
+describe('draft store tags', () => {
+  it('keeps the tags of a new draft and of an edit draft', async () => {
+    await saveNewDraft('alice', { ...text('2026-11-07'), tags: ['旅行', 'Travel'] });
+    await saveDraft('alice', '2026-11-01', { ...text('2026-11-01'), tags: ['家族'] });
+    expect((await loadNewDraft('alice', '2026-11-07'))?.tags).toEqual(['旅行', 'Travel']);
+    expect((await loadDraft('alice', '2026-11-01'))?.tags).toEqual(['家族']);
+  });
+
+  it('reads a draft saved before tags existed as having no tags', async () => {
+    await saveNewDraft('alice', text('2026-11-07'));
+    expect((await loadNewDraft('alice', '2026-11-07'))?.tags).toEqual([]);
+  });
+
+  it('keeps a draft that has only tags', async () => {
+    await saveNewDraft('alice', { date: '2026-11-07', body: '', weather: '', image: null, tags: ['旅行'] });
+    expect(await loadNewDraft('alice', '2026-11-07')).not.toBeNull();
+    expect(await listNewDraftDates('alice')).toEqual(['2026-11-07']);
+    expect(isEmptyDraft({ date: '2026-11-07', body: '', weather: '', image: null, tags: ['旅行'] })).toBe(false);
+    expect(isEmptyDraft({ date: '2026-11-07', body: '', weather: '', image: null, tags: [] })).toBe(true);
+  });
+});

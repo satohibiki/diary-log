@@ -109,9 +109,12 @@ export async function seedStyledDiary(
   user: SeededUser,
   date: string,
   content: { style: 'text'; body: string; weather: 'sunny' | 'cloudy' | 'rainy' | 'snowy' } | { style: 'line'; body: string; weather?: 'sunny' | 'cloudy' | 'rainy' | 'snowy' },
+  /** 022: タグ(正規化後の表記)。省略は、タグの項目を持たない 022 より前の保存形式 */
+  tags?: string[],
 ): Promise<void> {
   const id = randomUUID();
-  const sealedContent = cipher.encrypt(Buffer.from(JSON.stringify(content)), aad('diary.content', id));
+  const stored = tags === undefined ? content : { ...content, favorite: 0, tags };
+  const sealedContent = cipher.encrypt(Buffer.from(JSON.stringify(stored)), aad('diary.content', id));
   await withClient((client) =>
     client.query(
       'insert into diaries (id, user_id, diary_date, content_enc, image_enc, key_version) values ($1, $2, $3, $4, null, $5)',

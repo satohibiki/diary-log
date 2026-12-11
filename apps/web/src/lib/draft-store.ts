@@ -6,8 +6,9 @@ import { diaryDateSchema, diaryStyleSchema, type DiaryStyle } from '@diary/share
  * 書きかけ。008: 選んでいたスタイルを持つ。保存時に style を省くと、この機能の追加前の書きかけと同じく
  * 絵日記として読み込む。読み込んだ書きかけは必ず style を持つ
  */
-export type Draft = { date: string; style?: DiaryStyle; body: string; weather: string; image: Blob | null };
-export type LoadedDraft = Draft & { style: DiaryStyle };
+export type Draft = { date: string; style?: DiaryStyle; body: string; weather: string; image: Blob | null; tags?: string[] };
+/** 読み込んだ書きかけは必ず style と tags を持つ。tags のない古い書きかけは、タグなしとして読む(022) */
+export type LoadedDraft = Draft & { style: DiaryStyle; tags: string[] };
 
 const DB_NAME = 'diary-drafts';
 const STORE = 'drafts';
@@ -68,13 +69,14 @@ function fromStored(stored: Stored): LoadedDraft {
   return {
     ...stored,
     style: style.data,
+    tags: stored.tags ?? [],
     image: stored.image ? new Blob([stored.image.data], { type: stored.image.type }) : null,
   };
 }
 
-/** 文章が空白のみ、天気が未選択、絵がない書きかけ */
+/** 文章が空白のみ、天気が未選択、絵がなく、タグもない書きかけ */
 export function isEmptyDraft(draft: Draft | Stored): boolean {
-  return draft.body.trim() === '' && draft.weather === '' && draft.image === null;
+  return draft.body.trim() === '' && draft.weather === '' && draft.image === null && (draft.tags ?? []).length === 0;
 }
 
 /** 編集の書きかけ。slot は編集する絵日記の日付 */
