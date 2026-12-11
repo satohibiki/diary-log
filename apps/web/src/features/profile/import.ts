@@ -4,11 +4,15 @@ import { unzip, strFromU8, type Unzipped } from 'fflate';
 import { z } from 'zod';
 import {
   STYLE_RULES,
+  TAG_MAX_COUNT,
+  TAG_MAX_LENGTH,
   bodySchema,
   diaryContentSchema,
   diaryDateSchema,
   diaryStyleSchema,
   hasLineBreak,
+  tagKey,
+  tagSchema,
   weatherSchema,
   type DiaryContent,
 } from '@diary/shared';
@@ -48,9 +52,18 @@ const manifestV3Schema = z.object({
   diaries: z.array(rawEntrySchema.extend({ favorite: z.unknown().optional() })).max(MAX_DIARIES),
 });
 
-const manifestSchema = z.discriminatedUnion('schemaVersion', [manifestV1Schema, manifestV2Schema, manifestV3Schema]);
+/**
+ * 022 schemaVersion 4: tags を加えた。値は日記ごとに確かめ(checkTags)、不正な日記だけを取り込まない。
+ * 古いインポーターが tags を黙って捨てないように、3 とは別のバージョンにしている
+ */
+const manifestV4Schema = z.object({
+  schemaVersion: z.literal(4),
+  diaries: z.array(rawEntrySchema.extend({ favorite: z.unknown().optional(), tags: z.unknown().optional() })).max(MAX_DIARIES),
+});
 
-type RawEntry = { date: string; style: unknown; body: unknown; weather?: unknown; image?: string | undefined; favorite?: unknown };
+const manifestSchema = z.discriminatedUnion('schemaVersion', [manifestV1Schema, manifestV2Schema, manifestV3Schema, manifestV4Schema]);
+
+type RawEntry = { date: string; style: unknown; body: unknown; weather?: unknown; image?: string | undefined; favorite?: unknown; tags?: unknown };
 type CheckedEntry = { content: DiaryContent; image: Uint8Array | null } | { reason: string };
 
 /** 日記1件を、スタイルごとの規則(STYLE_RULES・diaryContentSchema)で確かめる */
@@ -86,6 +99,26 @@ function checkFavorite(entry: RawEntry): { favorite: boolean } | { reason: strin
   return typeof entry.favorite === 'boolean' ? { favorite: entry.favorite } : { reason: 'お気に入りの値が正しくありません' };
 }
 
+/** schemaVersion 4 の tags は必ず文字列の配列。1つでも条件を満たさなければ、その日記は取り込まない(自動で直さない。FR-022) */
+function checkTags(entry: RawEntry): { tags: string[] } | { reason: string } {
+  const raw = entry.tags;
+  if (!Array.isArray(raw) || !raw.every((tag): tag is string => typeof tag === 'string')) return { reason: 'タグが正しくありません' };
+  if (raw.length > TAG_MAX_COUNT) return { reason: `タグが多すぎます(${TAG_MAX_COUNT} 個まで)` };
+  const tags: string[] = [];
+  for (const tag of raw) {
+    const parsed = tagSchema.safeParse(tag);
+    if (!parsed.success) {
+      const code = parsed.error.issues[0]?.message;
+      if (code === 'empty') return { reason: '空のタグがあります' };
+      if (code === 'too_long') return { reason: `長すぎるタグがあります(${TAG_MAX_LENGTH} 文字まで)` };
+      return { reason: 'タグに使えない文字があります' };
+    }
+    tags.push(parsed.data);
+  }
+  if (new Set(tags.map(tagKey)).size !== tags.length) return { reason: '同じタグが重なっています' };
+  return { tags };
+}
+
 export type ImportResult = { created: number; skipped: number; failed: { date: string; reason: string }[] };
 
 function readZip(data: Uint8Array): Promise<Unzipped> {
@@ -117,10 +150,13 @@ export async function importDiaries(file: Blob, onProgress?: (done: number, tota
       : manifest.data.diaries;
 
   const result: ImportResult = { created: 0, skipped: 0, failed: [] };
-  const hasFavorite = manifest.data.schemaVersion === 3;
+  const hasFavorite = manifest.data.schemaVersion >= 3;
+  const hasTags = manifest.data.schemaVersion === 4;
   for (const [index, entry] of entries.entries()) {
     const favorite = hasFavorite ? checkFavorite(entry) : null;
-    const checked = favorite && 'reason' in favorite ? favorite : checkEntry(entry, files);
+    const tags = hasTags ? checkTags(entry) : null;
+    const checked =
+      favorite && 'reason' in favorite ? favorite : tags && 'reason' in tags ? tags : checkEntry(entry, files);
     if ('reason' in checked) {
       result.failed.push({ date: entry.date, reason: checked.reason });
       onProgress?.(index + 1, entries.length);
@@ -136,6 +172,8 @@ export async function importDiaries(file: Blob, onProgress?: (done: number, tota
     if (image) form.set('image', new Blob([new Uint8Array(image)], { type: 'image/webp' }), 'image.webp');
     // 印は作成と同じ要求で送る(別の要求に分けない。途中の失敗で食い違うため)。schemaVersion 1・2 は送らない
     if (favorite && 'favorite' in favorite) form.set('favorite', String(favorite.favorite));
+    // タグも同じ要求で送る。schemaVersion 1〜3 は送らない(タグなしの日記になる)
+    if (tags && 'tags' in tags) form.set('tags', JSON.stringify(tags.tags));
     try {
       await api('/me/diaries', { method: 'POST', form });
       result.created += 1;
