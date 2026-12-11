@@ -285,3 +285,52 @@ test('the login page names the identifier field for ID or email and shows the hi
   await expect(page.getByText(hint)).toBeVisible();
   await expectNoSeriousViolations(page);
 });
+
+// 022 SC-007: タグ付きの記入画面(候補を開いた状態)・閲覧画面と、検索画面(結果あり・0 件・失敗)。幅360pxでも横スクロールがない
+test('the tag editor, tagged diary view and search page have no serious violations or horizontal scroll at 360px', async ({ page, context }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const owner = await seedUser(uniqueHandle('a11yt'));
+  const day = (daysAgo: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() - daysAgo);
+    return `${String(d.getFullYear())}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  await seedStyledDiary(owner, day(2), { style: 'line', body: 'うみへ いった' }, ['旅行', '家族', 'とてもとてもながいなまえのたぐでよこはばをたしかめる']);
+  await signInAs(context, owner);
+
+  // 記入画面(候補を開いた状態)
+  await page.goto(`/diaries/new?date=${day(1)}`);
+  await page.getByRole('tab', { name: '1行日記' }).click();
+  const tagField = page.getByRole('combobox', { name: 'タグ' });
+  await tagField.fill('旅');
+  await page.getByRole('option').first().waitFor();
+  await expectNoSeriousViolations(page);
+  await expectNoHorizontalScroll(page);
+
+  // 閲覧画面
+  await page.goto(`/users/${owner.handle}/diaries/${day(2)}`);
+  await page.getByLabel('文章').waitFor();
+  await expectNoSeriousViolations(page);
+  await expectNoHorizontalScroll(page);
+
+  // 検索画面: 結果あり・0 件・失敗
+  await page.goto('/search');
+  await page.getByRole('searchbox', { name: 'キーワード' }).fill('うみ');
+  await page.getByRole('button', { name: '検索', exact: true }).click();
+  await page.getByRole('article').first().waitFor();
+  await expectNoSeriousViolations(page);
+  await expectNoHorizontalScroll(page);
+
+  await page.getByRole('searchbox', { name: 'キーワード' }).fill('ぜんぜんない');
+  await page.getByRole('button', { name: '検索', exact: true }).click();
+  await page.getByText('該当する日記はありません。').waitFor();
+  await expectNoSeriousViolations(page);
+  await expectNoHorizontalScroll(page);
+
+  await page.route('**/api/v1/search', (route) => route.abort());
+  await page.getByRole('searchbox', { name: 'キーワード' }).fill('うみ');
+  await page.getByRole('button', { name: '検索', exact: true }).click();
+  await page.getByRole('alert').waitFor();
+  await expectNoSeriousViolations(page);
+  await expectNoHorizontalScroll(page);
+});
