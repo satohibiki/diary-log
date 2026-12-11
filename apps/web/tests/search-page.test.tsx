@@ -46,7 +46,7 @@ function renderSearch() {
 }
 const tagField = () => screen.getByRole('combobox', { name: /タグ/ });
 const keywordField = () => screen.getByRole('searchbox', { name: /キーワード/ });
-const searchButton = () => screen.getByRole('button', { name: '検索', exact: true });
+const searchButton = () => screen.getByRole('button', { name: '検索' });
 type SearchBody = { tags?: string[]; keywords?: string[]; cursor?: string };
 const parseBody = (init: RequestInit | undefined) => JSON.parse(init?.body as string) as SearchBody;
 const bodyOf = (calls: { url: string; init: RequestInit | undefined }[]) => parseBody(calls.filter((c) => c.url === '/api/v1/search').at(-1)?.init);
