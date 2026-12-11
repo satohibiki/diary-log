@@ -6,11 +6,11 @@ import { requireAuth } from '../auth/middleware.ts';
 import { diaries } from '../platform/db/schema.ts';
 import { readImage, readStored } from './repository.ts';
 
-/** 010: お気に入りの印を加えたため 3(contracts/export-format.md)。インポートは 1・2 も受け付ける */
-export const EXPORT_SCHEMA_VERSION = 3;
+/** 010: お気に入りの印を加えたため 3、022: タグを加えたため 4(contracts/export-format.md)。インポートは 1〜3 も受け付ける */
+export const EXPORT_SCHEMA_VERSION = 4;
 
 /** manifest の日記。画像は絵日記だけ、天気のない1行日記は weather のキーを持たない */
-type ManifestEntry = { date: string; style: string; body: string; weather?: string; image?: string; favorite: boolean };
+type ManifestEntry = { date: string; style: string; body: string; weather?: string; image?: string; favorite: boolean; tags: string[] };
 
 export function exportRoutes(api: ApiApp, deps: AppDeps): void {
   api.get('/me/export', requireAuth('full'), async (c) => {
@@ -37,8 +37,8 @@ export function exportRoutes(api: ApiApp, deps: AppDeps): void {
           for (const { id } of dates) {
             const [row] = await deps.db.select().from(diaries).where(eq(diaries.id, id));
             if (!row) continue;
-            const { content, favorite } = readStored(deps, row);
-            const entry: ManifestEntry = { date: row.diaryDate, ...content, favorite };
+            const { content, favorite, tags } = readStored(deps, row);
+            const entry: ManifestEntry = { date: row.diaryDate, ...content, favorite, tags };
             if (content.style === 'picture') {
               const path = `images/${row.diaryDate}.webp`;
               const file = new ZipPassThrough(path);

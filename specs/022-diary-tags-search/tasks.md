@@ -201,9 +201,9 @@ description: "日記のタグ付けと、タグ・本文キーワードによる
 
 **Purpose**: タグを含めて書き出し、同じ形式から取り込める。旧形式はタグなしで取り込む
 
-- [ ] T037 [P] エクスポートの結合テストを `apps/server/tests/integration/export.test.ts` で更新し(理由は冒頭の記録)、失敗を確かめる(contracts/export-format.md): `schemaVersion: 4`、各日記に `tags` が必ずある(0 個は `[]`)、値は保存した正規化後の表記。022 より前の形式の行も `tags: []` で書き出される。エクスポートの失敗のログにタグが出ない
+- [x] T037 [P] エクスポートの結合テストを `apps/server/tests/integration/export.test.ts` で更新し(理由は冒頭の記録)、失敗を確かめる(contracts/export-format.md): `schemaVersion: 4`、各日記に `tags` が必ずある(0 個は `[]`)、値は保存した正規化後の表記。022 より前の形式の行も `tags: []` で書き出される。エクスポートの失敗のログにタグが出ない
 - [ ] T038 [P] インポートの単体テストを `apps/web/tests/import.test.ts` に追加し、対応していない版の例を 5 に変えて(理由は冒頭の記録)、失敗を確かめる(contracts/export-format.md の「インポート」、plan.md T11): v1〜v3 はすべてタグなしで送る(`tags` 欄を送らないか `[]`)。v4 は各日記の `tags` を `tagsSchema` で確かめ、`tags` がない・配列でない・11 個・21 文字・`"#"`・空白を含む・重複の日記を取り込まず、契約の理由を「日付: 理由」で示し、残りを続ける(自動で直さない)。`'ｔｒａｖｅｌ'` は `'travel'` で送る。タグは作成と同じ要求の `tags` 欄で送る
-- [ ] T039 `apps/server/src/diaries/export.ts` を `schemaVersion` 4 にし、各日記に `tags` を書き出して T037 を通す。`docs/export-format.md` を contracts/export-format.md のとおり schemaVersion 4 に改訂する(schemaVersion 3 を「以前の形式」の節に移す)
+- [x] T039 `apps/server/src/diaries/export.ts` を `schemaVersion` 4 にし、各日記に `tags` を書き出して T037 を通す。`docs/export-format.md` を contracts/export-format.md のとおり schemaVersion 4 に改訂する(schemaVersion 3 を「以前の形式」の節に移す)
 - [ ] T040 `apps/web/src/features/profile/import.ts` に schemaVersion 4(`tags` の日記ごとの確かめと送信)を加えて T038 を通す
 
 ---
