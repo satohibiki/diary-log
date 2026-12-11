@@ -76,7 +76,7 @@ description: "日記のタグ付けと、タグ・本文キーワードによる
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T008 [US1] 作成・編集のタグの結合テストを新しいファイル `apps/server/tests/integration/diary-tags.test.ts` に書き、`log-safety.test.ts`・`account-delete.test.ts` にケースを追加して、失敗を確かめる(contracts/api.md の `POST`・`PUT /me/diaries`、research.md §10、plan.md T12・T15・T16)。
+- [x] T008 [US1] 作成・編集のタグの結合テストを新しいファイル `apps/server/tests/integration/diary-tags.test.ts` に書き、`log-safety.test.ts`・`account-delete.test.ts` にケースを追加して、失敗を確かめる(contracts/api.md の `POST`・`PUT /me/diaries`、research.md §10、plan.md T12・T15・T16)。
   - `POST /me/diaries` の `tags='["旅行","家族"]'` → 201 の `tags: ['旅行','家族']`。省略 → `[]`。`'["ｔｒａｖｅｌ","#旅行"]'` → `['travel','旅行']`(US1-1、US1-3、US1-7)
   - 422 の `{ field: 'tags', code }`: `'旅行'` → `invalid`、11 個 → `too_many`、21 書記素 → `too_long`(切り詰めて保存しない。US1-5)、`'["#"]'` → `empty`、`'["a b"]'` → `invalid_character`、`'["Travel","travel"]'` → `duplicate`。422 のとき何も保存されない。エラーの本文に値が含まれない
   - `PUT /me/diaries/:date` の `tags='["旅行"]'` → `['旅行']`(US1-2)。`'[]'` → `[]`。**`tags` の省略 → 保存済みのタグが残る**(T12)。スタイルの変更(絵日記 → テキスト日記、`discardImage=true`)でもタグが残る
@@ -85,7 +85,7 @@ description: "日記のタグ付けと、タグ・本文キーワードによる
   - 競合: 同じ日記に「タグを変える編集」と「お気に入りの登録」を `Promise.all` で同時に送ることを 20 回繰り返し、毎回タグと印の両方が残る(T15)
   - `log-safety.test.ts`: 作成・編集(成功・422)で、ログにタグの文字列が出ない
   - `account-delete.test.ts`: 退会後に、タグ付きの日記の行が残らない(FR-024)
-- [ ] T009 [US1] タグの閲覧範囲と入力候補の結合テストを新しいファイル `apps/server/tests/integration/tag-visibility.test.ts` に書き、失敗を確かめる(contracts/api.md の「共通」「`GET /me/tags`」、research.md §5、plan.md T5・T6)。
+- [x] T009 [US1] タグの閲覧範囲と入力候補の結合テストを新しいファイル `apps/server/tests/integration/tag-visibility.test.ts` に書き、失敗を確かめる(contracts/api.md の「共通」「`GET /me/tags`」、research.md §5、plan.md T5・T6)。
   - 公開中の B のタグ付きの日記: B を承認済みでフォローする A が `GET /users/b/diaries/:date`・`GET /feed`・`GET /users/b/diaries` で `tags` を受け取る(US1-13)
   - B が非公開 → A の閲覧は 404、フィードに出ない(US1-14)。承認待ち・ブロック(どちらの向きも)・未ログイン(401)でも、タグを含む応答が得られない(FR-016a)
   - `GET /me/tags`: 本人の日記のタグを `tagKey` で重複なく返し、表記は最も新しい日記のもの、並びは新しい日記から見つかった順(US1-8)。A が承認済みでフォローする B の日記にだけあるタグを含まない(US5-5、FR-009)。削除した日記にだけ付いていたタグを含まない(US4-9)。タグがない → `{ tags: [] }`。応答のキーは `tags` だけ。未ログイン → 401
@@ -106,8 +106,8 @@ description: "日記のタグ付けと、タグ・本文キーワードによる
 
 ### Implementation for User Story 1
 
-- [ ] T014 [US1] `apps/server/src/diaries/service.ts` で、作成・編集の `tags` 欄を `tagsFormSchema` で検証する(作成の省略は `[]`、編集の省略は保存済みのタグ、`[]` で全部外す)。検証エラーは既存の `fieldErrors` に加え、判定の順序(404 → 検証 → 画像)を変えない。T008 を通す
-- [ ] T015 [US1] 新しいファイル `apps/server/src/diaries/tags.ts` に `GET /me/tags`(本人の日記を `diaryListColumns` で新しい順に読み、`parseStoredJson` の `tags` を `tagKey` で重複なく集める)を実装し、`apps/server/src/app.ts` に登録して T009 を通す
+- [x] T014 [US1] `apps/server/src/diaries/service.ts` で、作成・編集の `tags` 欄を `tagsFormSchema` で検証する(作成の省略は `[]`、編集の省略は保存済みのタグ、`[]` で全部外す)。検証エラーは既存の `fieldErrors` に加え、判定の順序(404 → 検証 → 画像)を変えない。T008 を通す
+- [x] T015 [US1] 新しいファイル `apps/server/src/diaries/tags.ts` に `GET /me/tags`(本人の日記を `diaryListColumns` で新しい順に読み、`parseStoredJson` の `tags` を `tagKey` で重複なく集める)を実装し、`apps/server/src/app.ts` に登録して T009 を通す
 - [ ] T016 [US1] 新しいファイル `apps/web/src/lib/own-tags.ts`(`GET /me/tags` を1回読み、`matchKey` の前方一致で最大 8 件に絞る)と `apps/web/src/features/diary/TagInput.tsx` を実装し、`apps/web/src/styles.css` にチップと候補のスタイル(360px で横スクロールなし)を加えて T010 を通す
 - [ ] T017 [US1] 新しいファイル `apps/web/src/features/diary/DiaryTags.tsx`(この段階では文字の一覧。検索への移動は T030 で加える)を実装し、`apps/web/src/features/diary/DiaryView.tsx` の `DiaryCard` の本文の下に置いて T011 を通す
 - [ ] T018 [US1] `apps/web/src/features/diary/DiaryEditor.tsx` に `TagInput` と注意書きを置き、保存で `tags` を送り、422 の `tags` を示す。`apps/web/src/lib/draft-store.ts` の `Draft` に `tags?: string[]` を加え、空の判定でタグを入力として扱う。T012・T013 を通す
