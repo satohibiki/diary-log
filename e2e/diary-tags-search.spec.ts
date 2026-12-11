@@ -158,3 +158,36 @@ test.describe('US2: search by tag', () => {
     await context.close();
   });
 });
+
+test.describe('US3: search by keyword', () => {
+  test('finds diaries without tags by words in the body, with AND, with tags, and shows no results (US3-1, US3-2, US3-4, US3-6, US3-7)', async ({ page }) => {
+    await seedStyledDiary(owner, pastDate(2), { style: 'line', body: '花火を みた' });
+    await seedStyledDiary(owner, pastDate(3), { style: 'line', body: '花火と 浴衣' }, ['夏']);
+    await seedStyledDiary(owner, pastDate(4), { style: 'line', body: '浴衣だけ' }, ['夏']);
+    await page.goto('/search');
+
+    // 条件なしでは検索できない
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    await expect(page.getByRole('alert')).toHaveText('タグかキーワードを入力してください。');
+
+    await page.getByRole('searchbox', { name: 'キーワード' }).fill('花火');
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    await expect(page.getByRole('article')).toHaveCount(2);
+
+    await page.getByRole('searchbox', { name: 'キーワード' }).fill('花火 浴衣');
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await expect(page.getByRole('article')).toContainText('花火と 浴衣');
+
+    await page.getByRole('searchbox', { name: 'キーワード' }).fill('浴衣');
+    await page.getByRole('combobox', { name: 'タグ' }).fill('夏');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    await expect(page.getByRole('article')).toHaveCount(2);
+
+    await page.getByRole('searchbox', { name: 'キーワード' }).fill('ぜんぜんない');
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    await expect(page.getByText('該当する日記はありません。')).toBeVisible();
+    await expect(page).toHaveURL(/\/search$/);
+  });
+});

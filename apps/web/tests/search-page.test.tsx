@@ -46,7 +46,7 @@ function renderSearch() {
 }
 const tagField = () => screen.getByRole('combobox', { name: /タグ/ });
 const keywordField = () => screen.getByRole('searchbox', { name: /キーワード/ });
-const searchButton = () => screen.getByRole('button', { name: '検索' });
+const searchButton = () => screen.getByRole('button', { name: '検索', exact: true });
 type SearchBody = { tags?: string[]; keywords?: string[]; cursor?: string };
 const parseBody = (init: RequestInit | undefined) => JSON.parse(init?.body as string) as SearchBody;
 const bodyOf = (calls: { url: string; init: RequestInit | undefined }[]) => parseBody(calls.filter((c) => c.url === '/api/v1/search').at(-1)?.init);
@@ -205,5 +205,26 @@ describe('SearchPage', () => {
     await userEvent.click(within(list).getByRole('button', { name: '家族 のタグで検索' }));
     await screen.findByText('かぞく');
     expect(bodyOf(calls)).toEqual({ tags: ['家族'], keywords: [] });
+  });
+});
+
+// 022 US3: キーワード欄
+describe('SearchPage keywords', () => {
+  it('keeps the keywords when the search fails (FR-026)', async () => {
+    mockFetch({ ...OWN_TAGS, [SEARCH]: { status: 500, body: { type: 'server-error', title: 'x', status: 500 } } });
+    renderSearch();
+    await userEvent.type(keywordField(), '花火 浴衣');
+    await userEvent.click(searchButton());
+    await screen.findByRole('alert');
+    expect((keywordField() as HTMLInputElement).value).toBe('花火 浴衣');
+  });
+
+  it('refuses more than 10 keywords on the screen and sends nothing', async () => {
+    const calls = mockFetch(OWN_TAGS);
+    renderSearch();
+    await userEvent.type(keywordField(), Array.from({ length: 11 }, (_, i) => `k${String(i)}`).join(' '));
+    await userEvent.click(searchButton());
+    expect((await screen.findByRole('alert')).textContent).toBe('キーワードは10個まで、1つあたり50文字までです。');
+    expect(calls.filter((c) => c.url === '/api/v1/search')).toHaveLength(0);
   });
 });

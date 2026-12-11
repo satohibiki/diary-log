@@ -174,14 +174,14 @@ description: "日記のタグ付けと、タグ・本文キーワードによる
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T031 [US3] キーワードの結合テストを `apps/server/tests/integration/search.test.ts` に追加し、失敗を確かめる(research.md §8): 「今日は花火大会に行った」→「花火」で見つかる(US3-1)。「花火 浴衣」は両方を含む日記だけ(US3-2)。「Tokyo」を `tokyo`・`ｔｏｋｙｏ` で見つける(US3-3)。タグ「旅行」+「海」(US3-4)。008 より前・010〜021 の形式で直接入れた行が本文の語で見つかる(US3-5、SC-006)。該当なし → 空(US3-6)。行末の「花」と次の行頭の「火」は「花火」に一致しない。`<b>` を含むキーワードが文字として照合される。キーワードだけの検索でフォロー中の B の日記が見つかる(US5-2)
-- [ ] T032 [P] [US3] キーワード欄の単体テストを `apps/web/tests/search-page.test.tsx` に追加し、失敗を確かめる: キーワード欄の「 花火　浴衣 」を `keywords: ['花火','浴衣']` で送る。空白だけは条件なしとして扱う(Edge Cases)。タグとキーワードを両方送る。失敗時にキーワードが残る
-- [ ] T033 [US3] E2E を `e2e/diary-tags-search.spec.ts` に追加し、失敗を確かめる: タグのない日記を本文のキーワードで見つける、「花火 浴衣」の AND、タグ + キーワード、該当なしの表示、条件なしで検索できない(US3-1、US3-2、US3-4、US3-6、US3-7)
+- [x] T031 [US3] キーワードの結合テストを `apps/server/tests/integration/search.test.ts` に追加し、失敗を確かめる(research.md §8): 「今日は花火大会に行った」→「花火」で見つかる(US3-1)。「花火 浴衣」は両方を含む日記だけ(US3-2)。「Tokyo」を `tokyo`・`ｔｏｋｙｏ` で見つける(US3-3)。タグ「旅行」+「海」(US3-4)。008 より前・010〜021 の形式で直接入れた行が本文の語で見つかる(US3-5、SC-006)。該当なし → 空(US3-6)。行末の「花」と次の行頭の「火」は「花火」に一致しない。`<b>` を含むキーワードが文字として照合される。キーワードだけの検索でフォロー中の B の日記が見つかる(US5-2)
+- [x] T032 [P] [US3] キーワード欄の単体テストを `apps/web/tests/search-page.test.tsx` に追加し、失敗を確かめる: キーワード欄の「 花火　浴衣 」を `keywords: ['花火','浴衣']` で送る。空白だけは条件なしとして扱う(Edge Cases)。タグとキーワードを両方送る。失敗時にキーワードが残る
+- [x] T033 [US3] E2E を `e2e/diary-tags-search.spec.ts` に追加し、失敗を確かめる: タグのない日記を本文のキーワードで見つける、「花火 浴衣」の AND、タグ + キーワード、該当なしの表示、条件なしで検索できない(US3-1、US3-2、US3-4、US3-6、US3-7)
 
 ### Implementation for User Story 3
 
-- [ ] T034 [US3] `apps/server/src/diaries/search.ts` に、キーワード(`matchKey` 後の部分一致、すべてを含む)の照合を加えて T031 を通し、T026 の計測を再実行して ADR-0021 の記録を更新する
-- [ ] T035 [US3] `apps/web/src/features/search/SearchPage.tsx` にキーワード欄(`type="search"`、説明文)を加え、`splitKeywords` で送って T032・T033 を通す
+- [x] T034 [US3] `apps/server/src/diaries/search.ts` に、キーワード(`matchKey` 後の部分一致、すべてを含む)の照合を加えて T031 を通し、T026 の計測を再実行して ADR-0021 の記録を更新する
+- [x] T035 [US3] `apps/web/src/features/search/SearchPage.tsx` にキーワード欄(`type="search"`、説明文)を加え、`splitKeywords` で送って T032・T033 を通す
 
 **Checkpoint**: US1〜US4 のすべてが動く
 

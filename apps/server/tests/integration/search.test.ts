@@ -1,10 +1,13 @@
 // 022: POST /search(タグ)。contracts/api.md、research.md §4・§7・§8・§12、plan.md T8・T9
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
 import { insertDiary, type DiaryEntry } from '../../src/diaries/repository.ts';
+import { aad } from '../../src/platform/crypto.ts';
+import { diaries } from '../../src/platform/db/schema.ts';
 import { buildTestContext, type TestClient } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { makeImage } from '../helpers/images.ts';
-import { createUser, loginAs, type TestUser } from '../helpers/users.ts';
+import { createUser, follow, loginAs, type TestUser } from '../helpers/users.ts';
 
 const ctx = buildTestContext({ now: () => new Date('2027-06-01T00:00:00Z') });
 beforeEach(resetDb);
@@ -193,5 +196,93 @@ describe('POST /search validation', () => {
     for (let i = 0; i < 30; i++) expect((await search(client, { tags: ['旅行'] })).status).toBe(200);
     expect((await search(client, { tags: ['旅行'] })).status).toBe(429);
     expect((await search(await loginAs(ctx, other), { tags: ['旅行'] })).status).toBe(200);
+  });
+});
+
+// 022 US3: 本文のキーワード(部分一致、複数語は AND。research.md §8)
+describe('POST /search by keywords', () => {
+  const bodies = async (client: TestClient, body: unknown) => (await found(client, body)).items.map((i) => i.date);
+
+  it('finds a diary that contains the word anywhere in the body (US3-1)', async () => {
+    const { user, client } = await alice();
+    await add(user, '2026-08-10', '今日は花火大会に行った', []);
+    await add(user, '2026-08-11', '今日は家にいた', []);
+    expect(await bodies(client, { keywords: ['花火'] })).toEqual(['2026-08-10']);
+  });
+
+  it('requires every keyword (AND) (US3-2)', async () => {
+    const { user, client } = await alice();
+    await add(user, '2026-08-10', '花火を見た。浴衣を着た', []);
+    await add(user, '2026-08-11', '花火を見た', []);
+    await add(user, '2026-08-12', '浴衣を着た', []);
+    expect(await bodies(client, { keywords: ['花火', '浴衣'] })).toEqual(['2026-08-10']);
+  });
+
+  it('ignores case and width in the body and the keyword (US3-3)', async () => {
+    const { user, client } = await alice();
+    await add(user, '2026-08-10', 'Tokyo に行った', []);
+    await add(user, '2026-08-11', 'ｔｏｋｙｏ で食べた', []);
+    expect(await bodies(client, { keywords: ['tokyo'] })).toEqual(['2026-08-11', '2026-08-10']);
+    expect(await bodies(client, { keywords: ['ＴＯＫＹＯ'] })).toEqual(['2026-08-11', '2026-08-10']);
+  });
+
+  it('combines tags and keywords with AND (US3-4)', async () => {
+    const { user, client } = await alice();
+    await add(user, '2026-08-10', '海に行った', ['旅行']);
+    await add(user, '2026-08-11', '山に行った', ['旅行']);
+    await add(user, '2026-08-12', '海に行った', ['日常']);
+    expect(await bodies(client, { tags: ['旅行'], keywords: ['海'] })).toEqual(['2026-08-10']);
+  });
+
+  it('returns an empty page when nothing matches (US3-6)', async () => {
+    const { user, client } = await alice();
+    await add(user, '2026-08-10', '海に行った', []);
+    expect(await found(client, { keywords: ['存在しない'] })).toEqual({ items: [], nextCursor: null });
+  });
+
+  it('does not match across a line break (Edge Cases)', async () => {
+    const { user, client } = await alice();
+    await add(user, '2026-08-10', 'はなび\n花\n火\nだった', [], text('はなび\n花\n火\nだった'));
+    expect(await found(client, { keywords: ['花火'] })).toEqual({ items: [], nextCursor: null });
+  });
+
+  it('matches markup characters literally', async () => {
+    const { user, client } = await alice();
+    await add(user, '2026-08-10', 'これは <b>太字</b> です', []);
+    await add(user, '2026-08-11', 'これは太字です', []);
+    expect(await bodies(client, { keywords: ['<b>'] })).toEqual(['2026-08-10']);
+  });
+
+  it('finds diaries saved before this feature in every older format (US3-5, SC-006)', async () => {
+    const { user, client } = await alice();
+    const put = async (date: string, json: unknown, image: Buffer | null) => {
+      const id = randomUUID();
+      const content = ctx.deps.cipher.encrypt(Buffer.from(JSON.stringify(json)), aad('diary.content', id));
+      const imageEnc = image ? ctx.deps.cipher.encrypt(image, aad('diary.image', id)).ciphertext : null;
+      await ctx.deps.db.insert(diaries).values({ id, userId: user.id, diaryDate: date, contentEnc: content.ciphertext, imageEnc, keyVersion: content.keyVersion });
+    };
+    const image = await makeImage('webp');
+    await put('2026-08-10', { body: 'むかしの花火', weather: 'rainy' }, image);
+    await put('2026-08-11', { style: 'picture', body: '去年の花火', weather: 'sunny' }, image);
+    await put('2026-08-12', { style: 'text', body: '今年の花火', weather: 'sunny', favorite: 1 }, null);
+    await put('2026-08-13', { style: 'line', body: '来年の花火' }, null);
+    expect(await bodies(client, { keywords: ['花火'] })).toEqual(['2026-08-13', '2026-08-12', '2026-08-11', '2026-08-10']);
+  });
+
+  it('finds the followed user’s diary by keyword alone (US5-2)', async () => {
+    const { user, client } = await alice();
+    const bob = await createUser(ctx, { handle: 'bobby', visibility: 'public' });
+    await follow(ctx, user, bob);
+    await add(bob, '2026-09-01', 'ぼびの花火', []);
+    const page = await found(client, { keywords: ['花火'] });
+    expect(page.items.map((i) => i.author.handle)).toEqual(['bobby']);
+  });
+
+  it('never finds a word in a diary the viewer may not see (US4-1)', async () => {
+    const { client } = await alice();
+    const bob = await createUser(ctx, { handle: 'bobby', visibility: 'public' });
+    await add(bob, '2026-09-01', 'ひみつの花火', ['ひみつ']);
+    expect(await found(client, { keywords: ['花火'] })).toEqual({ items: [], nextCursor: null });
+    expect(await found(client, { tags: ['ひみつ'] })).toEqual({ items: [], nextCursor: null });
   });
 });

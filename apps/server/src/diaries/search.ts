@@ -39,14 +39,15 @@ async function parseRequest(body: () => Promise<unknown>): Promise<SearchRequest
   throw errors.validation(fieldErrors);
 }
 
-/** 条件を満たす日記か: 指定したタグをすべて持つ(FR-011)。キーワードの照合は後のタスクで加える */
+/**
+ * 条件を満たす日記か: 指定したタグをすべて持ち(FR-011)、すべてのキーワードを本文に部分一致で含む(FR-012、FR-013)。
+ * 両方を指定したら両方を満たす(FR-014)。照合は NFKC・小文字化したキーで行う(research.md §8)。
+ * キーワードは空白を含まないため、改行をまたぐ一致は起きない
+ */
 function matcher(request: SearchRequest): (fields: SearchFields) => boolean {
   const wantTags = request.tags.map(tagKey);
   const wantWords = request.keywords.map(matchKey);
-  return (fields) => {
-    if (wantWords.length > 0) return false;
-    return wantTags.every((key) => fields.tagKeys.has(key));
-  };
+  return (fields) => wantTags.every((key) => fields.tagKeys.has(key)) && wantWords.every((word) => fields.bodyKey.includes(word));
 }
 
 export async function searchDiaries(deps: AppDeps, viewerId: string, request: SearchRequest): Promise<ListedDiaryPage> {
