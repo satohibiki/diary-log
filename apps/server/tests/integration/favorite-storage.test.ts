@@ -49,11 +49,11 @@ describe('favorite storage', () => {
     for (const style of ['picture', 'text', 'line'] as const) {
       for (const favorite of [false, true]) {
         const date = `2026-11-${String(day++).padStart(2, '0')}`;
-        const row = await insertDiary(ctx.deps, alice.id, date, all[style], favorite);
+        const row = await insertDiary(ctx.deps, alice.id, date, all[style], favorite, []);
         const json = JSON.parse(decryptContent(row)) as Record<string, unknown>;
         expect(json.favorite).toBe(favorite ? 1 : 0);
         expect('favorite' in json).toBe(true);
-        expect(readStored(ctx.deps, row)).toEqual({ content: all[style].content, favorite });
+        expect(readStored(ctx.deps, row)).toEqual({ content: all[style].content, favorite, tags: [] });
       }
     }
   });
@@ -62,15 +62,15 @@ describe('favorite storage', () => {
     const alice = await createUser(ctx, { handle: 'alice' });
     const all = await entries();
     for (const style of ['picture', 'text', 'line'] as const) {
-      const off = await insertDiary(ctx.deps, alice.id, style === 'picture' ? '2026-11-01' : style === 'text' ? '2026-11-02' : '2026-11-03', all[style], false);
-      const on = await insertDiary(ctx.deps, alice.id, style === 'picture' ? '2026-12-01' : style === 'text' ? '2026-12-02' : '2026-12-03', all[style], true);
+      const off = await insertDiary(ctx.deps, alice.id, style === 'picture' ? '2026-11-01' : style === 'text' ? '2026-11-02' : '2026-11-03', all[style], false, []);
+      const on = await insertDiary(ctx.deps, alice.id, style === 'picture' ? '2026-12-01' : style === 'text' ? '2026-12-02' : '2026-12-03', all[style], true, []);
       expect(on.contentEnc.length).toBe(off.contentEnc.length);
     }
   });
 
   it('has no plaintext column that shows favorite, and no plaintext "favorite" in content_enc (T1)', async () => {
     const alice = await createUser(ctx, { handle: 'alice' });
-    const row = await insertDiary(ctx.deps, alice.id, '2026-11-02', { content: { style: 'line', body: SECRET }, image: null }, true);
+    const row = await insertDiary(ctx.deps, alice.id, '2026-11-02', { content: { style: 'line', body: SECRET }, image: null }, true, []);
     const [stored] = await ctx.deps.db.select().from(diaries).where(eq(diaries.id, row.id));
     expect(Object.keys(stored ?? {}).filter((k) => /fav/i.test(k))).toEqual([]);
     for (const [key, value] of Object.entries(stored ?? {})) {
@@ -88,9 +88,9 @@ describe('favorite storage', () => {
     const before = new Map<string, Buffer>();
     for (const row of [pre010, pre010Picture, pre008]) before.set(row.id, Buffer.from(row.contentEnc));
 
-    expect(readStored(ctx.deps, pre010)).toEqual({ content: { style: 'text', body: 'ぶん', weather: 'cloudy' }, favorite: false });
-    expect(readStored(ctx.deps, pre010Picture)).toEqual({ content: { style: 'picture', body: 'え', weather: 'sunny' }, favorite: false });
-    expect(readStored(ctx.deps, pre008)).toEqual({ content: { style: 'picture', body: 'むかし', weather: 'rainy' }, favorite: false });
+    expect(readStored(ctx.deps, pre010)).toEqual({ content: { style: 'text', body: 'ぶん', weather: 'cloudy' }, favorite: false, tags: [] });
+    expect(readStored(ctx.deps, pre010Picture)).toEqual({ content: { style: 'picture', body: 'え', weather: 'sunny' }, favorite: false, tags: [] });
+    expect(readStored(ctx.deps, pre008)).toEqual({ content: { style: 'picture', body: 'むかし', weather: 'rainy' }, favorite: false, tags: [] });
 
     const after = await ctx.deps.db.select().from(diaries);
     expect(after).toHaveLength(3);

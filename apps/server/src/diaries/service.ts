@@ -89,7 +89,7 @@ export async function createDiaryFromForm(deps: AppDeps, userId: string, form: F
   const entry = toEntry(content, content.style === 'picture' && file ? await processImage(Buffer.from(await file.arrayBuffer()), 'diary') : null);
   if (!entry) throw errors.validation([{ field: 'image', code: 'required' }]);
   try {
-    return await insertDiary(deps, userId, date.data, entry, favorite ?? false);
+    return await insertDiary(deps, userId, date.data, entry, favorite ?? false, []);
   } catch (error) {
     if (isUniqueViolation(error)) throw errors.conflict('diary-exists', 'その日付の絵日記は既にあります');
     throw error;
@@ -130,14 +130,14 @@ export async function updateDiaryFromForm(deps: AppDeps, userId: string, date: s
     if (fieldErrors.length > 0 || !content) throw errors.validation(fieldErrors);
 
     // 編集は保存済みの印を引き継ぐ(FR-008)。updated_at は編集で更新する
-    const { favorite } = readStored(deps, row);
+    const { favorite, tags } = readStored(deps, row);
     const options = { touchUpdatedAt: true, tx };
-    if (content.style !== 'picture') return updateDiary(deps, row, { content, image: null }, favorite, options);
+    if (content.style !== 'picture') return updateDiary(deps, row, { content, image: null }, favorite, tags, options);
     // 画像を変えない場合も、既存の画像を復号して同じ鍵のバージョンで暗号化し直す(key_version を共有するため。監査 M1)
     if (file && !prepared) throw new Error('画像を処理していません');
     if (prepared && 'error' in prepared) throw prepared.error;
     const image = prepared ? prepared.image : readImage(deps, row);
-    return updateDiary(deps, row, { content, image }, favorite, options);
+    return updateDiary(deps, row, { content, image }, favorite, tags, options);
   });
 }
 
@@ -152,7 +152,7 @@ export async function setFavorite(deps: AppDeps, userId: string, date: string, f
     const { content } = stored;
     const entry: DiaryEntry =
       content.style === 'picture' ? { content, image: readImage(deps, row) } : { content, image: null };
-    await updateDiary(deps, row, entry, favorite, { touchUpdatedAt: false, tx });
+    await updateDiary(deps, row, entry, favorite, stored.tags, { touchUpdatedAt: false, tx });
     return favorite;
   });
 }

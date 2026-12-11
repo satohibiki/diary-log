@@ -170,7 +170,7 @@ describe('PUT /me/diaries/:date/favorite', () => {
     expect((await favorite(a, '2026-11-01', true)).status).toBe(200);
     const row = await rowOf(alice.id, '2026-11-01');
     const json = JSON.parse(ctx.deps.cipher.decrypt(row.contentEnc, row.keyVersion, aad('diary.content', id)).toString('utf8')) as unknown;
-    expect(json).toEqual({ style: 'picture', body: 'むかし', weather: 'rainy', favorite: 1 });
+    expect(json).toEqual({ style: 'picture', body: 'むかし', weather: 'rainy', favorite: 1, tags: [] });
     expect(readImage(ctx.deps, row).equals(image)).toBe(true);
   });
 
@@ -354,7 +354,7 @@ describe('GET /me/favorites (US2)', () => {
     // お気に入りは古い側に散らばらせる(新しい側の100件の走査には1件も入らない)
     const favoriteIndexes = new Set([0, 3, 60, 120, 129, 130]);
     for (const [i, date] of dates.entries()) {
-      await insertDiary(ctx.deps, alice.id, date, { content: { style: 'line', body: `d${String(i)}` }, image: null }, favoriteIndexes.has(i));
+      await insertDiary(ctx.deps, alice.id, date, { content: { style: 'line', body: `d${String(i)}` }, image: null }, favoriteIndexes.has(i), []);
     }
     const expected = [...favoriteIndexes].sort((x, y) => y - x).map((i) => dates[i]);
 
