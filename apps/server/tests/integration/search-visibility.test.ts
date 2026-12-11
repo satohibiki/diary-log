@@ -69,7 +69,7 @@ describe('search never finds diaries the viewer may not see', () => {
     const w = await world();
     await follow(ctx, w.a, w.b);
     expect(await items(w.ca)).toHaveLength(1);
-    const res = await revoke(w as never);
+    const res = await revoke(w);
     expect(res.status).toBeLessThan(300);
     expect(await items(w.ca)).toEqual([]);
     const view = await w.ca.get('/api/v1/users/bobby/diaries/2026-11-01');
