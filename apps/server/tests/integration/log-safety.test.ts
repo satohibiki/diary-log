@@ -95,6 +95,26 @@ describe('log safety', () => {
     }
   });
 
+  // 022 FR-019: タグの付け外しの要求(成功・検証エラー)でも、タグの文字列をログに出さない
+  it('never writes the tags to logs when creating and editing diaries', async () => {
+    const { client } = await registerUser(ctx, 'alice', 'tag-secret@example.com');
+    ctx.logs.length = 0;
+    const send = async (date: string, tags: string) =>
+      client.postForm('/api/v1/me/diaries', await diaryForm({ image: null, style: 'line', body: 'いち', date, tags }));
+    expect((await send('2020-12-20', '["ひみつタグ"]')).status).toBe(201);
+    expect((await send('2020-12-21', '["きょうの ひみつタグ"]')).status).toBe(422);
+    expect((await send('2020-12-22', '["ひみつタグ","ひみつタグ"]')).status).toBe(422);
+    const edit = await client.putForm('/api/v1/me/diaries/2020-12-20', await diaryForm({ image: null, style: 'line', body: 'に', tags: '["へんしゅうのひみつタグ"]' }));
+    expect(edit.status).toBe(200);
+    const bad = await client.putForm('/api/v1/me/diaries/2020-12-20', await diaryForm({ image: null, style: 'line', body: 'に', tags: '["a b ひみつ"]' }));
+    expect(bad.status).toBe(422);
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(3);
+    for (const secret of ['ひみつタグ', 'へんしゅうのひみつタグ', 'a b ひみつ', 'tag-secret@example.com']) {
+      expect(logs).not.toContain(secret);
+    }
+  });
+
   // 010 FR-014: お気に入りの登録・解除で、本文・印の値をログに出さない
   it('never writes the body or the favorite value to logs when toggling a favorite', async () => {
     const { client } = await registerUser(ctx, 'alice', 'fav-secret@example.com');
