@@ -31,6 +31,7 @@ export function UserPage() {
             <p>ID: {user.handle}</p>
           </header>
           <Notebook
+            key={user.handle}
             handle={user.handle}
             nickname={user.nickname}
             empty="まだ絵日記がありません。"
