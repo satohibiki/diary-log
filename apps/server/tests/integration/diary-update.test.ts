@@ -42,6 +42,13 @@ describe('PUT /me/diaries/:date', () => {
     expect(((await res.json()) as Record<string, unknown>).favorite).toBe(false);
   });
 
+  it('returns tags: [] for an updated diary without tags (022)', async () => {
+    const { a } = await setup();
+    const res = await a.putForm('/api/v1/me/diaries/2026-11-01', await diaryForm({ body: 'かきなおし', weather: 'rainy', image: null }));
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Record<string, unknown>).tags).toEqual([]);
+  });
+
   it('replaces the image when one is sent', async () => {
     const { a } = await setup();
     await a.putForm('/api/v1/me/diaries/2026-11-01', await diaryForm({ body: 'x', weather: 'sunny', image: await makeImage('png', 300, 100) }));
@@ -157,7 +164,7 @@ describe('PUT /me/diaries/:date with styles', () => {
     expect(Buffer.compare(Buffer.from(await (await imageOf(a)).arrayBuffer()), before)).toBe(0);
     const row = await stored();
     const json = JSON.parse(ctx.deps.cipher.decrypt(row.contentEnc, row.keyVersion, aad('diary.content', row.id)).toString('utf8')) as unknown;
-    expect(json).toEqual({ style: 'picture', body: 'ぶんだけ', weather: 'rainy', favorite: 0 });
+    expect(json).toEqual({ style: 'picture', body: 'ぶんだけ', weather: 'rainy', favorite: 0, tags: [] });
   });
 
   it('ignores discardImage=true when no image is deleted', async () => {

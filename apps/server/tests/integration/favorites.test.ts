@@ -170,7 +170,7 @@ describe('PUT /me/diaries/:date/favorite', () => {
     expect((await favorite(a, '2026-11-01', true)).status).toBe(200);
     const row = await rowOf(alice.id, '2026-11-01');
     const json = JSON.parse(ctx.deps.cipher.decrypt(row.contentEnc, row.keyVersion, aad('diary.content', id)).toString('utf8')) as unknown;
-    expect(json).toEqual({ style: 'picture', body: 'むかし', weather: 'rainy', favorite: 1 });
+    expect(json).toEqual({ style: 'picture', body: 'むかし', weather: 'rainy', favorite: 1, tags: [] });
     expect(readImage(ctx.deps, row).equals(image)).toBe(true);
   });
 
@@ -307,7 +307,7 @@ describe('PUT /me/diaries/:date/favorite', () => {
   });
 });
 
-type FavoritePage = { items: { date: string; favorite: boolean; body: string }[]; nextCursor: string | null };
+type FavoritePage = { items: { date: string; favorite: boolean; tags: string[]; body: string }[]; nextCursor: string | null };
 
 const favoritesPage = async (client: TestClient, query = '') => {
   const res = await client.get(`/api/v1/me/favorites${query}`);
@@ -341,6 +341,17 @@ describe('GET /me/favorites (US2)', () => {
     expect(Object.keys(await favoritesPage(a)).sort()).toEqual(['items', 'nextCursor']);
   });
 
+  it('includes tags on every item (022)', async () => {
+    const { a } = await setup();
+    await createDiary(a, '2026-11-01');
+    await createDiary(a, '2026-11-02');
+    await favorite(a, '2026-11-01', true);
+    await favorite(a, '2026-11-02', true);
+    const page = await favoritesPage(a);
+    expect(page.items).toHaveLength(2);
+    for (const item of page.items) expect(item.tags).toEqual([]);
+  });
+
   it('returns an empty page when there are no favorites', async () => {
     const { a } = await setup();
     await createDiary(a, '2026-11-01');
@@ -354,7 +365,7 @@ describe('GET /me/favorites (US2)', () => {
     // お気に入りは古い側に散らばらせる(新しい側の100件の走査には1件も入らない)
     const favoriteIndexes = new Set([0, 3, 60, 120, 129, 130]);
     for (const [i, date] of dates.entries()) {
-      await insertDiary(ctx.deps, alice.id, date, { content: { style: 'line', body: `d${String(i)}` }, image: null }, favoriteIndexes.has(i));
+      await insertDiary(ctx.deps, alice.id, date, { content: { style: 'line', body: `d${String(i)}` }, image: null }, favoriteIndexes.has(i), []);
     }
     const expected = [...favoriteIndexes].sort((x, y) => y - x).map((i) => dates[i]);
 

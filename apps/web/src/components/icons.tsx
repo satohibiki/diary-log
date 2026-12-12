@@ -93,3 +93,11 @@ export const DefaultAvatarIcon = () => (
     <path d="M4 22c0-4.4 3.6-7 8-7s8 2.6 8 7Z" />
   </svg>
 );
+
+/** 検索(虫眼鏡) */
+export const SearchIcon = () => (
+  <Icon>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="M16 16l4.5 4.5" />
+  </Icon>
+);

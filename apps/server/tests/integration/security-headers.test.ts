@@ -64,6 +64,15 @@ describe('origin check', () => {
     }
   });
 
+  // 022 plan.md T10: 検索も Origin の検証と Content-Type の制限を通る
+  it('rejects the search without an Origin header or from another origin, and a non-JSON body', async () => {
+    const init = { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tags: ['旅行'] }) };
+    expect((await ctx.app.request('https://localhost/api/v1/search', init)).status).toBe(403);
+    expect((await ctx.app.request('https://localhost/api/v1/search', { ...init, headers: { ...init.headers, origin: 'https://evil.example' } })).status).toBe(403);
+    const plain = { method: 'POST', headers: { origin: 'https://localhost:5173', 'content-type': 'text/plain' }, body: 'x' };
+    expect((await ctx.app.request('https://localhost/api/v1/search', plain)).status).toBe(415);
+  });
+
   it('rejects bodies that are not JSON or multipart', async () => {
     const res = await ctx.app.request('https://localhost/api/v1/auth/logout', {
       method: 'POST',

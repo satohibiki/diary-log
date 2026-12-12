@@ -9,7 +9,7 @@ const ctx = buildTestContext({ now: () => new Date('2027-01-01T00:00:00Z') });
 beforeEach(resetDb);
 afterAll(closeDb);
 
-type Page = { items: { date: string; body: string; favorite: boolean; author: { handle: string } }[]; nextCursor: string | null };
+type Page = { items: { date: string; body: string; favorite: boolean; tags: string[]; author: { handle: string } }[]; nextCursor: string | null };
 
 async function feed(client: TestClient, query = '') {
   const res = await client.get(`/api/v1/feed${query}`);
@@ -43,6 +43,18 @@ describe('GET /feed', () => {
     const page = await feed(await loginAs(ctx, me));
     expect(page.items).toHaveLength(2);
     for (const item of page.items) expect(item.favorite).toBe(false);
+  });
+
+  it('includes tags on every item (022)', async () => {
+    const me = await createUser(ctx, { handle: 'viewer' });
+    const alice = await createUser(ctx, { handle: 'alice', visibility: 'public' });
+    await follow(ctx, me, alice);
+    const a = await loginAs(ctx, alice);
+    await createDiary(a, '2026-11-01', 'a1');
+    await createDiary(a, '2026-11-02', 'a2');
+    const page = await feed(await loginAs(ctx, me));
+    expect(page.items).toHaveLength(2);
+    for (const item of page.items) expect(item.tags).toEqual([]);
   });
 
   it('paginates with a cursor (limit 1 to 50)', async () => {

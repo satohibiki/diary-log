@@ -23,8 +23,9 @@ export type Me = {
 export type UserSummary = { handle: string; nickname: string; hasAvatar: boolean };
 
 /** 008: スタイルで判別する。画像は絵日記だけが持ち、天気は1行日記でだけ null になりうる */
+/** 022: tags は閲覧を許可された日記1件ごとのタグ(0〜10 個、正規化後の表記)。他人の日記でも閲覧できればある */
 /** 010: favorite は閲覧を許可された日記1件ごとの印(件数・集約は返さない。FR-013a) */
-export type Diary = { date: string; body: string; author: UserSummary; favorite: boolean } & (
+export type Diary = { date: string; body: string; author: UserSummary; favorite: boolean; tags: string[] } & (
   | { style: 'picture'; weather: Weather; imageUrl: string }
   | { style: 'text'; weather: Weather; imageUrl: null }
   | { style: 'line'; weather: Weather | null; imageUrl: null }
@@ -88,3 +89,6 @@ export type UnreadCount = { count: number };
 /** canDelete: 書き手が自分、または閲覧者が日記の本人 */
 export type Comment = { id: string; body: string; author: ReactionAuthor; canDelete: boolean };
 export type CommentPage = { items: Comment[]; nextCursor: string | null };
+
+/** GET /me/tags の応答(022): 本人の日記に付いているタグ。重複なし、新しい日記から見つかった順 */
+export type OwnTags = { tags: string[] };

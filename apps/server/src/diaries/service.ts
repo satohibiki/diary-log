@@ -5,6 +5,7 @@ import {
   diaryDateSchema,
   diaryStyleSchema,
   favoriteFormSchema,
+  tagsFormSchema,
   type DiaryContent,
   type DiaryStyle,
 } from '@diary/shared';
@@ -72,6 +73,19 @@ function parseFavorite(form: Form): boolean | undefined {
   return parsed.success ? parsed.data === 'true' : undefined;
 }
 
+/**
+ * 任意の項目 tags(JSON の配列の文字列)を検証する。省略は undefined(作成は [] 、編集は保存済みのタグを残す)。
+ * エラーは項目名とコードだけで、値を含めない(FR-019)。ファイルなど文字列でないものは invalid
+ */
+function parseTags(form: Form, fieldErrors: FieldError[]): string[] | undefined {
+  if (form.tags === undefined) return undefined;
+  const parsed = tagsFormSchema.safeParse(form.tags);
+  if (parsed.success) return parsed.data;
+  const codes = new Set(parsed.error.issues.map((i) => (i.code === 'custom' ? i.message : 'invalid')));
+  for (const code of codes) fieldErrors.push({ field: 'tags', code });
+  return undefined;
+}
+
 const isPicture = (style: DiaryStyle | undefined) => style === 'picture';
 
 export async function createDiaryFromForm(deps: AppDeps, userId: string, form: Form): Promise<DiaryRow> {
@@ -82,6 +96,7 @@ export async function createDiaryFromForm(deps: AppDeps, userId: string, form: F
   const content = validateStyledContent(form, fieldErrors);
   const favorite = parseFavorite(form);
   if (favorite === undefined && form.favorite !== undefined) fieldErrors.push({ field: 'favorite', code: 'invalid' });
+  const tags = parseTags(form, fieldErrors);
   const file = imageFile(form);
   if (isPicture(content?.style) && !file) fieldErrors.push({ field: 'image', code: 'required' });
   if (fieldErrors.length > 0 || !content || !date.success) throw errors.validation(fieldErrors);
@@ -89,7 +104,7 @@ export async function createDiaryFromForm(deps: AppDeps, userId: string, form: F
   const entry = toEntry(content, content.style === 'picture' && file ? await processImage(Buffer.from(await file.arrayBuffer()), 'diary') : null);
   if (!entry) throw errors.validation([{ field: 'image', code: 'required' }]);
   try {
-    return await insertDiary(deps, userId, date.data, entry, favorite ?? false);
+    return await insertDiary(deps, userId, date.data, entry, favorite ?? false, tags ?? []);
   } catch (error) {
     if (isUniqueViolation(error)) throw errors.conflict('diary-exists', 'その日付の絵日記は既にあります');
     throw error;
@@ -121,6 +136,7 @@ export async function updateDiaryFromForm(deps: AppDeps, userId: string, date: s
   return withLockedDiary(deps, userId, date, async (tx, row) => {
     const fieldErrors: FieldError[] = [];
     const content = validateStyledContent(form, fieldErrors);
+    const newTags = parseTags(form, fieldErrors);
     const file = imageFile(form);
     const hasSavedImage = row.imageEnc !== null;
     if (content?.style === 'picture' && !file && !hasSavedImage) fieldErrors.push({ field: 'image', code: 'required' });
@@ -129,15 +145,18 @@ export async function updateDiaryFromForm(deps: AppDeps, userId: string, date: s
     }
     if (fieldErrors.length > 0 || !content) throw errors.validation(fieldErrors);
 
-    // 編集は保存済みの印を引き継ぐ(FR-008)。updated_at は編集で更新する
-    const { favorite } = readStored(deps, row);
+    // 編集は保存済みの印を引き継ぐ(FR-008)。タグは、送られたときだけ置き換え、省略なら保存済みを残す(022 research.md §10)。
+    // updated_at は編集で更新する
+    const stored = readStored(deps, row);
+    const { favorite } = stored;
+    const tags = newTags ?? stored.tags;
     const options = { touchUpdatedAt: true, tx };
-    if (content.style !== 'picture') return updateDiary(deps, row, { content, image: null }, favorite, options);
+    if (content.style !== 'picture') return updateDiary(deps, row, { content, image: null }, favorite, tags, options);
     // 画像を変えない場合も、既存の画像を復号して同じ鍵のバージョンで暗号化し直す(key_version を共有するため。監査 M1)
     if (file && !prepared) throw new Error('画像を処理していません');
     if (prepared && 'error' in prepared) throw prepared.error;
     const image = prepared ? prepared.image : readImage(deps, row);
-    return updateDiary(deps, row, { content, image }, favorite, options);
+    return updateDiary(deps, row, { content, image }, favorite, tags, options);
   });
 }
 
@@ -152,7 +171,7 @@ export async function setFavorite(deps: AppDeps, userId: string, date: string, f
     const { content } = stored;
     const entry: DiaryEntry =
       content.style === 'picture' ? { content, image: readImage(deps, row) } : { content, image: null };
-    await updateDiary(deps, row, entry, favorite, { touchUpdatedAt: false, tx });
+    await updateDiary(deps, row, entry, favorite, stored.tags, { touchUpdatedAt: false, tx });
     return favorite;
   });
 }

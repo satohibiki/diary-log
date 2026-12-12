@@ -3,8 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
+  DIARY_STYLES,
   bodySchema,
   diaryContentSchema,
+  matchKey,
+  tagKey,
   weatherSchema,
   type Diary,
   type DiaryContent,
@@ -48,15 +51,23 @@ type ContentRow = Pick<DiaryRow, 'id' | 'contentEnc' | 'keyVersion'> & ({ hasIma
 /** この機能の追加前に保存した内容の形({ body, weather })。絵日記として読む(FR-013) */
 const legacyContentSchema = z.strictObject({ body: bodySchema, weather: weatherSchema });
 
-/** 復号した内容とお気に入りの印。保存する JSON を解釈した結果(010) */
-export type StoredDiary = { content: DiaryContent; favorite: boolean };
+/** 復号した内容・お気に入りの印・タグ。保存する JSON を解釈した結果(010、022) */
+export type StoredDiary = { content: DiaryContent; favorite: boolean; tags: string[] };
+
+/** 復号した JSON を解釈した結果。書記素の数え上げなどの完全な検証はしない(走査の速度のため。research.md §4) */
+export type ParsedStored = {
+  /** style を含む現在の形式の内容、または style のない旧形式の内容(未検証) */
+  rest: Record<string, unknown>;
+  favorite: boolean;
+  tags: string[];
+};
 
 /**
- * 内容と印を封印する。favorite は必ず 0 / 1 で書き込み、値によって暗号文の長さが変わらないようにする
- * (plan.md T2、research.md §2)。封印の方法はこの1箇所だけ
+ * 内容・印・タグを封印する。favorite は必ず 0 / 1 で書き込み、値によって暗号文の長さが変わらないようにする
+ * (plan.md T2、research.md §2)。tags は 0 個でも必ず書き込む(022)。封印の方法はこの1箇所だけ
  */
-function seal(deps: Deps, id: string, entry: DiaryEntry, favorite: boolean) {
-  const json = JSON.stringify({ ...entry.content, favorite: favorite ? 1 : 0 });
+function seal(deps: Deps, id: string, entry: DiaryEntry, favorite: boolean, tags: string[]) {
+  const json = JSON.stringify({ ...entry.content, favorite: favorite ? 1 : 0, tags });
   const contentSealed = deps.cipher.encrypt(Buffer.from(json), aad('diary.content', id));
   const imageEnc = entry.image === null ? null : deps.cipher.encrypt(entry.image, aad('diary.image', id)).ciphertext;
   return { contentEnc: contentSealed.ciphertext, imageEnc, keyVersion: contentSealed.keyVersion };
@@ -68,12 +79,15 @@ const invalidStoredContent = () => new Error('保存されている日記の内�
 /** 保存された favorite は 0 / 1 だけを受け付ける。補わずに失敗にする(憲章 VIII) */
 const storedFavoriteSchema = z.union([z.literal(0), z.literal(1)]);
 
+/** 保存された tags は文字列の配列だけを受け付ける。補わずに失敗にする(憲章 VIII)。個数・長さは書き込み時に検証済み */
+const storedTagsSchema = z.array(z.string());
+
 /**
- * 内容と印を復号して検証する。style のない旧形式は絵日記とし、favorite のない形式は「お気に入りでない」と読む
- * (FR-011、research.md §3)。スタイルと画像の有無が一致しなければ例外にする。
- * 保存する JSON の解釈(旧形式・favorite の既定)はこの1箇所だけで行う
+ * 暗号化された JSON を復号して解釈する。style のない旧形式の判別、favorite・tags の既定値(なければ false・[])、
+ * 型の確認はこの1箇所だけで行う(FR-011、FR-023、research.md §3)。書記素は数えない。
+ * 現在の形式は必ず style を持つ。style のない内容に favorite・tags があるのは不正
  */
-export function readStored(deps: Pick<AppDeps, 'cipher'>, row: ContentRow): StoredDiary {
+export function parseStoredJson(deps: Pick<AppDeps, 'cipher'>, row: Pick<DiaryRow, 'id' | 'contentEnc' | 'keyVersion'>): ParsedStored {
   const plaintext = deps.cipher.decrypt(row.contentEnc, row.keyVersion, aad('diary.content', row.id)).toString('utf8');
   let json: unknown;
   try {
@@ -82,15 +96,31 @@ export function readStored(deps: Pick<AppDeps, 'cipher'>, row: ContentRow): Stor
     throw invalidStoredContent();
   }
   if (typeof json !== 'object' || json === null || Array.isArray(json)) throw invalidStoredContent();
-  const { favorite: storedFavorite, ...rest } = json as Record<string, unknown>;
+  const { favorite: storedFavorite, tags: storedTags, ...rest } = json as Record<string, unknown>;
+  const hasStyle = 'style' in rest;
   let favorite = false;
   if ('favorite' in json) {
-    // 現在の形式は必ず style を持つ。style のない内容に favorite があるのは不正
-    if (!('style' in json)) throw invalidStoredContent();
+    if (!hasStyle) throw invalidStoredContent();
     const parsedFavorite = storedFavoriteSchema.safeParse(storedFavorite);
     if (!parsedFavorite.success) throw invalidStoredContent();
     favorite = parsedFavorite.data === 1;
   }
+  let tags: string[] = [];
+  if ('tags' in json) {
+    if (!hasStyle) throw invalidStoredContent();
+    const parsedTags = storedTagsSchema.safeParse(storedTags);
+    if (!parsedTags.success) throw invalidStoredContent();
+    tags = parsedTags.data;
+  }
+  return { rest, favorite, tags };
+}
+
+/**
+ * 内容・印・タグを復号して検証する。スタイルと画像の有無が一致しなければ例外にする。
+ * 解釈は parseStoredJson に任せ、ここでは内容の完全な検証(diaryContentSchema)を行う
+ */
+export function readStored(deps: Pick<AppDeps, 'cipher'>, row: ContentRow): StoredDiary {
+  const { rest, favorite, tags } = parseStoredJson(deps, row);
   let content: DiaryContent;
   if ('style' in rest) {
     const parsed = diaryContentSchema.safeParse(rest);
@@ -103,7 +133,22 @@ export function readStored(deps: Pick<AppDeps, 'cipher'>, row: ContentRow): Stor
   }
   const hasImage = 'hasImage' in row ? row.hasImage : row.imageEnc !== null;
   if ((content.style === 'picture') !== hasImage) throw invalidStoredContent();
-  return { content, favorite };
+  return { content, favorite, tags };
+}
+
+/** 検索の照合に使うキー(022 research.md §4・§8) */
+export type SearchFields = { bodyKey: string; tagKeys: ReadonlySet<string> };
+
+/**
+ * 検索の走査用に、本文とタグの照合キーを求める。書記素の数え上げなどの完全な検証はしない
+ * (走査する全行で数えると、それだけで性能の目標を使い切るため。research.md §4)。構造(型・スタイルの値・tags の形)は確かめ、
+ * 応答に含める行だけを readStored で完全に検証する。保存された JSON の解釈は parseStoredJson の1箇所
+ */
+export function readSearchFields(deps: Pick<AppDeps, 'cipher'>, row: Pick<DiaryRow, 'id' | 'contentEnc' | 'keyVersion'>): SearchFields {
+  const { rest, tags } = parseStoredJson(deps, row);
+  if (typeof rest.body !== 'string') throw invalidStoredContent();
+  if ('style' in rest && !(DIARY_STYLES as readonly unknown[]).includes(rest.style)) throw invalidStoredContent();
+  return { bodyKey: matchKey(rest.body), tagKeys: new Set(tags.map(tagKey)) };
 }
 
 export function readImage(deps: Pick<AppDeps, 'cipher'>, row: Pick<DiaryRow, 'id' | 'imageEnc' | 'keyVersion'>): Buffer {
@@ -111,11 +156,11 @@ export function readImage(deps: Pick<AppDeps, 'cipher'>, row: Pick<DiaryRow, 'id
   return deps.cipher.decrypt(row.imageEnc, row.keyVersion, aad('diary.image', row.id));
 }
 
-export async function insertDiary(deps: Deps, userId: string, date: string, entry: DiaryEntry, favorite: boolean): Promise<DiaryRow> {
+export async function insertDiary(deps: Deps, userId: string, date: string, entry: DiaryEntry, favorite: boolean, tags: string[]): Promise<DiaryRow> {
   const id = randomUUID();
   const [row] = await deps.db
     .insert(diaries)
-    .values({ id, userId, diaryDate: date, ...seal(deps, id, entry, favorite) })
+    .values({ id, userId, diaryDate: date, ...seal(deps, id, entry, favorite, tags) })
     .returning();
   if (!row) throw new Error('絵日記を保存できませんでした');
   return row;
@@ -164,9 +209,10 @@ export async function updateDiary(
   row: DiaryRow,
   entry: DiaryEntry,
   favorite: boolean,
+  tags: string[],
   options: { touchUpdatedAt: boolean; tx?: Tx },
 ): Promise<DiaryRow> {
-  const sealed = seal(deps, row.id, entry, favorite);
+  const sealed = seal(deps, row.id, entry, favorite, tags);
   const [updated] = await (options.tx ?? deps.db)
     .update(diaries)
     .set(options.touchUpdatedAt ? { ...sealed, updatedAt: deps.now() } : sealed)
@@ -180,10 +226,10 @@ export async function deleteDiary(deps: Pick<AppDeps, 'db'>, row: DiaryRow): Pro
   await deps.db.delete(diaries).where(eq(diaries.id, row.id));
 }
 
-/** 印を応答に出す唯一の場所(research.md §5) */
+/** 印とタグを応答に出す唯一の場所(010 research.md §5、022 research.md §5) */
 export function toDiary(row: Pick<DiaryRow, 'diaryDate' | 'updatedAt'>, stored: StoredDiary, author: UserSummary): Diary {
-  const { content, favorite } = stored;
-  const base = { date: row.diaryDate, body: content.body, author, favorite };
+  const { content, favorite, tags } = stored;
+  const base = { date: row.diaryDate, body: content.body, author, favorite, tags };
   switch (content.style) {
     case 'picture':
       return {

@@ -1,7 +1,7 @@
 // 006: 共有用の内容の組み立て(折り返し、レイアウトの寸法、共有テキスト)。DOM と Canvas に依存しない純粋な関数
 import { describe, expect, it } from 'vitest';
 import { MIN_RULED_LINES } from '../src/lib/ruled-lines.ts';
-import { buildShareText, layoutPage, MAX_CANVAS_AREA, stripJpegMetadata, wrapText } from '../src/features/share/share-content.ts';
+import { buildShareText, layoutPage, MAX_CANVAS_AREA, stripJpegMetadata, wrapText, type ShareFields } from '../src/features/share/share-content.ts';
 
 const segmenter = new Intl.Segmenter('ja', { granularity: 'grapheme' });
 /** 1文字(書記素)= 40 の幅として測るスタブ */
@@ -155,3 +155,12 @@ describe('share content without a picture', () => {
   });
 });
 
+
+// 022 FR-025: タグは共有の内容に含めない
+describe('share fields exclude tags', () => {
+  it('rejects tags in ShareFields at compile time and never puts them in the share text', () => {
+    // @ts-expect-error tags は ShareFields に渡せない
+    const fields: ShareFields = { date: '2026-11-01', weather: null, body: 'ほんぶん', tags: ['ひみつ'] };
+    expect(buildShareText(fields)).not.toContain('ひみつ');
+  });
+});

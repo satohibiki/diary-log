@@ -32,6 +32,16 @@ describe('DELETE /me', () => {
     expect(await ctx.deps.db.select().from(diaries)).toHaveLength(0);
   });
 
+  // 022 FR-024: 退会するとタグ付きの日記の行(タグを含む暗号文)が残らない
+  it('removes diaries with tags together with the account', async () => {
+    const { client } = await registerUser(ctx, 'alice');
+    await createDiary(client, '2026-11-01', 'ぶん', ['旅行', '家族']);
+    expect(await ctx.deps.db.select().from(diaries)).toHaveLength(1);
+    await stepUpWithPassword(client);
+    expect((await client.delete('/api/v1/me')).status).toBe(204);
+    expect(await ctx.deps.db.select().from(diaries)).toHaveLength(0);
+  });
+
   it('deletes all of the user’s data and signs out', async () => {
     const { client } = await registerUser(ctx, 'alice');
     expect(await ctx.deps.db.select().from(trustedDevices)).toHaveLength(1);

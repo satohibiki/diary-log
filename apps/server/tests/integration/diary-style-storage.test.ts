@@ -36,28 +36,28 @@ async function insertRaw(user: TestUser, date: string, json: unknown, image: Buf
 describe('diary style storage', () => {
   it('stores and reads each style with or without an image', async () => {
     const alice = await createUser(ctx, { handle: 'alice' });
-    const text = await insertDiary(ctx.deps, alice.id, '2026-11-01', { content: { style: 'text', body: 'ぶん', weather: 'cloudy' }, image: null }, false);
-    const line = await insertDiary(ctx.deps, alice.id, '2026-11-02', { content: { style: 'line', body: SECRET }, image: null }, false);
+    const text = await insertDiary(ctx.deps, alice.id, '2026-11-01', { content: { style: 'text', body: 'ぶん', weather: 'cloudy' }, image: null }, false, []);
+    const line = await insertDiary(ctx.deps, alice.id, '2026-11-02', { content: { style: 'line', body: SECRET }, image: null }, false, []);
     const picture = await insertDiary(ctx.deps, alice.id, '2026-11-03', {
       content: { style: 'picture', body: 'え', weather: 'sunny' },
       image: await makeImage('webp'),
-    }, false);
+    }, false, []);
 
     expect(text.imageEnc).toBeNull();
     expect(line.imageEnc).toBeNull();
     expect(picture.imageEnc).toBeInstanceOf(Buffer);
-    expect(readStored(ctx.deps, text)).toEqual({ content: { style: 'text', body: 'ぶん', weather: 'cloudy' }, favorite: false });
+    expect(readStored(ctx.deps, text)).toEqual({ content: { style: 'text', body: 'ぶん', weather: 'cloudy' }, favorite: false, tags: [] });
     const lineStored = readStored(ctx.deps, line);
-    expect(lineStored).toEqual({ content: { style: 'line', body: SECRET }, favorite: false });
+    expect(lineStored).toEqual({ content: { style: 'line', body: SECRET }, favorite: false, tags: [] });
     expect('weather' in lineStored.content).toBe(false);
-    expect(readStored(ctx.deps, picture)).toEqual({ content: { style: 'picture', body: 'え', weather: 'sunny' }, favorite: false });
+    expect(readStored(ctx.deps, picture)).toEqual({ content: { style: 'picture', body: 'え', weather: 'sunny' }, favorite: false, tags: [] });
   });
 
   it('keeps the style only inside the encrypted content (FR-016)', async () => {
     const alice = await createUser(ctx, { handle: 'alice' });
-    const row = await insertDiary(ctx.deps, alice.id, '2026-11-02', { content: { style: 'line', body: SECRET }, image: null }, false);
-    expect(JSON.parse(decryptContent(row))).toEqual({ style: 'line', body: SECRET, favorite: 0 });
-    expect(decryptContent(row)).toBe(JSON.stringify({ style: 'line', body: SECRET, favorite: 0 }));
+    const row = await insertDiary(ctx.deps, alice.id, '2026-11-02', { content: { style: 'line', body: SECRET }, image: null }, false, []);
+    expect(JSON.parse(decryptContent(row))).toEqual({ style: 'line', body: SECRET, favorite: 0, tags: [] });
+    expect(decryptContent(row)).toBe(JSON.stringify({ style: 'line', body: SECRET, favorite: 0, tags: [] }));
     const [stored] = await ctx.deps.db.select().from(diaries).where(eq(diaries.id, row.id));
     for (const value of Object.values(stored ?? {})) {
       const plain = Buffer.isBuffer(value) ? value.toString('latin1') : String(value);
@@ -68,7 +68,7 @@ describe('diary style storage', () => {
   it('reads a legacy row with an image as a picture diary', async () => {
     const alice = await createUser(ctx, { handle: 'alice' });
     const row = await insertRaw(alice, '2026-11-01', { body: 'むかし', weather: 'rainy' }, await makeImage('webp'));
-    expect(readStored(ctx.deps, row)).toEqual({ content: { style: 'picture', body: 'むかし', weather: 'rainy' }, favorite: false });
+    expect(readStored(ctx.deps, row)).toEqual({ content: { style: 'picture', body: 'むかし', weather: 'rainy' }, favorite: false, tags: [] });
   });
 
   it.each([
@@ -107,9 +107,9 @@ describe('diary style storage', () => {
     const picture = await insertDiary(ctx.deps, alice.id, '2026-11-01', {
       content: { style: 'picture', body: 'え', weather: 'sunny' },
       image: await makeImage('webp'),
-    }, false);
-    const text = await insertDiary(ctx.deps, alice.id, '2026-11-02', { content: { style: 'text', body: 'ぶん', weather: 'cloudy' }, image: null }, false);
-    const line = await insertDiary(ctx.deps, alice.id, '2026-11-03', { content: { style: 'line', body: 'いち' }, image: null }, false);
+    }, false, []);
+    const text = await insertDiary(ctx.deps, alice.id, '2026-11-02', { content: { style: 'text', body: 'ぶん', weather: 'cloudy' }, image: null }, false, []);
+    const line = await insertDiary(ctx.deps, alice.id, '2026-11-03', { content: { style: 'line', body: 'いち' }, image: null }, false, []);
 
     const pictureDiary = toDiary(picture, readStored(ctx.deps, picture), author);
     expect(pictureDiary).toMatchObject({ style: 'picture', weather: 'sunny' });
@@ -120,7 +120,7 @@ describe('diary style storage', () => {
 
   it('returns the same 404 as a missing diary for the image of a text diary', async () => {
     const alice = await createUser(ctx, { handle: 'alice' });
-    await insertDiary(ctx.deps, alice.id, '2026-11-02', { content: { style: 'text', body: 'ぶん', weather: 'cloudy' }, image: null }, false);
+    await insertDiary(ctx.deps, alice.id, '2026-11-02', { content: { style: 'text', body: 'ぶん', weather: 'cloudy' }, image: null }, false, []);
     const a = await loginAs(ctx, alice);
     for (const [path, missing] of [
       ['/api/v1/users/alice/diaries/2026-11-02/image', '/api/v1/users/alice/diaries/2026-10-02/image'],
@@ -135,7 +135,7 @@ describe('diary style storage', () => {
 
   it('returns text and line diaries through the API with their style', async () => {
     const alice = await createUser(ctx, { handle: 'alice' });
-    await insertDiary(ctx.deps, alice.id, '2026-11-03', { content: { style: 'line', body: 'いち' }, image: null }, false);
+    await insertDiary(ctx.deps, alice.id, '2026-11-03', { content: { style: 'line', body: 'いち' }, image: null }, false, []);
     const res = await (await loginAs(ctx, alice)).get('/api/v1/users/alice/diaries/2026-11-03');
     expect(await res.json()).toMatchObject({ style: 'line', body: 'いち', weather: null, imageUrl: null });
   });

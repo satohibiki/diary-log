@@ -71,7 +71,7 @@ describe('importDiaries', () => {
     stubServer({});
     await expect(importDiaries(new Blob([new Uint8Array(zipSync({ 'x.txt': strToU8('x') }))]))).rejects.toBeInstanceOf(UserFacingError);
     // 010: schemaVersion 3 を受け付けるようにしたため、対応していない版の例を 4 にした(contracts/export-format.md)
-    await expect(importDiaries(archive({ schemaVersion: 4, diaries: [] }))).rejects.toThrow('形式');
+    await expect(importDiaries(archive({ schemaVersion: 5, diaries: [] }))).rejects.toThrow('形式');
     await expect(importDiaries(archive({ schemaVersion: 1, diaries: [{ date: 'x' }] }))).rejects.toBeInstanceOf(UserFacingError);
   });
 
@@ -174,7 +174,7 @@ describe('importDiaries with diary styles', () => {
     await expect(
       importDiaries(archive({ schemaVersion: 2, diaries: [{ date: '2026-11-01', style: 'picture', body: 'x', weather: 'sunny', image: '../etc/passwd' }] })),
     ).rejects.toBeInstanceOf(UserFacingError);
-    await expect(importDiaries(archive({ schemaVersion: 4, diaries: [] }))).rejects.toBeInstanceOf(UserFacingError);
+    await expect(importDiaries(archive({ schemaVersion: 5, diaries: [] }))).rejects.toBeInstanceOf(UserFacingError);
     expect(posted).toHaveLength(0);
   });
 });
@@ -222,9 +222,50 @@ describe('importDiaries with favorites', () => {
     expect(posted.map((f) => f.get('date'))).toEqual(['2026-11-02']);
   });
 
-  it('imports nothing for schemaVersion 4', async () => {
+  it('imports nothing for schemaVersion 5', async () => {
     const posted = stubServer({});
-    await expect(importDiaries(archive({ schemaVersion: 4, diaries: [] }))).rejects.toBeInstanceOf(UserFacingError);
+    await expect(importDiaries(archive({ schemaVersion: 5, diaries: [] }))).rejects.toBeInstanceOf(UserFacingError);
     expect(posted).toHaveLength(0);
+  });
+});
+
+// 022: schemaVersion 4(タグ)。1〜3 はタグなしで取り込み、tags を送らない
+describe('importDiaries with tags', () => {
+  const v4 = (diaries: unknown[]) => archive({ schemaVersion: 4, diaries });
+  const diary = (date: string, tags: unknown) => ({ date, style: 'text', body: `${date} の日記`, weather: 'sunny', favorite: false, tags });
+
+  it('sends normalized tags as a JSON array in the same create request', async () => {
+    const posted = stubServer({});
+    const result = await importDiaries(v4([diary('2026-11-01', ['公園', 'ｔｒａｖｅｌ']), diary('2026-11-02', [])]));
+    expect(result).toEqual({ created: 2, skipped: 0, failed: [] });
+    expect(posted[0]?.get('tags')).toBe(JSON.stringify(['公園', 'travel']));
+    expect(posted[1]?.get('tags')).toBe('[]');
+  });
+
+  it.each([
+    ['missing', undefined, 'タグが正しくありません'],
+    ['not an array', 'a', 'タグが正しくありません'],
+    ['contains a non-string', ['a', 1], 'タグが正しくありません'],
+    ['more than 10', Array.from({ length: 11 }, (_v, i) => `t${i}`), 'タグが多すぎます(10 個まで)'],
+    ['empty after normalization', ['#'], '空のタグがあります'],
+    ['longer than 20 graphemes', ['a'.repeat(21)], '長すぎるタグがあります(20 文字まで)'],
+    ['contains whitespace', ['a b'], 'タグに使えない文字があります'],
+    ['duplicated ignoring case', ['Travel', 'travel'], '同じタグが重なっています'],
+  ])('skips only the diary whose tags are %s and keeps importing the rest', async (_name, tags, reason) => {
+    const posted = stubServer({});
+    const broken: Record<string, unknown> = { date: '2026-11-01', style: 'text', body: 'こわれ', weather: 'sunny', favorite: false };
+    if (tags !== undefined) broken.tags = tags;
+    const result = await importDiaries(v4([broken, diary('2026-11-02', ['ok'])]));
+    expect(result).toEqual({ created: 1, skipped: 0, failed: [{ date: '2026-11-01', reason }] });
+    expect(posted.map((f) => f.get('date'))).toEqual(['2026-11-02']);
+  });
+
+  it('does not send tags for schemaVersion 1 to 3 files', async () => {
+    const posted = stubServer({});
+    await importDiaries(archive({ schemaVersion: 1, diaries: [entry('2026-11-01')] }, { 'images/2026-11-01.webp': webp }));
+    await importDiaries(archive({ schemaVersion: 2, diaries: [{ date: '2026-11-02', style: 'text', body: 'ぶん', weather: 'cloudy' }] }));
+    await importDiaries(archive({ schemaVersion: 3, diaries: [{ date: '2026-11-03', style: 'text', body: 'ぶん', weather: 'cloudy', favorite: true }] }));
+    expect(posted).toHaveLength(3);
+    for (const form of posted) expect(form.has('tags')).toBe(false);
   });
 });

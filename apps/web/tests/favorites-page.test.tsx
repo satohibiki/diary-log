@@ -13,7 +13,7 @@ afterEach(() => {
 });
 
 const author = { handle: 'alice', nickname: 'ありす', hasAvatar: false };
-const entry = (date: string, body: string) => ({ date, style: 'line', body, weather: null, imageUrl: null, author, favorite: true, likeCount: 1, commentCount: 2 });
+const entry = (date: string, body: string) => ({ date, style: 'line', body, weather: null, imageUrl: null, author, favorite: true, tags: [], likeCount: 1, commentCount: 2 });
 
 function renderPage() {
   return render(

@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
+import type { ListedDiaryPage } from '@diary/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DiaryList } from '../src/features/social/DiaryList.tsx';
 import { ConnectionsPage } from '../src/features/social/ConnectionsPage.tsx';
@@ -19,7 +20,7 @@ afterEach(() => {
 });
 
 const author = { handle: 'carol', nickname: 'きゃろる', hasAvatar: false };
-const diary = (date: string, body: string, favorite = false) => ({ date, style: 'picture', body, weather: 'sunny', imageUrl: `/img/${date}`, author, favorite, likeCount: 0, commentCount: 0 });
+const diary = (date: string, body: string, favorite = false) => ({ date, style: 'picture', body, weather: 'sunny', imageUrl: `/img/${date}`, author, favorite, tags: [], likeCount: 0, commentCount: 0 });
 
 // 012: 一覧の「いいね」(liked・canLike は閲覧者自身の状態だけ)
 // 020: 件数(閲覧者に見える「いいね」・コメントの数)
@@ -48,6 +49,43 @@ const emptyLists = {
   '/api/v1/me/blocks': { status: 200, body: [] },
 };
 
+// 022: DiaryList に fetchPage を渡すと、最初と続き(cursor)をその関数で読む。path の動作は変わらない
+describe('DiaryList with fetchPage (022)', () => {
+  it('reads the first page and the next page with the given function, not with a path', async () => {
+    const calls = mockFetch({});
+    const fetchPage = vi.fn((cursor: string | null) =>
+      Promise.resolve(
+        (cursor === null
+          ? { items: [listed('2026-11-02', 'あたらしい')], nextCursor: 'C1' }
+          : { items: [listed('2026-11-01', 'ふるい')], nextCursor: null }) as ListedDiaryPage,
+      ),
+    );
+    render(
+      <MemoryRouter>
+        <DiaryList fetchPage={fetchPage} empty="なし" likes />
+      </MemoryRouter>,
+    );
+    await screen.findByText('あたらしい');
+    expect(fetchPage).toHaveBeenCalledWith(null);
+    await userEvent.click(screen.getByRole('button', { name: 'もっと見る' }));
+    await screen.findByText('ふるい');
+    expect(fetchPage).toHaveBeenLastCalledWith('C1');
+    expect(calls).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'もっと見る' })).toBeNull();
+  });
+
+  it('shows the error of the function and no empty message', async () => {
+    mockFetch({});
+    render(
+      <MemoryRouter>
+        <DiaryList fetchPage={() => Promise.reject(new Error('x'))} empty="なし" />
+      </MemoryRouter>,
+    );
+    expect((await screen.findByRole('alert')).textContent).toBeTruthy();
+    expect(screen.queryByText('なし')).toBeNull();
+  });
+});
+
 describe('FeedPage', () => {
   // 008 US3-5: 一覧でも各スタイルの見た目で表示する
   it('shows each diary style in its own layout', async () => {
@@ -56,8 +94,8 @@ describe('FeedPage', () => {
         status: 200,
         body: {
           items: [
-            { date: '2026-11-03', style: 'line', body: 'いちぎょう', weather: null, imageUrl: null, author, likeCount: 0, commentCount: 0 },
-            { date: '2026-11-02', style: 'text', body: 'てきすと', weather: 'rainy', imageUrl: null, author, likeCount: 0, commentCount: 0 },
+            { date: '2026-11-03', style: 'line', body: 'いちぎょう', weather: null, imageUrl: null, author, tags: [], likeCount: 0, commentCount: 0 },
+            { date: '2026-11-02', style: 'text', body: 'てきすと', weather: 'rainy', imageUrl: null, author, tags: [], likeCount: 0, commentCount: 0 },
             diary('2026-11-01', 'えにっき'),
           ],
           nextCursor: null,

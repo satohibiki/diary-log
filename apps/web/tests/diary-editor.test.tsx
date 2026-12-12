@@ -25,6 +25,7 @@ const diary = {
   weather: 'rainy',
   imageUrl: '/api/v1/users/alice/diaries/2026-11-01/image?v=1',
   author: { handle: 'alice', nickname: 'ありす', hasAvatar: false },
+  tags: [],
 };
 
 function renderEditor(path = '/diaries/new') {
@@ -108,7 +109,8 @@ describe('DiaryEditor', () => {
     });
     await userEvent.click(screen.getByRole('button', { name: '保存する' }));
     expect((await screen.findByRole('alert')).textContent).toContain('未来の日付は選べません');
-    expect(calls).toHaveLength(0);
+    // 022: 入力候補の読み込み(GET /me/tags)のほかに、要求はない
+    expect(calls.filter((c) => c.url !== '/api/v1/me/tags')).toHaveLength(0);
   });
 
   it('shows the remaining characters', async () => {
@@ -130,7 +132,8 @@ describe('DiaryEditor', () => {
     expect(alert.textContent).toContain('絵');
     expect(alert.textContent).toContain('文章');
     expect(alert.textContent).toContain('天気');
-    expect(calls).toHaveLength(0);
+    // 022: 入力候補の読み込み(GET /me/tags)のほかに、要求はない
+    expect(calls.filter((c) => c.url !== '/api/v1/me/tags')).toHaveLength(0);
   });
 
   it('keeps the input and shows the error when saving fails', async () => {
@@ -587,7 +590,8 @@ describe('DiaryEditor style switching', () => {
     expect(container.querySelector('.diary-page__picture img')?.getAttribute('src')).toBe('blob:preview');
     expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('きょうは はれ');
     expect(screen.getByLabelText<HTMLInputElement>('晴れ').checked).toBe(true);
-    expect(calls).toHaveLength(0);
+    // 022: 入力候補の読み込み(GET /me/tags)のほかに、要求はない
+    expect(calls.filter((c) => c.url !== '/api/v1/me/tags')).toHaveLength(0);
   });
 
   it('keeps a long body with line breaks unchanged in the one line tab and blocks saving (US2-3)', async () => {
@@ -656,8 +660,8 @@ describe('DiaryEditor style changes when editing', () => {
   const author = diary.author;
   const saved = {
     picture: diary,
-    text: { date: '2026-11-01', style: 'text', body: 'かいぎょう\nあり', weather: 'cloudy', imageUrl: null, author },
-    line: { date: '2026-11-01', style: 'line', body: 'いちぎょう', weather: null, imageUrl: null, author },
+    text: { date: '2026-11-01', style: 'text', body: 'かいぎょう\nあり', weather: 'cloudy', imageUrl: null, author, tags: [] },
+    line: { date: '2026-11-01', style: 'line', body: 'いちぎょう', weather: null, imageUrl: null, author, tags: [] },
   };
   const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: '保存する' });
   const tab = (name: string) => screen.getByRole('tab', { name });
@@ -759,3 +763,143 @@ describe('DiaryEditor style changes when editing', () => {
   });
 });
 
+
+// 022: タグ欄(contracts/ui.md の「記入画面のタグ欄」)
+describe('DiaryEditor tags', () => {
+  const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: '保存する' });
+  const waitLoaded = () =>
+    vi.waitFor(() => {
+      expect(saveButton().disabled).toBe(false);
+    });
+  const tagField = () => screen.getByRole('combobox', { name: /タグ/ });
+  const NOTICE = '公開中の日記のタグは、日記を閲覧できる承認済みのフォロワーにも表示されます。';
+  const created = (style: string) => ({ status: 201, body: { ...diary, style, imageUrl: null, date: todayLocal(), tags: [] } });
+  const formOf = (calls: { init: RequestInit | undefined }[]) => calls.at(-1)?.init?.body as FormData;
+
+  it('shows the tag field and the notice in every style, tied to the field with aria-describedby (US1-12)', async () => {
+    renderEditor();
+    await waitLoaded();
+    for (const name of ['絵日記', 'テキスト日記', '1行日記']) {
+      await userEvent.click(screen.getByRole('tab', { name }));
+      const notice = screen.getByText(NOTICE);
+      expect(tagField().getAttribute('aria-describedby')?.split(' ')).toContain(notice.id);
+    }
+  });
+
+  it('shows the notice whatever the visibility is (FR-016b)', async () => {
+    const original = me.visibility;
+    me.visibility = 'public';
+    try {
+      renderEditor();
+      await waitLoaded();
+      expect(screen.getByText(NOTICE)).toBeTruthy();
+    } finally {
+      me.visibility = original;
+    }
+  });
+
+  it('sends the tags as a JSON array, confirming the text still in the field', async () => {
+    const calls = mockFetch({ 'POST /api/v1/me/diaries': created('text') });
+    renderEditor();
+    await waitLoaded();
+    await userEvent.click(screen.getByRole('tab', { name: 'テキスト日記' }));
+    await userEvent.click(screen.getByLabelText('晴れ'));
+    await userEvent.type(screen.getByLabelText('文章'), 'ぶん');
+    await userEvent.type(tagField(), '旅行{Enter}家族');
+    await userEvent.click(saveButton());
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
+    expect(formOf(calls).get('tags')).toBe('["旅行","家族"]');
+  });
+
+  it('offers my own tags as suggestions from GET /me/tags', async () => {
+    mockFetch({ '/api/v1/me/tags': { status: 200, body: { tags: ['旅行', '家族'] } } });
+    renderEditor();
+    await waitLoaded();
+    await userEvent.type(tagField(), '旅');
+    expect(await screen.findByRole('option', { name: '旅行' })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: '家族' })).toBeNull();
+  });
+
+  it('shows the saved tags when editing and sends [] when they are all removed', async () => {
+    const calls = mockFetch({
+      '/api/v1/users/alice/diaries/2026-11-01': { status: 200, body: { ...diary, tags: ['旅行'] } },
+      'PUT /api/v1/me/diaries/2026-11-01': { status: 200, body: { ...diary, tags: [] } },
+    });
+    renderEditor('/diaries/2026-11-01/edit');
+    await userEvent.click(await screen.findByRole('button', { name: 'タグ「旅行」を外す' }));
+    await vi.waitFor(() => {
+      expect(saveButton().disabled).toBe(false);
+    });
+    await userEvent.click(saveButton());
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
+    expect(formOf(calls).get('tags')).toBe('[]');
+  });
+
+  it('keeps the saved tags when an edit draft from before tags existed is restored (research.md §10)', async () => {
+    // 022 より前の書きかけは tags を持たない。保存済みのタグを [] で上書きしてはならない
+    await saveDraft('alice', '2026-11-01', { date: '2026-11-01', style: 'picture', body: 'なおした', weather: 'rainy', image: null });
+    const calls = mockFetch({
+      '/api/v1/users/alice/diaries/2026-11-01': { status: 200, body: { ...diary, tags: ['旅行', '家族'] } },
+      'PUT /api/v1/me/diaries/2026-11-01': { status: 200, body: { ...diary, tags: ['旅行', '家族'] } },
+    });
+    renderEditor('/diaries/2026-11-01/edit');
+    expect(await screen.findByRole('button', { name: 'タグ「旅行」を外す' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'タグ「家族」を外す' })).toBeTruthy();
+    expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('なおした');
+    await vi.waitFor(() => {
+      expect(saveButton().disabled).toBe(false);
+    });
+    await userEvent.click(saveButton());
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
+    expect(formOf(calls).get('tags')).toBe('["旅行","家族"]');
+  });
+
+  it('tells the user when the tag suggestions cannot be loaded, and still lets them write (constitution VIII)', async () => {
+    mockFetch({ '/api/v1/me/tags': { status: 500, body: { type: 'internal', title: '失敗', status: 500 } } });
+    renderEditor();
+    await waitLoaded();
+    expect((await screen.findByRole('status')).textContent).toContain('候補を読み込めませんでした');
+    await userEvent.type(tagField(), '旅行{Enter}');
+    expect(screen.getByRole('button', { name: 'タグ「旅行」を外す' })).toBeTruthy();
+  });
+
+  it('shows a 422 error for tags in the tag field and keeps the input (FR-005)', async () => {
+    mockFetch({
+      'POST /api/v1/me/diaries': { status: 422, body: { type: 'validation', title: '入力内容を確認してください', status: 422, errors: [{ field: 'tags', code: 'too_many' }] } },
+    });
+    renderEditor();
+    await fillAll();
+    await userEvent.type(tagField(), '旅行{Enter}');
+    await userEvent.click(saveButton());
+    const group = await screen.findByRole('group', { name: /タグ/ });
+    expect((await within(group).findByRole('alert')).textContent).toBe('タグは10個までです。');
+    expect(within(group).getByRole('button', { name: 'タグ「旅行」を外す' })).toBeTruthy();
+    expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('きょうは はれ');
+  });
+
+  it('does not save while a too-long tag is in the field (FR-005, US1-5)', async () => {
+    const calls = mockFetch({});
+    renderEditor();
+    await fillAll();
+    await userEvent.type(tagField(), 'あ'.repeat(21));
+    await userEvent.click(saveButton());
+    expect((await screen.findByRole('group', { name: /タグ/ })).textContent).toContain('タグは20文字までです(1文字超えています)。');
+    expect(calls.filter((c) => c.init?.method === 'POST')).toHaveLength(0);
+  });
+
+  it('keeps the tags in the draft and restores them (US1-9)', async () => {
+    const first = renderEditor();
+    await waitLoaded();
+    await userEvent.type(tagField(), '旅行{Enter}家族{Enter}');
+    await vi.waitFor(
+      async () => {
+        expect((await loadNewDraft('alice', todayLocal()))?.tags).toEqual(['旅行', '家族']);
+      },
+      { timeout: 2000, interval: 100 },
+    );
+    first.unmount();
+    renderEditor();
+    expect(await screen.findByRole('button', { name: 'タグ「家族」を外す' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'タグ「旅行」を外す' })).toBeTruthy();
+  });
+});

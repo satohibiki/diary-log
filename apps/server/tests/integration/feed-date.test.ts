@@ -14,7 +14,7 @@ afterAll(closeDb);
 type Listed = { date: string; body: string; liked: boolean; canLike: boolean; author: { handle: string } } & Record<string, unknown>;
 type Page = { items: Listed[]; nextCursor: string | null };
 
-const DIARY_KEYS = ['author', 'body', 'canLike', 'commentCount', 'date', 'favorite', 'imageUrl', 'likeCount', 'liked', 'style', 'weather'];
+const DIARY_KEYS = ['author', 'body', 'canLike', 'commentCount', 'date', 'favorite', 'imageUrl', 'likeCount', 'liked', 'style', 'tags', 'weather'];
 const D = '2026-12-05';
 
 async function feed(client: TestClient, query: string): Promise<Page> {

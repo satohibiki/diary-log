@@ -23,9 +23,13 @@ const diaries = await client.query<{ id: string; content_enc: Buffer; key_versio
 for (const d of diaries.rows) {
   const content = JSON.parse(cipher.decrypt(d.content_enc, d.key_version, aad('diary.content', d.id)).toString('utf8')) as {
     body: string;
+    tags?: string[];
   };
   // 短すぎる本文は偶然の一致が起こるため、8文字以上のものだけを調べる
   if (content.body.length >= 8) secrets.add(content.body);
+  // 022: タグ。2文字以上のものを調べる。1文字のタグ(「a」「旅」)は DB の他の値に偶然含まれるため誤検出になり、
+  // 2文字なら偶然の一致がほとんどなく、実際に使われるタグの大半を調べられる(022 では暗号文の中に保存し、列は増やしていない)
+  for (const tag of content.tags ?? []) if (tag.length >= 2) secrets.add(tag);
 }
 
 // 011: コメント本文(復号した本文が、DB のどの列にもそのまま現れないこと)

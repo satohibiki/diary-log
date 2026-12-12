@@ -17,6 +17,7 @@ const diary = (date: string, body: string): CountedDiary => ({
   imageUrl: null,
   author: { handle: 'alice', nickname: 'ありす', hasAvatar: false },
   favorite: false,
+  tags: [],
   likeCount: 3,
   commentCount: 4,
 });

@@ -95,6 +95,46 @@ describe('log safety', () => {
     }
   });
 
+  // 022 FR-019: タグの付け外しの要求(成功・検証エラー)でも、タグの文字列をログに出さない
+  it('never writes the tags to logs when creating and editing diaries', async () => {
+    const { client } = await registerUser(ctx, 'alice', 'tag-secret@example.com');
+    ctx.logs.length = 0;
+    const send = async (date: string, tags: string) =>
+      client.postForm('/api/v1/me/diaries', await diaryForm({ image: null, style: 'line', body: 'いち', date, tags }));
+    expect((await send('2020-12-20', '["ひみつタグ"]')).status).toBe(201);
+    expect((await send('2020-12-21', '["きょうの ひみつタグ"]')).status).toBe(422);
+    expect((await send('2020-12-22', '["ひみつタグ","ひみつタグ"]')).status).toBe(422);
+    const edit = await client.putForm('/api/v1/me/diaries/2020-12-20', await diaryForm({ image: null, style: 'line', body: 'に', tags: '["へんしゅうのひみつタグ"]' }));
+    expect(edit.status).toBe(200);
+    const bad = await client.putForm('/api/v1/me/diaries/2020-12-20', await diaryForm({ image: null, style: 'line', body: 'に', tags: '["a b ひみつ"]' }));
+    expect(bad.status).toBe(422);
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(3);
+    for (const secret of ['ひみつタグ', 'へんしゅうのひみつタグ', 'a b ひみつ', 'tag-secret@example.com']) {
+      expect(logs).not.toContain(secret);
+    }
+  });
+
+  // 022 FR-019: 検索(成功・検証エラー・回数制限)と入力候補で、タグ・キーワード・カーソルをログに出さない
+  it('never writes the search terms or the cursor to logs, and logs the route pattern only', async () => {
+    const { client } = await registerUser(ctx, 'alice', 'search-secret@example.com');
+    await createDiary(client, '2020-12-20', 'けんさくの ほんぶん', ['ひみつタグ']);
+    ctx.logs.length = 0;
+    expect((await client.post('/api/v1/search', { tags: ['ひみつタグ'], keywords: ['ひみつ語'] })).status).toBe(200);
+    expect((await client.post('/api/v1/search', { tags: ['ひみつタグ'], cursor: 'ひみつカーソル' })).status).toBe(422);
+    expect((await client.post('/api/v1/search', { tags: ['ひみつ タグ'] })).status).toBe(422);
+    expect((await client.post('/api/v1/search', {})).status).toBe(422);
+    expect((await client.get('/api/v1/me/tags')).status).toBe(200);
+    for (let i = 0; i < 30; i++) await client.post('/api/v1/search', { tags: ['ひみつタグ'] });
+    expect((await client.post('/api/v1/search', { tags: ['ひみつタグ'] })).status).toBe(429);
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(5);
+    for (const secret of ['ひみつタグ', 'ひみつ語', 'ひみつ タグ', 'ひみつカーソル', 'search-secret@example.com']) {
+      expect(logs).not.toContain(secret);
+    }
+    expect(logs).toContain('/api/v1/search');
+  });
+
   // 010 FR-014: お気に入りの登録・解除で、本文・印の値をログに出さない
   it('never writes the body or the favorite value to logs when toggling a favorite', async () => {
     const { client } = await registerUser(ctx, 'alice', 'fav-secret@example.com');

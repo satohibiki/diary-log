@@ -30,10 +30,13 @@ import { UserFacingError } from '../../lib/errors.ts';
 import { ruledHeight } from '../../lib/ruled-lines.ts';
 import { STYLE_LABELS } from '../../lib/styles.ts';
 import { WEATHER_LABELS } from '../../lib/weather.ts';
+import { useOwnTags } from '../../lib/own-tags.ts';
 import { StyleTabs, styleTabId } from './StyleTabs.tsx';
+import { TagInput, tagErrorText, type TagInputHandle } from './TagInput.tsx';
 
 const DRAFT_DELAY_MS = 500;
 const PANEL_ID = 'diary-style-panel';
+const TAGS_NOTICE_ID = 'diary-tags-notice';
 
 /** 1行日記に入れる文字列から改行を除く(貼り付け・ドロップ。Edge Cases) */
 const stripLineBreaks = (value: string) => value.replace(/\r\n|\r|\n/g, '');
@@ -61,6 +64,11 @@ export function DiaryEditor() {
   const [body, setBody] = useState('');
   const [weather, setWeather] = useState<Weather | ''>('');
   const [image, setImage] = useState<Blob | null>(null);
+  // 022: 確定したタグ。入力欄に残っている文字は、保存のときに TagInput が確定する
+  const [tags, setTags] = useState<string[]>([]);
+  const [tagError, setTagError] = useState<string | null>(null);
+  const tagHandleRef = useRef<TagInputHandle | null>(null);
+  const { tags: ownTags, failed: ownTagsFailed } = useOwnTags();
   // 編集時の保存済みの画像。ほかのタブを選んでも保持し、絵日記に戻すと表示する(US5-5)
   const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null);
   // 編集時の保存済みのスタイル。画像の削除の確認の要否に使う(FR-015a)
@@ -91,6 +99,7 @@ export function DiaryEditor() {
         setStyle(diary.style);
         setBody(diary.body);
         setWeather(diary.weather ?? '');
+        setTags(diary.tags);
       }
       if (draft && state.active) {
         // 書きかけのスタイルで開く(FR-002)
@@ -98,6 +107,8 @@ export function DiaryEditor() {
         setBody(draft.body);
         setWeather(draft.weather as Weather | '');
         setImage(draft.image);
+        // tags を持たない書きかけ(022 より前)では、保存済みのタグをそのまま残す
+        if (draft.tags !== undefined) setTags(draft.tags);
       }
     })()
       .catch((e: unknown) => {
@@ -115,7 +126,7 @@ export function DiaryEditor() {
   useEffect(() => {
     if (!loaded) return;
     const timer = setTimeout(() => {
-      const draft = { date, style, body, weather, image };
+      const draft = { date, style, body, weather, image, tags };
       (editing
         ? saveDraft(me.handle, slot, draft)
         : saveNewDraft(me.handle, draft).then(async () => {
@@ -128,7 +139,7 @@ export function DiaryEditor() {
     return () => {
       clearTimeout(timer);
     };
-  }, [loaded, editing, me.handle, slot, date, style, body, weather, image]);
+  }, [loaded, editing, me.handle, slot, date, style, body, weather, image, tags]);
 
   const preview = useMemo(() => (image ? URL.createObjectURL(image) : null), [image]);
   useEffect(
@@ -219,6 +230,11 @@ export function DiaryEditor() {
   };
 
   const submit = async () => {
+    // 入力欄に残っているタグを確定する。確定できない(20文字を超えるなど)ときは、切り詰めずに保存しない(FR-005)
+    const committed = tagHandleRef.current?.commit() ?? { tags };
+    if ('error' in committed) return;
+    const savedTags = committed.tags;
+    setTagError(null);
     // 保存時の判定(data-model.md の「保存時の判定」)
     const missing: string[] = [];
     if (style === 'picture' && !image && !(editing && existingImageUrl)) missing.push('絵(画像)');
@@ -258,6 +274,8 @@ export function DiaryEditor() {
     if (style === 'picture' && image) form.set('image', image, 'image');
     if (!editing) form.set('date', date);
     if (discardImage) form.set('discardImage', 'true');
+    // 編集では、すべて外したことを伝えるため、0 個でも送る。省略すると保存済みのタグが残る(contracts/api.md)
+    if (editing || savedTags.length > 0) form.set('tags', JSON.stringify(savedTags));
     setSaving(true);
     setError(null);
     try {
@@ -267,6 +285,9 @@ export function DiaryEditor() {
       await (editing ? clearDraft(me.handle, slot) : clearNewDraft(me.handle, date));
       await navigate(`/users/${me.handle}/diaries/${date}`, { replace: true });
     } catch (e) {
+      // タグの検証エラー(422)は、タグ欄に示す。入力は残す
+      const tagCode = e instanceof ApiError ? e.problem.errors?.find((f) => f.field === 'tags')?.code : undefined;
+      if (tagCode !== undefined) setTagError(tagErrorText(tagCode));
       setError(e);
     } finally {
       setSaving(false);
@@ -418,6 +439,23 @@ export function DiaryEditor() {
           {STYLE_LABELS.line}では改行を使えません
         </p>
       )}
+
+      <TagInput
+        value={tags}
+        onChange={(next) => {
+          setTags(next);
+          setTagError(null);
+        }}
+        suggestions={ownTags}
+        suggestionsFailed={ownTagsFailed}
+        describedBy={TAGS_NOTICE_ID}
+        error={tagError}
+        handleRef={tagHandleRef}
+      />
+      {/* 公開設定にかかわらず常に示す(FR-016b) */}
+      <p id={TAGS_NOTICE_ID} className="tag-notice">
+        公開中の日記のタグは、日記を閲覧できる承認済みのフォロワーにも表示されます。
+      </p>
 
       <p>
         <button type="submit" className="primary" disabled={saving || !loaded}>

@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildTestContext } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
+import { insertDiary } from '../../src/diaries/repository.ts';
 import { createDiary, diaryForm } from '../helpers/diaries.ts';
 import { createUser, loginAs } from '../helpers/users.ts';
 
@@ -30,6 +31,18 @@ describe('GET /me/diaries?month=', () => {
     expect((await alice.postForm('/api/v1/me/diaries', line)).status).toBe(201);
     const res = await alice.get('/api/v1/me/diaries?month=2026-11');
     expect(await res.json()).toEqual({ dates: ['2026-11-01', '2026-11-02', '2026-11-03'], favoriteDates: [], followingDates: [] });
+  });
+
+  // 022 plan.md T13: カレンダーの応答にタグのキーも値もない
+  it('does not expose tags in the calendar response (022)', async () => {
+    const user = await createUser(ctx, { handle: 'alice' });
+    await insertDiary(ctx.deps, user.id, '2026-11-01', { content: { style: 'line', body: 'いち' }, image: null }, true, ['ひみつの旅行']);
+    const res = await (await loginAs(ctx, user)).get('/api/v1/me/diaries?month=2026-11');
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(JSON.parse(text)).toEqual({ dates: ['2026-11-01'], favoriteDates: ['2026-11-01'], followingDates: [] });
+    expect(text).not.toContain('ひみつの旅行');
+    expect(text).not.toContain('tags');
   });
 
   it('does not include other users’ diaries', async () => {

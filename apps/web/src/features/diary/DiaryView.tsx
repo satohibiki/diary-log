@@ -13,6 +13,7 @@ import { ReactionsPanel } from '../reactions/ReactionsPanel.tsx';
 import { ShareDialog } from '../share/ShareDialog.tsx';
 import { AuthorIcon } from './AuthorIcon.tsx';
 import { FavoriteStar } from './FavoriteStar.tsx';
+import { DiaryTags } from './DiaryTags.tsx';
 import { FavoriteToggle } from './FavoriteToggle.tsx';
 import { WEATHER_ICONS, WEATHER_LABELS } from '../../lib/weather.ts';
 
@@ -47,9 +48,12 @@ export function DiaryCard({ diary, avatarVersion }: { diary: Diary; avatarVersio
         </p>
       }
       body={
-        <p className="ruled-text" aria-label="文章">
-          {diary.body}
-        </p>
+        <>
+          <p className="ruled-text" aria-label="文章">
+            {diary.body}
+          </p>
+          <DiaryTags tags={diary.tags} />
+        </>
       }
     />
   );

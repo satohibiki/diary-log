@@ -74,7 +74,7 @@ describe('favorite visibility for followers', () => {
       const page = (await (await b.get(path)).json()) as Record<string, unknown>;
       expect(Object.keys(page).sort()).toEqual(['items', 'nextCursor']);
     }
-    const diaryKeys = ['author', 'body', 'date', 'favorite', 'imageUrl', 'style', 'weather'];
+    const diaryKeys = ['author', 'body', 'date', 'favorite', 'imageUrl', 'style', 'tags', 'weather'];
     const one = (await (await b.get(`/api/v1/users/alice/diaries/${FAVORITE_DATE}`)).json()) as Record<string, unknown>;
     expect(Object.keys(one).sort()).toEqual(diaryKeys);
     const listed = (await items(b, '/api/v1/feed'))[0] as unknown as Record<string, unknown>;

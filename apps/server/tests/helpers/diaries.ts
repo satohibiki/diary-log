@@ -10,11 +10,14 @@ export async function diaryForm(fields: {
   image?: Buffer | null;
   filename?: string;
   discardImage?: string;
+  /** tags 欄にそのまま送る文字列(JSON の配列)。undefined なら送らない(022) */
+  tags?: string;
 }) {
   const form = new FormData();
   const style = fields.style === undefined ? 'picture' : fields.style;
   if (style !== null) form.set('style', style);
   if (fields.discardImage !== undefined) form.set('discardImage', fields.discardImage);
+  if (fields.tags !== undefined) form.set('tags', fields.tags);
   if (fields.date !== undefined) form.set('date', fields.date);
   if (fields.body !== undefined) form.set('body', fields.body);
   if (fields.weather !== undefined) form.set('weather', fields.weather);
@@ -23,8 +26,11 @@ export async function diaryForm(fields: {
   return form;
 }
 
-export async function createDiary(client: TestClient, date: string, body = 'きょうは こうえんで あそびました。') {
-  const res = await client.postForm('/api/v1/me/diaries', await diaryForm({ date, body, weather: 'sunny' }));
+export async function createDiary(client: TestClient, date: string, body = 'きょうは こうえんで あそびました。', tags?: string[]) {
+  const res = await client.postForm(
+    '/api/v1/me/diaries',
+    await diaryForm({ date, body, weather: 'sunny', ...(tags ? { tags: JSON.stringify(tags) } : {}) }),
+  );
   if (res.status !== 201) throw new Error(`絵日記の作成に失敗しました: ${res.status} ${await res.text()}`);
   return res;
 }

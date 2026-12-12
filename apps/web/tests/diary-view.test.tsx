@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Diary } from '@diary/shared';
 import { DiaryCard, DiaryView } from '../src/features/diary/DiaryView.tsx';
@@ -20,6 +21,7 @@ const diary: Diary = {
   imageUrl: '/api/v1/users/alice/diaries/2026-11-08/image?v=1',
   author: { handle: 'alice', nickname: 'ありす', hasAvatar: false },
   favorite: false,
+  tags: [],
 };
 
 describe('DiaryCard', () => {
@@ -59,11 +61,43 @@ describe('DiaryCard', () => {
   });
 });
 
+// 022: DiaryCard にタグを出し、他人の日記ではタグを変える操作を出さない
+describe('DiaryCard tags', () => {
+  it('shows the tags under the body (US1-10)', () => {
+    render(
+      <MemoryRouter>
+        <DiaryCard diary={{ ...diary, tags: ['旅行', '家族'] }} avatarVersion={1} />
+      </MemoryRouter>,
+    );
+    const list = screen.getByRole('list', { name: 'タグ' });
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['#旅行', '#家族']);
+  });
+
+  it('shows no tag list for a diary without tags', () => {
+    render(
+      <MemoryRouter>
+        <DiaryCard diary={diary} avatarVersion={1} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('list', { name: 'タグ' })).toBeNull();
+  });
+
+  it('shows the tags of another user’s diary without any way to change them (US1-10, US5-6)', async () => {
+    const other: Diary = { ...diary, author: { handle: 'bobby', nickname: 'ぼび', hasAvatar: false }, tags: ['旅行'] };
+    mockFetch({ '/api/v1/users/bobby/diaries/2026-11-08': { status: 200, body: other } });
+    renderRoutes([{ path: '/users/:handle/diaries/:date', element: <DiaryView /> }], ['/users/bobby/diaries/2026-11-08']);
+    expect(await screen.findByRole('list', { name: 'タグ' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: '編集する' })).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByRole('button', { name: /を外す/ })).toBeNull();
+  });
+});
+
 // 008: スタイルごとの表示(contracts/editor-ui.md §4、FR-011、FR-017)
 describe('DiaryCard styles', () => {
   const author = diary.author;
-  const text: Diary = { date: '2026-11-09', style: 'text', body: 'てきすと\n<b>x</b>', weather: 'rainy', imageUrl: null, author, favorite: false };
-  const line: Diary = { date: '2026-11-10', style: 'line', body: 'いちぎょう <b>x</b>', weather: 'cloudy', imageUrl: null, author, favorite: false };
+  const text: Diary = { date: '2026-11-09', style: 'text', body: 'てきすと\n<b>x</b>', weather: 'rainy', imageUrl: null, author, favorite: false, tags: [] };
+  const line: Diary = { date: '2026-11-10', style: 'line', body: 'いちぎょう <b>x</b>', weather: 'cloudy', imageUrl: null, author, favorite: false, tags: [] };
   const lineNoWeather: Diary = { ...line, weather: null };
 
   it('keeps the picture diary as before', () => {

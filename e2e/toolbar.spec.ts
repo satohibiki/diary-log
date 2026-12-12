@@ -434,6 +434,7 @@ const HEADER_ITEMS = [
   { name: '書く', path: '/diaries/new' },
   { name: 'カレンダー', path: '/calendar' },
   { name: 'お気に入り', path: '/favorites' },
+  { name: '検索', path: '/search' },
   { name: 'プロフィール', path: '/profile' },
 ] as const;
 

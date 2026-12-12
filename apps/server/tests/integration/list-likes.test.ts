@@ -77,7 +77,7 @@ type Listed = { date: string; liked: boolean; canLike: boolean; author: { handle
 type ListedPage = { items: Listed[]; nextCursor: string | null };
 
 const DATES = ['2026-12-01', '2026-12-02', '2026-12-03'] as const;
-const DIARY_KEYS = ['author', 'body', 'canLike', 'commentCount', 'date', 'favorite', 'imageUrl', 'likeCount', 'liked', 'style', 'weather'];
+const DIARY_KEYS = ['author', 'body', 'canLike', 'commentCount', 'date', 'favorite', 'imageUrl', 'likeCount', 'liked', 'style', 'tags', 'weather'];
 const diaryPath = (date: string) => `/api/v1/users/alice/diaries/${date}`;
 
 async function listed(client: Awaited<ReturnType<typeof loginAs>>, path: string): Promise<ListedPage> {
