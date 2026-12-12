@@ -1,0 +1,28 @@
+// 023: ノートの入力の判定(キーボード・スワイプ)。副作用のない関数にして、単体で確かめる(research.md §9)
+import type { Direction } from './notebook-state.ts';
+
+/** スワイプとみなす横の移動の大きさ(px) */
+export const SWIPE_MIN_DISTANCE = 50;
+/** めくるボタンに付ける印。キーボードの判定が、ボタンにフォーカスがあるときだけ反応するために使う */
+export const FLIP_BUTTON_ATTRIBUTE = 'data-notebook-flip';
+
+/**
+ * ←/→ のキーを、めくる向きに変える。めくらないときは null。
+ * 修飾キー付き・変換中・すでに処理済みのキーと、フォーカスが body・ノートの領域・ノートのめくるボタン以外にあるときは無視する
+ * (いいねのボタン・リンク・入力欄では、通常の動きを妨げない)
+ */
+export function flipForKey(event: KeyboardEvent, region: HTMLElement | null): Direction | null {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing || event.defaultPrevented) return null;
+  const direction = event.key === 'ArrowLeft' ? 'prev' : event.key === 'ArrowRight' ? 'next' : null;
+  if (!direction) return null;
+  const target = event.target;
+  if (!(target instanceof Element)) return null;
+  const allowed = target === document.body || target === region || target.hasAttribute(FLIP_BUTTON_ATTRIBUTE);
+  return allowed ? direction : null;
+}
+
+/** 指の移動量(dx: 右が正、dy)から、めくる向きを決める。右へのスワイプが前のページ。縦のスクロールはめくらない */
+export function classifySwipe(dx: number, dy: number): Direction | null {
+  if (Math.abs(dx) < SWIPE_MIN_DISTANCE || Math.abs(dx) <= Math.abs(dy) * 2) return null;
+  return dx > 0 ? 'prev' : 'next';
+}

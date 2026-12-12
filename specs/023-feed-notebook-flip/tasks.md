@@ -122,7 +122,7 @@ description: "みんなの日記を、人ごとのノートとしてページを
   - 日記のない日をはさんでも、隣の日記が返る(1月1日・1月5日だけなら `after=2026-01-01&limit=1` が 1月5日)
   - `before=abc`・`after=2026-02-30`・`limit=51`・`limit=0`、`before` と `after` の同時指定、`before` の重複(`?before=…&before=…`)は 422
   - 取り消しの直後(B が非公開にした、A のフォローを B が削除した、B が A をブロックした、B が退会した)の `before`/`after` は 404 で、T004 の 404 と本文が同じ(T9、001 FR-036)
-- [ ] T014 [P] [US2] 状態の移り変わりの単体テストを新しいファイル `apps/web/tests/notebook-state.test.ts` に書き、失敗を確かめる(data-model.md「画面の状態」「状態の移り変わり」)。
+- [x] T014 [P] [US2] 状態の移り変わりの単体テストを新しいファイル `apps/web/tests/notebook-state.test.ts` に書き、失敗を確かめる(data-model.md「画面の状態」「状態の移り変わり」)。
   - 開いた直後の `index` が最後、端が `hasOlder`/`hasNewer` から決まる
   - 前へ/次へで `index` が動き、`turn` が `{ from: 出ていく項目, direction, seq }` になる。`reducedMotion` のとき `turn` は `null`
   - 本当の端(`'end'`)で前へ/次へは状態が変わらない。最初・最後のページの判定(`isFirst`・`isLast`)
@@ -132,7 +132,7 @@ description: "みんなの日記を、人ごとのノートとしてページを
   - 先読み: 端から3ページ以内で `'more'` の向きの読み込みを求める。`'loading'` の間は二重に求めない
   - いいねの変化で該当する項目の `liked`・`likeCount` だけが変わる
   - 動きの途中の前へ: `turn` が新しい `seq` の `turn` に置き換わり、`index` がさらに1つ動く(FR-011)
-- [ ] T015 [P] [US2] 入力の判定の単体テストを新しいファイル `apps/web/tests/notebook-input.test.ts` に書き、失敗を確かめる(research.md §9)。
+- [x] T015 [P] [US2] 入力の判定の単体テストを新しいファイル `apps/web/tests/notebook-input.test.ts` に書き、失敗を確かめる(research.md §9)。
   - `flipForKey`: ←/→ で `'prev'`/`'next'`。Alt・Ctrl・Meta・Shift 付き、`isComposing`、`defaultPrevented` は `null`。対象が `body`・ノートの領域・ノートのめくるボタンのときだけ反応し、`input`・`textarea`・`select`・`contenteditable`・いいねのボタン・リンクでは `null`
   - `classifySwipe(dx, dy)`: `dx = 60, dy = 10` → `'prev'`、`dx = -60, dy = 10` → `'next'`、`dx = 40` → `null`、`dx = 60, dy = 40` → `null`(縦のスクロール)
 - [ ] T016 [US2] `apps/web/tests/notebook.test.tsx` にめくる操作のテストを追記し、失敗を確かめる(contracts/ui.md「めくる操作」「めくる動き」「読み込み」「読み上げ」)。
@@ -157,8 +157,8 @@ description: "みんなの日記を、人ごとのノートとしてページを
 ### Implementation for User Story 2
 
 - [x] T018 [US2] `apps/server/src/social/notebook.ts` に `before`・`after` を実装して T013 を通す。`before=D` は `diary_date < D` を降順で `limit + 1` 行読み、`limit` 件を古い順に。`after=D` は `diary_date > D` を昇順で `limit + 1` 行。反対側の `hasNewer`/`hasOlder` は、返す最初/最後の日付より新しい/古い行を1行だけ読んで決める(`items` が空なら両方 `false`)。指定の数と重複は `c.req.queries()` で数えて 422(`field: 'query'`)。`before`・`after` は `diaryDateSchema` で検証して 422
-- [ ] T019 [P] [US2] 新しいファイル `apps/web/src/features/notebook/notebook-state.ts` に、data-model.md の `NotebookState` と純粋な関数(`openState`、`flip`、`loaded`、`loadFailed`、`retry`、`likeChanged`、`turnEnded`、`isFirst`、`isLast`、`wantsPrefetch`)を実装して T014 を通す
-- [ ] T020 [P] [US2] 新しいファイル `apps/web/src/features/notebook/input.ts` に `flipForKey(event, region)` と `classifySwipe(dx, dy)`(しきい値: 横 50 px 以上、かつ横 > 縦 × 2)を実装して T015 を通す
+- [x] T019 [P] [US2] 新しいファイル `apps/web/src/features/notebook/notebook-state.ts` に、data-model.md の `NotebookState` と純粋な関数(`openState`、`flip`、`loaded`、`loadFailed`、`retry`、`likeChanged`、`turnEnded`、`isFirst`、`isLast`、`wantsPrefetch`)を実装して T014 を通す
+- [x] T020 [P] [US2] 新しいファイル `apps/web/src/features/notebook/input.ts` に `flipForKey(event, region)` と `classifySwipe(dx, dy)`(しきい値: 横 50 px 以上、かつ横 > 縦 × 2)を実装して T015 を通す
 - [ ] T021 [US2] `apps/web/src/features/notebook/Notebook.tsx` に、めくる操作(ボタン、`document` の `keydown` と `flipForKey`、ページの領域の Pointer Events と `classifySwipe`)、端の表示、仮のページ(読み込み中・失敗と再試行・404)、先読み(`before`/`after`、`limit=20`)、`aria-live` の文、めくれる紙(出ていくページを同じ `key` のまま `.notebook__leaf` にし `aria-hidden`・`inert`、`animationend` で `turnEnded`)、`matchMedia('(prefers-reduced-motion: reduce)')` の判定を実装して T016 を通す
 - [ ] T022 [US2] `apps/web/src/styles.css` に `.notebook`・`.notebook__stage`(`position: relative`、`perspective`、`touch-action: pan-y`)・`.notebook__page`・`.notebook__leaf`(`position: absolute; inset: 0`、`backface-visibility: hidden`、影)・`@keyframes notebook-turn-next`(左端を軸に左へ)・`@keyframes notebook-turn-prev`(右端を軸に右へ)・約 400 ms・`.notebook__controls`・`@media (prefers-reduced-motion: reduce) { .notebook__leaf { display: none; } }` を追加し、360px で横スクロールがないことを確かめて T017 を通す(見た目の調整。`.diary-page` は変えない。インラインスタイルを使わない)
 
