@@ -225,7 +225,7 @@ description: "みんなの日記を、人ごとのノートとしてページを
 - [x] T032 [P] 新しいファイル `apps/server/tests/perf/notebook.perf.test.ts` に、日記 3650 件の人の `GET /users/:handle/notebook`(指定なし・`date`(中ほど)・`before`・`after`)と、フォロー先 10 人の `GET /feed/notebooks` の応答時間を計測し、それぞれ 500 ms 以内を確かめるテストを書く(`npm run test:perf`。research.md §13)。結果を ADR-0022 の末尾に「実装結果」として追記する
 - [x] T033 `e2e/performance.spec.ts` に SC-002 の E2E を追記する: 3650 件の人の表紙を選んでから最初のページの表示まで 2 秒以内、動きを減らす設定で「前のページ」から隣のページの表示まで 1 秒以内(30 回めくって最大値)
 - [x] T034 `e2e/accessibility.spec.ts` に表紙の画面と、ノート(最初・途中・最後のページ、仮のページ)の axe(重大な違反なし)と 360px の横スクロールなしを追加し、`e2e/notebook.spec.ts` に、ノートを読み進めた後の Local Storage・Session Storage・IndexedDB(書きかけ以外)・Cache Storage に日記の本文・日付がないこと(FR-015)と、外部オリジンへの要求がないこと(FR-021)を追加する
-- [ ] T035 quickstart.md の手順(§2〜§5)を実施し、`npm run verify` と `npm run test:e2e` が通ることを確かめる。日付の画面の欄とカレンダーの印の既存テスト(`feed-date.test.ts`、`calendar-following.test.ts`、`apps/web/tests/calendar.test.tsx`、`e2e/calendar-friends.spec.ts`)が変更なしで通ること(FR-022)を確かめる
+- [x] T035 quickstart.md の手順(§2〜§5)を実施し、`npm run verify` と `npm run test:e2e` が通ることを確かめる。日付の画面の欄とカレンダーの印の既存テスト(`feed-date.test.ts`、`calendar-following.test.ts`、`apps/web/tests/calendar.test.tsx`、`e2e/calendar-friends.spec.ts`)が変更なしで通ること(FR-022)を確かめる
 
 ---
 
