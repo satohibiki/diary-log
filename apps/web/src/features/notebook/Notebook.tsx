@@ -29,6 +29,8 @@ const LOAD_FAILED = '一覧を読み込めませんでした';
 /** 開くときに読む件数と、先読みで読む件数(contracts/ui.md「読み込み」) */
 const FIRST_LIMIT = 10;
 const PREFETCH_LIMIT = 20;
+/** めくる動き(約 400 ms)が終わらなかったときに、紙を片付けるまでの時間 */
+const LEAF_TIMEOUT_MS = 1000;
 
 const noop = () => undefined;
 
@@ -161,6 +163,18 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
     const other = direction === 'prev' ? nextRef.current : prevRef.current;
     if (other && !other.disabled) other.focus();
   }, [state]);
+
+  // animationend が来ないとき(動きを無効にしたブラウザなど)も、紙が残って次のページを隠さないよう、時間で片付ける
+  const turnSeq = state?.turn?.seq;
+  useEffect(() => {
+    if (turnSeq === undefined) return;
+    const timer = setTimeout(() => {
+      update((s) => turnEnded(s, turnSeq));
+    }, LEAF_TIMEOUT_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [turnSeq, update]);
 
   // スワイプ(touch・pen)。縦のスクロールはブラウザに任せる(touch-action: pan-y)
   const startRef = useRef<{ id: number; x: number; y: number } | null>(null);

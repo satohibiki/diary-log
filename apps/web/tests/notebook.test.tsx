@@ -100,10 +100,10 @@ type Reply = { status: number; body?: unknown } | Promise<{ status: number; body
 /** 非同期の応答を返せる fetch。呼び出しの URL を記録する */
 function serve(routes: Record<string, () => Reply>) {
   const urls: string[] = [];
-  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     urls.push(url);
-    const route = routes[url];
+    const route = routes[`${init?.method ?? 'GET'} ${url}`] ?? routes[url];
     if (!route) throw new TypeError(`unexpected fetch ${url}`);
     const reply = await route();
     return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
@@ -354,5 +354,71 @@ describe('Notebook loading beyond the loaded range (023 FR-013, FR-014)', () => 
     await waitFor(() => {
       expect(document.querySelector('.notebook__placeholder')?.textContent).toBe('この先のページは読み込めません。閲覧できなくなった可能性があります。');
     });
+  });
+});
+
+// ---- US3: ページの上の反応 ----
+
+describe('Notebook reactions (023 US3)', () => {
+  beforeEach(() => {
+    stubReducedMotion(true);
+  });
+  const likeUrl = (date: string) => `PUT /api/v1/users/carol/diaries/${date}/like`;
+
+  it('keeps a like on a page after flipping away and back, changing only that page (US3-1)', async () => {
+    serve({
+      '/api/v1/users/carol': () => ({ status: 200, body: author }),
+      [NOTEBOOK]: () => ok(diaries(1, 3)),
+      [likeUrl(day(2))]: () => ({ status: 200, body: { liked: true, likeCount: 4 } }),
+    });
+    renderUser();
+    await screen.findByText('日記3');
+    await flipPrev();
+    await userEvent.click(screen.getByRole('button', { name: /^いいね 0件/ }));
+    expect(await screen.findByRole('button', { name: /^いいね 4件/ })).toBeTruthy();
+    await flipPrev();
+    expect(screen.getByRole('button', { name: /^いいね 0件/ }).getAttribute('aria-pressed')).toBe('false');
+    await flipNext();
+    const liked = screen.getByRole('button', { name: /^いいね 4件/ });
+    expect(liked.getAttribute('aria-pressed')).toBe('true');
+    await flipNext();
+    expect(screen.getByRole('button', { name: /^いいね 0件/ }).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('links “コメントを見る” to the view screen of the page shown (US3-2)', async () => {
+    await openThree();
+    await flipPrev();
+    const link = screen.getByRole('link', { name: /^コメントを見る/ });
+    expect(link.getAttribute('href')).toBe('/users/carol/diaries/2026-01-02');
+    await userEvent.click(link);
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
+  });
+
+  it('shows every style, the author, the star and the tags with the same elements as the list (US3-4)', async () => {
+    const picture = { ...item(day(1), 'えにっき'), style: 'picture', imageUrl: '/img/1', favorite: true, tags: ['ねこ', 'おでかけ'] };
+    const text = { ...item(day(2), 'てきすと'), style: 'text', weather: 'rainy' };
+    const line = { ...item(day(3), 'いちぎょう'), style: 'line', weather: null };
+    serve({ '/api/v1/users/carol': () => ({ status: 200, body: author }), [NOTEBOOK]: () => ok([picture, text, line]) });
+    const { container } = renderUser();
+    await screen.findByText('いちぎょう');
+    expect(container.querySelector('article.diary-page--line')).not.toBeNull();
+    expect(container.querySelector('.diary-page__author .diary-page__nickname')?.textContent).toBe('きゃろる');
+    await flipPrev();
+    expect(container.querySelector('article.diary-page img, article.diary-page figure')).toBeNull();
+    await flipPrev();
+    expect(container.querySelector('article.diary-page figure img')).not.toBeNull();
+    expect(screen.getByRole('img', { name: 'お気に入り' })).toBeTruthy();
+    expect(container.querySelector('.favorite-star')).not.toBeNull();
+    expect(screen.getByText('ねこ')).toBeTruthy();
+    expect(screen.getByText('おでかけ')).toBeTruthy();
+  });
+
+  it('renders a body and tags containing markup as plain text (FR-020)', async () => {
+    const risky = { ...item(day(1), '<script>alert(1)</script>'), tags: ['<img src=x onerror=alert(1)>'] };
+    serve({ '/api/v1/users/carol': () => ({ status: 200, body: author }), [NOTEBOOK]: () => ok([risky]) });
+    const { container } = renderUser();
+    expect(await screen.findByText('<script>alert(1)</script>')).toBeTruthy();
+    expect(screen.getByText('<img src=x onerror=alert(1)>')).toBeTruthy();
+    expect(container.querySelector('script, img[onerror]')).toBeNull();
   });
 });
