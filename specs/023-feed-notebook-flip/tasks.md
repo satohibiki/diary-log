@@ -73,7 +73,7 @@ description: "みんなの日記を、人ごとのノートとしてページを
   - 自分のノートは `canLike: false`・`liked: false`
   - 日記0件の G は `{ items: [], hasOlder: false, hasNewer: false }`
   - 承認待ち・未申請・非公開・ブロック(両方向)・存在しない ID・不正な ID は、すべて 404 で、本文がバイト単位で同じ(US1-9、FR-003)。未ログインは 401
-- [ ] T005 [P] [US1] 表紙の画面のテストを新しいファイル `apps/web/tests/notebook-covers.test.tsx` に書き、`apps/web/tests/social.test.tsx` の `describe('FeedPage')` を直して(理由は冒頭の記録)、失敗を確かめる(contracts/ui.md「みんなの日記」)。
+- [x] T005 [P] [US1] 表紙の画面のテストを新しいファイル `apps/web/tests/notebook-covers.test.tsx` に書き、`apps/web/tests/social.test.tsx` の `describe('FeedPage')` を直して(理由は冒頭の記録)、失敗を確かめる(contracts/ui.md「みんなの日記」)。
   - `GET /feed/notebooks` の順に表紙のリンクが並び、各リンクの名前が「〇〇さんのノート 最新 2026年1月5日」、行き先が `/users/:handle`。プロフィール画像の有無で `AuthorIcon` の画像/既定のアイコン(US1-1、FR-001a)
   - 本文・絵・件数・タグ・いいねが表示されず、`GET /feed` を要求しない(FR-001)
   - 0冊で「まだ読めるノートがありません。…」と「フォローの管理」のリンク(US1-6、FR-003a)
@@ -81,7 +81,7 @@ description: "みんなの日記を、人ごとのノートとしてページを
   - `nextCursor` があるとき「もっと見る」で続きを読み、前の表紙を残す
   - Tab で各表紙のリンクにフォーカスが移り、Enter で `/users/:handle` に移る(US1-8)
   - `<script>` を含むニックネームが文字として出る(FR-020)
-- [ ] T006 [US1] ノートの最初の表示のテストを新しいファイル `apps/web/tests/notebook.test.tsx` に書き、`apps/web/tests/social.test.tsx` の `describe('UserPage')` と、`FeedPage`・`UserPage` を描画している `likes on the lists (012)`・`author icons on the diary lists (021)` のテストを、同じ期待値で `Notebook` のページ、または `FriendsDiaries` の上に移して(理由は冒頭の記録)、失敗を確かめる(contracts/ui.md「相手のページ」「ノート」)。
+- [x] T006 [US1] ノートの最初の表示のテストを新しいファイル `apps/web/tests/notebook.test.tsx` に書き、`apps/web/tests/social.test.tsx` の `describe('UserPage')` と、`FeedPage`・`UserPage` を描画している `likes on the lists (012)`・`author icons on the diary lists (021)` のテストを、同じ期待値で `Notebook` のページ、または `FriendsDiaries` の上に移して(理由は冒頭の記録)、失敗を確かめる(contracts/ui.md「相手のページ」「ノート」)。
   - `UserPage` で、見出し(画像・ニックネーム・ID)の下に、名前「〇〇さんのノート」の領域があり、最新の日記のページ(`DiaryCard`)が1件だけ表示される(US1-2、US1-3、FR-004、FR-006)
   - 要求が `GET /users/:handle/notebook?limit=10` で、`GET /users/:handle/diaries` を要求しない
   - 404 で「フォローの申請が承認されると、この人が公開している絵日記を読めます。」が出て、ノートの領域がない(US1-9、FR-001b)
@@ -100,8 +100,8 @@ description: "みんなの日記を、人ごとのノートとしてページを
 
 - [x] T008 [US1] 新しいファイル `apps/server/src/social/notebook.ts` に `notebookRoutes(api, deps)` を作り、`GET /feed/notebooks` を実装して `apps/server/src/app.ts` に登録し、T003 を通す(data-model.md「ノートの表紙」)。対象は `feedOwnerCondition(viewerId)`(再定義しない)、`latestDate` は `(select max(diary_date) from diaries where user_id = users.id)` が null でない行、並びは「`latestDate` 降順、`handle` 昇順」、カーソルは `base64url("<latestDate>|<handle>")` で復号後に `diaryDateSchema`・`handleSchema` で検証、`limit` は既存の `querySchema`(1〜50、既定 20)。`summaryOf` で `author` を作り、ほかの列を応答に入れない
 - [x] T009 [US1] `apps/server/src/social/notebook.ts` に `GET /users/:handle/notebook`(指定なし)を実装して T004 を通す(data-model.md「ノートのページのまとまり」)。所有者は既存の `resolveVisibleUser` と `canViewDiaries`(閲覧できなければ `errors.notFound()`)で解決し、行の条件は `eq(users.id, owner.id)` と `viewableOwnerCondition(userId)`。新しい側から `limit + 1` 行を `diary_date` 降順で読み、`limit` 件を古い順に並べ替える。`hasOlder` は `limit + 1` 行目の有無、`hasNewer` は `false`。項目は `toListedItems` で作り、行の取得と項目の組み立てを1つの読み取り専用トランザクション(`repeatable read`)で行う。`limit` は「整数 1〜50、既定 10」
-- [ ] T010 [US1] `apps/web/src/features/social/FeedPage.tsx` を表紙の一覧に置き換え(`DiaryList` を使わない)、`apps/web/src/styles.css` に `.notebook-covers`・`.notebook-cover` を追加して T005 を通す(contracts/ui.md「みんなの日記」。表紙のデザインは見た目の調整)
-- [ ] T011 [US1] 新しいファイル `apps/web/src/features/notebook/Notebook.tsx` に、最初の読み込みと表示中の1ページ(`DiaryListItem`)だけを表示する `Notebook`(props: `handle`、`nickname`、`notFound`、`empty`)を作り、`apps/web/src/features/social/UserPage.tsx` の `DiaryList` を置き換えて T006 を通す。読み込んだ項目には読み込みごとに `nextAvatarVersion()` を付ける(021)
+- [x] T010 [US1] `apps/web/src/features/social/FeedPage.tsx` を表紙の一覧に置き換え(`DiaryList` を使わない)、`apps/web/src/styles.css` に `.notebook-covers`・`.notebook-cover` を追加して T005 を通す(contracts/ui.md「みんなの日記」。表紙のデザインは見た目の調整)
+- [x] T011 [US1] 新しいファイル `apps/web/src/features/notebook/Notebook.tsx` に、最初の読み込みと表示中の1ページ(`DiaryListItem`)だけを表示する `Notebook`(props: `handle`、`nickname`、`notFound`、`empty`)を作り、`apps/web/src/features/social/UserPage.tsx` の `DiaryList` を置き換えて T006 を通す。読み込んだ項目には読み込みごとに `nextAvatarVersion()` を付ける(021)
 - [ ] T012 [US1] 冒頭の記録の既存の E2E(`e2e/social.spec.ts`、`e2e/list-likes.spec.ts`、`e2e/diary-card-reactions.spec.ts`、`e2e/diary-author-icon.spec.ts`、`e2e/diary-styles.spec.ts`、`e2e/diary-page.spec.ts`、`e2e/diary-favorites.spec.ts`、`e2e/diary-tags-search.spec.ts`、`e2e/accessibility.spec.ts`、`e2e/toolbar.spec.ts`)の `/feed`・`/users/:handle` の一覧を前提にした手順を、表紙→ノートのページ(必要なら `?date=` で特定のページ。US4 の後は `?date=` を使える)に直し、期待値を緩めずに T007 とあわせて通す(理由はコミットメッセージに書く)
 
 **Checkpoint**: 表紙からノートを開き、最新のページが読める(めくる操作はまだない)

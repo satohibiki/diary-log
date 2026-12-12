@@ -85,6 +85,6 @@ describe('Notebook first display (023 US1)', () => {
     renderUser();
     expect(await screen.findByText('みっかめ')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^いいね/ })).toBeNull();
-    expect(screen.getByText(/^♡?\s*2$|2/)).toBeTruthy();
+    expect(document.querySelector('.like-count')?.textContent.replace(/\s+/g, '')).toBe('♡いいね2件');
   });
 });

@@ -5,7 +5,7 @@ import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api } from '../../lib/api-client.ts';
 import { avatarPath } from '../../lib/avatar.ts';
 import { useAction } from '../../lib/use-action.ts';
-import { DiaryList } from './DiaryList.tsx';
+import { Notebook } from '../notebook/Notebook.tsx';
 
 export function UserPage() {
   const { handle = '' } = useParams();
@@ -30,9 +30,9 @@ export function UserPage() {
             <h1>{user.nickname}</h1>
             <p>ID: {user.handle}</p>
           </header>
-          <DiaryList
-            path={`/users/${user.handle}/diaries`}
-            likes
+          <Notebook
+            handle={user.handle}
+            nickname={user.nickname}
             empty="まだ絵日記がありません。"
             notFound="フォローの申請が承認されると、この人が公開している絵日記を読めます。"
           />
