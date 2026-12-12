@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router';
-import type { CountedDiary, CountedDiaryPage, ListedDiary, ListedDiaryPage } from '@diary/shared';
+import type { CountedDiaryPage, ListedDiaryPage } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
 import { nextAvatarVersion } from '../../lib/avatar.ts';
 import { UserFacingError } from '../../lib/errors.ts';
 import { useAction } from '../../lib/use-action.ts';
-import { DiaryCard } from '../diary/DiaryView.tsx';
-import { CardReactions } from '../reactions/CardReactions.tsx';
+import { DiaryListItem, type ListItem } from './DiaryListItem.tsx';
 
 /** likes: 項目を ListedDiary として扱い、本人以外の日記に「いいね」を付け外しするボタンを置く(012) */
 type Common = { empty: string; notFound?: string; likes?: boolean; /** 022: 各項目に閲覧画面へのリンク「この日記を開く」を加える(検索の結果) */ openLink?: boolean };
@@ -17,7 +15,7 @@ type Common = { empty: string; notFound?: string; likes?: boolean; /** 022: 各�
  */
 type Props = Common & ({ path: string; fetchPage?: undefined } | { path?: undefined; fetchPage: (cursor: string | null) => Promise<ListedDiaryPage> });
 /** avatarVersion: その項目を含むページを読み込んだときの番号(021) */
-type Item = CountedDiary & Partial<Pick<ListedDiary, 'liked' | 'canLike'>> & { avatarVersion: number };
+type Item = ListItem;
 
 const LOAD_FAILED = '一覧を読み込めませんでした';
 
@@ -64,20 +62,15 @@ export function DiaryList({ path, fetchPage, empty, notFound, likes = false, ope
     <>
       {items?.length === 0 && <p {...(fetchPage ? { role: 'status' } : {})}>{empty}</p>}
       {items?.map((d) => (
-        <div key={`${d.author.handle}-${d.date}`}>
-          <DiaryCard diary={d} avatarVersion={d.avatarVersion} />
-          {openLink && (
-            <p>
-              <Link to={`/users/${d.author.handle}/diaries/${d.date}`}>この日記を開く</Link>
-            </p>
-          )}
-          <CardReactions
-            diary={likes ? d : { ...d, canLike: false }}
-            onLikeChange={(state) => {
-              setItems((prev) => prev?.map((x) => (x.author.handle === d.author.handle && x.date === d.date ? { ...x, ...state } : x)) ?? prev);
-            }}
-          />
-        </div>
+        <DiaryListItem
+          key={`${d.author.handle}-${d.date}`}
+          item={d}
+          likes={likes}
+          openLink={openLink}
+          onLikeChange={(state) => {
+            setItems((prev) => prev?.map((x) => (x.author.handle === d.author.handle && x.date === d.date ? { ...x, ...state } : x)) ?? prev);
+          }}
+        />
       ))}
       <ErrorMessage error={load.error} />
       {cursor && (
