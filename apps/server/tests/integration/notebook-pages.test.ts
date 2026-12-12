@@ -1,4 +1,6 @@
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { users } from '../../src/platform/db/schema.ts';
 import { buildTestContext, type TestClient } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { createDiary } from '../helpers/diaries.ts';
@@ -101,3 +103,75 @@ describe('GET /users/:handle/notebook (no pointer)', () => {
   });
 });
 
+
+describe('GET /users/:handle/notebook before / after (US2)', () => {
+  it('reads older and newer pages, oldest first, with both ends flagged (contracts/api.md)', async () => {
+    const { v } = await seed(januaryDates(30));
+    const older = await notebook(v, 'b_san', '?before=2026-01-20&limit=5');
+    expect(dates(older)).toEqual(['2026-01-15', '2026-01-16', '2026-01-17', '2026-01-18', '2026-01-19']);
+    expect(older).toMatchObject({ hasOlder: true, hasNewer: true });
+    const newer = await notebook(v, 'b_san', '?after=2026-01-20&limit=5');
+    expect(dates(newer)).toEqual(['2026-01-21', '2026-01-22', '2026-01-23', '2026-01-24', '2026-01-25']);
+    expect(newer).toMatchObject({ hasOlder: true, hasNewer: true });
+  });
+
+  it('works when the boundary day has no diary, and at the ends', async () => {
+    const { v } = await seed(['2026-01-01', '2026-01-05', '2026-01-09']);
+    expect(dates(await notebook(v, 'b_san', '?before=2026-01-07'))).toEqual(['2026-01-01', '2026-01-05']);
+    expect(await notebook(v, 'b_san', '?before=2026-01-01')).toEqual({ items: [], hasOlder: false, hasNewer: false });
+    expect(await notebook(v, 'b_san', '?after=2026-01-09')).toEqual({ items: [], hasOlder: false, hasNewer: false });
+    // 日記のない日をはさんでも、隣の日記が返る
+    const next = await notebook(v, 'b_san', '?after=2026-01-01&limit=1');
+    expect(dates(next)).toEqual(['2026-01-05']);
+    expect(next).toMatchObject({ hasOlder: true, hasNewer: true });
+    const last = await notebook(v, 'b_san', '?after=2026-01-05&limit=5');
+    expect(dates(last)).toEqual(['2026-01-09']);
+    expect(last).toMatchObject({ hasOlder: true, hasNewer: false });
+  });
+
+  it('rejects invalid values, both pointers and repeated keys with 422', async () => {
+    const { v } = await seed(januaryDates(3));
+    for (const query of [
+      '?before=abc',
+      '?after=2026-02-30',
+      '?before=2026-01-02&limit=51',
+      '?after=2026-01-02&limit=0',
+      '?before=2026-01-02&after=2026-01-02',
+      '?before=2026-01-02&before=2026-01-03',
+      '?after=2026-01-02&after=2026-01-03',
+      '?limit=5&limit=6',
+    ]) {
+      expect((await v.get(`/api/v1/users/b_san/notebook${query}`)).status, query).toBe(422);
+    }
+  });
+
+  it('validates the query before the owner (422 first), like /users/:handle/diaries', async () => {
+    const { v } = await seed(januaryDates(3));
+    expect((await v.get('/api/v1/users/nobody/notebook?limit=51')).status).toBe(422);
+    expect((await v.get('/api/v1/users/nobody/notebook?before=abc')).status).toBe(422);
+    expect((await v.get('/api/v1/users/nobody/notebook?limit=5')).status).toBe(404);
+  });
+
+  it('returns the same 404 right after access is revoked (T9, 001 FR-036)', async () => {
+    const revokers: [string, (s: Awaited<ReturnType<typeof seed>>) => Promise<unknown>][] = [
+      ['private', (s) => s.bc.patch('/api/v1/me', { visibility: 'private' })],
+      ['unfollowed', (s) => s.bc.delete('/api/v1/me/followers/viewer')],
+      ['blocked', (s) => s.bc.put('/api/v1/me/blocks/viewer')],
+      ['deleted', (s) => ctx.deps.db.delete(users).where(eq(users.id, s.b.id))],
+    ];
+    for (const [name, revoke] of revokers) {
+      await resetDb();
+      const s = await seed(januaryDates(3));
+      const missing = await s.v.get('/api/v1/users/nobody/notebook');
+      const ref = { text: await missing.text(), type: missing.headers.get('content-type') };
+      expect((await s.v.get('/api/v1/users/b_san/notebook?before=2026-01-03')).status, name).toBe(200);
+      await revoke(s);
+      for (const query of ['?before=2026-01-03', '?after=2026-01-01', '']) {
+        const res = await s.v.get(`/api/v1/users/b_san/notebook${query}`);
+        expect(res.status, `${name}${query}`).toBe(404);
+        expect(await res.text(), name).toBe(ref.text);
+        expect(res.headers.get('content-type')).toBe(ref.type);
+      }
+    }
+  });
+});

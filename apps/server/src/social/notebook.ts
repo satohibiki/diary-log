@@ -1,12 +1,12 @@
 // 023: みんなの日記のノート。人ごとの表紙の一覧(GET /feed/notebooks)と、1人のノートのページ(GET /users/:handle/notebook)。
 // 閲覧範囲は feedOwnerCondition・viewableOwnerCondition をそのまま使い、ここで再定義しない(憲章 VII)
-import { and, asc, desc, eq, gt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, lt, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import { diaryDateSchema, handleSchema, type NotebookCover, type NotebookCoverPage, type NotebookSlice } from '@diary/shared';
+import { diaryDateSchema, handleSchema, type NotebookCover, type NotebookCoverPage } from '@diary/shared';
 import type { ApiApp, AppDeps } from '../app.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { summaryOf } from '../diaries/routes.ts';
-import { diaryListColumns } from '../diaries/repository.ts';
+import { diaryListColumns, type Tx } from '../diaries/repository.ts';
 import { diaries, users } from '../platform/db/schema.ts';
 import { errors } from '../platform/errors.ts';
 import { parse } from '../platform/validation.ts';
@@ -22,7 +22,17 @@ const coverQuerySchema = z.object({
 /** ページの取得の件数。指定なしは 10、1〜50 */
 const pageQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(10),
+  before: diaryDateSchema.optional(),
+  after: diaryDateSchema.optional(),
 });
+
+/** 読み始めの位置の指定は同時に1つまで、各キーは1回まで。満たさなければ 422 */
+const POINTER_KEYS = ['date', 'before', 'after'] as const;
+function assertSinglePointer(queries: (key: string) => string[] | undefined): void {
+  const repeated = [...POINTER_KEYS, 'limit'].some((k) => (queries(k)?.length ?? 0) > 1);
+  const given = POINTER_KEYS.filter((k) => queries(k) !== undefined).length;
+  if (repeated || given > 1) throw errors.validation([{ field: 'query', code: 'invalid' }]);
+}
 
 /** 表紙のカーソル: base64url("<latestDate>|<handle>")。復号後に日付と ID の形を検証する */
 function decodeCoverCursor(raw: string): { date: string; handle: string } {
@@ -55,6 +65,49 @@ async function coverPage(deps: AppDeps, viewerId: string, query: z.infer<typeof 
   return { items: covers, nextCursor: rows.length > query.limit && last ? encodeCoverCursor({ date: last.latestDate, handle: last.author.handle }) : null };
 }
 
+/** 日記の行(日付の列)から前後の端を求めるための、閲覧できる行の読み取り */
+async function rowsWhere(tx: Tx, where: SQL, condition: SQL | undefined, order: SQL, count: number) {
+  return tx
+    .select({ diary: diaryListColumns, owner: users })
+    .from(diaries)
+    .innerJoin(users, eq(users.id, diaries.userId))
+    .where(and(where, condition))
+    .orderBy(order)
+    .limit(count);
+}
+
+async function existsWhere(tx: Tx, where: SQL, condition: SQL): Promise<boolean> {
+  const rows = await tx
+    .select({ id: diaries.id })
+    .from(diaries)
+    .innerJoin(users, eq(users.id, diaries.userId))
+    .where(and(where, condition))
+    .limit(1);
+  return rows.length > 0;
+}
+
+/**
+ * ノートの1まとまり(日付の古い順)を読む。境界は diary_date の比較だけ(1人1日1件の一意制約)。
+ * 反対側の端は、返す最初/最後の日付より外に行があるかを1行だけ読んで決める。items が空なら両方 false
+ */
+async function readSlice(tx: Tx, where: SQL, query: z.infer<typeof pageQuerySchema>) {
+  const { limit, before, after } = query;
+  if (after) {
+    const rows = await rowsWhere(tx, where, gt(diaries.diaryDate, after), asc(diaries.diaryDate), limit + 1);
+    const items = rows.slice(0, limit);
+    const first = items[0];
+    return { items, hasNewer: rows.length > limit, hasOlder: first ? await existsWhere(tx, where, lt(diaries.diaryDate, first.diary.diaryDate)) : false };
+  }
+  const rows = await rowsWhere(tx, where, before ? lt(diaries.diaryDate, before) : undefined, desc(diaries.diaryDate), limit + 1);
+  const items = rows.slice(0, limit).reverse();
+  const last = items.at(-1);
+  return {
+    items,
+    hasOlder: rows.length > limit,
+    hasNewer: before && last ? await existsWhere(tx, where, gt(diaries.diaryDate, last.diary.diaryDate)) : false,
+  };
+}
+
 export function notebookRoutes(api: ApiApp, deps: AppDeps): void {
   const full = requireAuth('full');
 
@@ -67,27 +120,16 @@ export function notebookRoutes(api: ApiApp, deps: AppDeps): void {
   api.get('/users/:handle/notebook', full, async (c) => {
     const { userId } = c.get('session');
     // 既存の /users/:handle/diaries に合わせ、クエリの検証(422)を所有者の判定(404)より先にする
+    assertSinglePointer((k) => c.req.queries(k));
     const query = parse(pageQuerySchema, c.req.query());
     const owner = await resolveVisibleUser(deps, userId, c.req.param('handle'));
     if (!(await canViewDiaries(deps.db, userId, owner.id))) throw errors.notFound();
     const where = and(eq(users.id, owner.id), viewableOwnerCondition(userId));
     if (!where) throw new Error('閲覧条件を組み立てられませんでした');
-    const slice: NotebookSlice = await deps.db.transaction(
+    const slice = await deps.db.transaction(
       async (tx) => {
-        // 新しい側から limit + 1 行を読み、limit 件を古い順に並べる
-        const rows = await tx
-          .select({ diary: diaryListColumns, owner: users })
-          .from(diaries)
-          .innerJoin(users, eq(users.id, diaries.userId))
-          .where(where)
-          .orderBy(desc(diaries.diaryDate))
-          .limit(query.limit + 1);
-        const items = rows.slice(0, query.limit).reverse();
-        return {
-          items: await toListedItems(deps, tx, userId, items),
-          hasOlder: rows.length > query.limit,
-          hasNewer: false,
-        };
+        const read = await readSlice(tx, where, query);
+        return { ...read, items: await toListedItems(deps, tx, userId, read.items) };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );

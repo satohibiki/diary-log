@@ -116,7 +116,7 @@ description: "みんなの日記を、人ごとのノートとしてページを
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T013 [US2] `apps/server/tests/integration/notebook-pages.test.ts` に `before`・`after` のテストを追記し、失敗を確かめる(contracts/api.md「読み方」、plan.md T5・T9)。
+- [x] T013 [US2] `apps/server/tests/integration/notebook-pages.test.ts` に `before`・`after` のテストを追記し、失敗を確かめる(contracts/api.md「読み方」、plan.md T5・T9)。
   - 日記 1月1日〜1月30日で、`before=2026-01-20&limit=5` が 1月15日〜1月19日(古い順)で `hasOlder: true`・`hasNewer: true`。`after=2026-01-20&limit=5` が 1月21日〜1月25日
   - 境界の日付に日記がなくても(日記のない日)前後が返る。`before=2026-01-01` は `items: []`・`hasOlder: false`・`hasNewer: false`
   - 日記のない日をはさんでも、隣の日記が返る(1月1日・1月5日だけなら `after=2026-01-01&limit=1` が 1月5日)
@@ -156,7 +156,7 @@ description: "みんなの日記を、人ごとのノートとしてページを
 
 ### Implementation for User Story 2
 
-- [ ] T018 [US2] `apps/server/src/social/notebook.ts` に `before`・`after` を実装して T013 を通す。`before=D` は `diary_date < D` を降順で `limit + 1` 行読み、`limit` 件を古い順に。`after=D` は `diary_date > D` を昇順で `limit + 1` 行。反対側の `hasNewer`/`hasOlder` は、返す最初/最後の日付より新しい/古い行を1行だけ読んで決める(`items` が空なら両方 `false`)。指定の数と重複は `c.req.queries()` で数えて 422(`field: 'query'`)。`before`・`after` は `diaryDateSchema` で検証して 422
+- [x] T018 [US2] `apps/server/src/social/notebook.ts` に `before`・`after` を実装して T013 を通す。`before=D` は `diary_date < D` を降順で `limit + 1` 行読み、`limit` 件を古い順に。`after=D` は `diary_date > D` を昇順で `limit + 1` 行。反対側の `hasNewer`/`hasOlder` は、返す最初/最後の日付より新しい/古い行を1行だけ読んで決める(`items` が空なら両方 `false`)。指定の数と重複は `c.req.queries()` で数えて 422(`field: 'query'`)。`before`・`after` は `diaryDateSchema` で検証して 422
 - [ ] T019 [P] [US2] 新しいファイル `apps/web/src/features/notebook/notebook-state.ts` に、data-model.md の `NotebookState` と純粋な関数(`openState`、`flip`、`loaded`、`loadFailed`、`retry`、`likeChanged`、`turnEnded`、`isFirst`、`isLast`、`wantsPrefetch`)を実装して T014 を通す
 - [ ] T020 [P] [US2] 新しいファイル `apps/web/src/features/notebook/input.ts` に `flipForKey(event, region)` と `classifySwipe(dx, dy)`(しきい値: 横 50 px 以上、かつ横 > 縦 × 2)を実装して T015 を通す
 - [ ] T021 [US2] `apps/web/src/features/notebook/Notebook.tsx` に、めくる操作(ボタン、`document` の `keydown` と `flipForKey`、ページの領域の Pointer Events と `classifySwipe`)、端の表示、仮のページ(読み込み中・失敗と再試行・404)、先読み(`before`/`after`、`limit=20`)、`aria-live` の文、めくれる紙(出ていくページを同じ `key` のまま `.notebook__leaf` にし `aria-hidden`・`inert`、`animationend` で `turnEnded`)、`matchMedia('(prefers-reduced-motion: reduce)')` の判定を実装して T016 を通す
