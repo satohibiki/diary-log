@@ -774,6 +774,9 @@ fieldset.visibility legend {
 
 .user-header h1 {
   margin: 0;
+  /* 023: 長いニックネームでも、ノートの上で横にスクロールさせない(360px) */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- 共有ダイアログ(006-diary-share) ---------- */
@@ -1058,4 +1061,110 @@ fieldset.visibility legend {
 .diary-tags li {
   color: var(--muted);
   overflow-wrap: anywhere;
+}
+
+/* 023: みんなの日記の表紙 */
+.notebook-covers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+  gap: 1rem;
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+.notebook-cover {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-height: 7rem;
+  padding: 0.75rem 1rem 0.75rem 1.5rem;
+  border: 1px solid var(--line);
+  border-left: 1rem solid var(--accent);
+  border-radius: 0.25rem 0.75rem 0.75rem 0.25rem;
+  /* 背景と文字はテーマの変数で組み、ライト・ダークのどちらでも 4.5:1 以上にする */
+  background: var(--paper);
+  box-shadow: 2px 3px 6px rgb(0 0 0 / 0.18);
+  color: var(--fg);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.notebook-cover:hover,
+.notebook-cover:focus-visible {
+  box-shadow: 3px 5px 10px rgb(0 0 0 / 0.28);
+}
+.notebook-cover__name {
+  font-weight: bold;
+}
+.notebook-cover__latest {
+  font-size: 0.875rem;
+}
+
+/* 023: ノート(1ページずつ表示し、めくる)。見開きにしない。ページの見た目(.diary-page)は変えない */
+.notebook {
+  max-width: 100%;
+}
+.notebook__stage {
+  position: relative;
+  perspective: 1600px;
+  touch-action: pan-y;
+  overflow-x: clip;
+}
+.notebook__page {
+  min-width: 0;
+}
+.notebook__placeholder {
+  margin: 2rem 0;
+  padding: 2rem 1rem;
+  border: 1px dashed var(--line);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.notebook__leaf {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--paper);
+  backface-visibility: hidden;
+  box-shadow: 0 0 18px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+  animation-duration: 400ms;
+  animation-timing-function: ease-in;
+  animation-fill-mode: forwards;
+}
+.notebook__leaf--next {
+  transform-origin: left center;
+  animation-name: notebook-turn-next;
+}
+.notebook__leaf--prev {
+  transform-origin: right center;
+  animation-name: notebook-turn-prev;
+}
+@keyframes notebook-turn-next {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(-100deg);
+  }
+}
+@keyframes notebook-turn-prev {
+  from {
+    transform: rotateY(0deg);
+  }
+  to {
+    transform: rotateY(100deg);
+  }
+}
+.notebook__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .notebook__leaf {
+    display: none;
+  }
 }

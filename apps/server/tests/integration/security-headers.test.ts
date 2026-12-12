@@ -1,6 +1,8 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildTestContext } from '../helpers/app.ts';
-import { closeDb } from '../helpers/db.ts';
+import { closeDb, resetDb } from '../helpers/db.ts';
+import { createTextDiaries } from '../helpers/notebook.ts';
+import { createUser, follow, loginAs } from '../helpers/users.ts';
 
 const ctx = buildTestContext();
 afterAll(closeDb);
@@ -16,6 +18,38 @@ describe('security headers', () => {
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
     expect(res.headers.get('referrer-policy')).toBe('no-referrer');
     expect(res.headers.get('x-frame-options')).toBe('DENY');
+  });
+});
+
+// 023 T31: ノートの2つの API が、既存の仕組み(apiGuard のキャッシュ禁止・セキュリティヘッダー)の下にあることの回帰テスト
+describe('notebook endpoints (023)', () => {
+  beforeEach(resetDb);
+
+  it.each(['/api/v1/feed/notebooks', '/api/v1/users/b_san/notebook', '/api/v1/users/b_san/notebook?before=2026-01-02'])(
+    'are served with no-store and the common security headers: %s',
+    async (path) => {
+      const viewer = await createUser(ctx, { handle: 'viewer' });
+      const owner = await createUser(ctx, { handle: 'b_san', visibility: 'public' });
+      await follow(ctx, viewer, owner);
+      await createTextDiaries(await loginAs(ctx, owner), ['2026-01-01', '2026-01-03']);
+      const res = await (await loginAs(ctx, viewer)).get(path);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(res.headers.get('content-security-policy')).toBe(CSP);
+      expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+    },
+  );
+
+  it('keeps no-store and the headers on a 404 and on a 401', async () => {
+    const viewer = await createUser(ctx, { handle: 'viewer' });
+    const notFound = await (await loginAs(ctx, viewer)).get('/api/v1/users/nobody/notebook');
+    const anonymous = await ctx.client().get('/api/v1/feed/notebooks');
+    expect(notFound.status).toBe(404);
+    expect(anonymous.status).toBe(401);
+    for (const res of [notFound, anonymous]) {
+      expect(res.headers.get('cache-control')).toBe('no-store');
+      expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+    }
   });
 });
 

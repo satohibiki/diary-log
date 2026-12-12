@@ -88,7 +88,8 @@ test.describe('US1: tags on a diary', () => {
     await seedFollow(owner, author);
     await page.goto(`/users/${author.handle}/diaries/${date}`);
     await expect(page.getByRole('list', { name: 'タグ' }).getByRole('listitem')).toHaveText(['#旅行']);
-    await page.goto('/feed');
+    // 023: /feed は表紙の一覧になったため、ノートのページ(ユーザーページ)で確かめる
+    await page.goto(`/users/${author.handle}`);
     await expect(page.getByRole('list', { name: 'タグ' }).getByRole('listitem')).toHaveText(['#旅行']);
 
     const authorContext = await browser.newContext({ ignoreHTTPSErrors: true });

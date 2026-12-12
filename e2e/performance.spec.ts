@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { seedDiary, seedFollow, seedStyledDiary, seedUser, signInAs } from './helpers/seed-session.ts';
+import { seedDiary, seedFollow, seedStyledDiary, seedTextDiaries, seedUser, signInAs } from './helpers/seed-session.ts';
 import { uniqueHandle } from './helpers/auth.ts';
 
 test.skip(({ browserName }) => browserName !== 'chromium', '性能の測定は1つのブラウザで行う');
@@ -126,4 +126,32 @@ test('SC-005 (013): shows the first friend diary within 2 seconds when 20 follow
   await expect(page.getByRole('heading', { level: 2, name: 'みんなの日記' })).toBeVisible();
   await expect(page.getByText(/^ともだち\d+の にっき$/).first()).toBeVisible();
   expect(Date.now() - started).toBeLessThan(2000);
+});
+
+// 023 SC-002: 日記が約 3,650 件ある人のノートで、表紙を選んでから最初のページまでと、めくった後の隣のページの表示までの時間
+test('SC-002 (023): opens a 3,650-diary notebook within 2 seconds, and flips to the next page within 1 second', async ({ page, context }) => {
+  const author = await seedUser(uniqueHandle('nbp'), 'public');
+  const reader = await seedUser(uniqueHandle('nbr'));
+  await seedFollow(reader, author);
+  const dates = Array.from({ length: 3650 }, (_, i) => new Date(Date.UTC(2026, 11, 1) - i * 86_400_000).toISOString().slice(0, 10));
+  await seedTextDiaries(author, dates, (date) => `ぺーじ ${date}`);
+  await signInAs(context, reader);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+
+  await page.goto('/feed');
+  const cover = page.getByRole('link', { name: new RegExp(`^${author.handle}さんのノート`) });
+  await cover.waitFor();
+  const opened = Date.now();
+  await cover.click();
+  await expect(page.getByText(`ぺーじ ${dates[0]}`, { exact: true })).toBeVisible();
+  expect(Date.now() - opened).toBeLessThan(2000);
+
+  const durations: number[] = [];
+  for (let i = 1; i <= 30; i += 1) {
+    const started = Date.now();
+    await page.getByRole('button', { name: '前のページ' }).click();
+    await expect(page.getByText(`ぺーじ ${dates[i]}`, { exact: true })).toBeVisible();
+    durations.push(Date.now() - started);
+  }
+  expect(Math.max(...durations)).toBeLessThan(1000);
 });

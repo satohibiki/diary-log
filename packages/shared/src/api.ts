@@ -64,6 +64,12 @@ export type ListedDiary = CountedDiary & {
 };
 export type ListedDiaryPage = { items: ListedDiary[]; nextCursor: string | null };
 
+/** 023: みんなの日記の表紙1冊。件数・日付の一覧・本文を持たない */
+export type NotebookCover = { author: UserSummary; latestDate: string };
+export type NotebookCoverPage = { items: NotebookCover[]; nextCursor: string | null };
+/** 023: ノートのページのまとまり。items は日付の古い順 */
+export type NotebookSlice = { items: ListedDiary[]; hasOlder: boolean; hasNewer: boolean };
+
 export type FollowList = { approved: UserSummary[]; pending: UserSummary[] };
 
 export type Passkey = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
