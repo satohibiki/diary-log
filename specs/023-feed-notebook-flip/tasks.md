@@ -41,8 +41,8 @@ description: "みんなの日記を、人ごとのノートとしてページを
 
 **⚠️ CRITICAL**: このフェーズが終わるまで、ユーザーストーリーの作業を始めない
 
-- [ ] T001 `packages/shared/src/api.ts` に型 `NotebookCover = { author: UserSummary; latestDate: string }`、`NotebookCoverPage = { items: NotebookCover[]; nextCursor: string | null }`、`NotebookSlice = { items: ListedDiary[]; hasOlder: boolean; hasNewer: boolean }` を追加し、`packages/shared/src/index.ts` から公開する(contracts/api.md「共有の型」。型のみで TDD の対象外。`npm run typecheck` が通ることを確かめる)
-- [ ] T002 `apps/web/src/features/social/DiaryList.tsx` の1件の表示(`DiaryCard`、`openLink` のときの「この日記を開く」、`CardReactions` と `onLikeChange`)を、新しいファイル `apps/web/src/features/social/DiaryListItem.tsx` の `DiaryListItem`(props: `item`、`likes`、`openLink`、`onLikeChange`)に切り出し、`DiaryList` から使う。振る舞いを変えないリファクタリングで、既存の `apps/web/tests/social.test.tsx`・`favorites-page.test.tsx`・`search-page.test.tsx`・`new-reactions-page.test.tsx`・`calendar.test.tsx` がそのまま通ることを確かめる(research.md §11。憲章 VII)
+- [x] T001 `packages/shared/src/api.ts` に型 `NotebookCover = { author: UserSummary; latestDate: string }`、`NotebookCoverPage = { items: NotebookCover[]; nextCursor: string | null }`、`NotebookSlice = { items: ListedDiary[]; hasOlder: boolean; hasNewer: boolean }` を追加し、`packages/shared/src/index.ts` から公開する(contracts/api.md「共有の型」。型のみで TDD の対象外。`npm run typecheck` が通ることを確かめる)
+- [x] T002 `apps/web/src/features/social/DiaryList.tsx` の1件の表示(`DiaryCard`、`openLink` のときの「この日記を開く」、`CardReactions` と `onLikeChange`)を、新しいファイル `apps/web/src/features/social/DiaryListItem.tsx` の `DiaryListItem`(props: `item`、`likes`、`openLink`、`onLikeChange`)に切り出し、`DiaryList` から使う。振る舞いを変えないリファクタリングで、既存の `apps/web/tests/social.test.tsx`・`favorites-page.test.tsx`・`search-page.test.tsx`・`new-reactions-page.test.tsx`・`calendar.test.tsx` がそのまま通ることを確かめる(research.md §11。憲章 VII)
 
 **Checkpoint**: 型とページの内容の部品がそろう
 
