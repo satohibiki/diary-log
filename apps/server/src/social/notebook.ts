@@ -90,8 +90,20 @@ async function existsWhere(tx: Tx, where: SQL, condition: SQL): Promise<boolean>
  * ノートの1まとまり(日付の古い順)を読む。境界は diary_date の比較だけ(1人1日1件の一意制約)。
  * 反対側の端は、返す最初/最後の日付より外に行があるかを1行だけ読んで決める。items が空なら両方 false
  */
-async function readSlice(tx: Tx, where: SQL, query: z.infer<typeof pageQuerySchema>) {
+async function readSlice(tx: Tx, where: SQL, query: z.infer<typeof pageQuerySchema>, date?: string) {
   const { limit, before, after } = query;
+  if (date) {
+    // その日付の日記と、前後それぞれ limit 件。その日付の日記がなければ 404(存在しない・閲覧できないと区別しない)
+    const [center] = await rowsWhere(tx, where, eq(diaries.diaryDate, date), asc(diaries.diaryDate), 1);
+    if (!center) throw errors.notFound();
+    const older = await rowsWhere(tx, where, lt(diaries.diaryDate, date), desc(diaries.diaryDate), limit + 1);
+    const newer = await rowsWhere(tx, where, gt(diaries.diaryDate, date), asc(diaries.diaryDate), limit + 1);
+    return {
+      items: [...older.slice(0, limit).reverse(), center, ...newer.slice(0, limit)],
+      hasOlder: older.length > limit,
+      hasNewer: newer.length > limit,
+    };
+  }
   if (after) {
     const rows = await rowsWhere(tx, where, gt(diaries.diaryDate, after), asc(diaries.diaryDate), limit + 1);
     const items = rows.slice(0, limit);
@@ -126,9 +138,13 @@ export function notebookRoutes(api: ApiApp, deps: AppDeps): void {
     if (!(await canViewDiaries(deps.db, userId, owner.id))) throw errors.notFound();
     const where = and(eq(users.id, owner.id), viewableOwnerCondition(userId));
     if (!where) throw new Error('閲覧条件を組み立てられませんでした');
+    // date が実在する日付でなければ、日記がない場合と同じ 404(422 にしない。FR-017)
+    const dateParam = c.req.query('date');
+    const date = dateParam === undefined ? undefined : diaryDateSchema.safeParse(dateParam).data;
+    if (dateParam !== undefined && date === undefined) throw errors.notFound();
     const slice = await deps.db.transaction(
       async (tx) => {
-        const read = await readSlice(tx, where, query);
+        const read = await readSlice(tx, where, query, date);
         return { ...read, items: await toListedItems(deps, tx, userId, read.items) };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },

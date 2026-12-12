@@ -174,7 +174,7 @@ description: "みんなの日記を、人ごとのノートとしてページを
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T023 [US3] `apps/web/tests/notebook.test.tsx` に反応のテストを追記し、失敗を確かめる(contracts/ui.md「いいね」、FR-012)。
+- [x] T023 [US3] `apps/web/tests/notebook.test.tsx` に反応のテストを追記し、失敗を確かめる(contracts/ui.md「いいね」、FR-012)。
   - 1月2日のページでいいねを付けると、そのページの状態と件数が変わり、「前のページ」→「次のページ」で戻っても変わった状態(US3-1)
   - 「コメントを見る」が `/users/<B>/diaries/2026-01-02` へのリンクで、選ぶとその経路に移る(US3-2)
   - 絵日記・テキスト日記・1行日記の各スタイル、書いた人のアイコンとニックネーム、お気に入りの星、タグが、`DiaryList` の1件と同じ要素で出る(US3-4)
@@ -183,7 +183,7 @@ description: "みんなの日記を、人ごとのノートとしてページを
 
 ### Implementation for User Story 3
 
-- [ ] T025 [US3] `apps/web/src/features/notebook/Notebook.tsx` で `DiaryListItem` の `onLikeChange` を `likeChanged` につなぎ(`likes` は `true`)、T023・T024 を通す
+- [x] T025 [US3] `apps/web/src/features/notebook/Notebook.tsx` で `DiaryListItem` の `onLikeChange` を `likeChanged` につなぎ(`likes` は `true`)、T023・T024 を通す
 
 **Checkpoint**: ノートの上で、今の一覧と同じ反応の操作ができる
 
@@ -197,7 +197,7 @@ description: "みんなの日記を、人ごとのノートとしてページを
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T026 [P] [US4] `apps/server/tests/integration/notebook-pages.test.ts` に `date` のテストを追記し、`apps/server/tests/integration/log-safety.test.ts` に追記して、失敗を確かめる(contracts/api.md、plan.md T3・T7)。
+- [x] T026 [P] [US4] `apps/server/tests/integration/notebook-pages.test.ts` に `date` のテストを追記し、`apps/server/tests/integration/log-safety.test.ts` に追記して、失敗を確かめる(contracts/api.md、plan.md T3・T7)。
   - 日記 1月1日〜1月30日で `date=2026-01-15&limit=3` が 1月12日〜1月18日(古い順)、`hasOlder: true`・`hasNewer: true`。`date=2026-01-01` は `hasOlder: false`
   - 日記のない日付、`2026-02-30`、`abc`、`2026-1-1`、`../x`、201 文字の値は 404 で、承認待ち・非公開・ブロック・存在しない ID の 404 と本文・`content-type` がバイト単位で同じ(US4-3、FR-017)。`date` と `before` の同時指定は 422
   - B が非公開にした直後の `date=` は同じ 404(US4-2)
@@ -212,7 +212,7 @@ description: "みんなの日記を、人ごとのノートとしてページを
 
 ### Implementation for User Story 4
 
-- [ ] T029 [US4] `apps/server/src/social/notebook.ts` に `date` を実装して T026 を通す。`date` は `diaryDateSchema.safeParse` が失敗したら `errors.notFound()`(422 にしない)。所有者の判定の後、その日付の行(`diary_date = D`)、`D` より古い `limit + 1` 行、新しい `limit + 1` 行を同じトランザクションで読み、その日付の行がなければ `errors.notFound()`
+- [x] T029 [US4] `apps/server/src/social/notebook.ts` に `date` を実装して T026 を通す。`date` は `diaryDateSchema.safeParse` が失敗したら `errors.notFound()`(422 にしない)。所有者の判定の後、その日付の行(`diary_date = D`)、`D` より古い `limit + 1` 行、新しい `limit + 1` 行を同じトランザクションで読み、その日付の行がなければ `errors.notFound()`
 - [ ] T030 [US4] `apps/web/src/features/notebook/Notebook.tsx` と `apps/web/src/features/social/UserPage.tsx` で、`useSearchParams` の `date` を `diaryDateSchema` で検証して開くページを決め、めくるたびに `setSearchParams({ date }, { replace: true })` し、不正な値・`date` 付きの 404 で「このページは開けません。日記がないか、閲覧できません。」と「最新のページを開く」を表示して、T027・T028 を通す。`handle` または `date` が変わったら状態を開き直す
 
 **Checkpoint**: すべてのユーザーストーリーが動く

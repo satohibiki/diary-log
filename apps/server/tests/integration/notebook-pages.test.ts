@@ -175,3 +175,41 @@ describe('GET /users/:handle/notebook before / after (US2)', () => {
     }
   });
 });
+
+describe('GET /users/:handle/notebook date (US4)', () => {
+  it('returns the neighbours around the date, oldest first (FR-016)', async () => {
+    const { v } = await seed(januaryDates(30));
+    const slice = await notebook(v, 'b_san', '?date=2026-01-15&limit=3');
+    expect(dates(slice)).toEqual(['2026-01-12', '2026-01-13', '2026-01-14', '2026-01-15', '2026-01-16', '2026-01-17', '2026-01-18']);
+    expect(slice).toMatchObject({ hasOlder: true, hasNewer: true });
+    const first = await notebook(v, 'b_san', '?date=2026-01-01');
+    expect(first).toMatchObject({ hasOlder: false, hasNewer: true });
+    expect(dates(first)[0]).toBe('2026-01-01');
+    const last = await notebook(v, 'b_san', '?date=2026-01-30');
+    expect(last).toMatchObject({ hasOlder: true, hasNewer: false });
+  });
+
+  it('returns 404 identical to the unviewable cases for a missing or malformed date (US4-3, FR-017)', async () => {
+    const { v } = await seed(['2026-01-01', '2026-01-03']);
+    const reference = await v.get('/api/v1/users/nobody/notebook');
+    const expected = { text: await reference.text(), type: reference.headers.get('content-type') };
+    for (const date of ['2026-01-02', '2026-02-30', 'abc', '2026-1-1', '..%2Fx', 'a'.repeat(201), '']) {
+      const res = await v.get(`/api/v1/users/b_san/notebook?date=${date}`);
+      expect(res.status, date).toBe(404);
+      expect(await res.text(), date).toBe(expected.text);
+      expect(res.headers.get('content-type')).toBe(expected.type);
+    }
+    expect((await v.get('/api/v1/users/b_san/notebook?date=2026-01-01&before=2026-01-03')).status).toBe(422);
+    expect((await v.get('/api/v1/users/b_san/notebook?date=2026-01-01&date=2026-01-03')).status).toBe(422);
+  });
+
+  it('returns the same 404 for a date right after the owner turns private (US4-2)', async () => {
+    const { v, bc } = await seed(januaryDates(3));
+    expect((await v.get('/api/v1/users/b_san/notebook?date=2026-01-02')).status).toBe(200);
+    await bc.patch('/api/v1/me', { visibility: 'private' });
+    const res = await v.get('/api/v1/users/b_san/notebook?date=2026-01-02');
+    const reference = await v.get('/api/v1/users/nobody/notebook');
+    expect(res.status).toBe(404);
+    expect(await res.text()).toBe(await reference.text());
+  });
+});
