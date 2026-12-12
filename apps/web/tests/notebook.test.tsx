@@ -541,3 +541,61 @@ describe('Notebook URL (023 US4)', () => {
     expect(JSON.stringify(window.history.state)).not.toMatch(/日記|2026-01/);
   });
 });
+
+// ---- QA の差し戻し: 開き直しの途中でめくっても、ページが飛ばない ----
+
+describe('Notebook reopening while a prefetch starts (023 QA)', () => {
+  beforeEach(() => {
+    stubReducedMotion(true);
+  });
+  /** n 日目(1 = 2026-01-01) */
+  const iso = (n: number) => new Date(Date.UTC(2026, 0, n)).toISOString().slice(0, 10);
+  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => item(iso(from + i), `日記${String(from + i)}`));
+
+  it('does not add an older range to a reopened notebook, so no page is skipped', async () => {
+    let releaseOpen: (r: { status: number; body: unknown }) => void = () => undefined;
+    const openGate = new Promise<{ status: number; body: unknown }>((resolve) => {
+      releaseOpen = resolve;
+    });
+    let releaseOld: (r: { status: number; body: unknown }) => void = () => undefined;
+    const oldGate = new Promise<{ status: number; body: unknown }>((resolve) => {
+      releaseOld = resolve;
+    });
+    const urls = serve({
+      '/api/v1/users/carol': () => ({ status: 200, body: author }),
+      [`/api/v1/users/carol/notebook?date=${iso(30)}&limit=10`]: () => ok(range(20, 30), true),
+      [`/api/v1/users/carol/notebook?date=${iso(55)}&limit=10`]: () => openGate,
+      // 古い側の先読み(開き直す前の端 1/20 から)
+      [`/api/v1/users/carol/notebook?before=${iso(20)}&limit=20`]: () => oldGate,
+      // 開き直した後の古い側の先読み(端 2/14 から)
+      [`/api/v1/users/carol/notebook?before=${iso(45)}&limit=20`]: () => ok(range(25, 44), true),
+    });
+    const { router } = renderRoutes(
+      [{ path: '/users/:handle', element: <UserPage /> }],
+      [`/users/carol?date=${iso(30)}`],
+    );
+    await screen.findByText('日記30');
+    await act(async () => {
+      await router.navigate(`/users/carol?date=${iso(55)}`);
+    });
+    // 開き直しの応答を待つ間に、古い側の先読みを始めさせる
+    for (let i = 0; i < 8; i++) await userEvent.keyboard('{ArrowLeft}');
+    await act(async () => {
+      releaseOpen(ok(range(45, 55), true));
+      await openGate;
+    });
+    expect(await screen.findByText('日記55')).toBeTruthy();
+    // 開き直した後に、古い範囲の応答が遅れて届く
+    await act(async () => {
+      releaseOld(ok(range(1, 19)));
+      await oldGate;
+    });
+    // 2/14(45日目)から前へ: 隣の日記は 44 で、19 に飛ばない
+    for (let i = 0; i < 10; i++) await flipPrev();
+    expect(await screen.findByText('日記45')).toBeTruthy();
+    await flipPrev();
+    expect(await screen.findByText('日記44')).toBeTruthy();
+    expect(screen.queryByText('日記19')).toBeNull();
+    expect(urls.some((u) => u.includes(`before=${iso(45)}`))).toBe(true);
+  });
+});

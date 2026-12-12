@@ -188,6 +188,26 @@ test('the covers and the notebook pages have no serious violations or horizontal
   }
 });
 
+// 023 QA B1: ダークモードでも、表紙とノートの文字が読める(color-contrast を含む axe)。ライトも同じ順で調べる
+for (const colorScheme of ['dark', 'light'] as const) {
+  test(`the covers and a notebook page have no serious violations in ${colorScheme} mode, including color contrast`, async ({ page, context }) => {
+    const owner = await seedUser(uniqueHandle('a11yd'), 'public');
+    const reader = await seedUser(uniqueHandle('a11yq'));
+    await seedFollow(reader, owner);
+    await seedStyledDiary(owner, '2026-10-05', { style: 'text', body: 'いろの たしかめ', weather: 'sunny' });
+    await signInAs(context, reader);
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+
+    await page.goto('/feed');
+    const cover = page.getByRole('link', { name: new RegExp(`^${owner.handle}さんのノート`) });
+    await cover.waitFor();
+    await expectNoSeriousViolations(page);
+    await page.goto(`/users/${owner.handle}`);
+    await page.getByText('いろの たしかめ').waitFor();
+    await expectNoSeriousViolations(page);
+  });
+}
+
 test.describe('signed-in pages', () => {
   test.beforeEach(async ({ context }) => {
     await signInAs(context, await seedUser(uniqueHandle('a11y')));

@@ -73,6 +73,10 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
   const generationRef = useRef(0);
   /** 同じ向きの読み込みを同時に1つにするための印 */
   const inflightRef = useRef<Record<Side, boolean>>({ older: false, newer: false });
+  /** 開き直しの応答を待っている間は、続きの先読みを始めない(古い範囲に新しい範囲の日記が続かないように) */
+  const openingRef = useRef(false);
+  /** 開き直しが終わったとき、先読みをやり直すための印 */
+  const [openedCount, setOpenedCount] = useState(0);
   /** 直前にボタンで押した向き。その向きが端になったら、反対側のボタンへフォーカスを移す */
   const pressedRef = useRef<Direction | null>(null);
   /** めくる操作をしたか。開いただけのときは URL を書き換えない */
@@ -97,6 +101,7 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
     const mine = ++generationRef.current;
     inflightRef.current = { older: false, newer: false };
     interactedRef.current = false;
+    openingRef.current = true;
     const query = urlDate === null ? `limit=${String(FIRST_LIMIT)}` : `date=${urlDate}&limit=${String(FIRST_LIMIT)}`;
     api<NotebookSlice>(`/users/${encodeURIComponent(handle)}/notebook?${query}`)
       .then((slice) => {
@@ -105,13 +110,16 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
         const at = urlDate === null ? items.length - 1 : items.findIndex((d) => d.date === urlDate);
         const next = openState(items, slice.hasOlder, slice.hasNewer, Math.max(at, 0));
         stateRef.current = next;
+        openingRef.current = false;
         setState(next);
+        setOpenedCount((n) => n + 1);
         setGone(null);
         setOpenError(null);
         setEdgeErrors({});
       })
       .catch((error: unknown) => {
         if (generationRef.current !== mine) return;
+        openingRef.current = false;
         if (error instanceof ApiError && error.status === 404) setGone(urlDate === null ? 'owner' : 'page');
         else setOpenError(error);
       });
@@ -129,7 +137,7 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
   const read = useCallback(
     (side: Side) => {
       const current = stateRef.current;
-      if (!current || inflightRef.current[side]) return;
+      if (!current || openingRef.current || inflightRef.current[side]) return;
       const edge = side === 'older' ? current.items[0] : current.items.at(-1);
       if (!edge) return;
       inflightRef.current[side] = true;
@@ -141,7 +149,11 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
         .then((slice) => {
           if (generationRef.current !== mine) return;
           const added = toItems(slice);
-          update((s) => loaded(s, side, added, side === 'older' ? slice.hasOlder : slice.hasNewer));
+          // 要求した端の日付が今の端と同じときだけ足す(違えば、範囲が入れ替わっているため捨てる。日記が飛ばないように)
+          update((s) => {
+            const nowEdge = side === 'older' ? s.items[0] : s.items.at(-1);
+            return nowEdge?.date === edge.date ? loaded(s, side, added, side === 'older' ? slice.hasOlder : slice.hasNewer) : s;
+          });
         })
         .catch((error: unknown) => {
           if (generationRef.current !== mine) return;
@@ -159,7 +171,7 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
   const wanted = state ? wantsPrefetch(state) : null;
   useEffect(() => {
     if (wanted) read(wanted);
-  }, [wanted, read]);
+  }, [wanted, read, openedCount]);
 
   // めくった結果、表示中の日記の日付を URL の date に書く(履歴は増やさない)。仮のページでは書き換えない
   const shownDate = state?.items[state.index]?.date;

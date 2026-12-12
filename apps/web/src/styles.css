@@ -1078,12 +1078,13 @@ fieldset.visibility legend {
   gap: 0.25rem;
   min-height: 7rem;
   padding: 0.75rem 1rem 0.75rem 1.5rem;
-  border: 1px solid #b9a98a;
-  border-left: 1rem solid #c9764b;
+  border: 1px solid var(--line);
+  border-left: 1rem solid var(--accent);
   border-radius: 0.25rem 0.75rem 0.75rem 0.25rem;
-  background: #fffaf0;
+  /* 背景と文字はテーマの変数で組み、ライト・ダークのどちらでも 4.5:1 以上にする */
+  background: var(--paper);
   box-shadow: 2px 3px 6px rgb(0 0 0 / 0.18);
-  color: inherit;
+  color: var(--fg);
   text-decoration: none;
   overflow-wrap: anywhere;
 }
@@ -1114,7 +1115,7 @@ fieldset.visibility legend {
 .notebook__placeholder {
   margin: 2rem 0;
   padding: 2rem 1rem;
-  border: 1px dashed #b9a98a;
+  border: 1px dashed var(--line);
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -1122,7 +1123,7 @@ fieldset.visibility legend {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: #fffaf0;
+  background: var(--paper);
   backface-visibility: hidden;
   box-shadow: 0 0 18px rgb(0 0 0 / 0.35);
   pointer-events: none;
