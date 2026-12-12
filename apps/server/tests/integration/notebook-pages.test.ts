@@ -1,0 +1,103 @@
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { buildTestContext, type TestClient } from '../helpers/app.ts';
+import { closeDb, resetDb } from '../helpers/db.ts';
+import { createDiary } from '../helpers/diaries.ts';
+import { createTextDiaries, januaryDates } from '../helpers/notebook.ts';
+import { block, createUser, follow, loginAs } from '../helpers/users.ts';
+
+const ctx = buildTestContext({ now: () => new Date('2027-01-01T00:00:00Z') });
+beforeEach(resetDb);
+afterAll(closeDb);
+
+type Item = { date: string; body: string; liked: boolean; canLike: boolean; likeCount: number; commentCount: number; tags: string[]; favorite: boolean; style: string };
+type Slice = { items: Item[]; hasOlder: boolean; hasNewer: boolean };
+
+async function notebook(client: TestClient, handle: string, query = ''): Promise<Slice> {
+  const res = await client.get(`/api/v1/users/${handle}/notebook${query}`);
+  expect(res.status, `${handle}${query}`).toBe(200);
+  expect(res.headers.get('cache-control')).toBe('no-store');
+  return (await res.json()) as Slice;
+}
+
+const dates = (slice: Slice) => slice.items.map((i) => i.date);
+
+async function seed(diaryDates: string[]) {
+  const viewer = await createUser(ctx, { handle: 'viewer' });
+  const b = await createUser(ctx, { handle: 'b_san', visibility: 'public' });
+  await follow(ctx, viewer, b);
+  await createTextDiaries(await loginAs(ctx, b), diaryDates);
+  return { viewer, b, v: await loginAs(ctx, viewer), bc: await loginAs(ctx, b) };
+}
+
+describe('GET /users/:handle/notebook (no pointer)', () => {
+  it('returns the newest diaries oldest first (US1-2, FR-005, FR-006)', async () => {
+    const { v } = await seed(['2026-01-03', '2026-01-01', '2026-01-02']);
+    const slice = await notebook(v, 'b_san');
+    expect(dates(slice)).toEqual(['2026-01-01', '2026-01-02', '2026-01-03']);
+    expect(slice).toMatchObject({ hasOlder: false, hasNewer: false });
+  });
+
+  it('returns the newest 10 by default, with hasOlder (FR-013)', async () => {
+    const { v } = await seed(januaryDates(15));
+    const slice = await notebook(v, 'b_san');
+    expect(dates(slice)).toEqual(januaryDates(15).slice(5));
+    expect(slice).toMatchObject({ hasOlder: true, hasNewer: false });
+    expect(dates(await notebook(v, 'b_san', '?limit=3'))).toEqual(['2026-01-13', '2026-01-14', '2026-01-15']);
+  });
+
+  it('returns the same ListedDiary items as /users/:handle/diaries (FR-012)', async () => {
+    const { v, bc } = await seed([]);
+    await createDiary(bc, '2026-01-01', 'え', ['ねこ']);
+    await createDiary(bc, '2026-01-02', 'えにっき');
+    await bc.put('/api/v1/me/diaries/2026-01-02/favorite');
+    await v.put('/api/v1/users/b_san/diaries/2026-01-02/like');
+    const listed = ((await (await v.get('/api/v1/users/b_san/diaries')).json()) as { items: Item[] }).items;
+    const slice = await notebook(v, 'b_san');
+    expect(slice.items).toEqual([...listed].reverse());
+    expect(slice.items[0]).toMatchObject({ canLike: true, liked: false, tags: ['ねこ'] });
+    expect(slice.items[1]).toMatchObject({ liked: true, likeCount: 1 });
+  });
+
+  it('shows my own notebook without likes (canLike false)', async () => {
+    const { v } = await seed([]);
+    await createTextDiaries(v, ['2026-01-01']);
+    const slice = await notebook(v, 'viewer');
+    expect(slice.items[0]).toMatchObject({ canLike: false, liked: false });
+  });
+
+  it('returns an empty slice for a viewable user with no diaries', async () => {
+    const { v } = await seed([]);
+    expect(await notebook(v, 'b_san')).toEqual({ items: [], hasOlder: false, hasNewer: false });
+  });
+
+  it('returns byte-identical 404s for every unviewable case and 401 when anonymous (US1-9, FR-003)', async () => {
+    const viewer = await createUser(ctx, { handle: 'viewer' });
+    const make = async (handle: string, visibility: 'public' | 'private') => {
+      const u = await createUser(ctx, { handle, visibility });
+      await createTextDiaries(await loginAs(ctx, u), ['2026-01-01']);
+      return u;
+    };
+    const pending = await make('pend_san', 'public');
+    await follow(ctx, viewer, pending, 'pending');
+    await make('nofollow', 'public');
+    const priv = await make('priv_san', 'private');
+    await follow(ctx, viewer, priv);
+    const blockedByMe = await make('bbm_san', 'public');
+    await follow(ctx, viewer, blockedByMe);
+    await block(ctx, viewer, blockedByMe);
+    const blocksMe = await make('bm_san', 'public');
+    await follow(ctx, viewer, blocksMe);
+    await block(ctx, blocksMe, viewer);
+    const v = await loginAs(ctx, viewer);
+
+    const bodies = new Set<string>();
+    for (const handle of ['pend_san', 'nofollow', 'priv_san', 'bbm_san', 'bm_san', 'nobody', 'B!d', 'x'.repeat(200)]) {
+      const res = await v.get(`/api/v1/users/${handle}/notebook`);
+      expect(res.status, handle).toBe(404);
+      bodies.add(`${res.headers.get('content-type') ?? ''}|${await res.text()}`);
+    }
+    expect(bodies.size).toBe(1);
+    expect((await ctx.client().get('/api/v1/users/pend_san/notebook')).status).toBe(401);
+  });
+});
+
