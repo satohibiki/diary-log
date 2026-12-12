@@ -58,7 +58,7 @@ description: "みんなの日記を、人ごとのノートとしてページを
 
 > **NOTE: 先に書き、失敗を確かめてから実装する**
 
-- [ ] T003 [P] [US1] 表紙の結合テストを新しいファイル `apps/server/tests/integration/notebook-covers.test.ts` に書き、失敗を確かめる(contracts/api.md「GET /api/v1/feed/notebooks」、plan.md T1・T2・T5)。
+- [x] T003 [P] [US1] 表紙の結合テストを新しいファイル `apps/server/tests/integration/notebook-covers.test.ts` に書き、失敗を確かめる(contracts/api.md「GET /api/v1/feed/notebooks」、plan.md T1・T2・T5)。
   - B(最新 1月3日)・C(最新 1月5日)で `items` が C、B の順。各項目のキーが厳密に `author`・`latestDate` だけで、`author` は `{ handle, nickname, hasAvatar }`(US1-1、FR-001a)
   - `latestDate` は、その人の日記の最大の日付(古い日記を後から作っても変わらない)
   - 同じ最新の日付の2人は `handle` の昇順。日記を作った順を入れ替えても同じ順(research.md §2)
@@ -66,7 +66,7 @@ description: "みんなの日記を、人ごとのノートとしてページを
   - 閲覧できる表紙が0冊なら `{ items: [], nextCursor: null }`(US1-6)
   - `limit=1` で `nextCursor` を使い、2ページ目に次の人、最後は `nextCursor: null`。同じ日付をまたぐカーソルでも重複・欠落がない
   - `limit=0`・`limit=51`・壊れた `cursor`(base64url でない、日付が不正、ID が `handleSchema` を満たさない、201 文字)は 422。未ログインは 401
-- [ ] T004 [P] [US1] ページの結合テスト(指定なし)を新しいファイル `apps/server/tests/integration/notebook-pages.test.ts` に書き、失敗を確かめる(contracts/api.md「GET /api/v1/users/:handle/notebook」、plan.md T3・T8)。
+- [x] T004 [P] [US1] ページの結合テスト(指定なし)を新しいファイル `apps/server/tests/integration/notebook-pages.test.ts` に書き、失敗を確かめる(contracts/api.md「GET /api/v1/users/:handle/notebook」、plan.md T3・T8)。
   - 日記が 1月1日〜1月3日の B で、指定なしの `items` が 1月1日、1月2日、1月3日の順(古い順)、`hasOlder: false`・`hasNewer: false`(US1-2、FR-005、FR-006)
   - 日記が 15 件で既定の `limit`(10)のとき、`items` が新しい側の 10 件(古い順)で `hasOlder: true`・`hasNewer: false`(FR-013)
   - 各項目が既存の `ListedDiary`(`liked`・`canLike`・`likeCount`・`commentCount`・`tags`・`favorite`・スタイル)で、`GET /users/:handle/diaries` の同じ日記の項目と一致する(FR-012)
@@ -98,8 +98,8 @@ description: "みんなの日記を、人ごとのノートとしてページを
 
 ### Implementation for User Story 1
 
-- [ ] T008 [US1] 新しいファイル `apps/server/src/social/notebook.ts` に `notebookRoutes(api, deps)` を作り、`GET /feed/notebooks` を実装して `apps/server/src/app.ts` に登録し、T003 を通す(data-model.md「ノートの表紙」)。対象は `feedOwnerCondition(viewerId)`(再定義しない)、`latestDate` は `(select max(diary_date) from diaries where user_id = users.id)` が null でない行、並びは「`latestDate` 降順、`handle` 昇順」、カーソルは `base64url("<latestDate>|<handle>")` で復号後に `diaryDateSchema`・`handleSchema` で検証、`limit` は既存の `querySchema`(1〜50、既定 20)。`summaryOf` で `author` を作り、ほかの列を応答に入れない
-- [ ] T009 [US1] `apps/server/src/social/notebook.ts` に `GET /users/:handle/notebook`(指定なし)を実装して T004 を通す(data-model.md「ノートのページのまとまり」)。所有者は既存の `resolveVisibleUser` と `canViewDiaries`(閲覧できなければ `errors.notFound()`)で解決し、行の条件は `eq(users.id, owner.id)` と `viewableOwnerCondition(userId)`。新しい側から `limit + 1` 行を `diary_date` 降順で読み、`limit` 件を古い順に並べ替える。`hasOlder` は `limit + 1` 行目の有無、`hasNewer` は `false`。項目は `toListedItems` で作り、行の取得と項目の組み立てを1つの読み取り専用トランザクション(`repeatable read`)で行う。`limit` は「整数 1〜50、既定 10」
+- [x] T008 [US1] 新しいファイル `apps/server/src/social/notebook.ts` に `notebookRoutes(api, deps)` を作り、`GET /feed/notebooks` を実装して `apps/server/src/app.ts` に登録し、T003 を通す(data-model.md「ノートの表紙」)。対象は `feedOwnerCondition(viewerId)`(再定義しない)、`latestDate` は `(select max(diary_date) from diaries where user_id = users.id)` が null でない行、並びは「`latestDate` 降順、`handle` 昇順」、カーソルは `base64url("<latestDate>|<handle>")` で復号後に `diaryDateSchema`・`handleSchema` で検証、`limit` は既存の `querySchema`(1〜50、既定 20)。`summaryOf` で `author` を作り、ほかの列を応答に入れない
+- [x] T009 [US1] `apps/server/src/social/notebook.ts` に `GET /users/:handle/notebook`(指定なし)を実装して T004 を通す(data-model.md「ノートのページのまとまり」)。所有者は既存の `resolveVisibleUser` と `canViewDiaries`(閲覧できなければ `errors.notFound()`)で解決し、行の条件は `eq(users.id, owner.id)` と `viewableOwnerCondition(userId)`。新しい側から `limit + 1` 行を `diary_date` 降順で読み、`limit` 件を古い順に並べ替える。`hasOlder` は `limit + 1` 行目の有無、`hasNewer` は `false`。項目は `toListedItems` で作り、行の取得と項目の組み立てを1つの読み取り専用トランザクション(`repeatable read`)で行う。`limit` は「整数 1〜50、既定 10」
 - [ ] T010 [US1] `apps/web/src/features/social/FeedPage.tsx` を表紙の一覧に置き換え(`DiaryList` を使わない)、`apps/web/src/styles.css` に `.notebook-covers`・`.notebook-cover` を追加して T005 を通す(contracts/ui.md「みんなの日記」。表紙のデザインは見た目の調整)
 - [ ] T011 [US1] 新しいファイル `apps/web/src/features/notebook/Notebook.tsx` に、最初の読み込みと表示中の1ページ(`DiaryListItem`)だけを表示する `Notebook`(props: `handle`、`nickname`、`notFound`、`empty`)を作り、`apps/web/src/features/social/UserPage.tsx` の `DiaryList` を置き換えて T006 を通す。読み込んだ項目には読み込みごとに `nextAvatarVersion()` を付ける(021)
 - [ ] T012 [US1] 冒頭の記録の既存の E2E(`e2e/social.spec.ts`、`e2e/list-likes.spec.ts`、`e2e/diary-card-reactions.spec.ts`、`e2e/diary-author-icon.spec.ts`、`e2e/diary-styles.spec.ts`、`e2e/diary-page.spec.ts`、`e2e/diary-favorites.spec.ts`、`e2e/diary-tags-search.spec.ts`、`e2e/accessibility.spec.ts`、`e2e/toolbar.spec.ts`)の `/feed`・`/users/:handle` の一覧を前提にした手順を、表紙→ノートのページ(必要なら `?date=` で特定のページ。US4 の後は `?date=` を使える)に直し、期待値を緩めずに T007 とあわせて通す(理由はコミットメッセージに書く)

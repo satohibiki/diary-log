@@ -50,7 +50,7 @@ describe('GET /users/:handle/notebook (no pointer)', () => {
     await createDiary(bc, '2026-01-01', 'え', ['ねこ']);
     await createDiary(bc, '2026-01-02', 'えにっき');
     await bc.put('/api/v1/me/diaries/2026-01-02/favorite');
-    await v.put('/api/v1/users/b_san/diaries/2026-01-02/like');
+    expect((await v.put('/api/v1/users/b_san/diaries/2026-01-02/like', { liked: true })).status).toBe(200);
     const listed = ((await (await v.get('/api/v1/users/b_san/diaries')).json()) as { items: Item[] }).items;
     const slice = await notebook(v, 'b_san');
     expect(slice.items).toEqual([...listed].reverse());
