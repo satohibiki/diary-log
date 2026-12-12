@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserPage } from '../src/features/social/UserPage.tsx';
 import { formatJapaneseDate } from '../src/lib/dates.ts';
-import { mockFetch } from './helpers.ts';
+import { mockFetch, renderRoutes } from './helpers.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -420,5 +420,124 @@ describe('Notebook reactions (023 US3)', () => {
     expect(await screen.findByText('<script>alert(1)</script>')).toBeTruthy();
     expect(screen.getByText('<img src=x onerror=alert(1)>')).toBeTruthy();
     expect(container.querySelector('script, img[onerror]')).toBeNull();
+  });
+});
+
+// ---- US4: URL ----
+
+describe('Notebook URL (023 US4)', () => {
+  beforeEach(() => {
+    stubReducedMotion(true);
+  });
+  const USERS = '/api/v1/users/carol';
+  const withDate = (date: string) => `/api/v1/users/carol/notebook?date=${date}&limit=10`;
+  const routes = [
+    { path: '/other', element: <p>ほかの画面</p> },
+    { path: '/users/:handle', element: <UserPage /> },
+    { path: '/users/:handle/diaries/:date', element: <p>閲覧画面</p> },
+  ];
+  const search = (router: { state: { location: { search: string } } }) => router.state.location.search;
+
+  it('opens a page by ?date= with date=…&limit=10 and shows that page (FR-006, FR-016)', async () => {
+    const urls = serve({ [USERS]: () => ({ status: 200, body: author }), [withDate(day(1))]: () => ok(diaries(1, 3), false, true) });
+    renderRoutes(routes, [`/users/carol?date=${day(1)}`]);
+    expect(await screen.findByText('日記1')).toBeTruthy();
+    expect(screen.queryByText('日記2')).toBeNull();
+    expect(urls).toContain(withDate(day(1)));
+    expect(urls.some((u) => u.includes('/notebook?limit=10'))).toBe(false);
+  });
+
+  it('rewrites ?date= to the page shown on each flip without adding history entries, and not for a placeholder', async () => {
+    const urls = serve({
+      [USERS]: () => ({ status: 200, body: author }),
+      [NOTEBOOK]: () => ok(diaries(1, 3), true),
+      '/api/v1/users/carol/notebook?before=2026-01-01&limit=20': () => new Promise(() => undefined),
+    });
+    const { router } = renderRoutes(routes, ['/other', '/users/carol']);
+    await screen.findByText('日記3');
+    expect(search(router)).toBe('');
+    await flipPrev();
+    expect(search(router)).toBe(`?date=${day(2)}`);
+    await flipPrev();
+    await flipPrev();
+    expect(search(router)).toBe(`?date=${day(1)}`);
+    expect(document.querySelector('.notebook__placeholder')).not.toBeNull();
+    await flipNext();
+    expect(search(router)).toBe(`?date=${day(1)}`);
+    await flipNext();
+    expect(search(router)).toBe(`?date=${day(2)}`);
+    // 履歴は増えない: 1つ戻ると、ノートの前の画面に戻る
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(await screen.findByText('ほかの画面')).toBeTruthy();
+    expect(urls.filter((u) => u.includes('date='))).toEqual([]);
+  });
+
+  it('does not reopen the notebook on a flip: no extra date= request (audit M1)', async () => {
+    const urls = serve({ [USERS]: () => ({ status: 200, body: author }), [withDate(day(2))]: () => ok(diaries(1, 3)) });
+    renderRoutes(routes, [`/users/carol?date=${day(2)}`]);
+    await screen.findByText('日記2');
+    await flipPrev();
+    await flipNext();
+    await flipNext();
+    await flipPrev();
+    expect(screen.getByText('日記2')).toBeTruthy();
+    expect(urls.filter((u) => u.includes('date='))).toEqual([withDate(day(2))]);
+  });
+
+  it('reopens when the URL date changes to a date other than the shown one (back / forward / links)', async () => {
+    const urls = serve({
+      [USERS]: () => ({ status: 200, body: author }),
+      [NOTEBOOK]: () => ok(diaries(1, 3)),
+      [withDate(day(1))]: () => ok(diaries(1, 3), false, false),
+    });
+    const { router } = renderRoutes(routes, ['/users/carol']);
+    await screen.findByText('日記3');
+    await act(async () => {
+      await router.navigate(`/users/carol?date=${day(1)}`);
+    });
+    expect(await screen.findByText('日記1')).toBeTruthy();
+    expect(urls.filter((u) => u.includes('date='))).toEqual([withDate(day(1))]);
+  });
+
+  it.each(['2026-02-30', 'abc'])('shows the unreadable-page sentence and a link to the latest page for ?date=%s without a request (FR-017)', async (bad) => {
+    const urls = serve({ [USERS]: () => ({ status: 200, body: author }) });
+    renderRoutes(routes, [`/users/carol?date=${bad}`]);
+    expect(await screen.findByText('このページは開けません。日記がないか、閲覧できません。')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '最新のページを開く' }).getAttribute('href')).toBe('/users/carol');
+    expect(urls.some((u) => u.includes('/notebook'))).toBe(false);
+  });
+
+  it('shows the same sentence on a 404 with ?date=, not the approval sentence (FR-017)', async () => {
+    serve({ [USERS]: () => ({ status: 200, body: author }), [withDate(day(2))]: () => problem404 });
+    renderRoutes(routes, [`/users/carol?date=${day(2)}`]);
+    expect(await screen.findByText('このページは開けません。日記がないか、閲覧できません。')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '最新のページを開く' })).toBeTruthy();
+    expect(screen.queryByText(/承認されると/)).toBeNull();
+  });
+
+  it('returns to the ?date= page after going to the view screen and back (US3-3)', async () => {
+    serve({ [USERS]: () => ({ status: 200, body: author }), [NOTEBOOK]: () => ok(diaries(1, 3)), [withDate(day(2))]: () => ok(diaries(1, 3)) });
+    const { router } = renderRoutes(routes, ['/users/carol']);
+    await screen.findByText('日記3');
+    await flipPrev();
+    await userEvent.click(screen.getByRole('link', { name: /^コメントを見る/ }));
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(await screen.findByText('日記2')).toBeTruthy();
+    expect(search(router)).toBe(`?date=${day(2)}`);
+  });
+
+  it('writes nothing to Web Storage and no diary content to history.state (FR-015)', async () => {
+    serve({ [USERS]: () => ({ status: 200, body: author }), [NOTEBOOK]: () => ok(diaries(1, 3)) });
+    renderRoutes(routes, ['/users/carol']);
+    await screen.findByText('日記3');
+    await flipPrev();
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+    expect(JSON.stringify(window.history.state)).not.toMatch(/日記|2026-01/);
   });
 });

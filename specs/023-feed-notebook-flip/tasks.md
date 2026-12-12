@@ -202,7 +202,7 @@ description: "みんなの日記を、人ごとのノートとしてページを
   - 日記のない日付、`2026-02-30`、`abc`、`2026-1-1`、`../x`、201 文字の値は 404 で、承認待ち・非公開・ブロック・存在しない ID の 404 と本文・`content-type` がバイト単位で同じ(US4-3、FR-017)。`date` と `before` の同時指定は 422
   - B が非公開にした直後の `date=` は同じ 404(US4-2)
   - `date`・`before`・`after` を付けた成功・404・422 の要求で、ログの行に日付の値が出ない(FR-018)
-- [ ] T027 [P] [US4] `apps/web/tests/notebook.test.tsx` に URL のテストを追記し、失敗を確かめる(contracts/ui.md「URL」「相手のページ」)。
+- [x] T027 [P] [US4] `apps/web/tests/notebook.test.tsx` に URL のテストを追記し、失敗を確かめる(contracts/ui.md「URL」「相手のページ」)。
   - `/users/<B>?date=2026-01-01` で開くと `date=2026-01-01&limit=10` を要求し、1月1日のページ(FR-006、FR-016)
   - めくると URL の `date` が表示中の日付に変わり、履歴の項目数(`MemoryRouter` の `index`)が増えない。仮のページへめくったときは変わらない
   - `?date=2026-02-30`・`?date=abc` では要求を送らず「このページは開けません。日記がないか、閲覧できません。」と「最新のページを開く」(`/users/<B>`)。`date` 付きの 404 でも同じ表示で、承認前の文は出ない(US4-3、FR-017)
@@ -213,7 +213,7 @@ description: "みんなの日記を、人ごとのノートとしてページを
 ### Implementation for User Story 4
 
 - [x] T029 [US4] `apps/server/src/social/notebook.ts` に `date` を実装して T026 を通す。`date` は `diaryDateSchema.safeParse` が失敗したら `errors.notFound()`(422 にしない)。所有者の判定の後、その日付の行(`diary_date = D`)、`D` より古い `limit + 1` 行、新しい `limit + 1` 行を同じトランザクションで読み、その日付の行がなければ `errors.notFound()`
-- [ ] T030 [US4] `apps/web/src/features/notebook/Notebook.tsx` と `apps/web/src/features/social/UserPage.tsx` で、`useSearchParams` の `date` を `diaryDateSchema` で検証して開くページを決め、めくるたびに `setSearchParams({ date }, { replace: true })` し、不正な値・`date` 付きの 404 で「このページは開けません。日記がないか、閲覧できません。」と「最新のページを開く」を表示して、T027・T028 を通す。`handle` または `date` が変わったら状態を開き直す
+- [x] T030 [US4] `apps/web/src/features/notebook/Notebook.tsx` と `apps/web/src/features/social/UserPage.tsx` で、`useSearchParams` の `date` を `diaryDateSchema` で検証して開くページを決め、めくるたびに `setSearchParams({ date }, { replace: true })` し、不正な値・`date` 付きの 404 で「このページは開けません。日記がないか、閲覧できません。」と「最新のページを開く」を表示して、T027・T028 を通す。`handle` または `date` が変わったら状態を開き直す
 
 **Checkpoint**: すべてのユーザーストーリーが動く
 

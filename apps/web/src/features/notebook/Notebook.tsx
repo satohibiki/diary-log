@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
-import type { LikeState, NotebookSlice } from '@diary/shared';
+import { Link, useSearchParams } from 'react-router';
+import { diaryDateSchema, type LikeState, type NotebookSlice } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
 import { nextAvatarVersion } from '../../lib/avatar.ts';
@@ -34,6 +35,8 @@ const LEAF_TIMEOUT_MS = 1000;
 
 const noop = () => undefined;
 
+const PAGE_UNAVAILABLE = 'このページは開けません。日記がないか、閲覧できません。';
+
 /** 動きを減らす設定か。めくる瞬間に調べ、設定の変更にも追従する */
 function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -55,7 +58,11 @@ function toItems(slice: NotebookSlice): NotebookItem[] {
  */
 export function Notebook({ handle, nickname, notFound, empty }: { handle: string; nickname: string; notFound: string; empty: string }) {
   const [state, setState] = useState<NotebookState | null>(null);
-  const [hidden, setHidden] = useState(false);
+  /** owner: 相手のノートを読めない(承認前など) / page: ?date= のページを読めない。理由は区別しない(FR-017) */
+  const [gone, setGone] = useState<'owner' | 'page' | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlDate = searchParams.get('date');
+  const urlDateValid = urlDate === null || diaryDateSchema.safeParse(urlDate).success;
   const [openError, setOpenError] = useState<unknown>(null);
   const [edgeErrors, setEdgeErrors] = useState<Partial<Record<Side, unknown>>>({});
   const stateRef = useRef<NotebookState | null>(null);
@@ -68,6 +75,8 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
   const inflightRef = useRef<Record<Side, boolean>>({ older: false, newer: false });
   /** 直前にボタンで押した向き。その向きが端になったら、反対側のボタンへフォーカスを移す */
   const pressedRef = useRef<Direction | null>(null);
+  /** めくる操作をしたか。開いただけのときは URL を書き換えない */
+  const interactedRef = useRef(false);
 
   const update = useCallback((next: (s: NotebookState) => NotebookState) => {
     const current = stateRef.current;
@@ -77,25 +86,44 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
     setState(value);
   }, []);
 
-  // 開く。handle が変わったときは、呼び出し側が key で作り直す
+  /**
+   * 開く。呼ぶのは、画面を開いたとき(handle が変わったときは呼び出し側が key で作り直す)と、
+   * めくる操作以外で URL の date が変わったとき(「戻る」「進む」・リンク)だけ。めくるたびには開き直さない(監査 M1)
+   */
   useEffect(() => {
+    if (!urlDateValid) return;
+    const current = stateRef.current;
+    if (current && urlDate !== null && current.items[current.index]?.date === urlDate) return;
     const mine = ++generationRef.current;
-    api<NotebookSlice>(`/users/${encodeURIComponent(handle)}/notebook?limit=${String(FIRST_LIMIT)}`)
+    inflightRef.current = { older: false, newer: false };
+    interactedRef.current = false;
+    const query = urlDate === null ? `limit=${String(FIRST_LIMIT)}` : `date=${urlDate}&limit=${String(FIRST_LIMIT)}`;
+    api<NotebookSlice>(`/users/${encodeURIComponent(handle)}/notebook?${query}`)
       .then((slice) => {
         if (generationRef.current !== mine) return;
-        const next = openState(toItems(slice), slice.hasOlder, slice.hasNewer);
+        const items = toItems(slice);
+        const at = urlDate === null ? items.length - 1 : items.findIndex((d) => d.date === urlDate);
+        const next = openState(items, slice.hasOlder, slice.hasNewer, Math.max(at, 0));
         stateRef.current = next;
         setState(next);
+        setGone(null);
+        setOpenError(null);
+        setEdgeErrors({});
       })
       .catch((error: unknown) => {
         if (generationRef.current !== mine) return;
-        if (error instanceof ApiError && error.status === 404) setHidden(true);
+        if (error instanceof ApiError && error.status === 404) setGone(urlDate === null ? 'owner' : 'page');
         else setOpenError(error);
       });
-    return () => {
+  }, [handle, urlDate, urlDateValid]);
+
+  // 画面を離れたら、読み込み中の応答を捨てる(めくるたびの URL の書き換えでは捨てない)
+  useEffect(
+    () => () => {
       generationRef.current += 1;
-    };
-  }, [handle]);
+    },
+    [],
+  );
 
   /** 古い側・新しい側の続きを読む。成功で足し、失敗で印を付ける(日記と表示中のページは変えない) */
   const read = useCallback(
@@ -133,8 +161,16 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
     if (wanted) read(wanted);
   }, [wanted, read]);
 
+  // めくった結果、表示中の日記の日付を URL の date に書く(履歴は増やさない)。仮のページでは書き換えない
+  const shownDate = state?.items[state.index]?.date;
+  useEffect(() => {
+    if (!interactedRef.current || !shownDate || shownDate === urlDate) return;
+    setSearchParams({ date: shownDate }, { replace: true });
+  }, [shownDate, urlDate, setSearchParams]);
+
   const turn = useCallback(
     (direction: Direction) => {
+      interactedRef.current = true;
       update((s) => flip(s, direction, prefersReducedMotion()));
     },
     [update],
@@ -198,7 +234,17 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
     [update],
   );
 
-  if (hidden) return <p>{notFound}</p>;
+  if (!urlDateValid || gone === 'page') {
+    return (
+      <>
+        <p>{PAGE_UNAVAILABLE}</p>
+        <p>
+          <Link to={`/users/${handle}`}>最新のページを開く</Link>
+        </p>
+      </>
+    );
+  }
+  if (gone === 'owner') return <p>{notFound}</p>;
   if (openError) return <ErrorMessage error={openError} />;
   if (!state) return null;
   if (state.items.length === 0) return <p>{empty}</p>;
