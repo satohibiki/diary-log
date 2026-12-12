@@ -41,13 +41,10 @@ export function FeedPage() {
         <ul className="notebook-covers">
           {covers.map((c) => (
             <li key={c.author.handle}>
-              <Link
-                className="notebook-cover"
-                to={`/users/${c.author.handle}`}
-                aria-label={`${c.author.nickname}さんのノート 最新 ${formatJapaneseDate(c.latestDate)}`}
-              >
+              {/* 読み上げの名前は見えている文字から作る(「〇〇さんのノート 最新 2026年1月5日」。WCAG 2.5.3) */}
+              <Link className="notebook-cover" to={`/users/${c.author.handle}`}>
                 <AuthorIcon author={c.author} version={c.avatarVersion} />
-                <span className="notebook-cover__name">{c.author.nickname}</span>
+                <span className="notebook-cover__name">{c.author.nickname}さんのノート</span>{' '}
                 <span className="notebook-cover__latest">最新 {formatJapaneseDate(c.latestDate)}</span>
               </Link>
             </li>

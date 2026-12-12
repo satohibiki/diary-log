@@ -102,7 +102,7 @@ description: "みんなの日記を、人ごとのノートとしてページを
 - [x] T009 [US1] `apps/server/src/social/notebook.ts` に `GET /users/:handle/notebook`(指定なし)を実装して T004 を通す(data-model.md「ノートのページのまとまり」)。所有者は既存の `resolveVisibleUser` と `canViewDiaries`(閲覧できなければ `errors.notFound()`)で解決し、行の条件は `eq(users.id, owner.id)` と `viewableOwnerCondition(userId)`。新しい側から `limit + 1` 行を `diary_date` 降順で読み、`limit` 件を古い順に並べ替える。`hasOlder` は `limit + 1` 行目の有無、`hasNewer` は `false`。項目は `toListedItems` で作り、行の取得と項目の組み立てを1つの読み取り専用トランザクション(`repeatable read`)で行う。`limit` は「整数 1〜50、既定 10」
 - [x] T010 [US1] `apps/web/src/features/social/FeedPage.tsx` を表紙の一覧に置き換え(`DiaryList` を使わない)、`apps/web/src/styles.css` に `.notebook-covers`・`.notebook-cover` を追加して T005 を通す(contracts/ui.md「みんなの日記」。表紙のデザインは見た目の調整)
 - [x] T011 [US1] 新しいファイル `apps/web/src/features/notebook/Notebook.tsx` に、最初の読み込みと表示中の1ページ(`DiaryListItem`)だけを表示する `Notebook`(props: `handle`、`nickname`、`notFound`、`empty`)を作り、`apps/web/src/features/social/UserPage.tsx` の `DiaryList` を置き換えて T006 を通す。読み込んだ項目には読み込みごとに `nextAvatarVersion()` を付ける(021)
-- [ ] T012 [US1] 冒頭の記録の既存の E2E(`e2e/social.spec.ts`、`e2e/list-likes.spec.ts`、`e2e/diary-card-reactions.spec.ts`、`e2e/diary-author-icon.spec.ts`、`e2e/diary-styles.spec.ts`、`e2e/diary-page.spec.ts`、`e2e/diary-favorites.spec.ts`、`e2e/diary-tags-search.spec.ts`、`e2e/accessibility.spec.ts`、`e2e/toolbar.spec.ts`)の `/feed`・`/users/:handle` の一覧を前提にした手順を、表紙→ノートのページ(必要なら `?date=` で特定のページ。US4 の後は `?date=` を使える)に直し、期待値を緩めずに T007 とあわせて通す(理由はコミットメッセージに書く)
+- [x] T012 [US1] 冒頭の記録の既存の E2E(`e2e/social.spec.ts`、`e2e/list-likes.spec.ts`、`e2e/diary-card-reactions.spec.ts`、`e2e/diary-author-icon.spec.ts`、`e2e/diary-styles.spec.ts`、`e2e/diary-page.spec.ts`、`e2e/diary-favorites.spec.ts`、`e2e/diary-tags-search.spec.ts`、`e2e/accessibility.spec.ts`、`e2e/toolbar.spec.ts`)の `/feed`・`/users/:handle` の一覧を前提にした手順を、表紙→ノートのページ(必要なら `?date=` で特定のページ。US4 の後は `?date=` を使える)に直し、期待値を緩めずに T007 とあわせて通す(理由はコミットメッセージに書く)
 
 **Checkpoint**: 表紙からノートを開き、最新のページが読める(めくる操作はまだない)
 
@@ -224,7 +224,7 @@ description: "みんなの日記を、人ごとのノートとしてページを
 - [ ] T031 [P] `apps/server/tests/integration/security-headers.test.ts` に、`GET /api/v1/feed/notebooks` と `GET /api/v1/users/:handle/notebook` の応答が `Cache-Control: no-store` で、既存の CSP・`Referrer-Policy: no-referrer` を持つことのテストを追加する(plan.md T6・T10。既存の仕組みの確認)
 - [ ] T032 [P] 新しいファイル `apps/server/tests/perf/notebook.perf.test.ts` に、日記 3650 件の人の `GET /users/:handle/notebook`(指定なし・`date`(中ほど)・`before`・`after`)と、フォロー先 10 人の `GET /feed/notebooks` の応答時間を計測し、それぞれ 500 ms 以内を確かめるテストを書く(`npm run test:perf`。research.md §13)。結果を ADR-0022 の末尾に「実装結果」として追記する
 - [ ] T033 `e2e/performance.spec.ts` に SC-002 の E2E を追記する: 3650 件の人の表紙を選んでから最初のページの表示まで 2 秒以内、動きを減らす設定で「前のページ」から隣のページの表示まで 1 秒以内(30 回めくって最大値)
-- [ ] T034 `e2e/accessibility.spec.ts` に表紙の画面と、ノート(最初・途中・最後のページ、仮のページ)の axe(重大な違反なし)と 360px の横スクロールなしを追加し、`e2e/notebook.spec.ts` に、ノートを読み進めた後の Local Storage・Session Storage・IndexedDB(書きかけ以外)・Cache Storage に日記の本文・日付がないこと(FR-015)と、外部オリジンへの要求がないこと(FR-021)を追加する
+- [x] T034 `e2e/accessibility.spec.ts` に表紙の画面と、ノート(最初・途中・最後のページ、仮のページ)の axe(重大な違反なし)と 360px の横スクロールなしを追加し、`e2e/notebook.spec.ts` に、ノートを読み進めた後の Local Storage・Session Storage・IndexedDB(書きかけ以外)・Cache Storage に日記の本文・日付がないこと(FR-015)と、外部オリジンへの要求がないこと(FR-021)を追加する
 - [ ] T035 quickstart.md の手順(§2〜§5)を実施し、`npm run verify` と `npm run test:e2e` が通ることを確かめる。日付の画面の欄とカレンダーの印の既存テスト(`feed-date.test.ts`、`calendar-following.test.ts`、`apps/web/tests/calendar.test.tsx`、`e2e/calendar-friends.spec.ts`)が変更なしで通ること(FR-022)を確かめる
 
 ---

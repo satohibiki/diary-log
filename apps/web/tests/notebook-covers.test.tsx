@@ -31,7 +31,7 @@ describe('FeedPage covers (023)', () => {
     mockFetch({ '/api/v1/feed/notebooks': page([cover('c_san', 'シー', '2026-01-05'), cover('b_san', 'ビー', '2026-01-03')]) });
     renderFeed();
     const links = await screen.findAllByRole('link', { name: /さんのノート/ });
-    expect(links.map((l) => l.getAttribute('aria-label') ?? l.textContent)).toEqual([
+    expect(links.map((l) => l.textContent)).toEqual([
       `シーさんのノート 最新 ${formatJapaneseDate('2026-01-05')}`,
       `ビーさんのノート 最新 ${formatJapaneseDate('2026-01-03')}`,
     ]);
@@ -100,7 +100,7 @@ describe('FeedPage covers (023)', () => {
     mockFetch({ '/api/v1/feed/notebooks': page([cover('c_san', '<script>alert(1)</script>', '2026-01-05')]) });
     const { container } = renderFeed();
     const link = await screen.findByRole('link', { name: /さんのノート/ });
-    expect(within(link).getByText('<script>alert(1)</script>')).toBeTruthy();
+    expect(within(link).getByText('<script>alert(1)</script>さんのノート')).toBeTruthy();
     expect(container.querySelector('script')).toBeNull();
   });
 });

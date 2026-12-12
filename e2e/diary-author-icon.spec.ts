@@ -1,4 +1,5 @@
 // 021: 日記の見出しの書き手のアイコン(6つの画面、変更・削除の反映、閲覧の規則、読み込みの失敗、読み上げ、狭い画面)
+// 023: /feed は表紙の一覧になったため、書き手ごとの日記の見出しは、その人のノートのページ(ユーザーページ)の上で同じに確かめる
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import sharp from 'sharp';
@@ -105,13 +106,19 @@ test.describe('US1: icons of other authors', () => {
       if (path.endsWith('/avatar')) avatarRequests.push(path);
     });
 
-    await page.goto('/feed');
     for (const user of [w.b, w.c]) {
+      await page.goto(`/users/${user.handle}`);
       await expectAvatarOf(heading(page, user), user);
       await expectHeadingOrder(heading(page, user));
     }
+    await page.goto(`/users/${w.d.handle}`);
     await expect(heading(page, w.d).locator('svg.avatar--default')).toBeVisible();
     await expectHeadingOrder(heading(page, w.d));
+
+    // 表紙の一覧(みんなの日記)も、書き手のアイコンを出す。画像がなければ既定のアイコン
+    await page.goto('/feed');
+    await expectAvatarOf(page.getByRole('link', { name: new RegExp(`^${w.b.handle}さんのノート`) }), w.b);
+    await expect(page.getByRole('link', { name: new RegExp(`^${w.d.handle}さんのノート`) }).locator('svg.avatar--default')).toBeVisible();
 
     for (const user of [w.b, w.c]) {
       await page.goto(viewPath(user));
@@ -227,7 +234,7 @@ const AVATAR_REQUESTS = '**/api/v1/users/*/avatar*';
 /** 6つの画面を順に開き、日記の見出しが出てから check を呼ぶ。新しい反応は、A が自分の日記を開く前に確かめる */
 async function visitScreens(page: Page, w: World, check: () => Promise<void>) {
   expect((await page.request.put(`/api/v1/me/diaries/${DATE}/favorite`, { data: { favorite: true }, headers })).status()).toBe(200);
-  for (const path of ['/reactions', '/favorites', '/feed', `/users/${w.b.handle}`, viewPath(w.b), viewPath(w.a)]) {
+  for (const path of ['/reactions', '/favorites', `/users/${w.c.handle}`, `/users/${w.b.handle}`, viewPath(w.b), viewPath(w.a)]) {
     await page.goto(path);
     await expect(page.locator('.diary-page__heading').first()).toBeVisible();
     // 閲覧画面は、自分の日記の下の「みんなの日記」の読み込みまで待つ
@@ -265,11 +272,15 @@ test.describe('US3: viewing rules, failures and accessibility', () => {
         await expect(page.locator(`.diary-page__heading img[src*="/users/${user.handle}/"]`)).toHaveCount(0);
       }
     };
-    for (const path of ['/feed', viewPath(a)]) {
+    for (const path of [`/users/${visible.handle}`, viewPath(a)]) {
       await page.goto(path);
       await expect(heading(page, visible)).toBeVisible();
       await expectNoHidden();
     }
+    // 表紙の一覧にも、閲覧できない人の表紙は出ない
+    await page.goto('/feed');
+    await expect(page.getByRole('link', { name: new RegExp(`^${visible.handle}さんのノート`) })).toBeVisible();
+    for (const user of Object.values(hidden)) await expect(page.getByRole('link', { name: new RegExp(`^${user.handle}さん`) })).toHaveCount(0);
     for (const user of Object.values(hidden)) {
       for (const path of [viewPath(user), `/users/${user.handle}`]) {
         const answered = page.waitForResponse((r) => new URL(r.url()).pathname.startsWith(`/api/v1/users/${user.handle}`) && r.status() === 404);
@@ -316,7 +327,7 @@ test.describe('US3: viewing rules, failures and accessibility', () => {
 
   test('reads out the date and the name but not the icon, with no serious violations (US3-4)', async ({ context, page }) => {
     const w = await world(context);
-    for (const path of ['/feed', viewPath(w.b)]) {
+    for (const path of [`/users/${w.b.handle}`, viewPath(w.b)]) {
       await page.goto(path);
       const own = heading(page, w.b);
       // Firefox は expect(...) の直後に axe を実行するとページが落ちることがあるため、waitFor() で待って先に調べる(accessibility.spec.ts と同じ)
@@ -346,7 +357,7 @@ test.describe('US3: viewing rules, failures and accessibility', () => {
 
       for (const width of [360, 320]) {
         await page.setViewportSize({ width, height: 740 });
-        for (const path of ['/feed', viewPath(author)]) {
+        for (const path of [`/users/${author.handle}`, viewPath(author)]) {
           await page.goto(path);
           const scope = page.locator('.diary-page__heading').filter({ hasText: nickname });
           await expect(scope.locator('img.avatar')).toBeVisible();

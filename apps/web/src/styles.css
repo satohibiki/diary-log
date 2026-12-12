@@ -774,6 +774,9 @@ fieldset.visibility legend {
 
 .user-header h1 {
   margin: 0;
+  /* 023: 長いニックネームでも、ノートの上で横にスクロールさせない(360px) */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- 共有ダイアログ(006-diary-share) ---------- */

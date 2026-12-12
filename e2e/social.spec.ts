@@ -30,15 +30,20 @@ test('follow request, approval, feed, privacy, direct URL, and block', async ({ 
   await r.getByRole('button', { name: '検索' }).click();
   await r.getByRole('button', { name: 'フォローを申請' }).click();
   await expect(r.getByRole('status')).toContainText('申請しました');
+  // 023: みんなの日記は表紙の一覧。承認前は表紙がなく、相手のページでも日記は読めない
   await r.goto('/feed');
-  await expect(r.getByText(/まだ読める絵日記がありません/)).toBeVisible();
+  await expect(r.getByText(/まだ読めるノートがありません/)).toBeVisible();
+  await r.goto(`/users/${owner.handle}`);
+  await expect(r.getByText('フォローの申請が承認されると、この人が公開している絵日記を読めます。')).toBeVisible();
 
   // 承認すると一覧に表示される
   await page.goto('/connections');
   const requests = page.getByRole('region', { name: '承認待ちの申請' });
   await requests.getByRole('button', { name: '承認' }).click();
   await expect(page.getByRole('region', { name: 'フォロワー' }).getByText(`@${reader.handle}`, { exact: true })).toBeVisible();
+  // 承認すると、みんなの日記に表紙が並び、選ぶと相手のページのノートで読める
   await r.goto('/feed');
+  await r.getByRole('link', { name: new RegExp(`^${owner.handle}さんのノート`) }).click();
   await expect(r.getByText('みんなに みせる にっき')).toBeVisible();
 
   // 非公開にすると、一覧からも直接の URL からも読めなくなる
@@ -47,6 +52,8 @@ test('follow request, approval, feed, privacy, direct URL, and block', async ({ 
   await page.getByRole('radio', { name: /公開しない/ }).click();
   await expect(page.getByRole('radio', { name: /公開しない/ })).toBeChecked();
   await r.goto('/feed');
+  await expect(r.getByRole('link', { name: new RegExp(`^${owner.handle}さんのノート`) })).toHaveCount(0);
+  await r.goto(`/users/${owner.handle}`);
   await expect(r.getByText('みんなに みせる にっき')).toHaveCount(0);
   await r.goto(diaryPath);
   await expect(r.getByRole('alert')).toContainText('見つかりません');
