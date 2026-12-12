@@ -37,3 +37,17 @@
 - 所有者を閲覧できるかどうかは、`date` のない要求の 200/404 で分かる。これは今の相手のページ(001 FR-034)と同じで、新たに分かることはない。
 - **残るリスク**: `date` 付きの 404 は、所有者を閲覧できない場合と日記がない場合で、処理の量(問い合わせ1回分)が違い、応答時間に差が出うる。ただし所有者を閲覧できるかどうかは上のとおりすでに分かる情報で、閲覧できる所有者の日記はすべて閲覧できる(日記ごとの公開範囲がない)ため、この差から新たに分かることはない。
 - 画面から使わなくなる `GET /feed`(指定なし)と `GET /users/:handle/diaries` は残る。範囲はノートと同じで、新たな提供はない。削除する場合は別の判断として扱う。
+
+## 実装結果
+
+`npm run test:perf`(`apps/server/tests/perf/notebook.perf.test.ts`)の計測結果。日記 3,650 件のフォロー先 10 人(PostgreSQL 18、開発用の端末、各 10 回の最大値)。基準は各 500 ms 以内(research.md §13)。
+
+| 要求 | 最大(ms) |
+|---|---|
+| `GET /users/:handle/notebook`(指定なし) | 29 |
+| `GET /users/:handle/notebook?date=`(中ほど) | 13 |
+| `GET /users/:handle/notebook?before=`(`limit=20`) | 11 |
+| `GET /users/:handle/notebook?after=`(`limit=20`) | 19 |
+| `GET /feed/notebooks`(フォロー先 10 人) | 43 |
+
+いずれも基準を大きく下回ったため、インデックスやキャッシュの追加はしていない(既存の `diaries_user_date_unique` の範囲検索で足りる)。
