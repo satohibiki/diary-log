@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserPage } from '../src/features/social/UserPage.tsx';
 import { formatJapaneseDate } from '../src/lib/dates.ts';
-import { mockFetch, renderRoutes } from './helpers.ts';
+import { me, mockFetch, renderRoutes, signedIn } from './helpers.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -35,7 +35,7 @@ function renderUser(path = '/users/carol') {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/users/:handle" element={<UserPage />} />
+        <Route path="/users/:handle" element={signedIn(<UserPage />)} />
         <Route path="/users/:handle/diaries/:date" element={<p>閲覧画面</p>} />
       </Routes>
     </MemoryRouter>,
@@ -102,6 +102,10 @@ function serve(routes: Record<string, () => Reply>) {
   const urls: string[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    // 025: UserPage を RequireAuth で包んだため、GET /me は me(alice)を返し、urls には記録しない。検証している性質は変わらない
+    if (url === '/api/v1/me' && !(url in routes)) {
+      return new Response(JSON.stringify(me), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
     urls.push(url);
     const route = routes[`${init?.method ?? 'GET'} ${url}`] ?? routes[url];
     if (!route) throw new TypeError(`unexpected fetch ${url}`);
@@ -440,7 +444,7 @@ describe('Notebook URL (023 US4)', () => {
   const withDate = (date: string) => `/api/v1/users/carol/notebook?date=${date}&limit=10`;
   const routes = [
     { path: '/other', element: <p>ほかの画面</p> },
-    { path: '/users/:handle', element: <UserPage /> },
+    { path: '/users/:handle', element: signedIn(<UserPage />) },
     { path: '/users/:handle/diaries/:date', element: <p>閲覧画面</p> },
   ];
   const search = (router: { state: { location: { search: string } } }) => router.state.location.search;
@@ -578,7 +582,7 @@ describe('Notebook reopening while a prefetch starts (023 QA)', () => {
       [`/api/v1/users/carol/notebook?before=${iso(45)}&limit=20`]: () => ok(range(25, 44), true),
     });
     const { router } = renderRoutes(
-      [{ path: '/users/:handle', element: <UserPage /> }],
+      [{ path: '/users/:handle', element: signedIn(<UserPage />) }],
       [`/users/carol?date=${iso(30)}`],
     );
     await screen.findByText('日記30');

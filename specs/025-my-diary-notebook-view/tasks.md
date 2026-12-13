@@ -42,7 +42,7 @@ description: "下部ツールバーの「自分の日記」から、自分のノ
 
 **⚠️ CRITICAL**: このフェーズが終わるまで、US1・US4 の作業を始めない
 
-- [ ] T001 jsdom のテストで `Layout` と `UserPage` を `RequireAuth` の内側で描くようにする。`apps/web/tests/helpers.ts` に、`RequireAuth` で包んで描く補助(`/api/v1/me` は既存の `me`(handle `alice`)を返す mock)を加え、`apps/web/tests/app-shell.test.tsx` の `describe('Layout toolbar (014 US1)')` ほか `Layout` を描くテスト、`apps/web/tests/notebook.test.tsx` と `apps/web/tests/social.test.tsx` の `UserPage` を描くテストで使う。テストの期待値は変えない。製品コードは変えず、既存のテストがすべてそのまま通ることを確かめる(research.md §8。テストの準備の変更で TDD の対象外)
+- [x] T001 jsdom のテストで `Layout` と `UserPage` を `RequireAuth` の内側で描くようにする。`apps/web/tests/helpers.ts` に、`RequireAuth` で包んで描く補助(`/api/v1/me` は既存の `me`(handle `alice`)を返す mock)を加え、`apps/web/tests/app-shell.test.tsx` の `describe('Layout toolbar (014 US1)')` ほか `Layout` を描くテスト、`apps/web/tests/notebook.test.tsx` と `apps/web/tests/social.test.tsx` の `UserPage` を描くテストで使う。テストの期待値は変えない。製品コードは変えず、既存のテストがすべてそのまま通ることを確かめる(research.md §8。テストの準備の変更で TDD の対象外)
 
 **Checkpoint**: 既存の jsdom のテストがすべて成功し、`Layout`・`UserPage` の中で `useMe()` を呼べる状態
 

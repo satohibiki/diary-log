@@ -1,7 +1,10 @@
 import { render } from '@testing-library/react';
-import { createElement } from 'react';
+import { createElement, type ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
 import { vi } from 'vitest';
+import { RequireAuth } from '../src/components/RequireAuth.tsx';
+
+const ME_URL = '/api/v1/me';
 
 type Reply = { status: number; body?: unknown; contentType?: string };
 
@@ -10,9 +13,12 @@ export function mockFetch(routes: Record<string, Reply | ((init: RequestInit | u
   const calls: { url: string; init: RequestInit | undefined }[] = [];
   const fn = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-    calls.push({ url, init });
     const method = init?.method ?? 'GET';
-    const route = routes[`${method} ${url}`] ?? routes[url];
+    // 025: Layout と UserPage は useMe() を使うため、RequireAuth の内側で描く。その GET /me は、
+    // テストが定めていなければ me(alice)を返し、calls には記録しない(各テストの呼び出しの期待値を変えないため)
+    const implicitMe = url === ME_URL && method === 'GET' && !(`${method} ${url}` in routes) && !(url in routes);
+    if (!implicitMe) calls.push({ url, init });
+    const route = implicitMe ? { status: 200, body: me } : (routes[`${method} ${url}`] ?? routes[url]);
     if (!route) return Promise.reject(new TypeError(`unexpected fetch ${method} ${url}`));
     const reply = typeof route === 'function' ? route(init) : route;
     const headers = new Headers();
@@ -44,4 +50,22 @@ export const me = {
 export function renderRoutes(routes: RouteObject[], initialEntries: string[]) {
   const router = createMemoryRouter(routes, { initialEntries });
   return { router, ...render(createElement(RouterProvider, { router })) };
+}
+
+/** 025: ログイン中の文脈(useMe())の内側で画面を描く。GET /me は mockFetch が既定で me を返す */
+export function signedIn(element: ReactNode): ReactNode {
+  return createElement(RequireAuth, null, element);
+}
+
+/** 025: 自前の fetch を差し替えるテスト用。GET /me だけ me(alice)で答え、それ以外は渡した関数に任せる */
+export function withImplicitMe(
+  other: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+): (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> {
+  return (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    if (url === ME_URL && (init?.method ?? 'GET') === 'GET') {
+      return Promise.resolve(new Response(JSON.stringify(me), { status: 200, headers: { 'content-type': 'application/json' } }));
+    }
+    return other(input, init);
+  };
 }

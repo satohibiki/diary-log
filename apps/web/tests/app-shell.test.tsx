@@ -8,7 +8,7 @@ import { RequireAuth, useMe } from '../src/components/RequireAuth.tsx';
 import { ErrorMessage } from '../src/components/ErrorMessage.tsx';
 import { ApiError, setUnauthorizedHandler } from '../src/lib/api-client.ts';
 import { useUnread } from '../src/features/reactions/unread.tsx';
-import { me, mockFetch, renderRoutes } from './helpers.ts';
+import { me, mockFetch, renderRoutes, signedIn, withImplicitMe } from './helpers.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -76,17 +76,18 @@ describe('ErrorMessage', () => {
 
 // 010: 共通メニューに「お気に入り」(contracts/ui.md)
 describe('Layout menu', () => {
-  it('has the favorites link right after the calendar', () => {
+  it('has the favorites link right after the calendar', async () => {
     mockFetch({ '/api/v1/me/reactions/unread-count': { status: 200, body: { count: 0 } } });
     render(
       <MemoryRouter initialEntries={['/favorites']}>
         <Routes>
-          <Route element={<Layout />}>
+          <Route element={signedIn(<Layout />)}>
             <Route path="/favorites" element={<p>本体</p>} />
           </Route>
         </Routes>
       </MemoryRouter>,
     );
+    await screen.findByText('本体');
     const links = screen.getAllByRole('link', { name: /.+/ }).filter((l) => l.closest('nav'));
     const names = links.map((l) => l.textContent);
     expect(names.indexOf('お気に入り')).toBe(names.indexOf('カレンダー') + 1);
@@ -98,17 +99,18 @@ describe('Layout menu', () => {
 
 // 022 FR-018: 共通メニューに「検索」(お気に入りの次)
 describe('Layout menu: search (022)', () => {
-  it('has the search link right after the favorites', () => {
+  it('has the search link right after the favorites', async () => {
     mockFetch({ '/api/v1/me/reactions/unread-count': { status: 200, body: { count: 0 } } });
     render(
       <MemoryRouter initialEntries={['/search']}>
         <Routes>
-          <Route element={<Layout />}>
+          <Route element={signedIn(<Layout />)}>
             <Route path="/search" element={<p>本体</p>} />
           </Route>
         </Routes>
       </MemoryRouter>,
     );
+    await screen.findByText('本体');
     const names = screen.getAllByRole('link', { name: /.+/ }).filter((l) => l.closest('nav')).map((l) => l.textContent);
     expect(names.indexOf('検索')).toBe(names.indexOf('お気に入り') + 1);
     const search = screen.getByRole('link', { name: '検索' });
@@ -127,7 +129,7 @@ describe('Layout menu: new reactions (011)', () => {
     renderRoutes(
       [
         {
-          element: <Layout />,
+          element: signedIn(<Layout />),
           children: [
             { path: '/', element: extra?.element ?? <p>本体</p> },
             { path: '/other', element: <p>べつの画面</p> },
@@ -179,7 +181,7 @@ describe('Layout menu: new reactions (011)', () => {
   });
 
   it('shows neither a number nor the warning before the first check ends', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    vi.stubGlobal('fetch', vi.fn(withImplicitMe(() => new Promise<Response>(() => {}))));
     renderLayout();
     await screen.findByText('本体');
     expect(badge()).toBeNull();
@@ -236,12 +238,14 @@ describe('Layout menu: new reactions (011)', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(
-        () =>
-          new Promise<Response>((resolve) => {
-            pending.push((count) => {
-              resolve(new Response(JSON.stringify({ count }), { status: 200, headers: { 'content-type': 'application/json' } }));
-            });
-          }),
+        withImplicitMe(
+          () =>
+            new Promise<Response>((resolve) => {
+              pending.push((count) => {
+                resolve(new Response(JSON.stringify({ count }), { status: 200, headers: { 'content-type': 'application/json' } }));
+              });
+            }),
+        ),
       ),
     );
     renderLayout({ element: <Reader /> });
@@ -276,7 +280,7 @@ describe('Layout toolbar (014 US1)', () => {
   const NOTHING = { '/api/v1/me/reactions/unread-count': { status: 200, body: { count: 0 } } };
   const renderAt = (path: string) => {
     mockFetch(NOTHING);
-    return renderRoutes([{ element: <Layout />, children: [{ path: '*', element: <p>本体</p> }] }], [path]);
+    return renderRoutes([{ element: signedIn(<Layout />), children: [{ path: '*', element: <p>本体</p> }] }], [path]);
   };
   const toolbar = () => screen.getByRole('navigation', { name: 'ツールバー' });
   const toolbarLinks = () => within(toolbar()).getAllByRole('link');
@@ -335,7 +339,7 @@ describe('Layout toolbar (014 US1)', () => {
 describe('Layout header icons (014 US3)', () => {
   const renderAt = async (path: string) => {
     mockFetch({ '/api/v1/me/reactions/unread-count': { status: 200, body: { count: 0 } } });
-    renderRoutes([{ element: <Layout />, children: [{ path: '*', element: <p>本体</p> }] }], [path]);
+    renderRoutes([{ element: signedIn(<Layout />), children: [{ path: '*', element: <p>本体</p> }] }], [path]);
     await screen.findByText('本体');
   };
   const header = () => screen.getByRole('banner');
