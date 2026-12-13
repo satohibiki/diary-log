@@ -78,7 +78,7 @@ description: "下部ツールバーの「自分の日記」から、自分のノ
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T006 [P] [US2] `apps/server/tests/integration/notebook-pages.test.ts` に、本人のノートの結合テストを追加する: 公開設定が `private` の本人が `GET /users/<本人>/notebook`(指定なし・`before`・`after`・`date`)で 200 を受け、自分の日記を `hasOlder`・`hasNewer` でたどって全件読める(US2-6、FR-006、contracts/api.md 性質1)
+- [x] T006 [P] [US2] `apps/server/tests/integration/notebook-pages.test.ts` に、本人のノートの結合テストを追加する: 公開設定が `private` の本人が `GET /users/<本人>/notebook`(指定なし・`before`・`after`・`date`)で 200 を受け、自分の日記を `hasOlder`・`hasNewer` でたどって全件読める(US2-6、FR-006、contracts/api.md 性質1)
 - [ ] T007 [US2] `e2e/my-notebook.spec.ts` に US2 の e2e を追加する: ツールバーから開いた A(非公開)のノートで、(1) 「前のページ」・←・タッチ端末の右スワイプで 1月2日、1月1日 へめくれ、めくる動き(`.notebook__turn`)が出る(US2-1)、(2) 1月1日で「前のページ」が disabled で「最初のページです」、1月3日で「次のページ」が disabled で「最後のページです」(US2-2、US2-3)、(3) `reducedMotion: 'reduce'` の文脈ではめくる動きが出ない(US2-4)、(4) 1月2日で再読み込み、別の画面へ移って「戻る」で 1月2日が出る(US2-5)、(5) A が非公開でも全ページ読める(US2-6)、(6) 日記1件だけの利用者では両方のボタンが disabled、(7) `/users/<A>?date=2026-01-09`(日記なし)と `?date=2026-13-40`(不正)で日記の内容を出さず「このページは開けません」が出る(Edge Cases)
 
 **Checkpoint**: 自分のノートを 023 と同じ操作でめくれることを自動テストで固定した(実装の変更なし。失敗した場合は上の注記のとおり修正タスクを追加)
@@ -93,7 +93,7 @@ description: "下部ツールバーの「自分の日記」から、自分のノ
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T008 [P] [US3] `apps/server/tests/integration/notebook-pages.test.ts` に結合テストを追加する: 閲覧者 A が公開の B を承認済みでフォローし、A と B が同じ日付(1月2日)に書いている状態で、`GET /users/<A>/notebook` の各読み方(指定なし・`date=2026-01-02`・`before`・`after`)の `items` がすべて `author.handle === A` で、B の日記の日付(1月4日)・本文が応答の JSON 文字列のどこにも現れない(US3-1、US3-2、FR-006、FR-007、SC-005、contracts/api.md 性質2)
+- [x] T008 [P] [US3] `apps/server/tests/integration/notebook-pages.test.ts` に結合テストを追加する: 閲覧者 A が公開の B を承認済みでフォローし、A と B が同じ日付(1月2日)に書いている状態で、`GET /users/<A>/notebook` の各読み方(指定なし・`date=2026-01-02`・`before`・`after`)の `items` がすべて `author.handle === A` で、B の日記の日付(1月4日)・本文が応答の JSON 文字列のどこにも現れない(US3-1、US3-2、FR-006、FR-007、SC-005、contracts/api.md 性質2)
 - [ ] T009 [US3] `e2e/my-notebook.spec.ts` に US3 の e2e を追加する: 上と同じ状態で、A がツールバーから自分のノートを開いて最初から最後までめくり、表示されるページが A の3件だけで 1月2日のページが A の日記であること、その間の `/api/v1/users/*/notebook` の応答をすべて記録し、B の本文・1月4日が含まれないこと(US3-1、US3-2、SC-005)、A のノートの本文・タグに `<script>` などを含めても文字として表示され、実行されないこと(Edge Cases、FR-013)、ツールバーの「自分の日記」のリンク先が `/users/<A>` で、`/users/<B>` を開いても「自分の日記」は現在の画面にならないこと(US3-3、FR-007)
 
 **Checkpoint**: 他人の日記が混ざらないことをサーバーと画面の両方で固定した

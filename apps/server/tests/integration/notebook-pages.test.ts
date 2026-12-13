@@ -213,3 +213,50 @@ describe('GET /users/:handle/notebook date (US4)', () => {
     expect(await res.text()).toBe(await reference.text());
   });
 });
+
+// 025 US2-6: 公開設定が private の本人も、自分のノートを全件読める(FR-006)
+describe('GET /users/:handle/notebook as the owner (025 US2)', () => {
+  it('lets a private owner read every diary of their own notebook, in every reading mode', async () => {
+    const owner = await createUser(ctx, { handle: 'owner_san', visibility: 'private' });
+    const o = await loginAs(ctx, owner);
+    await createTextDiaries(o, ['2026-01-01', '2026-01-02', '2026-01-03']);
+    const latest = await notebook(o, 'owner_san');
+    expect(dates(latest)).toEqual(['2026-01-01', '2026-01-02', '2026-01-03']);
+    expect(latest).toMatchObject({ hasOlder: false, hasNewer: false });
+    // 1件ずつ、古い側へたどって全件読める
+    const older = await notebook(o, 'owner_san', '?before=2026-01-03&limit=1');
+    expect(dates(older)).toEqual(['2026-01-02']);
+    expect(older).toMatchObject({ hasOlder: true, hasNewer: true });
+    expect(dates(await notebook(o, 'owner_san', '?before=2026-01-02&limit=1'))).toEqual(['2026-01-01']);
+    // 新しい側へたどる
+    expect(dates(await notebook(o, 'owner_san', '?after=2026-01-01&limit=1'))).toEqual(['2026-01-02']);
+    expect(dates(await notebook(o, 'owner_san', '?after=2026-01-02&limit=1'))).toEqual(['2026-01-03']);
+    // 日付を指定して読む
+    expect(dates(await notebook(o, 'owner_san', '?date=2026-01-02&limit=1'))).toContain('2026-01-02');
+  });
+});
+
+// 025 US3: 自分のノートには本人以外の日記が混ざらない(FR-006、FR-007、SC-005)
+describe('GET /users/:handle/notebook never mixes in other people (025 US3)', () => {
+  it('returns only the owner diaries even when a followed public user wrote on the same dates', async () => {
+    const a = await createUser(ctx, { handle: 'a_san', visibility: 'private' });
+    const b = await createUser(ctx, { handle: 'b_san', visibility: 'public' });
+    await follow(ctx, a, b);
+    const ac = await loginAs(ctx, a);
+    const bc = await loginAs(ctx, b);
+    await createTextDiaries(ac, ['2026-01-01', '2026-01-02', '2026-01-03'], 'Aの');
+    await createTextDiaries(bc, ['2026-01-02', '2026-01-04'], 'Bの');
+    const reads = ['', '?date=2026-01-02', '?before=2026-01-04', '?after=2026-01-01'];
+    for (const query of reads) {
+      const res = await ac.get(`/api/v1/users/a_san/notebook${query}`);
+      expect(res.status, query).toBe(200);
+      const text = await res.text();
+      const slice = JSON.parse(text) as Slice & { items: (Item & { author: { handle: string } })[] };
+      expect(slice.items.length, query).toBeGreaterThan(0);
+      for (const item of slice.items) expect(item.author.handle, query).toBe('a_san');
+      // B の日記の日付(1月4日)・本文は、応答のどこにも現れない
+      expect(text, query).not.toContain('2026-01-04');
+      expect(text, query).not.toContain('Bの');
+    }
+  });
+});
