@@ -92,8 +92,8 @@ description: "Task list for 024-realistic-notebook-look"
 ## Phase 6: Polish & Cross-Cutting(セキュリティ・プライバシー・性能・記録)
 
 - [x] T011 `e2e/notebook-look.spec.ts` に配信と通信のテストを書く。(1) 記入・保存・閲覧・ノートでめくるまでの間、`page.on('request')` で集めた要求の配信元が `baseURL` の配信元だけ(C16、SC-005、FR-013)。(2) 本番用ビルド(`https://localhost:4173`、`e2e/performance.spec.ts` と同じ)で記入画面を開き、`.diary-page::before` の背景画像が `https://localhost:4173/assets/` の `.svg` で `data:` でなく、その要求が 200・`image/svg+xml` で返る(C3、ADR-0023)。T003・T004・T006 の後なので通る見込み。通らない場合は作業を止めて原因を報告する。`test: check the ring decoration is served from this origin only (024)`
-- [ ] T012 `npm run verify`(型検査・lint・全テスト・audit・secrets)と `npm run test:e2e`(全プロジェクト。`e2e/performance.spec.ts` の SC-006 を含む)を実行し、すべて通ることを確かめる。quickstart.md の §2〜§6 の手動確認(拡大200%・幅 1920px での線のぼやけ、VoiceOver、ハイコントラスト、ビルドに PNG がないこと)を行い、結果を PR の説明に書く。手順と実際が違えば quickstart.md を直す(直すものがなければコミットしない)。`docs: align the quickstart with the notebook look checks (024)`
-- [ ] T013 PR の説明に、参考画像 `reference/rdesign_3166.png` と、新しいページ(記入画面・閲覧画面・ノート、幅 1280px と 360px、ライトとダーク)のスクリーンショットを並べて添付し、人間に見た目の確認を依頼する(SC-001 の評価の材料。試用者の評価そのものはリリース後に人間が行う)。コードの変更はない。
+- [x] T012 `npm run verify`(型検査・lint・全テスト・audit・secrets)と `npm run test:e2e`(全プロジェクト。`e2e/performance.spec.ts` の SC-006 を含む)を実行し、すべて通ることを確かめる。quickstart.md の §2〜§6 の手動確認(拡大200%・幅 1920px での線のぼやけ、VoiceOver、ハイコントラスト、ビルドに PNG がないこと)を行い、結果を PR の説明に書く。手順と実際が違えば quickstart.md を直す(直すものがなければコミットしない)。`docs: align the quickstart with the notebook look checks (024)`
+- [x] T013 PR の説明に、参考画像 `reference/rdesign_3166.png` と、新しいページ(記入画面・閲覧画面・ノート、幅 1280px と 360px、ライトとダーク)のスクリーンショットを並べて添付し、人間に見た目の確認を依頼する(SC-001 の評価の材料。試用者の評価そのものはリリース後に人間が行う)。コードの変更はない。
 
 ---
 
