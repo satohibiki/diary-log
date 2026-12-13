@@ -331,3 +331,105 @@ test.describe('US2: the same look on the view, notebook and list screens (1280px
     await expectAllPages(page, 1);
   });
 });
+
+const LONG_BODY = 'あ'.repeat(400);
+
+test.describe('US3: narrow, zoomed, dark and degraded screens', () => {
+  test('(C8)(C13)(C14)(US3-1) at 360px, no horizontal scroll, smaller rings, and the body field stays at least 85% as wide', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.emulateMedia({ colorScheme: 'light' });
+    const author = await seedUser(uniqueHandle('n3'), 'public');
+    await seedFollow(signedIn, author);
+    await seedStyledDiary(author, '2026-01-05', text('のーとの ぺーじ'));
+    await seedStyledDiary(signedIn, '2026-10-01', text('じぶんの にっき'));
+
+    const article = await openEditor(page);
+    await page.getByLabel('文章').fill(LONG_BODY);
+    await expect(page.getByText('残り 0 文字')).toBeVisible();
+    expect(await overflowingElements(page)).toEqual([]);
+    const g = await pageGeometry(article);
+    // --ring-pitch は @property で登録していないため、計算値は書いた値のまま返る。
+    // 代わりに ::before の background-size(幅 30rem 以下で 1.5rem × 1.4 = 33.6px、高さ 24px)で確かめる
+    const [width = 0, height = 0] = g.ringBackgroundSize.split(' ').map((v) => parseFloat(v));
+    expect(width).toBeCloseTo(33.6, 1);
+    expect(height).toBeCloseTo(24, 1);
+    expect(g.ring.width).toBeGreaterThan(0);
+    const parent = await parentContentBox(article);
+    expect(g.ring.left).toBeGreaterThanOrEqual(parent.left - 0.5);
+    expect(g.page.right + 6).toBeLessThanOrEqual(parent.right + 0.5);
+    expect(g.body.width).toBeGreaterThanOrEqual(BASELINE_BODY_WIDTH[360] * 0.85);
+
+    await page.goto(`/users/${signedIn.handle}/diaries/2026-10-01`);
+    await expect(page.getByLabel('文章')).toHaveText('じぶんの にっき');
+    expect(await overflowingElements(page)).toEqual([]);
+
+    await page.goto(`/users/${author.handle}`);
+    await expect(page.getByText('のーとの ぺーじ', { exact: true })).toBeVisible();
+    expect(await overflowingElements(page)).toEqual([]);
+    await expectNotebookLookAt(page.locator('article.diary-page').first());
+  });
+
+  test('(C7)(C14)(US3-3) at 640px (1280px zoomed 200%), no horizontal scroll and nothing missing', async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 450 });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await seedDiary(signedIn, '2026-10-02', { body: 'ずーむの にっき', weather: 'rainy' });
+    const article = await openEditor(page);
+    await page.getByLabel('文章').fill(LONG_BODY);
+    await expect(page.getByText('残り 0 文字')).toBeVisible();
+    expect(await overflowingElements(page)).toEqual([]);
+    await expectNotebookLookAt(article);
+    for (const label of ['文章', '雨', '晴れ']) await expect(page.getByLabel(label)).toBeVisible();
+    await expect(page.locator('.diary-page__day')).toBeVisible();
+
+    await page.goto(`/users/${signedIn.handle}/diaries/2026-10-02`);
+    await expect(page.getByLabel('文章')).toHaveText('ずーむの にっき');
+    expect(await overflowingElements(page)).toEqual([]);
+    await expectNotebookLookAt(page.locator('article.diary-page').first());
+    await expect(page.locator('.diary-page__weather')).toContainText('雨');
+  });
+
+  test('(US3-2) in dark mode the ring is kept and the paper and ink colors do not change', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    const article = await openEditor(page);
+    await expectNotebookLook(article);
+    await expect(article).toHaveCSS('background-color', 'rgb(230, 230, 230)');
+    await expect(page.getByLabel('文章')).toHaveCSS('color', 'rgb(34, 34, 34)');
+  });
+
+  test('(C15)(US3-4) still writes and saves when the decoration image cannot be loaded', async ({ page }) => {
+    await page.route('**/*.svg', (route) => route.abort());
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openEditor(page);
+    for (const label of ['絵(画像)', '晴れ', '文章']) await expect(page.getByLabel(label)).toBeVisible();
+    await expect(page.locator('.diary-page__day')).toBeVisible();
+    await page.getByLabel('絵(画像)').setInputFiles('e2e/fixtures/photo-with-gps.jpg');
+    await page.getByLabel('晴れ').check();
+    await page.getByLabel('文章').fill('がぞうが なくても かける');
+    await page.getByRole('button', { name: '保存する' }).click();
+    await expect(page).toHaveURL(/\/users\/[^/]+\/diaries\/\d{4}-\d{2}-\d{2}$/);
+    await expect(page.getByLabel('文章')).toHaveText('がぞうが なくても かける');
+  });
+
+  test('(C17) in forced colors the text, date, weather and fields stay visible and typeable', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.emulateMedia({ forcedColors: 'active' });
+    await openEditor(page);
+    await expect(page.locator('.diary-page__day')).toBeVisible();
+    await expect(page.locator('.diary-page__weather')).toBeVisible();
+    await expect(page.getByLabel('絵(画像)')).toBeAttached();
+    const body = page.getByLabel('文章');
+    await expect(body).toBeVisible();
+    await body.fill('きょうせい カラー');
+    await expect(body).toHaveValue('きょうせい カラー');
+  });
+});
+
+/** 幅に応じて C7・C8 を確かめる(狭い画面でもリングが内容に重ならず、親からはみ出さない) */
+async function expectNotebookLookAt(article: Locator): Promise<void> {
+  const g = await pageGeometry(article);
+  expect(g.ring.right).toBeLessThanOrEqual((await contentLeft(article)) + 0.5);
+  const parent = await parentContentBox(article);
+  expect(g.ring.left).toBeGreaterThanOrEqual(parent.left - 0.5);
+  expect(g.page.right + 6).toBeLessThanOrEqual(parent.right + 0.5);
+}
