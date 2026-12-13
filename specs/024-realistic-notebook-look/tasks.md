@@ -122,8 +122,8 @@ description: "Task list for 024-realistic-notebook-look"
 
 ## Phase 8: Polish(ページめくりの追加分)
 
-- [ ] T022 quickstart.md に「§7 ページめくり(US4)」の手動確認の手順(「次」「前」・スワイプ・矢印キー、動きを減らす設定、360px、1行日記と長い絵日記の間、仮のページへのめくり)を加え、その手順で確かめる。`npm run verify` と `npm run test:e2e`(全プロジェクト)がすべて通ることを確かめる。`docs: add page turn checks to the quickstart (024)`
-- [ ] T023 「次のページ」「前のページ」の動きの途中(100・200・300ms で止めた画面、幅 1280px と 360px)のスクリーンショットを `specs/024-realistic-notebook-look/screenshots/turn-*.png` に置き、PR の説明に参考画像と並べて、人間にめくる動きの確認を依頼する(SC-009 の評価の材料。試用者の評価そのものはリリース後に人間が行う)。`docs: add page turn screenshots for review (024)`
+- [x] T022 quickstart.md に「§7 ページめくり(US4)」の手動確認の手順(「次」「前」・スワイプ・矢印キー、動きを減らす設定、360px、1行日記と長い絵日記の間、仮のページへのめくり)を加え、その手順で確かめる。`npm run verify` と `npm run test:e2e`(全プロジェクト)がすべて通ることを確かめる。`docs: add page turn checks to the quickstart (024)`
+- [x] T023 「次のページ」「前のページ」の動きの途中(100・200・300ms で止めた画面、幅 1280px と 360px)のスクリーンショットを `specs/024-realistic-notebook-look/screenshots/turn-*.png` に置き、PR の説明に参考画像と並べて、人間にめくる動きの確認を依頼する(SC-009 の評価の材料。試用者の評価そのものはリリース後に人間が行う)。`docs: add page turn screenshots for review (024)`
 
 ---
 
@@ -233,3 +233,4 @@ T002 ─┼─ T003
 | `apps/web/tests/notebook.test.tsx`「shows no leaf and switches at once when motion is reduced」 | `.notebook__turn` も 0 個であることを加える | 枠を新しく加えたため(FR-022) |
 | `e2e/notebook.spec.ts`「shows a turning leaf by default and none when motion is reduced」 | `aria-hidden` の確かめ先を `.notebook__turn` に替える | 同上(FR-016・FR-022)。`.notebook__leaf` の数の確認は変えない |
 | `e2e/notebook.spec.ts` の補助関数 `shows`(複数のテストが使う) | 文章を探す範囲を、ページ全体から動かない層 `.notebook__page` に狭める。期待(その日の文章が見える)は変えない | 「前」にめくる間は、入ってくる日記の写し(`aria-hidden`)がめくる紙にもあり、同じ文章が2か所に出て strict モードで失敗するため(T021 で判明。FR-018 の帰結)。期待値は緩めず、確かめる対象が動かない層であることをむしろ明確にした |
+| `e2e/toolbar.spec.ts`「never covers the last controls of a long page」の最後の確認 | 「22にちめ」を探す範囲を、ページ全体から動かない層 `.notebook__page` に狭める。期待(その日の文章が見える)は変えない | 同上(T021 で判明。「前のページ」を押した直後は、入ってくる日記の写しがめくる紙にもあり、strict モードで失敗するため) |
