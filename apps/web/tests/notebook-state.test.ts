@@ -219,6 +219,15 @@ describe('turnLayers (024: ring-axis page turn)', () => {
     expect(turnLayers(s)).toEqual({ under: item(1), leaf: 'blank' });
   });
 
+  it('keeps the blank leaf when older diaries arrive mid-turn (FR-018, C29)', () => {
+    const turning = flip(openState(days(8, 10), true, false, 0), 'prev', false);
+    expect(turnLayers(turning)).toEqual({ under: item(8), leaf: 'blank' });
+    const arrived = loaded(turning, 'older', days(1, 7), false);
+    // 仮のページには日記7が表示されるが、めくり始めに決めたとおり、めくる紙は白紙のまま
+    expect(arrived.items[arrived.index]).toEqual(item(7));
+    expect(turnLayers(arrived)).toEqual({ under: item(8), leaf: 'blank' });
+  });
+
   it('follows the newest turn when flipped again mid-motion', () => {
     const once = flip(openState(days(1, 3), false, false), 'prev', false);
     const twice = flip(once, 'prev', false);
