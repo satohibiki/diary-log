@@ -99,3 +99,16 @@ describe('(d) 本番用ビルドの資源', () => {
     expect(config.build?.assetsInlineLimit).toBe(0);
   });
 });
+
+describe('(e) ページめくりの軸(FR-017)', () => {
+  it('--ring-axis の係数が、SVG の綴じ穴の中心(紙の左端 x = 20 から)とタイルの高さから求めた比と一致する', () => {
+    const svg = readFileSync(SVG_PATH, 'utf8');
+    const holeCx = parseFloat(attributeOf(svg, 'hole', 'cx'));
+    const viewBoxHeight = parseFloat(/viewBox="[\d.]+ [\d.]+ [\d.]+ ([\d.]+)"/.exec(svg)?.[1] ?? 'NaN');
+    const paperLeft = 20;
+    const expected = (holeCx - paperLeft) / viewBoxHeight;
+    const axis = /--ring-axis:\s*calc\(var\(--ring-pitch\)\s*\*\s*([\d.]+)\)\s*;/.exec(ruleBody(css, '\\.diary-page'))?.[1];
+    expect(axis, '--ring-axis が .diary-page に定義されていません').toBeDefined();
+    expect(parseFloat(axis ?? 'NaN')).toBeCloseTo(expected, 5);
+  });
+});
