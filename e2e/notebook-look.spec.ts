@@ -301,7 +301,10 @@ test.describe('US2: the same look on the view, notebook and list screens (1280px
   test('(FR-009) the search results', async ({ page }) => {
     await seedStyledDiary(signedIn, '2026-10-07', { style: 'line', body: 'けんさくの にっき' }, ['旅行']);
     await page.goto('/search');
-    await page.getByRole('combobox', { name: /タグ/ }).fill('旅行');
+    // 読み込みの途中で入力が消えないよう、欄を押してから1文字ずつ入力する
+    const tags = page.getByRole('combobox', { name: /タグ/ });
+    await tags.click();
+    await tags.pressSequentially('旅行');
     await page.keyboard.press('Enter');
     await page.getByRole('button', { name: '検索', exact: true }).click();
     await expect(page.getByText('けんさくの にっき')).toBeVisible();
@@ -433,3 +436,53 @@ async function expectNotebookLookAt(article: Locator): Promise<void> {
   expect(g.ring.left).toBeGreaterThanOrEqual(parent.left - 0.5);
   expect(g.page.right + 6).toBeLessThanOrEqual(parent.right + 0.5);
 }
+
+/** 本番用にビルドした画面(playwright.config.ts の2つ目の webServer)。別のポートで確かめるときは環境変数で変える */
+const PRODUCTION_PREVIEW = process.env.PREVIEW_ORIGIN ?? 'https://localhost:4173';
+
+test.describe('Delivery: the decoration is served from this origin only', () => {
+  test('(C16)(SC-005)(FR-013) makes no request to another origin while writing, saving, viewing and flipping', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const author = await seedUser(uniqueHandle('nd'), 'public');
+    await seedFollow(signedIn, author);
+    for (const d of [1, 2]) await seedStyledDiary(author, `2026-01-0${String(d)}`, text(`ぺーじ${String(d)}`));
+    const origins = new Set<string>();
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      // data: と blob: は通信を伴わない(画像の取り込み後のプレビューなど)
+      if (url.protocol === 'data:' || url.protocol === 'blob:') return;
+      origins.add(url.origin);
+    });
+    await openEditor(page);
+    await page.getByLabel('絵(画像)').setInputFiles('e2e/fixtures/photo-with-gps.jpg');
+    await page.getByLabel('晴れ').check();
+    await page.getByLabel('文章').fill('つうしんしない');
+    await page.getByRole('button', { name: '保存する' }).click();
+    await expect(page.getByLabel('文章')).toHaveText('つうしんしない');
+    await page.goto(`/users/${author.handle}`);
+    await expect(page.getByText('ぺーじ2', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '前のページ' }).click();
+    await expect(page.getByText('ぺーじ1', { exact: true })).toBeVisible();
+    expect([...origins]).toEqual([new URL(String(baseURL)).origin]);
+  });
+
+  test('(C3)(ADR-0023) in the production build the ring svg is a hashed file, not a data URL, and is served as image/svg+xml', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', '本番用ビルドの配信の確認は1つのブラウザで行う');
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const svgResponses: { url: string; status: number; type: string }[] = [];
+    page.on('response', (response) => {
+      if (response.url().endsWith('.svg')) {
+        svgResponses.push({ url: response.url(), status: response.status(), type: response.headers()['content-type'] ?? '' });
+      }
+    });
+    await page.goto(`${PRODUCTION_PREVIEW}/diaries/new`);
+    const article = page.locator('article.diary-page');
+    await expect(article).toBeVisible();
+    const image = (await pageGeometry(article)).ringBackgroundImage;
+    expect(image).not.toContain('data:');
+    expect(image).toMatch(new RegExp(`^url\\("${PRODUCTION_PREVIEW.replaceAll('.', '\\.')}/assets/[^"]+\\.svg"\\)$`));
+    await expect.poll(() => svgResponses.length).toBeGreaterThan(0);
+    expect(svgResponses[0]).toMatchObject({ status: 200 });
+    expect(svgResponses[0]?.type).toContain('image/svg+xml');
+  });
+});
