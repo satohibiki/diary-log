@@ -62,8 +62,8 @@ description: "CI の E2E が失敗し続けている状態を直す の実装タ
   - ループの中で、textarea への `a` の入力の後、`overlap` を測る前に、フォーカスした要素が `main` の中のときだけこの関数で待つ
   - 判定の式(`target - bar.top`、textarea は `top + lineHeight`)、`toBeLessThanOrEqual(0.5)`、`checked > 3`、Tab の回数とキーは変えない
   - webkit で1回実行して合格することを確かめてからコミットする(例: `test: wait for focus scrolling to settle before measuring (026)`)
-- [ ] T004 [US1] 修正後の確認を `verification.md` に記録する(quickstart §2、SC-001、US1-1〜US1-3、US3-3): webkit で `--repeat-each=30`、chromium・firefox・mobile-360 で `--repeat-each=10`。すべて合格すること。1回でも失敗したら、失敗のメッセージ(要素)を記録し、待ちの不足か原因の判断の誤りかを切り分ける。判断の誤りなら差し戻しの条件、待ちの不足なら FR-005 の範囲で T003 を直してやり直す
-- [ ] T005 [US1] 隠れたことを見逃さないことを確かめて記録する(quickstart §3、US1-5、FR-008): コミットしない一時的な `page.addStyleTag` で、スクロールしてもツールバーの裏に残る状態を作り、修正後のテストが webkit・chromium で位置の判定により失敗することを確かめる。失敗のメッセージと使ったスタイルを記録し、一時的な変更を戻して `verification.md` だけをコミットする
+- [x] T004 [US1] 修正後の確認を `verification.md` に記録する(quickstart §2、SC-001、US1-1〜US1-3、US3-3): webkit で `--repeat-each=30`、chromium・firefox・mobile-360 で `--repeat-each=10`。すべて合格すること。1回でも失敗したら、失敗のメッセージ(要素)を記録し、待ちの不足か原因の判断の誤りかを切り分ける。判断の誤りなら差し戻しの条件、待ちの不足なら FR-005 の範囲で T003 を直してやり直す
+- [x] T005 [US1] 隠れたことを見逃さないことを確かめて記録する(quickstart §3、US1-5、FR-008): コミットしない一時的な `page.addStyleTag` で、スクロールしてもツールバーの裏に残る状態を作り、修正後のテストが webkit・chromium で位置の判定により失敗することを確かめる。失敗のメッセージと使ったスタイルを記録し、一時的な変更を戻して `verification.md` だけをコミットする
 
 **Checkpoint**: A が webkit で安定して合格し、本当に隠れたときは失敗する(MVP。これだけで CI の主因は解消する)。
 
