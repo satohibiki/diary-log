@@ -7,11 +7,15 @@ import { seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from
 
 const DATE = '2026-11-20';
 const EDIT = `/diaries/${DATE}/edit`;
+// 025: 「自分の日記」が先頭に加わり4項目になった(FR-001)。見出しをもつ3つの画面は ITEMS、4項目すべては NAMES で扱う。
+// 重なり・44px・200%・下端・キーボードの検査は、3項目のときと同じ厳しさで4項目に対して行う
 const ITEMS = [
   { name: 'みんなの日記', path: '/feed' },
   { name: 'フォロー', path: '/connections' },
   { name: '新しい反応', path: '/reactions' },
 ] as const;
+const MINE = '自分の日記';
+const NAMES = [MINE, ...ITEMS.map((item) => item.name)];
 
 const toolbar = (page: Page) => page.getByRole('navigation', { name: 'ツールバー' });
 const toolbarLink = (page: Page, name: string) => toolbar(page).getByRole('link', { name: new RegExp(`^${name}`) });
@@ -58,8 +62,8 @@ async function expectAboveToolbar(page: Page, target: Locator) {
 }
 
 test.describe('US1: bottom toolbar', () => {
-  test('is at the bottom of every screen and leads to the three pages (US1-1、US1-2、SC-001)', async ({ page, context }) => {
-    await signedIn(context);
+  test('is at the bottom of every screen and leads to the four pages (US1-1、US1-2、SC-001)', async ({ page, context }) => {
+    const user = await signedIn(context);
     const starts = [
       { path: '/calendar', ready: page.getByRole('button', { name: '前の月' }) },
       { path: EDIT, ready: page.getByRole('heading', { level: 1, name: '絵日記を編集' }) },
@@ -75,6 +79,13 @@ test.describe('US1: bottom toolbar', () => {
         await expect(page.getByRole('heading', { level: 1, name: item.name })).toBeVisible();
         await expect(toolbarLink(page, item.name)).toHaveAttribute('aria-current', 'page');
       }
+      // 025: 自分のノート(日記があるため、ノートの領域が出る)
+      await page.goto(start.path);
+      await expect(start.ready).toBeVisible();
+      await toolbarLink(page, MINE).click();
+      await expect(page).toHaveURL(`/users/${user.handle}`);
+      await expect(page.getByRole('region', { name: `${user.handle}さんのノート` })).toBeVisible();
+      await expect(toolbarLink(page, MINE)).toHaveAttribute('aria-current', 'page');
     }
   });
 
@@ -109,9 +120,9 @@ test.describe('US1: bottom toolbar', () => {
     await signedIn(context);
     await page.goto('/calendar');
     await expect(page.getByRole('button', { name: '前の月' })).toBeVisible();
-    for (const item of ITEMS) {
-      await tabTo(page, item.name, 'link');
-      const outline = await toolbarLink(page, item.name).evaluate((el) => {
+    for (const name of NAMES) {
+      await tabTo(page, name, 'link');
+      const outline = await toolbarLink(page, name).evaluate((el) => {
         const style = getComputedStyle(el);
         return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
       });
@@ -123,13 +134,13 @@ test.describe('US1: bottom toolbar', () => {
   });
 
   for (const width of [360, 1280]) {
-    test(`lines up the three items in one row without horizontal scroll at ${String(width)}px (US1-6、FR-004、FR-015)`, async ({ page, context }) => {
+    test(`lines up the four items in one row without horizontal scroll at ${String(width)}px (US1-6、FR-004、FR-015)`, async ({ page, context }) => {
       await signedIn(context);
       await page.setViewportSize({ width, height: 740 });
       await page.goto('/calendar');
       await expect(toolbar(page)).toBeVisible();
       const rects = [];
-      for (const item of ITEMS) rects.push(await box(toolbarLink(page, item.name)));
+      for (const name of NAMES) rects.push(await box(toolbarLink(page, name)));
       expect(new Set(rects.map((r) => Math.round(r.y))).size).toBe(1);
       for (const rect of rects) {
         expect(rect.height).toBeGreaterThanOrEqual(56);
@@ -138,7 +149,7 @@ test.describe('US1: bottom toolbar', () => {
       // 等間隔で、中央に寄せる
       expect(Math.max(...rects.map((r) => r.width)) - Math.min(...rects.map((r) => r.width))).toBeLessThan(1);
       const first = rects[0];
-      const last = rects[2];
+      const last = rects[rects.length - 1];
       if (!first || !last) throw new Error('項目がありません');
       const center = (first.x + last.x + last.width) / 2;
       expect(Math.abs(center - (await viewport(page)).width / 2)).toBeLessThan(1);
@@ -173,7 +184,7 @@ test.describe('US1: bottom toolbar', () => {
     );
     expect(outside).toBe(0);
     const rects = [];
-    for (const item of ITEMS) rects.push(await box(toolbarLink(page, item.name)));
+    for (const name of NAMES) rects.push(await box(toolbarLink(page, name)));
     for (const [i, rect] of rects.entries()) {
       const next = rects[i + 1];
       if (next) expect(rect.x + rect.width).toBeLessThanOrEqual(next.x + 0.5);

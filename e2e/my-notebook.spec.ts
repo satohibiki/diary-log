@@ -1,0 +1,389 @@
+// 025: 下部ツールバーの「自分の日記」から、自分のノートをめくって読む
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { uniqueHandle } from './helpers/auth.ts';
+import { tabTo } from './helpers/keyboard.ts';
+import { seedFollow, seedStyledDiary, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
+
+// 対象は Chromium と WebKit(023 の notebook.spec.ts と同じ)
+test.skip(({ browserName }) => browserName === 'firefox', 'Chromium と WebKit で確かめる');
+
+const ORIGIN = 'https://localhost:5173';
+const jan = (n: number) => `2026-01-${String(n).padStart(2, '0')}`;
+const bodyOf = (date: string) => `ぺーじ ${date}`;
+const MINE = '自分の日記';
+const toolbar = (page: Page) => page.getByRole('navigation', { name: 'ツールバー' });
+const mine = (page: Page) => toolbar(page).getByRole('link', { name: MINE, exact: true });
+const region = (page: Page, who: SeededUser) => page.getByRole('region', { name: `${who.handle}さんのノート` });
+const prev = (page: Page) => page.getByRole('button', { name: '前のページ' });
+const next = (page: Page) => page.getByRole('button', { name: '次のページ' });
+// 024: 「前」にめくる間は入ってくる日記の写しがめくる紙にもあるため、動かない層(.notebook__page)で確かめる
+const shows = (page: Page, date: string) => expect(page.locator('.notebook__page').getByText(bodyOf(date), { exact: true })).toBeVisible();
+const EMPTY = 'まだ絵日記がありません。';
+
+/** 日記を1月1日〜1月3日に書いた利用者(非公開)を作り、ログインする */
+async function writer(context: BrowserContext, prefix = 'my', dates = [jan(1), jan(2), jan(3)]): Promise<SeededUser> {
+  const user = await seedUser(uniqueHandle(prefix), 'private');
+  await seedTextDiaries(user, dates, bodyOf);
+  await signInAs(context, user);
+  return user;
+}
+
+/** ノートの見た目(024)。縁の丸みとリングの背景画像がある */
+async function expectNotebookLook(page: Page) {
+  const article = page.locator('.notebook__page article.diary-page').first();
+  await expect(article).toBeVisible();
+  await expect(article).toHaveCSS('border-top-left-radius', '8px');
+  const ring = await article.evaluate((el) => getComputedStyle(el, '::before').backgroundImage);
+  expect(ring).toMatch(/\.svg"\)$/);
+}
+
+test.describe('US1: open my notebook from the toolbar', () => {
+  test('has four items in order, opens the latest page, and marks the current screen (US1-1〜US1-4、SC-001)', async ({ page, context }) => {
+    const a = await writer(context);
+    const b = await seedUser(uniqueHandle('mb'), 'public');
+    await page.goto('/calendar');
+    await expect(page.getByRole('button', { name: '前の月' })).toBeVisible();
+    await expect(toolbar(page).getByRole('link')).toHaveText([/^自分の日記/, /^みんなの日記/, /^フォロー/, /^新しい反応/]);
+
+    await mine(page).click();
+    await expect(page).toHaveURL(`/users/${a.handle}`);
+    await expect(region(page, a)).toBeVisible();
+    await shows(page, jan(3));
+    await expect(page.getByText(bodyOf(jan(2)), { exact: true })).toHaveCount(0);
+    await expectNotebookLook(page);
+    await expect(mine(page)).toHaveAttribute('aria-current', 'page');
+    // 色以外の手がかり: 上端の線と太字
+    const marks = await mine(page).evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { top: parseFloat(style.borderTopWidth), weight: Number(style.fontWeight) };
+    });
+    expect(marks.top).toBeGreaterThan(0);
+    expect(marks.weight).toBeGreaterThanOrEqual(600);
+
+    // 直接 URL を開いても同じ。他人のページでは現在の画面にならない
+    await page.goto(`/users/${a.handle}`);
+    await shows(page, jan(3));
+    await expect(mine(page)).toHaveAttribute('aria-current', 'page');
+    await page.goto(`/users/${b.handle}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(mine(page)).not.toHaveAttribute('aria-current', 'page');
+  });
+
+  test('is not shown on the screens opened without signing in (US1-5)', async ({ page, context }) => {
+    await writer(context);
+    await page.goto('/profile');
+    await expect(toolbar(page)).toBeVisible();
+    await page.getByRole('button', { name: 'ログアウト' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    for (const path of ['/login', '/signup', '/recover', '/privacy']) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(toolbar(page)).toHaveCount(0);
+    }
+  });
+
+  test('can be chosen and opened with the keyboard only (SC-003)', async ({ page, context }) => {
+    const a = await writer(context);
+    await page.goto('/calendar');
+    await expect(page.getByRole('button', { name: '前の月' })).toBeVisible();
+    await tabTo(page, MINE, 'link');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(`/users/${a.handle}`);
+    await shows(page, jan(3));
+  });
+
+  test('opens the notebook of the user who signed in again, never the previous one (Edge Cases)', async ({ page, context }) => {
+    const a = await writer(context, 'ma');
+    const c = await seedUser(uniqueHandle('mc'), 'private');
+    await seedTextDiaries(c, [jan(7)], bodyOf);
+    await page.goto('/profile');
+    await page.getByRole('button', { name: 'ログアウト' }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await signInAs(context, c);
+    await page.goto('/calendar');
+    await expect(page.getByRole('button', { name: '前の月' })).toBeVisible();
+    await mine(page).click();
+    await expect(page).toHaveURL(`/users/${c.handle}`);
+    await shows(page, jan(7));
+    expect(page.url()).not.toContain(a.handle);
+    await expect(page.getByText(bodyOf(jan(3)), { exact: true })).toHaveCount(0);
+  });
+
+  test('goes to the login screen without showing diaries when the session is gone (Edge Cases)', async ({ page, context }) => {
+    await writer(context);
+    await page.goto('/calendar');
+    await expect(page.getByRole('button', { name: '前の月' })).toBeVisible();
+    await context.clearCookies();
+    await mine(page).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByText('ぺーじ', { exact: false })).toHaveCount(0);
+  });
+});
+
+test.describe('US2: flip my notebook', () => {
+  test('flips with the buttons, arrow keys and swipes, with the ends disabled and no turn when motion is reduced (US2-1〜US2-4、US2-6)', async ({ browser }) => {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, hasTouch: true });
+    try {
+      const a = await writer(context);
+      const page = await context.newPage();
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('/calendar');
+      await mine(page).click();
+      await shows(page, jan(3));
+      const nav = page.getByRole('navigation', { name: 'ページをめくる' });
+      await expect(next(page)).toBeDisabled();
+      await expect(nav.getByText('最後のページです')).toBeVisible();
+      await prev(page).click();
+      await shows(page, jan(2));
+      await expect(page.locator('.notebook__turn')).toHaveCount(0);
+      await page.keyboard.press('ArrowLeft');
+      await shows(page, jan(1));
+      await expect(prev(page)).toBeDisabled();
+      await expect(nav.getByText('最初のページです')).toBeVisible();
+      await page.locator('.notebook__stage').evaluate((stage) => {
+        const init = { pointerId: 7, pointerType: 'touch', bubbles: true, cancelable: true, isPrimary: true };
+        stage.dispatchEvent(new PointerEvent('pointerdown', { ...init, clientX: 200, clientY: 200 }));
+        stage.dispatchEvent(new PointerEvent('pointerup', { ...init, clientX: 100, clientY: 200 }));
+      });
+      await shows(page, jan(2));
+      await page.locator('.notebook__stage').evaluate((stage) => {
+        const init = { pointerId: 8, pointerType: 'touch', bubbles: true, cancelable: true, isPrimary: true };
+        stage.dispatchEvent(new PointerEvent('pointerdown', { ...init, clientX: 100, clientY: 200 }));
+        stage.dispatchEvent(new PointerEvent('pointerup', { ...init, clientX: 200, clientY: 210 }));
+      });
+      await shows(page, jan(1));
+      expect(page.url()).toContain(a.handle);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('shows the turning leaf by default (US2-1)', async ({ page, context }) => {
+    const a = await writer(context);
+    await page.goto(`/users/${a.handle}`);
+    await shows(page, jan(3));
+    await prev(page).click();
+    await expect(page.locator('.notebook__turn')).toHaveAttribute('aria-hidden', 'true');
+    await shows(page, jan(2));
+  });
+
+  test('keeps the page on reload and when going back (US2-5)', async ({ page, context }) => {
+    const a = await writer(context);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/calendar');
+    await mine(page).click();
+    await prev(page).click();
+    await shows(page, jan(2));
+    await expect(page).toHaveURL(`/users/${a.handle}?date=${jan(2)}`);
+    await page.reload();
+    await shows(page, jan(2));
+    await toolbar(page).getByRole('link', { name: /^フォロー/ }).click();
+    await expect(page).toHaveURL('/connections');
+    await page.goBack();
+    await expect(page).toHaveURL(`/users/${a.handle}?date=${jan(2)}`);
+    await shows(page, jan(2));
+  });
+
+  test('reads every page even when the owner is private (US2-6)', async ({ page, context }) => {
+    const a = await writer(context);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`/users/${a.handle}`);
+    for (const day of [3, 2, 1]) {
+      await shows(page, jan(day));
+      if (day > 1) await prev(page).click();
+    }
+  });
+
+  test('has both buttons disabled for a notebook of one diary (Edge Cases)', async ({ page, context }) => {
+    const a = await writer(context, 'mo', [jan(5)]);
+    await page.goto(`/users/${a.handle}`);
+    await shows(page, jan(5));
+    await expect(prev(page)).toBeDisabled();
+    await expect(next(page)).toBeDisabled();
+  });
+
+  test('opens nothing for a date without a diary or a malformed date (Edge Cases)', async ({ page, context }) => {
+    const a = await writer(context);
+    for (const date of ['2026-01-09', '2026-13-40']) {
+      await page.goto(`/users/${a.handle}?date=${date}`);
+      await expect(page.getByText('このページは開けません。日記がないか、閲覧できません。')).toBeVisible();
+      await expect(page.getByText('ぺーじ', { exact: false })).toHaveCount(0);
+    }
+  });
+});
+
+test.describe('US3: only my own diaries', () => {
+  test('shows only my pages and no other diary in the responses (US3-1〜US3-3、SC-005、FR-013)', async ({ browser }) => {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true });
+    try {
+      const a = await seedUser(uniqueHandle('xa'), 'private');
+      const b = await seedUser(uniqueHandle('xb'), 'public');
+      await seedFollow(a, b);
+      await seedTextDiaries(a, [jan(1), jan(2), jan(3)], bodyOf);
+      await seedStyledDiary(a, jan(4), { style: 'text', body: '<script>window.__xss = 1</script>', weather: 'sunny' }, ['<b>たぐ</b>']);
+      await seedTextDiaries(b, [jan(2), jan(5)], (date) => `びーの ${date}`);
+      await signInAs(context, a);
+      const page = await context.newPage();
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const responses: string[] = [];
+      page.on('response', (res) => {
+        if (/\/api\/v1\/users\/[^/]+\/notebook/.test(res.url())) void res.text().then((text) => responses.push(text));
+      });
+      await page.goto('/calendar');
+      await mine(page).click();
+      await expect(page).toHaveURL(`/users/${a.handle}`);
+      await expect(page.locator('.notebook__page').getByText('<script>window.__xss = 1</script>')).toBeVisible();
+      expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
+      await prev(page).click();
+      for (const day of [3, 2, 1]) {
+        await shows(page, jan(day));
+        if (day > 1) await prev(page).click();
+      }
+      await expect(prev(page)).toBeDisabled();
+      await expect(page.getByText('びーの', { exact: false })).toHaveCount(0);
+      await expect.poll(() => responses.length).toBeGreaterThan(0);
+      for (const text of responses) {
+        expect(text).not.toContain('びーの');
+        expect(text).not.toContain(jan(5));
+      }
+      // B のページは自分の日記ではない
+      await expect(mine(page)).toHaveAttribute('href', `/users/${a.handle}`);
+      await page.goto(`/users/${b.handle}`);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(mine(page)).not.toHaveAttribute('aria-current', 'page');
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+test.describe('US4: nothing written yet', () => {
+  test('offers to write when there are no diaries, and opens the entry screen with the keyboard (US4-1、US4-2、SC-003)', async ({ page, context }) => {
+    const c = await seedUser(uniqueHandle('mz'), 'private');
+    await signInAs(context, c);
+    await page.goto('/calendar');
+    await expect(page.getByRole('button', { name: '前の月' })).toBeVisible();
+    await mine(page).click();
+    await expect(page).toHaveURL(`/users/${c.handle}`);
+    await expect(page.getByText(EMPTY)).toBeVisible();
+    await expect(page.getByRole('link', { name: '絵日記を書く' })).toBeVisible();
+    await expect(prev(page)).toHaveCount(0);
+    await expect(next(page)).toHaveCount(0);
+    await tabTo(page, '絵日記を書く', 'link');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL('/diaries/new');
+  });
+
+  test('shows a failure, not the empty sentence, when the notebook cannot be read (FR-010)', async ({ page, context }) => {
+    const c = await seedUser(uniqueHandle('mf'), 'private');
+    await signInAs(context, c);
+    // 025: notebook の要求だけを失敗させる。ユーザーの要求まで失敗させると、0件・失敗の分岐を確かめられない
+    await page.route('**/users/*/notebook*', (route) => route.abort());
+    await page.goto('/calendar');
+    await expect(page.getByRole('button', { name: '前の月' })).toBeVisible();
+    await mine(page).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByText(EMPTY)).toHaveCount(0);
+    await expect(page.getByRole('link', { name: '絵日記を書く' })).toHaveCount(0);
+  });
+});
+
+test.describe('US5: from my page to the view screen', () => {
+  test('opens the view screen with edit and delete, shows counts without a like button, and drops a deleted page (US5-1〜US5-3、FR-009)', async ({ browser }) => {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true });
+    const bContext = await browser.newContext({ ignoreHTTPSErrors: true });
+    try {
+      const a = await seedUser(uniqueHandle('ua'), 'public');
+      const b = await seedUser(uniqueHandle('ub'));
+      await seedFollow(b, a);
+      await seedTextDiaries(a, [jan(1), jan(2), jan(3)], bodyOf);
+      await signInAs(context, a);
+      await signInAs(bContext, b);
+      const like = await bContext.request.put(`/api/v1/users/${a.handle}/diaries/${jan(2)}/like`, { data: { liked: true }, headers: { origin: ORIGIN } });
+      expect(like.status()).toBe(200);
+      const comment = await bContext.request.post(`/api/v1/users/${a.handle}/diaries/${jan(2)}/comments`, { data: { body: 'こめんと' }, headers: { origin: ORIGIN } });
+      expect(comment.status()).toBe(201);
+
+      const page = await context.newPage();
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('/calendar');
+      await mine(page).click();
+      await prev(page).click();
+      await shows(page, jan(2));
+      // いいねは付けられず、件数が表示される
+      await expect(page.getByRole('button', { name: /^いいね/ })).toHaveCount(0);
+      await expect(page.locator('.card-reactions')).toContainText('1');
+      await expect(page.getByRole('link', { name: /^コメントを見る 1件/ })).toBeVisible();
+
+      await page.getByRole('link', { name: /^コメントを見る/ }).click();
+      await expect(page).toHaveURL(`/users/${a.handle}/diaries/${jan(2)}`);
+      await expect(page.getByRole('link', { name: '編集する' })).toBeVisible();
+      await expect(page.getByRole('button', { name: '削除する' })).toBeVisible();
+      await expect(mine(page)).not.toHaveAttribute('aria-current', 'page');
+
+      page.on('dialog', (dialog) => void dialog.accept());
+      await page.getByRole('button', { name: '削除する' }).click();
+      await expect(page.getByRole('button', { name: '削除する' })).toHaveCount(0);
+      await mine(page).click();
+      await shows(page, jan(3));
+      await prev(page).click();
+      await shows(page, jan(1));
+    } finally {
+      await bContext.close();
+      await context.close();
+    }
+  });
+});
+
+test.describe('Polish', () => {
+  test('has no serious accessibility violations on a page and on the empty notebook, with no sideways scroll at 360px (FR-004、SC-004)', async ({ page, context }) => {
+    const a = await writer(context);
+    await page.setViewportSize({ width: 360, height: 740 });
+    const noSideScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+    const serious = async () => {
+      const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      return results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.help}`);
+    };
+    await page.goto(`/users/${a.handle}`);
+    await shows(page, jan(3));
+    expect(await noSideScroll()).toBe(true);
+    expect(await serious()).toEqual([]);
+
+    const c = await seedUser(uniqueHandle('me'), 'private');
+    await signInAs(context, c);
+    await page.goto(`/users/${c.handle}`);
+    await expect(page.getByText(EMPTY)).toBeVisible();
+    expect(await noSideScroll()).toBe(true);
+    expect(await serious()).toEqual([]);
+  });
+
+  test('leaves no diary content or date in the device storage and sends no request to another origin (FR-011〜FR-013)', async ({ page, context }) => {
+    const a = await writer(context);
+    const outside: string[] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.origin !== ORIGIN && url.protocol.startsWith('http')) outside.push(request.url());
+    });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/calendar');
+    await mine(page).click();
+    await prev(page).click();
+    await prev(page).click();
+    await shows(page, jan(1));
+    const stored = await page.evaluate(async () => {
+      const dump: string[] = [];
+      for (const storage of [localStorage, sessionStorage]) for (let i = 0; i < storage.length; i++) dump.push(`${storage.key(i) ?? ''}=${storage.getItem(storage.key(i) ?? '') ?? ''}`);
+      dump.push(JSON.stringify(history.state));
+      for (const db of await indexedDB.databases()) dump.push(`idb:${db.name ?? ''}`);
+      for (const name of await caches.keys()) {
+        dump.push(`cache:${name}`);
+        for (const request of await (await caches.open(name)).keys()) dump.push(request.url);
+      }
+      return dump.join('\n');
+    });
+    expect(stored).not.toMatch(/ぺーじ|2026-01/);
+    expect(outside).toEqual([]);
+    expect(page.url()).toContain(a.handle);
+  });
+});
