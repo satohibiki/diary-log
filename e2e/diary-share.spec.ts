@@ -263,6 +263,8 @@ test.describe('accessibility and small screens', () => {
     await expect(dialog).toBeVisible();
     await tabTo(page, '1枚の画像');
     await page.keyboard.press('Enter');
+    // Enter が選択として受け付けられたこと(押された状態)を確かめてから、プレビューを待つ
+    await expect(dialog.getByRole('button', { name: '1枚の画像' })).toHaveAttribute('aria-pressed', 'true');
     await expect(dialog.getByRole('img', { name: '共有する画像のプレビュー' })).toBeVisible();
     await tabTo(page, '共有する');
     await page.keyboard.press('Enter');
