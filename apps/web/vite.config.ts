@@ -6,8 +6,9 @@ import react from '@vitejs/plugin-react';
 // .env の APP_ORIGIN が localhost 以外(例: https://MacBook-Pro-5.local:5173)のときだけ、
 // 同じネットワークの別の端末から接続できるよう全てのネットワークで待ち受ける
 export default defineConfig(({ command, mode }) => {
-  // assetsInlineLimit: 0 … 資源(リングの SVG など)を data: URL に埋め込まず、同じ配信元の /assets/ のファイルとして出す。
-  // 本番の CSP は img-src 'self' blob: で data: の画像を拒否するため(ADR-0023)
+  // assetsInlineLimit: 0 … 資源(リングの SVG など)を data: URL に埋め込まず、同じ配信元のファイルとして出す。
+  // 本番の CSP は img-src 'self' blob: で data: の画像を拒否するため(ADR-0023)。
+  // Vite は開発サーバーでもこの値で埋め込むかを決めるため、開発でも本番と同じ配り方になるよう serve にも指定する
   if (command !== 'serve') {
     return { plugins: [react()], build: { outDir: 'dist', sourcemap: false, assetsInlineLimit: 0 } };
   }
@@ -17,6 +18,7 @@ export default defineConfig(({ command, mode }) => {
   const lan = hostname !== 'localhost';
   return {
     plugins: [react()],
+    build: { assetsInlineLimit: 0 },
     server: {
       port: 5173,
       strictPort: true,

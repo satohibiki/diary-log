@@ -158,8 +158,11 @@ test.describe('US1: the editor looks like a ring notebook page (1280px, light)',
     expect(long.page.height).toBeGreaterThan(short.page.height);
     expect(Math.abs(long.ring.height - long.page.height)).toBeLessThanOrEqual(1);
     // 間隔 2rem、タイルの幅 = 間隔 × 1.4(既定の文字の大きさ 16px)
-    expect(short.ringBackgroundSize).toBe('44.8px 32px');
-    expect(long.ringBackgroundSize).toBe(short.ringBackgroundSize);
+    // 表記の丸め(WebKit は 44.799999px)に左右されないよう、数値にして比べる
+    const sizeOf = (size: string) => size.split(' ').map((v) => parseFloat(v));
+    expect(sizeOf(short.ringBackgroundSize)[0]).toBeCloseTo(44.8, 1);
+    expect(sizeOf(short.ringBackgroundSize)[1]).toBeCloseTo(32, 1);
+    expect(sizeOf(long.ringBackgroundSize)).toEqual(sizeOf(short.ringBackgroundSize));
   });
 
   test('(C7)(C8) keeps the ring clear of the contents and inside the parent', async ({ page }) => {
@@ -192,8 +195,10 @@ test.describe('US1: the editor looks like a ring notebook page (1280px, light)',
       body: page.getByLabel('文章'),
     };
     const seen: string[] = [];
+    // macOS の WebKit は Safari の既定どおり、Option+Tab でボタンや選択欄へ移動する(helpers/keyboard.ts と同じ)
+    const tab = page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
     for (let i = 0; i < 30; i++) {
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(tab);
       for (const [name, locator] of Object.entries(targets)) {
         if (await locator.evaluate((el) => el === document.activeElement)) if (!seen.includes(name)) seen.push(name);
       }
