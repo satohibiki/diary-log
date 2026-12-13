@@ -97,3 +97,15 @@ export function wantsPrefetch(s: NotebookState): Side | null {
 export function likeChanged(s: NotebookState, date: string, state: LikeState): NotebookState {
   return { ...s, items: s.items.map((i) => (i.date === date ? { ...i, liked: state.liked, likeCount: state.likeCount } : i)) };
 }
+
+/**
+ * 024: ページをめくる間に描く紙。リングを軸に回す紙(leaf)と、「前」のときだけ下に敷く紙(under)
+ * - 次: 出ていく日記を回す(下には動かない層の次のページが見える)
+ * - 前: 出ていく日記を下に敷き、入ってくる日記(今のページ。仮のページなら白紙)を回して上に重ねる
+ */
+export function turnLayers(s: NotebookState): { under: NotebookItem | null; leaf: NotebookItem | 'blank' } | null {
+  const turn = s.turn;
+  if (!turn) return null;
+  if (turn.direction === 'next') return { under: null, leaf: turn.from };
+  return { under: turn.from, leaf: s.items[s.index] ?? 'blank' };
+}
