@@ -82,6 +82,8 @@ spec.md に `[NEEDS CLARIFICATION]` は残っていない。この文書は、sp
 
 ## §8 めくる動き(FR-010、FR-011、FR-021、ADR の要否)
 
+> **注記(2026-12-13)**: この節の動きの設計(ページ全体を回す層、左右の端を軸にする向き)は、024-realistic-notebook-look の research.md §12〜§17 で置き換えた。本文は 023 の計画時の記録として残す。
+
 - **Decision**: 依存を追加せず、CSS の 3D 変形(`perspective`、`transform: rotateY()`、`transform-origin`、`backface-visibility`)と `@keyframes` で作る。
   - めくるとき、出ていくページの DOM を同じ `key`(日付)のまま「めくれる紙」の層(`.notebook__leaf`)にして、新しいページの上で回転させる。「次のページ」は左端を軸に左へ、「前のページ」は右端を軸に右へめくれる。影はグラデーションで付ける。時間は約 400 ms。DOM を作り直さないため、画像を読み直さない。
   - めくれる紙の層は `aria-hidden="true"` と `inert` にし、読み上げ・フォーカスの対象にしない。

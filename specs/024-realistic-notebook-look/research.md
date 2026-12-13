@@ -118,3 +118,67 @@
 
 - **Decision**: 023 のスタイル(`.notebook__stage`、`.notebook__leaf`)は変えない。
 - **Rationale**: めくれる紙は `overflow: hidden` だが、リングと紙の重なりは §6 の外側の余白の内側に収まるため、通常は切れない。回転の途中で一部が切れて見えることがあっても、文字は読め、見た目が大きく乱れない(spec の Edge Cases の基準)。めくる動きの変更は spec のスコープ外。
+
+---
+
+# ページめくり(FR-016〜FR-022、SC-008。人間の回答 B で追加)
+
+## §12 めくる層の構造: 「今の紙の位置に重ねた、切り取りの枠」+「紙1枚の写し」
+
+- **Decision**:
+  - ノートの各ページ(`.notebook__page` の中の `DiaryListItem`)は今までどおり、**動かない層**として描く。リング(`.diary-page::before`)と紙の束(`.diary-page` の `box-shadow`)は、この動かない層にだけある。
+  - めくる間だけ、`.notebook__stage` の中に **めくりの枠** `.notebook__turn`(新規、`aria-hidden`・`inert`)を置く。枠は、今のページの紙(`.notebook__page .diary-page`。隣が仮のページのときは `.notebook__placeholder`)の外枠(縁を含む矩形)と同じ位置・大きさにし、`overflow: clip` で中身を切り取る。位置と大きさは、めくり始めに `useLayoutEffect` で今の紙の `getBoundingClientRect()` を `.notebook__stage` からの相対値として測り、枠のスタイル(`top`・`left`・`width`・`height`)に入れる。描く前に測るため、位置のずれた枠が一瞬見えることはない。
+  - 枠の中には、**日記の紙1枚の写し**だけを置く。`DiaryListItem`(いいね・コメントの行を含む)ではなく、`DiaryCard`(= `article.diary-page` 1枚)を描き、写しでは `.notebook__turn .diary-page` で `margin: 0`・`box-shadow: none`・`::before { content: none }` にする(リングと紙の束を写さない。FR-016、FR-019)。写しの幅は枠の幅 = 今の紙の幅なので、文字の折り返しは動かない層と同じになる。
+  - 「次のページ」: 枠の中に **めくる紙** `.notebook__leaf`(= 出ていく日記 `turn.from` の写し)を1枚置き、`rotateY(0deg)` → `rotateY(-90deg)` で回す。その下には動かない層の次のページがそのまま見える(FR-018)。
+  - 「前のページ」: 枠の中に、下から順に **下の紙** `.notebook__under`(= 出ていく日記 `turn.from` の写し。回さない。`min-height: 100%` で枠いっぱいに紙を敷き、下の新しいページを隠す)と、**めくる紙** `.notebook__leaf`(= 入ってくる日記、つまり今のページの写し)を置き、めくる紙を `rotateY(-90deg)` → `rotateY(0deg)` で回す。動きが終わると枠ごと取り除き、動かない層の今のページ(めくる紙と同じ見た目)が現れる(FR-018)。
+  - 隣が仮のページ(読み込み中・失敗、023 FR-014)のとき: 枠は仮のページの矩形に合わせる。「次」では出ていく紙の写しを回す(枠で切り取る)。「前」では、下の紙に出ていく紙の写し、めくる紙に **白紙**(`.notebook__leaf--blank`。紙の色と縁だけ)を使う。仮のページにはリングを描かない(spec の Edge Cases で許容)。
+  - 紙の外の要素(`CardReactions` のいいね・コメントの行など)は動かない層にだけあり、めくり始めと同時に新しいページの内容になる(今と同じ。FR-020)。
+- **Rationale**:
+  - 023 の `.notebook__leaf` は `inset: 0` でノートの領域いっぱいに `DiaryListItem` 全体を置いて回していた(QA の差 1・5)。紙1枚の写しを、紙の矩形で切り取った枠の中で回せば、めくる紙は紙の外に出ない(FR-016、FR-020)。
+  - 枠の `overflow: clip` で、遠近法で手前に来た部分の見かけの拡大、真横に近い角度でリングより左へ出る部分、出ていく紙が新しい紙より縦に長い場合の下端が切り取られる。紙は真横(-90deg)で幅 0 に見え、それ以上は回さない(FR-020)。
+  - DOM の構成を変えずに済む案(CSS だけで `.notebook__page .diary-page` 自体を回す)は、紙が1枚しかないため「下から次の紙が現れる」「上に重なってくる」を表せない。不採用。
+  - 紙の外の要素を写さないため、写しにはボタン・リンクがほぼなく(タグのリンクなど)、それも `inert` でフォーカスできない。
+- **Alternatives considered**:
+  - **今の紙の矩形を CSS の anchor positioning で合わせる**: 対象ブラウザ(Firefox・Safari の最新安定版)での対応が揃っていない。不採用。
+  - **めくる間はノートの領域の高さを、出ていく紙と入ってくる紙の高い方に合わせる**: いいね・コメントの行やめくるボタンが上下に跳ねる。不採用。
+  - **`scaleX()` で縮めるだけの2Dの動き**: 枠の外に出ないが、紙が「返る」ように見えにくい(SC-009)。不採用。ただし遠近法による見かけの拡大は枠で切るため、3D の回転でも FR-020 を満たす。
+
+## §13 回る軸: 綴じ穴の中心(`--ring-axis`)
+
+- **Decision**: `.diary-page` のトークンに `--ring-axis: calc(var(--ring-pitch) * 0.35)` を加える(紙の外枠の左端から綴じ穴の中心までの距離。SVG のタイルで紙の左端 x = 20、綴じ穴の中心 x = 34、タイルの高さ 40 = `--ring-pitch` から、(34 − 20) / 40 = 0.35)。めくる紙の `transform-origin` を `var(--ring-axis) 50%` にする。回転の指定は写しの `article.diary-page`(`.notebook__leaf .diary-page`)に付け、`--ring-pitch` が狭い画面で 1.5rem に変わっても同じ式で追従させる。
+- **Rationale**: 「次」「前」とも、軸は左のリングの線(FR-017)。値は SVG の図形と一緒に決まる知識なので、間隔と同じ場所に1つだけ定義する(憲章 VII)。`paper-look.test.ts` に、SVG の綴じ穴の中心と紙の左端から求めた比が `--ring-axis` の係数(0.35)と一致することを加え、どちらかだけを変えたときに気付けるようにする。
+- **向き**: CSS の `rotateY` は、負の角度で右側が手前(見る人の側)に来る。「次」は 0 → -90deg(右端が手前に持ち上がり、左へ返って真横で見えなくなる)、「前」は -90deg → 0(真横から手前を通って、今の紙の上に重なる)。023 の「前は右端を軸に +100deg」は使わない(QA の差 3)。
+- **遠近法**: 遠近は、めくる紙のキーフレームに `perspective(1600px) rotateY(...)` として書く(1600px は 023 の `.notebook__stage` と同じ値)。変形の関数としての `perspective()` は `transform-origin`(= 軸)を視点の基準にするため、`--ring-axis` を枠の側に持ち出さずに済む(`--ring-axis` は `.diary-page` に定義され、枠からは参照できない)。値の微調整は見た目だけの調整として実装に任せる。`.notebook__stage` の `perspective` は不要になるため外す。
+
+## §14 リングが紙の上に見える重なり順
+
+- **Decision**: `.notebook__turn` に `z-index: 1`、`.notebook__stage .diary-page::before` に `z-index: 2` を付ける(どちらもノートの中だけ)。`.notebook__stage` は `position: relative` に加えて `isolation: isolate` で重なりの文脈を作り、外(共通のメニュー・ツールバー)の重なり順に影響させない。
+- **Rationale**: 写しにはリングがないので、めくる紙が動かない層のリングを覆うと、めくる間リングが消える(FR-019 違反)。リングを枠より上に描けば、リングは綴じ穴を通る針金として紙の上に残る(実物と同じ)。`::before` の `z-index` をノートの外で付けないのは、記入画面などで固定表示の部品(ツールバー)との重なり順を変えないため。
+
+## §15 時間・動きを減らす設定・読み上げ(FR-021、FR-022)
+
+- **Decision**: 動きは 400ms・`ease-in-out`(023 の 400ms を維持)。片付けは今の `onAnimationEnd` と `LEAF_TIMEOUT_MS`(1000ms)のまま。動きを減らす設定では `flip()` が `turn` を作らないため枠を描かない(今と同じ)。CSS の `prefers-reduced-motion` の指定は対象を `.notebook__turn` に替える。枠は `aria-hidden="true"`・`inert`。読み上げ(`aria-live` の文)とボタン・矢印キー・スワイプの処理は変えない。
+- **状態**: `notebook-state.ts` の `Turn`(`{ from, direction, seq }`)と `flip()`・`turnEnded()` は変えない。枠の中に何を描くかは、純粋な関数 `turnLayers(state)` を `notebook-state.ts` に加えて決める。返す値は `{ under: NotebookItem | null; leaf: NotebookItem | 'blank' }` で、次 → `{ under: null, leaf: from }`、前 → `{ under: from, leaf: 今のページ ?? 'blank' }`。単体テストで確かめられる形にする(憲章 V)。
+
+## §16 SC-008 の確かめ方(動きを途中で止めて測る E2E)
+
+- **Decision**: `e2e/notebook-look.spec.ts` に US4 の E2E を加える。ボタンを押した直後に、`document.getAnimations()` のうち `.notebook__leaf` の要素のアニメーションを `pause()` し、`currentTime` を 100・200・300ms に設定して、各時点で次を測る。
+  1. **大きさ**: めくる紙(`.notebook__leaf .diary-page`)の `offsetWidth` が今の紙の外枠の幅と同じ(差 1px 以内)。枠(`.notebook__turn`)の矩形が今の紙の外枠の矩形と同じ(差 1px 以内)。回転による見かけの変化は `offsetWidth`(変形前の大きさ)を使うことで除く。
+  2. **軸**: めくる紙の `getComputedStyle().transformOrigin` の x と、めくる紙の変形前の左端(枠の左端)の和が、動かない層のリングの綴じ穴の中心(紙の外枠の左端 + `--ring-pitch` × 0.35。`--ring-pitch` は `::before` の `backgroundSize` の高さから求める)と、綴じ穴の直径(`--ring-pitch` × 11/40)以内で一致する。さらに `DOMMatrix` で、めくる紙の左上の点を軸の位置に置いたときに、変形の前後で x がずれない(軸の上の点が動かない)ことを確かめる。
+  3. **リング**: 動かない層の `.diary-page::before` の矩形・`backgroundImage`・`backgroundSize` が、めくる前に測った値と同じ。めくる紙の写しの `::before` の `content` が `none`。`.notebook__stage .diary-page::before` の `z-index` が `.notebook__turn` より大きい。
+  4. **重なり**: 枠の矩形が、ユーザーページの見出し、めくるボタン(`.notebook__controls`)、いいね・コメントの行(`.notebook__page` の中の `CardReactions`)、共通のメニュー・ツールバーのいずれとも交わらない。枠の左端が紙の外枠の左端以上(リングより左に描かない)。
+  5. **横スクロール**: `document.documentElement.scrollWidth ≤ clientWidth`。
+  - これを「次のページ」「前のページ」それぞれで、幅 360px と 1280px、Playwright の chromium・webkit・firefox のプロジェクトで行う。最後に `play()` して、動きの終わりに枠が取り除かれることを確かめる。
+- **Rationale**: アニメーションを止めて測ると、時間に左右されない(不安定にならない)。Web Animations API の `getAnimations()` は CSS のアニメーションも返し、対象ブラウザのすべてで使える。
+
+## §17 023 の research §8 との関係
+
+- 023 の research §8 の「出ていくページの DOM をそのまま回転させる」「次のページは左端を軸に左へ、前のページは右端を軸に右へ」「層はノートの領域全体を覆う」は、本 Feature の §12〜§15 で置き換える。023 の spec(FR-010「紙のページがめくれる様子が分かる動き」など)は書き換えない(矛盾しないため。spec の Clarifications)。023 の research §8 の先頭に、置き換えた先を示す1行の注記を加える(本文は変えない)。
+- ADR-0022 の決定6(めくる動きは CSS の 3D 変形とキーフレームで作り、依存を追加しない)は、本 Feature でもそのまま満たす。新しい ADR は不要(依存・保存形式・セキュリティの判断の変更がないため)。
+
+## §18 spec の「紙の外の要素」の解釈(要確認)
+
+- spec の FR-016 は、紙の外の要素として「書いた人、お気に入りの星、タグ、いいね・コメントの行、閲覧画面を開く操作」を挙げている。しかし今の DOM では、**日付・お気に入りの星・書いた人の見出し(`.diary-page__heading`)とタグ(`DiaryTags`)は紙(`article.diary-page`)の中**にあり、紙の外にあるのは、いいね・コメントの行(`CardReactions`)と、検索の結果の「この日記を開く」だけである(ノートでは後者はない)。
+- 見出しとタグを紙の外へ移すと、002・021・022 で決めたページの中の構成が変わり、FR-008(中の構成を変えない)に反する。
+- **この計画の解釈**: めくる紙は `article.diary-page` 1枚(紙に書かれた日付・見出し・タグを含む)とし、回さないのは紙の外にある要素(いいね・コメントの行など)とする。FR-020 の「見出し(書いた人・ニックネーム)」は、ノートの外にあるユーザーページの見出し(プロフィール画像・ニックネーム・ID)と解釈する。QA の差 1・5 が問題にしたのは、いいね・コメントの行と、ノートの領域全体を覆う板である。
+- spec の文言の修正(FR-016 の列挙から、紙の中にある要素を外す)は Requirements Analyst に依頼する。

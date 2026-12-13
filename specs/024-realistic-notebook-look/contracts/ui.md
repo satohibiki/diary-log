@@ -4,7 +4,8 @@
 
 - `article.diary-page`(`apps/web/src/components/DiaryPage.tsx`)。DOM・属性・クラス名は変えない。
 - これを使うすべての画面に同じ見た目が付く(FR-009): 記入・編集(`DiaryEditor`)、閲覧(`DiaryView`)、ノートの各ページ(`Notebook` → `DiaryListItem`)、日付の画面の「みんなの日記」の欄・お気に入り(`DiaryList`)、検索の結果(`SearchPage`)。3つのスタイル(`diary-page--line` を含む)すべて。
-- 対象外: 023 の表紙(`.notebook-cover`)、めくれる紙(`.notebook__leaf`)のスタイル、日記のページ以外の画面。
+- 対象外: 023 の表紙(`.notebook-cover`)、日記のページ以外の画面。
+- ノートのめくる動き(`Notebook`、`.notebook__turn`・`.notebook__under`・`.notebook__leaf`)は、下の「ページめくりの契約」(FR-016〜FR-022、人間の回答 B で追加)に従う。
 
 ## 見た目の契約(テストで確かめる性質)
 
@@ -65,3 +66,61 @@
 
 - `apps/web/vite.config.ts` のビルドの設定に `assetsInlineLimit: 0`。CSS の `url()` の資源は `/assets/<名前>-<hash>.svg` として出力され、`data:` URL にならない。
 - CSP(`apps/server/src/platform/security.ts`)は変えない。
+
+## ページめくりの契約(ノート、FR-016〜FR-022)
+
+### 構成(`Notebook.tsx`)
+
+```text
+<div class="notebook__stage">                         … position: relative; isolation: isolate(perspective は外す)
+  <div class="notebook__page" key=日付>               … 動かない層: DiaryListItem(紙・リング・紙の束・いいね・コメントの行)
+  <div class="notebook__turn notebook__turn--next|--prev"   … めくる間だけ。aria-hidden="true" inert
+       style="top/left/width/height = 今の紙(または仮のページ)の外枠"  key=turn.seq>
+    <div class="notebook__under">  <article class="diary-page">…出ていく日記…</article> </div>   … 「前」だけ
+    <div class="notebook__leaf notebook__leaf--next|--prev[ notebook__leaf--blank]" onAnimationEnd>
+      <article class="diary-page">…次: 出ていく日記 / 前: 入ってくる日記…</article>             … 白紙のときは中身なし
+    </div>
+  </div>
+</div>
+```
+
+- 写しは `DiaryCard`(`article.diary-page` 1枚)。`DiaryListItem`・`CardReactions` を写さない。
+- 枠の位置は、めくり始めの `useLayoutEffect` で、`.notebook__page .diary-page`(なければ `.notebook__placeholder`)の `getBoundingClientRect()` から `.notebook__stage` の `getBoundingClientRect()` を引いて求める。
+- 枠の中身は `turnLayers(state)`(data-model.md)で決める。
+
+### CSS(実装の目安)
+
+```text
+.notebook__stage .diary-page::before { z-index: 2; }        … ノートの中だけ。リングを枠より上に
+.notebook__turn  { position: absolute; z-index: 1; overflow: clip; pointer-events: none; }
+.notebook__turn .diary-page { margin: 0; box-shadow: none; }
+.notebook__turn .diary-page::before { content: none; }
+.notebook__under .diary-page { min-height: 100%; }          … 下の新しい紙を隠す(.notebook__under も height: 100%)
+.notebook__leaf  { position: absolute; inset: 0 auto auto 0; width: 100%; }
+.notebook__leaf .diary-page { transform-origin: var(--ring-axis) 50%; backface-visibility: hidden;
+                              animation: 400ms ease-in-out forwards; }
+.notebook__leaf--next .diary-page { animation-name: notebook-turn-next; }   … perspective(1600px) rotateY(0) → rotateY(-90deg)
+.notebook__leaf--prev .diary-page { animation-name: notebook-turn-prev; }   … perspective(1600px) rotateY(-90deg) → rotateY(0)
+.notebook__leaf--blank            { 紙の色・縁・角の丸みだけの白紙(高さ 100%)。同じキーフレーム。transform-origin は 0.7rem 50% 程度 }
+@media (prefers-reduced-motion: reduce) { .notebook__turn { display: none; } }
+```
+
+- アニメーションは写しの `article.diary-page` に付ける(`--ring-axis` は `.diary-page` で定義されるため)。`onAnimationEnd` はめくる紙の要素で受ける(子の `animationend` が泡立つ)。
+
+### 契約(テストで確かめる性質)
+
+| # | 性質 | 確かめ方 |
+|---|---|---|
+| C18 | めくる間、枠は1つで、`aria-hidden="true"`・`inert`。中にフォーカスできる要素・いいね・コメントの行がない | 単体(jsdom)。E2E で `.notebook__turn` の数 |
+| C19 | 「次」: 枠の中の紙は1枚(出ていく日記)で `.notebook__leaf--next`。「前」: 下の紙(出ていく日記)とめくる紙(入ってくる日記)の2枚で `.notebook__leaf--prev` | 単体(`turnLayers()` と描画) |
+| C20 | 枠の矩形 = 今の紙の外枠の矩形(差 1px 以内)。めくる紙の `offsetWidth` = 今の紙の外枠の幅 | E2E(100・200・300ms。SC-008 (1)) |
+| C21 | めくる紙の軸(枠の左端 + `transform-origin` の x)= 今の紙の外枠の左端 + `--ring-pitch` × 0.35(差は綴じ穴の直径 `--ring-pitch` × 11/40 以内) | E2E(SC-008 (2)) |
+| C22 | 「次」で回転の角度が時間とともに 0 → -90deg に進み、「前」で -90deg → 0 に戻る(右端が動き、左のリングが軸)。右端を軸にする回転・正の角度がない | E2E(`getComputedStyle().transform` の行列から角度を求める) |
+| C23 | 動かない層のリング(`::before`)の矩形・`backgroundImage`・`backgroundSize` がめくる前と同じ。写しの `::before` の `content` が `none`。動かない層の `::before` の `z-index` が枠より大きい | E2E(SC-008 (3)) |
+| C24 | 枠の矩形が、ユーザーページの見出し・`.notebook__controls`・いいね・コメントの行・共通のメニュー・ツールバーと交わらない。枠の左端 ≥ 紙の外枠の左端 | E2E(SC-008 (4)) |
+| C25 | めくる途中も横スクロールがない(360px・1280px) | E2E(SC-008 (5)、US4-6) |
+| C26 | 動きの途中の「次のページ」で、さらに次のページへ進み、枠は1つのまま | E2E・単体(US4-7、023 FR-011) |
+| C27 | 動きを減らす設定で枠を描かず、すぐに隣のページを表示する | E2E・単体(US4-8、023 FR-010) |
+| C28 | 右へのスワイプ・左矢印キーで「前」の動き、左へのスワイプ・右矢印キーで「次」の動き | E2E(US4-9) |
+| C29 | 隣が仮のページのとき、枠は仮のページの矩形で、「前」では白紙が回る | 単体・E2E(Edge Cases) |
+| C30 | 1回の動きは 400ms(600ms を超えない) | E2E(`getAnimations()` の `effect.getTiming().duration`。FR-021) |

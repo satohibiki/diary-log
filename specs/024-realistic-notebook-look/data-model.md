@@ -29,6 +29,7 @@
 | `--stack-depth` | `calc(var(--stack-step) * 2)` | 同左 | 重なり全体のずれ(右下の外側の余白) |
 | `--page-max` | `calc(37rem + 2px)` | 同左 | ページの幅の上限(今の 36rem + 左の内側の余白の増分 1rem + 縁の左右 1px ずつ。1280px で文章欄の幅が 002 と同じになる。Auditor M1) |
 | `--page-edge` | `#767676` | 同左 | 紙と重なった紙の縁の色 |
+| `--ring-axis` | `calc(var(--ring-pitch) * 0.35)` | 同左 | 紙の外枠の左端から綴じ穴の中心までの距離。ページめくりの回る軸(FR-017。SVG の (34 − 20) / 40。research.md §13) |
 
 既存のトークン(`--page-paper`、`--page-ink`、`--page-line`、`--page-rule`、`--rule-gap`、`--rule-offset`)は値を変えない。
 
@@ -44,4 +45,32 @@
 
 ## 状態の移り変わり
 
-なし(静的な見た目だけで、利用者の操作・データによって変わらない)。
+装飾は静的な見た目だけで、利用者の操作・データによって変わらない。
+
+## めくる紙(ノート、FR-016〜FR-022。保存しない)
+
+### 状態(`notebook-state.ts`)
+
+023 の `Turn = { from: NotebookItem; direction: 'next' | 'prev'; seq: number }` と、`flip()`・`turnEnded()` の移り変わりは変えない。動きを減らす設定では `turn` を作らない(023 のまま)。
+
+枠の中身は、新しい純粋な関数で決める。
+
+```text
+turnLayers(state) → { under: NotebookItem | null; leaf: NotebookItem | 'blank' } | null
+  state.turn が null            → null(枠を描かない)
+  direction = 'next'            → { under: null, leaf: turn.from }
+  direction = 'prev'            → { under: turn.from, leaf: state.items[state.index] ?? 'blank' }
+                                   (今のページが仮のページなら 'blank')
+```
+
+### 表示の層(`.notebook__stage` の中。上ほど手前)
+
+| 層 | 要素 | 中身 | 動き |
+|---|---|---|---|
+| 4 | `.notebook__page .diary-page::before`(リング、`z-index: 2`) | 今のページのリングと綴じ穴 | 動かない(FR-019) |
+| 3 | `.notebook__leaf`(めくる紙) | `DiaryCard` 1枚の写し、または白紙。`::before`・`box-shadow` なし | 「次」0 → -90deg、「前」-90deg → 0。軸 `--ring-axis`、400ms |
+| 2 | `.notebook__under`(下の紙。「前」だけ) | 出ていく日記の `DiaryCard` の写し。`min-height: 100%` | 動かない |
+| 1 | `.notebook__turn`(めくりの枠、`z-index: 1`、`overflow: clip`、`aria-hidden`、`inert`、`pointer-events: none`) | 層2・3を入れる | 位置・大きさは今の紙(または仮のページ)の外枠と同じ。めくり始めに1回測る |
+| 0 | `.notebook__page`(動かない層) | 今のページの `DiaryListItem`(紙、紙の束、いいね・コメントの行) | 動かない。紙の外の要素はめくり始めに新しいページになる(FR-020) |
+
+枠と写しは、動きの終わり(`animationend`)か `LEAF_TIMEOUT_MS`(1000ms)で取り除く(023 のまま)。

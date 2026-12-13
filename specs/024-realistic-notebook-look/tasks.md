@@ -97,6 +97,36 @@ description: "Task list for 024-realistic-notebook-look"
 
 ---
 
+## Phase 7: User Story 4 - リングノートの紙をめくるようにページをめくる (Priority: P2)
+
+**Goal**: ノート(023)でめくるとき、日記の紙1枚だけが左のリング(綴じ穴の中心)を軸に返る。リング・紙の束・いいね・コメントの行は動かない。「前のページ」は入ってくる紙が上に重なる(FR-016〜FR-022、人間の回答 B で追加)
+
+**Independent Test**: 日記が3件ある人のノートで「次のページ」「前のページ」を押し、アニメーションを 100・200・300ms で止めて、contracts/ui.md の C20〜C25 が成り立つ(SC-008)。C18・C19・C26〜C30 も成り立つ
+
+> 設計: research.md §12〜§18、data-model.md「めくる紙」、contracts/ui.md「ページめくりの契約」。023 の research §8 の動き(ページ全体を、左右の端を軸に回す)を置き換える。023 の `Turn` の型・`flip()`・`turnEnded()`・操作・読み込み・URL・読み上げは変えない。
+>
+> **「前のページ」の振る舞いの変更**: 023 では、出ていく紙(今の日記)が右端を軸に右へ回って消えた。024 では、出ていく紙は下に敷いたまま動かさず(`.notebook__under`)、**入ってくる紙(前の日記)が** `-90deg` → `0` で左から返ってきて上に重なる(`.notebook__leaf--prev`)。めくる紙の中身が「出ていく日記」から「入ってくる日記」に替わるため、023 の単体テスト・E2E のうち、それを前提にしたものを T018 で変更する(下の「既存テストの変更の記録」に書く)。
+
+- [ ] T014 [P] [US4] `apps/web/tests/paper-look.test.ts` に、SVG の綴じ穴の中心(`#hole` の `cx`)と紙の左端(x = 20)とタイルの高さ(viewBox の 40)から求めた比 (34 − 20) / 40 = 0.35 が、`styles.css` の `.diary-page` の `--ring-axis` の係数(`calc(var(--ring-pitch) * <係数>)`)と一致するテストを加える。`--ring-axis` がないため失敗することを確認する。`test: check the flip axis matches the ring hole (024)`
+- [ ] T015 [US4] `apps/web/src/styles.css` の `.diary-page` のトークンに `--ring-axis: calc(var(--ring-pitch) * 0.35);` を加え、コメントに意味(紙の外枠の左端から綴じ穴の中心まで。ページめくりの軸。FR-017)を書く。T014 が通る。`feat: add the ring axis token for page turns (024)`
+- [ ] T016 [P] [US4] `apps/web/tests/notebook-state.test.ts` に `turnLayers()` のテストを加える(data-model.md「めくる紙」): `turn` が null → null、「次」→ `{ under: null, leaf: from }`、「前」→ `{ under: from, leaf: 今のページ }`、「前」で今のページが仮のページ(index が範囲の外)→ `leaf: 'blank'`、動きの途中でもう1回めくった後は新しい `turn` の値になる。`turnLayers` がないため失敗することを確認する。`test: add turn layer selection for ring-axis page turns (024)`
+- [ ] T017 [US4] `apps/web/src/features/notebook/notebook-state.ts` に `turnLayers(state)` を加える(純粋な関数。`Turn`・`flip()`・`turnEnded()` は変えない)。T016 が通る。`feat: choose the sheets to draw during a page turn (024)`
+- [ ] T018 [US4] `apps/web/tests/notebook.test.tsx` に、めくりの枠のテストを加え、023 のテストのうち振る舞いが変わるものを変更する(理由は「既存テストの変更の記録」に書く)。加えるテスト: (a) 「次」で `.notebook__turn` が1つ、`aria-hidden="true"`・`inert`、中に `article.diary-page` が1枚(出ていく日記)で `.notebook__leaf--next` の中にあり、`CardReactions`(いいね・コメントの行)とフォーカスできる要素がない(C18、C19)。(b) 「前」で枠の中に `.notebook__under`(出ていく日記)と `.notebook__leaf--prev`(入ってくる日記)の2枚(C19)。(c) めくる紙の `animationend` で枠ごと取り除く。(d) 動きの途中でもう1回めくると、枠は1つで、中身は新しい `turn` の値(C26)。(e) 動きを減らす設定で枠を描かない(C27)。(f) 隣が仮のページのとき「前」で `.notebook__leaf--blank`(C29)。(g) 枠に `top`・`left`・`width`・`height` のスタイルがある(jsdom では値は 0)。変更するテスト: 「shows one aria-hidden inert leaf …」「flips one more page when pressed during a turn …」「shows no leaf and switches at once …」。さらに `e2e/notebook.spec.ts` の「shows a turning leaf by default and none when motion is reduced」の `aria-hidden` の確かめ先を `.notebook__turn` に替える。(a)〜(g) と変更したテストが失敗することを確認する。`test: describe the single-sheet page turn structure (024)`
+- [ ] T019 [US4] `apps/web/src/features/notebook/Notebook.tsx` を contracts/ui.md「ページめくりの契約」の構成に変える: `.notebook__stage` に ref を付け、`state.turn` があるとき `turnLayers(state)` で中身を決めて `.notebook__turn`(`key` = `turn.seq`、`aria-hidden`、`inert`)を描き、中に `.notebook__under`(「前」だけ)と `.notebook__leaf`(`DiaryCard` の写し、または白紙)を置く。めくり始めの `useLayoutEffect`(依存は `turn.seq`)で、`.notebook__page .diary-page`(なければ `.notebook__placeholder`)の矩形を `.notebook__stage` からの相対値として測り、枠のスタイルに入れる。`onAnimationEnd` はめくる紙の要素で受け、`LEAF_TIMEOUT_MS` の片付けは今のまま。写しに `DiaryListItem`・`CardReactions` を使わない。めくる操作・読み込み・URL・読み上げの処理は変えない。T018 と、既存の `notebook.test.tsx` の残りのテストが通る。`feat: turn a single diary sheet in a clipped frame over the page (024)`
+- [ ] T020 [US4] `e2e/notebook-look.spec.ts` に US4 の E2E を書く(research.md §16)。日記が3件ある人のノートを開き、「次のページ」「前のページ」それぞれで、押した直後に `.notebook__leaf .diary-page` の CSS アニメーションを `document.getAnimations()` で取り出して `pause()` し、`currentTime` を 100・200・300ms にして、C20(枠と紙の大きさ)、C21(軸)、C22(角度の向き。行列から求めた `rotateY` の角度が「次」で 0 → -90 に単調に進み、「前」で -90 → 0 に戻る)、C23(リングが動かない・写しにリングがない・重なり順)、C24(見出し・めくるボタン・いいね・コメントの行・共通のメニュー・ツールバーと交わらない、紙の左端より左に出ない)、C25(横スクロールなし)を確かめる。幅 360px と 1280px で行う(プロジェクトは chromium・firefox・webkit・mobile-360)。最後に `play()` して枠が取り除かれる。さらに: C26(動きの途中の「次」でさらに進み、枠は1つ。US4-7)、C27(動きを減らす設定で枠が出ない。US4-8)、C28(右へのスワイプ・左矢印キーで `.notebook__leaf--prev`、左へのスワイプ・右矢印キーで `.notebook__leaf--next`。US4-9)、C30(アニメーションの `duration` が 400ms で 600ms 以下。FR-021)、1行日記と 400 文字の絵日記の間でめくっても C20・C24 が成り立つ(Edge Cases)。C20〜C24・C30 が失敗することを確認する。`test: measure the ring-axis page turn mid-animation (024)`
+- [ ] T021 [US4] `apps/web/src/styles.css` のノートの節を contracts/ui.md「CSS(実装の目安)」のとおりに変える: 023 の `.notebook__leaf`(`inset: 0`・`transform-origin: left/right center`・`rotateY(±100deg)`)と `.notebook__stage` の `perspective` を取り除き、`.notebook__stage` に `isolation: isolate`、`.notebook__stage .diary-page::before { z-index: 2 }`、`.notebook__turn`(`position: absolute`、`z-index: 1`、`overflow: clip`、`pointer-events: none`)、写しの `.diary-page`(`margin: 0`、`box-shadow: none`、`::before { content: none }`)、`.notebook__under`、`.notebook__leaf`、`.notebook__leaf--blank`、キーフレーム(`perspective(1600px) rotateY(0)` ↔ `rotateY(-90deg)`、400ms `ease-in-out`、`transform-origin: var(--ring-axis) 50%`、`backface-visibility: hidden`)、`prefers-reduced-motion` で `.notebook__turn { display: none }`。023 の節のコメント「ページの見た目(.diary-page)は変えない」を「めくる動きは 024 で、紙1枚をリングを軸に返す形に置き換えた(024 research §12〜§15)」に直す。T020、`e2e/notebook.spec.ts` 全体、`e2e/notebook-look.spec.ts` 全体、`e2e/accessibility.spec.ts` のノートの各テストが通る。`feat: turn notebook pages around the ring axis (024)`
+
+**Checkpoint**: ノートのめくる動きが FR-016〜FR-022 を満たし、SC-008 が自動テストで通る
+
+---
+
+## Phase 8: Polish(ページめくりの追加分)
+
+- [ ] T022 quickstart.md に「§7 ページめくり(US4)」の手動確認の手順(「次」「前」・スワイプ・矢印キー、動きを減らす設定、360px、1行日記と長い絵日記の間、仮のページへのめくり)を加え、その手順で確かめる。`npm run verify` と `npm run test:e2e`(全プロジェクト)がすべて通ることを確かめる。`docs: add page turn checks to the quickstart (024)`
+- [ ] T023 「次のページ」「前のページ」の動きの途中(100・200・300ms で止めた画面、幅 1280px と 360px)のスクリーンショットを `specs/024-realistic-notebook-look/screenshots/turn-*.png` に置き、PR の説明に参考画像と並べて、人間にめくる動きの確認を依頼する(SC-009 の評価の材料。試用者の評価そのものはリリース後に人間が行う)。`docs: add page turn screenshots for review (024)`
+
+---
+
 ## Dependencies & Execution Order
 
 - **Phase 1(T001)**: CSS を変える前に必ず行う(基準値が変わってしまうため)。
@@ -105,6 +135,8 @@ description: "Task list for 024-realistic-notebook-look"
 - **Phase 4(US2)**: T007 → T008。T006 の後。
 - **Phase 5(US3)**: T009 → T010。T006 の後(US2 とは独立)。
 - **Phase 6**: T011 は T006 の後。T012・T013 は最後。
+- **Phase 7(US4、追加)**: T014 → T015、T016 → T017 は互いに独立。T018 は T017 の後(`turnLayers` を使うため)、T019 は T018 の後。T020 は T015・T019 の後、T021 は T020 の後。Phase 1〜6 は完了済み(PR #32)。
+- **Phase 8**: T022・T023 は T021 の後。
 
 ```text
 T001 ─┐
@@ -114,9 +146,15 @@ T002 ─┼─ T003
                │               └─ T011 ────────┘
 ```
 
+```text
+(追加) T014 ─ T015 ─────────────┐
+       T016 ─ T017 ─ T018 ─ T019 ┴─ T020 ─ T021 ─ T022 ─ T023
+```
+
 ### Parallel Opportunities
 
 - T001 と T002 は別のファイルで並行できる([P] は T002)。
+- T014 と T016 は別のファイルで並行できる。
 - T006 の後、US2(T007・T008)・US3(T009・T010)・T011 は並行できる。ただしすべて `e2e/notebook-look.spec.ts` に書くため、同じブランチで並行する場合は `test.describe` の節を分けて衝突を避ける。
 
 ## Implementation Strategy
@@ -124,6 +162,7 @@ T002 ─┼─ T003
 - **MVP**: Phase 1〜3(T001〜T006)。記入画面がリングノートの見た目になり、`.diary-page` を使う他の画面にも同時に付く。
 - **次**: Phase 4 で他の画面の見た目を退行テストで固定し、Phase 5 で狭い画面と拡大に対応する。
 - **最後**: Phase 6 で配信・通信・性能・全テストを確かめ、PR で人間に見た目を確認してもらう。
+- **追加(人間の回答 B)**: Phase 7〜8 で、めくる動きを紙1枚・リング軸に置き換える。PR #32 に追加のコミットとして積み、Phase 1〜6 の成果は変えない。
 
 ## 受け入れ条件とタスクの対応
 
@@ -163,7 +202,33 @@ T002 ─┼─ T003
 | SC-005 | T011 |
 | SC-006 | 既存 `performance.spec.ts`(T012) |
 | SC-007 | T005(C11)、既存 `accessibility.spec.ts` |
+| US4-1(次: 紙1枚がリングを軸に左へ返り、下に次の紙) | T016〜T021(C19・C21・C22) |
+| US4-2(前: 前の紙が左から返って上に重なる。右端を軸にしない) | T016〜T021(C19・C22) |
+| US4-3(めくる紙は紙1枚の大きさ、紙の外は回らない) | T018(C18)、T020(C20) |
+| US4-4(リングが動かない) | T020(C23)、T021 |
+| US4-5(見出し・ボタン・いいね・コメント・メニューに重ならない、リングより左に出ない) | T020(C24) |
+| US4-6(360px で横スクロールなし) | T020(C25) |
+| US4-7(動きの途中の操作) | T018(d)、T020(C26) |
+| US4-8(動きを減らす設定) | T018(e)、T020(C27) |
+| US4-9(スワイプ・矢印キーの向き) | T020(C28) |
+| Edge Cases(長さの違う紙の間・仮のページ・縦のスクロール・動きを減らす設定) | T018(f)、T020、quickstart §7(T022)。縦のスクロールは枠が `.notebook__stage` の中の絶対配置でページと一緒に動くため、quickstart で確認 |
+| FR-016 | T018、T019、T020(C18・C20) |
+| FR-017 | T014、T015、T020(C21) |
+| FR-018 | T016、T017、T020(C19・C22) |
+| FR-019 | T020(C23)、T021 |
+| FR-020 | T020(C24・C25)、T021(`overflow: clip`) |
+| FR-021 | T020(C30) |
+| FR-022 | T018(e)、T020(C26〜C28)、既存 `notebook.spec.ts`・`notebook.test.tsx` の操作・読み上げのテスト |
+| SC-008 | T020 |
+| SC-009 | T023(人間による確認の材料。評価はリリース後) |
 
 ## 既存テストの変更の記録
 
-(変更が必要になった場合に、テストの名前・変更の内容・理由をここに書く。現時点ではなし)
+(変更が必要になった場合に、テストの名前・変更の内容・理由をここに書く)
+
+| テスト | 変更 | 理由 |
+|---|---|---|
+| `apps/web/tests/notebook.test.tsx`「shows one aria-hidden inert leaf while turning …」 | `aria-hidden`・`inert` の確かめ先を `.notebook__turn` に替える。「前」のめくる紙の中身を「出ていく日記(日記3)」から「入ってくる日記(日記2)」に替え、出ていく日記は `.notebook__under` にあることを確かめる。`animationend` で枠ごと消えることを確かめる | 024 FR-016・FR-018(人間の回答 B)で、「前」は入ってくる紙が上に重なる動きになり、読み上げ・フォーカスの対象外にする範囲が枠全体になったため。期待値は緩めない(フォーカスできる要素がないことは枠全体で確かめる) |
+| `apps/web/tests/notebook.test.tsx`「flips one more page when pressed during a turn, with a single leaf …」 | 2回目の「前」の後のめくる紙の中身を「日記2」から「日記1」(入ってくる日記)に替え、`.notebook__under` が「日記2」であることを加える | 同上(FR-018) |
+| `apps/web/tests/notebook.test.tsx`「shows no leaf and switches at once when motion is reduced」 | `.notebook__turn` も 0 個であることを加える | 枠を新しく加えたため(FR-022) |
+| `e2e/notebook.spec.ts`「shows a turning leaf by default and none when motion is reduced」 | `aria-hidden` の確かめ先を `.notebook__turn` に替える | 同上(FR-016・FR-022)。`.notebook__leaf` の数の確認は変えない |
