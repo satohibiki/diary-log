@@ -388,6 +388,13 @@ input[type='file'] {
   pointer-events: none;
 }
 
+/* 024: 狭い画面(幅 30rem 以下)では、リングの間隔を小さくして、文章欄の幅を保つ(research.md §3、§6) */
+@media (max-width: 30rem) {
+  .diary-page {
+    --ring-pitch: 1.5rem;
+  }
+}
+
 .diary-page__sheet {
   border: 2px solid var(--page-line);
   background: var(--page-paper);
