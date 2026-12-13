@@ -121,7 +121,8 @@ async function openEditor(page: Page): Promise<Locator> {
 }
 
 let signedIn: Awaited<ReturnType<typeof seedUser>>;
-test.beforeEach(async ({ context }) => {
+test.beforeEach(async ({ context, baseURL }) => {
+  origin = new URL(String(baseURL)).origin;
   signedIn = await seedUser(uniqueHandle('nl'));
   await signInAs(context, signedIn);
 });
@@ -215,12 +216,13 @@ test.describe('US1: the editor looks like a ring notebook page (1280px, light)',
   });
 });
 
-const ORIGIN = 'https://localhost:5173';
+/** テストの配信元(fixture の baseURL)。beforeEach で設定する */
+let origin = '';
 
 /** ページ1枚が、C3(同じ配信元の svg)・C5(全高)・C7(内容に重ならない)・C8(親の内側)を満たすことを確かめる */
 async function expectNotebookLook(article: Locator): Promise<void> {
   const g = await pageGeometry(article);
-  expect(g.ringBackgroundImage).toMatch(new RegExp(`^url\\("${ORIGIN.replaceAll('.', '\\.')}/[^"]+\\.svg"\\)$`));
+  expect(g.ringBackgroundImage).toMatch(new RegExp(`^url\\("${origin.replaceAll('.', '\\.')}/[^"]+\\.svg"\\)$`));
   expect(g.ringBackgroundImage).not.toContain('data:');
   expect(Math.abs(g.ring.height - g.page.height)).toBeLessThanOrEqual(1);
   expect(g.ring.right).toBeLessThanOrEqual((await contentLeft(article)) + 0.5);
@@ -438,7 +440,7 @@ async function expectNotebookLookAt(article: Locator): Promise<void> {
 }
 
 /** 本番用にビルドした画面(playwright.config.ts の2つ目の webServer)。別のポートで確かめるときは環境変数で変える */
-const PRODUCTION_PREVIEW = process.env.PREVIEW_ORIGIN ?? 'https://localhost:4173';
+const PRODUCTION_PREVIEW = process.env.PREVIEW_ORIGIN ?? 'https://localhost:4173'; // performance.spec.ts と同じ切り替え
 
 test.describe('Delivery: the decoration is served from this origin only', () => {
   test('(C16)(SC-005)(FR-013) makes no request to another origin while writing, saving, viewing and flipping', async ({ page, baseURL }) => {

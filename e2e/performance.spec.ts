@@ -5,7 +5,7 @@ import { uniqueHandle } from './helpers/auth.ts';
 test.skip(({ browserName }) => browserName !== 'chromium', '性能の測定は1つのブラウザで行う');
 
 /** 本番用にビルドした画面(playwright.config.ts の2つ目の webServer) */
-const PRODUCTION_PREVIEW = 'https://localhost:4173';
+const PRODUCTION_PREVIEW = process.env.PREVIEW_ORIGIN ?? 'https://localhost:4173'; // notebook-look.spec.ts と同じ切り替え
 
 async function writeDiary(page: import('@playwright/test').Page, date: string, body: string) {
   await page.goto(`/diaries/new?date=${date}`);
