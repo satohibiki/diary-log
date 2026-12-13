@@ -70,6 +70,52 @@ describe('Notebook first display (023 US1)', () => {
     expect(await screen.findByText('まだ絵日記がありません。')).toBeTruthy();
   });
 
+  // 025 US4: 本人のノートが0件のときだけ「絵日記を書く」を出す(me は alice)
+  describe('my own notebook with no diaries (025 US4)', () => {
+    const mine = { handle: 'alice', nickname: 'ありす', hasAvatar: false };
+    const MINE = { '/api/v1/users/alice': { status: 200, body: mine } };
+    const MY_NOTEBOOK = '/api/v1/users/alice/notebook?limit=10';
+    const renderMine = () =>
+      renderRoutes(
+        [
+          { path: '/users/:handle', element: signedIn(<UserPage />) },
+          { path: '/diaries/new', element: <p>記入画面</p> },
+        ],
+        ['/users/alice'],
+      );
+
+    it('shows the sentence and a link to write, with no flipping buttons (US4-1, FR-010)', async () => {
+      mockFetch({ ...MINE, [MY_NOTEBOOK]: slice([]) });
+      renderMine();
+      expect(await screen.findByText('まだ絵日記がありません。')).toBeTruthy();
+      expect(screen.getByRole('link', { name: '絵日記を書く' }).getAttribute('href')).toBe('/diaries/new');
+      expect(screen.queryByRole('button', { name: '前のページ' })).toBeNull();
+      expect(screen.queryByRole('region', { name: /のノート$/ })).toBeNull();
+    });
+
+    it('does not offer to write on another user\'s empty notebook (FR-015)', async () => {
+      mockFetch({ ...USER, [NOTEBOOK]: slice([]) });
+      renderUser();
+      expect(await screen.findByText('まだ絵日記がありません。')).toBeTruthy();
+      expect(screen.queryByRole('link', { name: '絵日記を書く' })).toBeNull();
+    });
+
+    it('shows the error, not the empty sentence or the write link, when reading fails (FR-010、憲章 VIII)', async () => {
+      mockFetch({ ...MINE, [MY_NOTEBOOK]: problem500 });
+      renderMine();
+      expect(await screen.findByRole('alert')).toBeTruthy();
+      expect(screen.queryByText('まだ絵日記がありません。')).toBeNull();
+      expect(screen.queryByRole('link', { name: '絵日記を書く' })).toBeNull();
+    });
+
+    it('moves to the entry screen when the link is chosen (US4-2)', async () => {
+      mockFetch({ ...MINE, [MY_NOTEBOOK]: slice([]) });
+      renderMine();
+      await userEvent.click(await screen.findByRole('link', { name: '絵日記を書く' }));
+      expect(await screen.findByText('記入画面')).toBeTruthy();
+    });
+  });
+
   it.each([
     ['missing', { likeCount: undefined, commentCount: undefined }],
     ['a string', { likeCount: '1' }],

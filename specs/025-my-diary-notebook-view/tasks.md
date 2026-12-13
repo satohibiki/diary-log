@@ -108,12 +108,12 @@ description: "下部ツールバーの「自分の日記」から、自分のノ
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T010 [US4] `apps/web/tests/notebook.test.tsx` にテストを追加する(失敗を確かめる。T001 の補助で `me` は `alice`): (a) `/users/alice` で `/api/v1/users/alice/notebook?limit=10` が `{ items: [], hasOlder: false, hasNewer: false }` のとき、「まだ絵日記がありません。」とリンク「絵日記を書く」(`href="/diaries/new"`)が出て、めくるボタン・ノートの region がない(US4-1、FR-010)、(b) 既存の他人のページの0件のテスト(`carol`)では「絵日記を書く」が出ない(FR-015)、(c) `/users/alice` で notebook が 500 のとき、エラーが表示され「まだ絵日記がありません。」も「絵日記を書く」も出ない(FR-010、憲章 VIII)、(d) 「絵日記を書く」を選ぶと `/diaries/new` のルートが描かれる(US4-2)
+- [x] T010 [US4] `apps/web/tests/notebook.test.tsx` にテストを追加する(失敗を確かめる。T001 の補助で `me` は `alice`): (a) `/users/alice` で `/api/v1/users/alice/notebook?limit=10` が `{ items: [], hasOlder: false, hasNewer: false }` のとき、「まだ絵日記がありません。」とリンク「絵日記を書く」(`href="/diaries/new"`)が出て、めくるボタン・ノートの region がない(US4-1、FR-010)、(b) 既存の他人のページの0件のテスト(`carol`)では「絵日記を書く」が出ない(FR-015)、(c) `/users/alice` で notebook が 500 のとき、エラーが表示され「まだ絵日記がありません。」も「絵日記を書く」も出ない(FR-010、憲章 VIII)、(d) 「絵日記を書く」を選ぶと `/diaries/new` のルートが描かれる(US4-2)
 - [ ] T011 [P] [US4] `e2e/my-notebook.spec.ts` に US4 の e2e を追加する: 日記0件の C で「自分の日記」を選び、「まだ絵日記がありません。」と「絵日記を書く」が出て、めくるボタンがない。「絵日記を書く」をキーボードで選ぶと記入画面が開く(US4-1、US4-2、SC-003)。オフラインにして開き直すと0件の文ではなく失敗が表示される(FR-010)
 
 ### Implementation for User Story 4
 
-- [ ] T012 [US4] `apps/web/src/features/notebook/Notebook.tsx` の `empty` プロパティの型を `string` から `ReactNode` に広げ(`<p>{empty}</p>` のまま描く)、`apps/web/src/features/social/UserPage.tsx` で `useMe()` の `handle` と `user.handle` が同じときだけ `empty` を「まだ絵日記がありません。」+ `<Link to="/diaries/new">絵日記を書く</Link>` にする。他人のページの文字列・`notFound` は変えない(research.md §4、contracts/ui.md)。T010・T011 を通す
+- [x] T012 [US4] `apps/web/src/features/notebook/Notebook.tsx` の `empty` プロパティの型を `string` から `ReactNode` に広げ(`<p>{empty}</p>` のまま描く)、`apps/web/src/features/social/UserPage.tsx` で `useMe()` の `handle` と `user.handle` が同じときだけ `empty` を「まだ絵日記がありません。」+ `<Link to="/diaries/new">絵日記を書く</Link>` にする。他人のページの文字列・`notFound` は変えない(research.md §4、contracts/ui.md)。T010・T011 を通す
 
 **Checkpoint**: 日記がまだない本人が、自分のノートから書き始められる
 
