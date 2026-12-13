@@ -50,7 +50,7 @@
 .diary-page::before {
   content: '';
   position: absolute;
-  top: 0; bottom: 0;
+  top: -1px; bottom: -1px;                          … 縁(1px)の外側まで。絶対配置の基準は縁の内側のため(Auditor M2、C5)
   left: calc(-1 * var(--ring-overhang) - 1px);      … 縁の 1px を含めた紙の左端に合わせる
   width: var(--ring-tile-w);
   background: url('./assets/notebook-ring.svg') left top / var(--ring-tile-w) var(--ring-pitch) no-repeat space;

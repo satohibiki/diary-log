@@ -27,7 +27,7 @@
 | `--ring-inset` | `calc(var(--ring-pitch) * 0.75)` | 同左 | 綴じ穴が紙の内側に入る量 |
 | `--stack-step` | `0.1875rem` | 同左 | 重なった紙1枚分のずれ |
 | `--stack-depth` | `calc(var(--stack-step) * 2)` | 同左 | 重なり全体のずれ(右下の外側の余白) |
-| `--page-max` | `37rem` | 同左 | ページの幅の上限(今の 36rem + 左の内側の余白の増分) |
+| `--page-max` | `calc(37rem + 2px)` | 同左 | ページの幅の上限(今の 36rem + 左の内側の余白の増分 1rem + 縁の左右 1px ずつ。1280px で文章欄の幅が 002 と同じになる。Auditor M1) |
 | `--page-edge` | `#767676` | 同左 | 紙と重なった紙の縁の色 |
 
 既存のトークン(`--page-paper`、`--page-ink`、`--page-line`、`--page-rule`、`--rule-gap`、`--rule-offset`)は値を変えない。

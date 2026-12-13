@@ -62,7 +62,7 @@
 - **Decision**:
   - `--ring-overhang` = `--ring-pitch × 0.5`(リングが紙の左の外へ出る量)。`--ring-inset` = `--ring-pitch × 0.75`(綴じ穴が紙の内側に入る量)。
   - `.diary-page` の左の内側の余白: `calc(var(--ring-inset) + 0.5rem)`(今の 1rem → 2rem。幅 30rem 以下では 1.625rem)。上・右・下の内側の余白は今の 1rem のまま。
-  - 外側の余白: `margin-left: max(var(--ring-overhang), (100% - var(--page-max)) / 2)`、`margin-right: max(var(--stack-depth), (100% - var(--page-max)) / 2)`、`max-width` は使わない。`--page-max` = 今の 36rem + 左の内側の余白の増分(1rem)= 37rem。上下の `margin: 1rem` は変えない(紙の重なり 0.375rem より大きい)。
+  - 外側の余白: `margin-left: max(var(--ring-overhang), (100% - var(--page-max)) / 2)`、`margin-right: max(var(--stack-depth), (100% - var(--page-max)) / 2)`、`max-width` は使わない。`--page-max` = 今の 36rem + 左の内側の余白の増分(1rem)+ 縁の左右 1px ずつ(2px)= `calc(37rem + 2px)`。上下の `margin: 1rem` は変えない(紙の重なり 0.375rem より大きい)。
 - **Rationale**:
   - 綴じ穴とリングは紙の左の余白とその外側に置き、絵の枠・日付欄・天気欄・文章欄に重ねない(FR-007)。見出し(年・書いた人)も左の余白より内側にあるため重ならない。
   - デスクトップでは、ページの幅の上限を内側の余白の増分だけ広げるので、`.diary-page__sheet` の幅、つまり絵・日付・天気・文章欄の幅は 002 と同じになる。行の折り返しが変わらないため、罫線と文字の位置(002 SC-001)と、記入と閲覧の折り返しの一致(002 の (i))が保たれる。
