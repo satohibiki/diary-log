@@ -137,7 +137,7 @@ description: "下部ツールバーの「自分の日記」から、自分のノ
 
 - [x] T014 [P] `e2e/my-notebook.spec.ts` に、自分のノートの画面(ページ表示と0件)で axe の違反がないこと、幅 360px でノートとツールバーに横スクロールがないこと、閲覧の後に `localStorage`・`sessionStorage`・IndexedDB に日記の内容・日付がなく、ほかの配信元への要求がないことを確かめる e2e を追加する(FR-004、FR-012、FR-013、SC-004。023 の `e2e/notebook.spec.ts`「privacy of reading」と同じ判定)
 - [x] T015 [P] `apps/web/src/features/legal/PrivacyPage.tsx` を確認し、ツールバーの項目を列挙している記述がある場合だけ「自分の日記」を加える(列挙がなければ変更しない。閲覧範囲・保存の説明は変えない。plan.md「判断の記録」)。変更する場合は先に `apps/web/tests/privacy.test.tsx` に期待する文を加え、失敗を確かめる
-- [ ] T016 品質ゲートと回帰の確認: `npm run verify`(typecheck・lint・test・audit・secrets)と `npm run test:e2e` を実行し、023・024 の既存の e2e(`e2e/notebook.spec.ts`、`e2e/notebook-look.spec.ts`)と 014 の `e2e/toolbar.spec.ts` を含めてすべて成功することを確かめる(SC-006、FR-014、FR-015)。`quickstart.md` の「画面での確認」を手で行い、結果を PR の説明に書く
+- [x] T016 品質ゲートと回帰の確認: `npm run verify`(typecheck・lint・test・audit・secrets)と `npm run test:e2e` を実行し、023・024 の既存の e2e(`e2e/notebook.spec.ts`、`e2e/notebook-look.spec.ts`)と 014 の `e2e/toolbar.spec.ts` を含めてすべて成功することを確かめる(SC-006、FR-014、FR-015)。`quickstart.md` の「画面での確認」を手で行い、結果を PR の説明に書く
 
 ---
 
