@@ -79,7 +79,7 @@ description: "CI の E2E が失敗し続けている状態を直す の実装タ
 
 原因は CI のログ(2つの `alert` の文)と 017 の前例から確定しているため、修正前の再現は任意とする(再現した場合は記録する)。
 
-- [ ] T006 [P] [US2] `e2e/diary-favorites.spec.ts` の `keeps the display and shows an error when pressed offline (SC-001)` を直す(contracts §2、research §3、FR-004):
+- [x] T006 [P] [US2] `e2e/diary-favorites.spec.ts` の `keeps the display and shows an error when pressed offline (SC-001)` を直す(contracts §2、research §3、FR-004):
   - オフラインにする前に、`page.getByRole('region', { name: '反応' }).getByRole('heading', { name: 'いいね' })` が見えることを待つ
   - `await expect(page.getByRole('alert')).toBeVisible()` を、`page.locator('.favorite-toggle').getByRole('alert')` が `インターネットに接続できません。接続を確認してから、もう一度お試しください` であることの `toHaveText` に置き換える
   - `aria-pressed="false"`、星マーク 0 件、`setOffline(false)` は変えない
