@@ -6,7 +6,11 @@ import react from '@vitejs/plugin-react';
 // .env の APP_ORIGIN が localhost 以外(例: https://MacBook-Pro-5.local:5173)のときだけ、
 // 同じネットワークの別の端末から接続できるよう全てのネットワークで待ち受ける
 export default defineConfig(({ command, mode }) => {
-  if (command !== 'serve') return { plugins: [react()], build: { outDir: 'dist', sourcemap: false } };
+  // assetsInlineLimit: 0 … 資源(リングの SVG など)を data: URL に埋め込まず、同じ配信元の /assets/ のファイルとして出す。
+  // 本番の CSP は img-src 'self' blob: で data: の画像を拒否するため(ADR-0023)
+  if (command !== 'serve') {
+    return { plugins: [react()], build: { outDir: 'dist', sourcemap: false, assetsInlineLimit: 0 } };
+  }
   const { APP_ORIGIN } = loadEnv(mode, new URL('../..', import.meta.url).pathname, '');
   if (!APP_ORIGIN) throw new Error('.env に APP_ORIGIN を設定してください');
   const { hostname } = new URL(APP_ORIGIN);
