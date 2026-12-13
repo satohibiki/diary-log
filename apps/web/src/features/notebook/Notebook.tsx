@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { diaryDateSchema, type LikeState, type NotebookSlice } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
@@ -6,6 +6,7 @@ import { api, ApiError } from '../../lib/api-client.ts';
 import { nextAvatarVersion } from '../../lib/avatar.ts';
 import { formatJapaneseDate } from '../../lib/dates.ts';
 import { UserFacingError } from '../../lib/errors.ts';
+import { DiaryCard } from '../diary/DiaryView.tsx';
 import { DiaryListItem } from '../social/DiaryListItem.tsx';
 import { classifySwipe, FLIP_BUTTON_ATTRIBUTE, flipForKey } from './input.ts';
 import {
@@ -19,6 +20,7 @@ import {
   openState,
   retry,
   turnEnded,
+  turnLayers,
   wantsPrefetch,
   type Direction,
   type NotebookItem,
@@ -32,8 +34,6 @@ const FIRST_LIMIT = 10;
 const PREFETCH_LIMIT = 20;
 /** めくる動き(約 400 ms)が終わらなかったときに、紙を片付けるまでの時間 */
 const LEAF_TIMEOUT_MS = 1000;
-
-const noop = () => undefined;
 
 const PAGE_UNAVAILABLE = 'このページは開けません。日記がないか、閲覧できません。';
 
@@ -67,6 +67,9 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
   const [edgeErrors, setEdgeErrors] = useState<Partial<Record<Side, unknown>>>({});
   const stateRef = useRef<NotebookState | null>(null);
   const regionRef = useRef<HTMLElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  /** 024: めくりの枠の位置と大きさ(今の紙の外枠。.notebook__stage からの相対)。めくり始めに1回だけ測る */
+  const [frame, setFrame] = useState<{ seq: number; style: CSSProperties } | null>(null);
   const prevRef = useRef<HTMLButtonElement | null>(null);
   const nextRef = useRef<HTMLButtonElement | null>(null);
   /** 古い応答を捨てるための世代(画面を離れたときも進める) */
@@ -212,6 +215,19 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
     if (other && !other.disabled) other.focus();
   }, [state]);
 
+  // 024: めくり始めに、今の紙(隣が仮のページのときは仮のページ)の外枠を測り、めくりの枠を同じ位置・大きさにする。
+  // 描く前に測るため、位置のずれた枠は見えない
+  const turnSeqForFrame = state?.turn?.seq;
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (turnSeqForFrame === undefined || !stage) return;
+    const target = stage.querySelector('.notebook__page .diary-page') ?? stage.querySelector('.notebook__placeholder');
+    if (!target) return;
+    const box = target.getBoundingClientRect();
+    const origin = stage.getBoundingClientRect();
+    setFrame({ seq: turnSeqForFrame, style: { top: box.top - origin.top, left: box.left - origin.left, width: box.width, height: box.height } });
+  }, [turnSeqForFrame]);
+
   // animationend が来ないとき(動きを無効にしたブラウザなど)も、紙が残って次のページを隠さないよう、時間で片付ける
   const turnSeq = state?.turn?.seq;
   useEffect(() => {
@@ -263,6 +279,7 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
 
   const page = state.items[state.index];
   const placeholderSide: Side | null = state.index < 0 ? 'older' : state.index >= state.items.length ? 'newer' : null;
+  const layers = turnLayers(state);
   const first = isFirst(state);
   const last = isLast(state);
   const announcement = page
@@ -271,7 +288,7 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
 
   return (
     <section role="region" aria-label={`${nickname}さんのノート`} className="notebook" ref={regionRef}>
-      <div className="notebook__stage" onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => (startRef.current = null)}>
+      <div className="notebook__stage" ref={stageRef} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => (startRef.current = null)}>
         {page ? (
           <div className="notebook__page" key={page.date}>
             <DiaryListItem item={page} likes onLikeChange={likeFor(page.date)} />
@@ -287,18 +304,28 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
             />
           )
         )}
-        {state.turn && (
+        {state.turn && layers && (
           <div
-            className={`notebook__leaf notebook__leaf--${state.turn.direction}`}
-            key={`leaf-${String(state.turn.seq)}`}
+            className={`notebook__turn notebook__turn--${state.turn.direction}`}
+            key={`turn-${String(state.turn.seq)}`}
+            style={frame?.seq === state.turn.seq ? frame.style : { top: 0, left: 0, width: 0, height: 0 }}
             aria-hidden="true"
             inert
-            onAnimationEnd={() => {
-              const seq = state.turn?.seq;
-              update((s) => turnEnded(s, seq));
-            }}
           >
-            <DiaryListItem item={state.turn.from} likes onLikeChange={noop} />
+            {layers.under && (
+              <div className="notebook__under">
+                <DiaryCard diary={layers.under} avatarVersion={layers.under.avatarVersion} />
+              </div>
+            )}
+            <div
+              className={`notebook__leaf notebook__leaf--${state.turn.direction}${layers.leaf === 'blank' ? ' notebook__leaf--blank' : ''}`}
+              onAnimationEnd={() => {
+                const seq = state.turn?.seq;
+                update((s) => turnEnded(s, seq));
+              }}
+            >
+              {layers.leaf !== 'blank' && <DiaryCard diary={layers.leaf} avatarVersion={layers.leaf.avatarVersion} />}
+            </div>
           </div>
         )}
       </div>
