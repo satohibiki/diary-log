@@ -61,6 +61,14 @@ export const BookIcon = () => (
   </Icon>
 );
 
+/** 自分の日記(リングノート。縦長の表紙と、左端の3つのリングの輪。025) */
+export const NotebookIcon = () => (
+  <Icon>
+    <rect x="6" y="3" width="14" height="18" rx="2" />
+    <path d="M3 7h5M3 12h5M3 17h5" />
+  </Icon>
+);
+
 /** フォロー(2人の人) */
 export const PeopleIcon = () => (
   <Icon>
