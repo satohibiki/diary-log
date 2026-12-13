@@ -242,6 +242,8 @@ test.describe('US4・US5: followed users’ diaries and revocation', () => {
       await page.goto('/search');
       await page.getByRole('combobox', { name: 'タグ' }).fill('旅行');
       await page.keyboard.press('Enter');
+      // タグが条件に加わったこと(チップの表示)を待ってから検索する。加わる前に押すと、タグなしの検索になる
+      await expect(page.getByRole('button', { name: 'タグ「旅行」を外す' })).toBeVisible();
       await page.getByRole('button', { name: '検索', exact: true }).click();
       await expect(page.getByRole('article')).toHaveCount(2);
 
@@ -270,6 +272,8 @@ test.describe('US4・US5: followed users’ diaries and revocation', () => {
       await page.goto('/search');
       await page.getByRole('combobox', { name: 'タグ' }).fill('旅行');
       await page.keyboard.press('Enter');
+      // タグが条件に加わったこと(チップの表示)を待ってから検索する。加わる前に押すと、タグなしの検索になる
+      await expect(page.getByRole('button', { name: 'タグ「旅行」を外す' })).toBeVisible();
       await page.getByRole('button', { name: '検索', exact: true }).click();
       await expect(page.getByRole('article')).toHaveCount(1);
       await expect(page.getByText('ぼびの たび')).toHaveCount(0);
