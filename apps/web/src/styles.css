@@ -351,6 +351,8 @@ input[type='file'] {
   --ring-tile-w: calc(var(--ring-pitch) * 1.4);
   --ring-overhang: calc(var(--ring-pitch) * 0.5);
   --ring-inset: calc(var(--ring-pitch) * 0.75);
+  /* 紙の外枠の左端から綴じ穴の中心までの距離。ページめくりの軸(FR-017)。SVG の (34 - 20) / 40 = 0.35(paper-look.test.ts で確かめる) */
+  --ring-axis: calc(var(--ring-pitch) * 0.35);
   --stack-step: 0.1875rem;
   --stack-depth: calc(var(--stack-step) * 2);
   /* 縁の左右 1px ずつ(2px)を足し、1280px の文章欄の幅を 002 と同じにする */
