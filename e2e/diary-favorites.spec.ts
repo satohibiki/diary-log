@@ -177,7 +177,8 @@ test.describe('US4: follower sees the star', () => {
     try {
       await signInAs(followerContext, follower);
       const b = await followerContext.newPage();
-      await b.goto('/feed');
+      // 023: /feed は表紙の一覧になったため、フォロワーはその人のノートのページ(ユーザーページ)で読む
+      await b.goto(`/users/${publicOwner.handle}`);
       await expect(b.getByText('こうかいの にっき')).toBeVisible();
       await expect(b.getByRole('img', { name: 'お気に入り' })).toBeVisible();
       await expect(b.getByRole('button', { name: 'お気に入り', exact: true })).toHaveCount(0);

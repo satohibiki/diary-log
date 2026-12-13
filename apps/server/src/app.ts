@@ -11,6 +11,7 @@ import { tagRoutes } from './diaries/tags.ts';
 import { avatarRoutes } from './profile/avatar.ts';
 import { blockRoutes } from './social/blocks.ts';
 import { feedRoutes } from './social/feed.ts';
+import { notebookRoutes } from './social/notebook.ts';
 import { followRoutes } from './social/follows.ts';
 import { userRoutes } from './social/users.ts';
 import { profileRoutes } from './profile/routes.ts';
@@ -83,6 +84,7 @@ const routeModules: RouteModule[] = [
   followRoutes,
   blockRoutes,
   feedRoutes,
+  notebookRoutes,
   tagRoutes,
   searchRoutes,
 ];

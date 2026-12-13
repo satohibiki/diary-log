@@ -201,17 +201,16 @@ test.describe('view', () => {
     await expect(page.locator('.diary-page__weather')).toContainText('雪');
   });
 
-  test('(k) shows the same page in the feed and on the author page for a follower', async ({ page }) => {
+  test('(k) shows the page on the author’s notebook page for a follower (023: the feed is now the covers)', async ({ page }) => {
     const author = await seedUser(uniqueHandle('au'), 'public');
     await seedFollow(user, author);
     await seedDiary(author, '2026-10-02', { body: 'みんなに みせる ぺーじ', weather: 'cloudy' });
-    for (const path of ['/feed', `/users/${author.handle}`]) {
-      await page.goto(path);
-      const card = page.locator('article.diary-page', { hasText: 'みんなに みせる ぺーじ' });
-      await expect(card).toBeVisible();
-      await expect(card.locator('.diary-page__body .ruled-text')).toHaveCSS('writing-mode', 'horizontal-tb');
-      await expect(card.locator('.diary-page__day')).toHaveText('10月 2日(金)');
-    }
+    // 023: /feed は表紙の一覧になったため、ページの見た目は、その人のノートのページ(ユーザーページ)で確かめる
+    await page.goto(`/users/${author.handle}`);
+    const card = page.locator('article.diary-page', { hasText: 'みんなに みせる ぺーじ' });
+    await expect(card).toBeVisible();
+    await expect(card.locator('.diary-page__body .ruled-text')).toHaveCSS('writing-mode', 'horizontal-tb');
+    await expect(card.locator('.diary-page__day')).toHaveText('10月 2日(金)');
   });
 
   test('(l) puts each line of text on its ruled line within a tenth of the line height', async ({ page }) => {

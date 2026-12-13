@@ -5,7 +5,7 @@ import type { ListedDiaryPage } from '@diary/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DiaryList } from '../src/features/social/DiaryList.tsx';
 import { ConnectionsPage } from '../src/features/social/ConnectionsPage.tsx';
-import { FeedPage } from '../src/features/social/FeedPage.tsx';
+import { FriendsDiaries } from '../src/features/social/FriendsDiaries.tsx';
 import { UserPage } from '../src/features/social/UserPage.tsx';
 import { FavoritesPage } from '../src/features/favorites/FavoritesPage.tsx';
 import { NewReactionsPage } from '../src/features/reactions/NewReactionsPage.tsx';
@@ -35,13 +35,26 @@ function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/feed" element={<FeedPage />} />
         <Route path="/connections" element={<ConnectionsPage />} />
         <Route path="/users/:handle" element={<UserPage />} />
       </Routes>
     </MemoryRouter>,
   );
 }
+
+// 023: 全員の日記の一覧は、日付の画面の「みんなの日記」の欄(FriendsDiaries)だけになった。その取得先
+const FEED = '/api/v1/feed?date=2026-11-03';
+const FEED_NEXT = `${FEED}&cursor=abc`;
+function renderFriends() {
+  return render(
+    <MemoryRouter>
+      <FriendsDiaries date="2026-11-03" />
+    </MemoryRouter>,
+  );
+}
+// 023: 相手のページのノートの取得先。items は日付の古い順
+const NOTEBOOK = '/api/v1/users/carol/notebook?limit=10';
+const slice = (items: unknown[], hasOlder = false, hasNewer = false) => ({ status: 200, body: { items, hasOlder, hasNewer } });
 
 const emptyLists = {
   '/api/v1/me/following': { status: 200, body: { approved: [], pending: [] } },
@@ -86,11 +99,13 @@ describe('DiaryList with fetchPage (022)', () => {
   });
 });
 
-describe('FeedPage', () => {
+// 023: /feed は表紙の一覧になり、全員の日記を混ぜた一覧は日付の画面の「みんなの日記」の欄(FriendsDiaries)だけになった。
+// 一覧の見た目・反応・星・続きの読み込みの期待値は、変わらないこの欄の上で同じに確かめる
+describe('friends diaries list (was FeedPage; 023)', () => {
   // 008 US3-5: 一覧でも各スタイルの見た目で表示する
   it('shows each diary style in its own layout', async () => {
     mockFetch({
-      '/api/v1/feed': {
+      [FEED]: {
         status: 200,
         body: {
           items: [
@@ -102,7 +117,7 @@ describe('FeedPage', () => {
         },
       },
     });
-    const { container } = renderAt('/feed');
+    const { container } = renderFriends();
     expect(await screen.findByText('いちぎょう')).toBeTruthy();
     const pages = [...container.querySelectorAll('article.diary-page')];
     expect(pages).toHaveLength(3);
@@ -116,10 +131,10 @@ describe('FeedPage', () => {
 
   it('shows followed users’ diaries and loads more with the cursor', async () => {
     mockFetch({
-      '/api/v1/feed': { status: 200, body: { items: [diary('2026-11-03', 'みっかめ')], nextCursor: 'abc' } },
-      '/api/v1/feed?cursor=abc': { status: 200, body: { items: [diary('2026-11-01', 'ついたち')], nextCursor: null } },
+      [FEED]: { status: 200, body: { items: [diary('2026-11-03', 'みっかめ')], nextCursor: 'abc' } },
+      [FEED_NEXT]: { status: 200, body: { items: [diary('2026-11-01', 'ついたち')], nextCursor: null } },
     });
-    renderAt('/feed');
+    renderFriends();
     expect(await screen.findByText('みっかめ')).toBeTruthy();
     expect(screen.getAllByText('きゃろる').length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole('button', { name: 'もっと見る' }));
@@ -129,8 +144,8 @@ describe('FeedPage', () => {
 
   // 012 FR-003・020 FR-005: みんなの日記の各項目に、閲覧画面を開くリンクがある(名前にニックネームと日付を含む)
   it('shows a view-comments link to the view screen on each feed item (020 FR-005、FR-006、FR-014)', async () => {
-    mockFetch({ '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ'), listed('2026-11-02', 'ふつかめ')], nextCursor: null } } });
-    renderAt('/feed');
+    mockFetch({ [FEED]: { status: 200, body: { items: [listed('2026-11-03', 'みっかめ'), listed('2026-11-02', 'ふつかめ')], nextCursor: null } } });
+    renderFriends();
     expect(await screen.findByText('みっかめ')).toBeTruthy();
     const links = screen.getAllByRole('link', { name: /^コメントを見る/ });
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['/users/carol/diaries/2026-11-03', '/users/carol/diaries/2026-11-02']);
@@ -142,12 +157,12 @@ describe('FeedPage', () => {
   // 010 US4-3: フォロワーには相手のお気に入りの星マークだけが見え、切り替えボタンはない
   it('shows a star on a followed user’s favorite diary and no toggle button', async () => {
     mockFetch({
-      '/api/v1/feed': {
+      [FEED]: {
         status: 200,
         body: { items: [diary('2026-11-03', 'おきにいり', true), diary('2026-11-02', 'ふつう')], nextCursor: null },
       },
     });
-    const { container } = renderAt('/feed');
+    const { container } = renderFriends();
     expect(await screen.findByText('おきにいり')).toBeTruthy();
     expect(screen.getAllByRole('img', { name: 'お気に入り' })).toHaveLength(1);
     const pages = [...container.querySelectorAll('article.diary-page')];
@@ -157,14 +172,14 @@ describe('FeedPage', () => {
   });
 
   it('explains what to do when the feed is empty', async () => {
-    mockFetch({ '/api/v1/feed': { status: 200, body: { items: [], nextCursor: null } } });
-    renderAt('/feed');
-    expect(await screen.findByText(/まだ読める絵日記がありません/)).toBeTruthy();
+    mockFetch({ [FEED]: { status: 200, body: { items: [], nextCursor: null } } });
+    renderFriends();
+    expect(await screen.findByText('この日のみんなの日記はありません。')).toBeTruthy();
   });
 
   it('shows an error instead of an empty list', async () => {
-    mockFetch({ '/api/v1/feed': { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } } });
-    renderAt('/feed');
+    mockFetch({ [FEED]: { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } } });
+    renderFriends();
     expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラー');
     expect(document.querySelector('article.diary-page, .card-reactions')).toBeNull();
     expect(document.body.textContent).not.toContain('0');
@@ -229,11 +244,12 @@ describe('ConnectionsPage', () => {
   });
 });
 
+// 023: 相手のページの一覧はノート(最新のページ1件)になった。見た目・リンク・移動・承認前の文の期待値は同じに確かめる
 describe('UserPage', () => {
-  it('lists the user’s diaries when allowed', async () => {
+  it('shows the user’s latest diary page when allowed', async () => {
     mockFetch({
       '/api/v1/users/carol': { status: 200, body: author },
-      '/api/v1/users/carol/diaries': { status: 200, body: { items: [diary('2026-11-01', 'ついたち')], nextCursor: null } },
+      [NOTEBOOK]: slice([diary('2026-11-01', 'ついたち')]),
     });
     renderAt('/users/carol');
     expect(await screen.findByRole('heading', { name: 'きゃろる' })).toBeTruthy();
@@ -243,7 +259,7 @@ describe('UserPage', () => {
   it('shows a view-comments link on the user page, also for one’s own diaries (020 FR-005、FR-008)', async () => {
     mockFetch({
       '/api/v1/users/carol': { status: 200, body: author },
-      '/api/v1/users/carol/diaries': { status: 200, body: { items: [listed('2026-11-01', 'ついたち', false, false)], nextCursor: null } },
+      [NOTEBOOK]: slice([listed('2026-11-01', 'ついたち', false, false)]),
     });
     renderAt('/users/carol');
     expect(await screen.findByText('ついたち')).toBeTruthy();
@@ -255,11 +271,14 @@ describe('UserPage', () => {
   });
 
   it('moves to the view screen route when the link is chosen (US2-1)', async () => {
-    mockFetch({ '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ')], nextCursor: null } } });
+    mockFetch({
+      '/api/v1/users/carol': { status: 200, body: author },
+      [NOTEBOOK]: slice([listed('2026-11-03', 'みっかめ')]),
+    });
     render(
-      <MemoryRouter initialEntries={['/feed']}>
+      <MemoryRouter initialEntries={['/users/carol']}>
         <Routes>
-          <Route path="/feed" element={<FeedPage />} />
+          <Route path="/users/:handle" element={<UserPage />} />
           <Route path="/users/:handle/diaries/:date" element={<p>閲覧画面</p>} />
         </Routes>
       </MemoryRouter>,
@@ -271,7 +290,7 @@ describe('UserPage', () => {
   it('explains that diaries are visible only after approval', async () => {
     mockFetch({
       '/api/v1/users/carol': { status: 200, body: author },
-      '/api/v1/users/carol/diaries': { status: 404, body: { type: 'not-found', title: '見つかりません', status: 404 } },
+      [NOTEBOOK]: { status: 404, body: { type: 'not-found', title: '見つかりません', status: 404 } },
     });
     renderAt('/users/carol');
     expect(await screen.findByText(/承認されると/)).toBeTruthy();
@@ -290,8 +309,8 @@ describe('likes on the lists (012)', () => {
       release = resolve;
     });
     mockFetch({
-      '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ', false, true, 1)], nextCursor: 'abc' } },
-      '/api/v1/feed?cursor=abc': { status: 200, body: { items: [listed('2026-11-01', 'ついたち', false, true, 7)], nextCursor: null } },
+      [FEED]: { status: 200, body: { items: [listed('2026-11-03', 'みっかめ', false, true, 1)], nextCursor: 'abc' } },
+      [FEED_NEXT]: { status: 200, body: { items: [listed('2026-11-01', 'ついたち', false, true, 7)], nextCursor: null } },
       // 他の人の操作を含むため、前の件数 + 1 とは違う値を返す
       [`PUT ${likePath('2026-11-03')}`]: { status: 200, body: { liked: true, likeCount: 5 } },
     });
@@ -300,7 +319,7 @@ describe('likes on the lists (012)', () => {
       if (init?.method === 'PUT') await gate;
       return mocked(input, init);
     });
-    renderAt('/feed');
+    renderFriends();
     await userEvent.click(await screen.findByRole('button', { name: 'もっと見る' }));
     expect(await screen.findByText('ついたち')).toBeTruthy();
     const first = () => screen.getByRole('button', { name: likeName('2026-11-03') });
@@ -321,10 +340,10 @@ describe('likes on the lists (012)', () => {
 
   it('shows a named toggle on the feed for likable items and sends the opposite state (US1-1、US1-2)', async () => {
     const calls = mockFetch({
-      '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ'), listed('2026-11-02', 'ふつかめ', true)], nextCursor: null } },
+      [FEED]: { status: 200, body: { items: [listed('2026-11-03', 'みっかめ'), listed('2026-11-02', 'ふつかめ', true)], nextCursor: null } },
       [`PUT ${likePath('2026-11-03')}`]: { status: 200, body: { liked: true, likeCount: 1 } },
     });
-    renderAt('/feed');
+    renderFriends();
     expect(await screen.findByText('みっかめ')).toBeTruthy();
     const first = screen.getByRole('button', { name: likeName('2026-11-03') });
     expect(first.getAttribute('aria-pressed')).toBe('false');
@@ -346,10 +365,10 @@ describe('likes on the lists (012)', () => {
     ['too many requests', tooMany, '操作が多すぎます。しばらく待ってから再度お試しください'],
   ])('keeps the state and shows an alert on %s (FR-007、SC-008)', async (_name, reply, message) => {
     mockFetch({
-      '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ')], nextCursor: null } },
+      [FEED]: { status: 200, body: { items: [listed('2026-11-03', 'みっかめ')], nextCursor: null } },
       [`PUT ${likePath('2026-11-03')}`]: reply,
     });
-    renderAt('/feed');
+    renderFriends();
     await userEvent.click(await screen.findByRole('button', { name: likeName('2026-11-03') }));
     expect((await screen.findByRole('alert')).textContent).toBe(message);
     expect(screen.getByRole('button', { name: likeName('2026-11-03') }).getAttribute('aria-pressed')).toBe('false');
@@ -357,8 +376,8 @@ describe('likes on the lists (012)', () => {
   });
 
   it('keeps the state and shows an alert when the connection is lost (FR-007)', async () => {
-    const calls = mockFetch({ '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ')], nextCursor: null } } });
-    renderAt('/feed');
+    const calls = mockFetch({ [FEED]: { status: 200, body: { items: [listed('2026-11-03', 'みっかめ')], nextCursor: null } } });
+    renderFriends();
     const button = await screen.findByRole('button', { name: likeName('2026-11-03') });
     expect(calls).toHaveLength(1);
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
@@ -369,11 +388,11 @@ describe('likes on the lists (012)', () => {
 
   it('keeps the toggled state after loading more (FR-008)', async () => {
     mockFetch({
-      '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ')], nextCursor: 'abc' } },
-      '/api/v1/feed?cursor=abc': { status: 200, body: { items: [listed('2026-11-01', 'ついたち')], nextCursor: null } },
+      [FEED]: { status: 200, body: { items: [listed('2026-11-03', 'みっかめ')], nextCursor: 'abc' } },
+      [FEED_NEXT]: { status: 200, body: { items: [listed('2026-11-01', 'ついたち')], nextCursor: null } },
       [`PUT ${likePath('2026-11-03')}`]: { status: 200, body: { liked: true, likeCount: 1 } },
     });
-    renderAt('/feed');
+    renderFriends();
     await userEvent.click(await screen.findByRole('button', { name: likeName('2026-11-03') }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: likeName('2026-11-03') }).getAttribute('aria-pressed')).toBe('true');
@@ -387,28 +406,32 @@ describe('likes on the lists (012)', () => {
   it('toggles on the user page too, and shows no toggle for items with canLike false (US1-3、US1-8)', async () => {
     mockFetch({
       '/api/v1/users/carol': { status: 200, body: author },
-      '/api/v1/users/carol/diaries': {
-        status: 200,
-        body: { items: [listed('2026-11-02', 'ふつかめ'), listed('2026-11-01', 'ついたち', false, false)], nextCursor: null },
-      },
+      [NOTEBOOK]: slice([listed('2026-11-02', 'ふつかめ')]),
       [`PUT ${likePath('2026-11-02')}`]: { status: 200, body: { liked: true, likeCount: 1 } },
     });
     renderAt('/users/carol');
-    expect(await screen.findByText('ついたち')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: likeName('2026-11-01') })).toBeNull();
-    expect(screen.getAllByRole('button', { name: /^いいね/ })).toHaveLength(1);
-    await userEvent.click(screen.getByRole('button', { name: likeName('2026-11-02') }));
+    await userEvent.click(await screen.findByRole('button', { name: likeName('2026-11-02') }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: likeName('2026-11-02') }).getAttribute('aria-pressed')).toBe('true');
     });
   });
 
+  it('shows no toggle on the user page for an item with canLike false (US1-8)', async () => {
+    mockFetch({
+      '/api/v1/users/carol': { status: 200, body: author },
+      [NOTEBOOK]: slice([listed('2026-11-01', 'ついたち', false, false)]),
+    });
+    renderAt('/users/carol');
+    expect(await screen.findByText('ついたち')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^いいね/ })).toBeNull();
+  });
+
   // 020 で 012 FR-004 の「件数を出さない」を置き換えた。書き手・コメントの内容を出さず、既読にしないことは変えない
   it('shows counts only on the like button and the view-comments link, and no writers, comments or read calls (020 FR-001〜FR-007、FR-013)', async () => {
     const calls = mockFetch({
-      '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ', true, true, 3, 12)], nextCursor: null } },
+      [FEED]: { status: 200, body: { items: [listed('2026-11-03', 'みっかめ', true, true, 3, 12)], nextCursor: null } },
     });
-    const { container } = renderAt('/feed');
+    const { container } = renderFriends();
     expect(await screen.findByText('みっかめ')).toBeTruthy();
     expect(screen.getByRole('button', { name: likeName('2026-11-03') }).textContent).toBe('♥ 3');
     expect(screen.getByRole('link', { name: /^コメントを見る/ }).textContent.trim()).toBe('コメントを見る 12');
@@ -419,7 +442,7 @@ describe('likes on the lists (012)', () => {
     expect(document.body.textContent).not.toMatch(/\d+\s*(件|人)/);
     container.querySelector('.card-reactions')?.remove();
     expect(document.body.textContent).not.toMatch(/いいね|コメント|[♡♥]/);
-    expect(calls.map((c) => c.url)).toEqual(['/api/v1/feed']);
+    expect(calls.map((c) => c.url)).toEqual([FEED]);
     expect(calls.some((c) => c.url.includes('/reactions/read'))).toBe(false);
   });
 
@@ -431,8 +454,8 @@ describe('likes on the lists (012)', () => {
   ])('fails the list when a count is %s', async (_name, counts) => {
     // JSON にすると undefined のキーは落ちるため、件数のない項目になる
     const item = { ...listed('2026-11-03', 'みっかめ'), likeCount: undefined, commentCount: undefined, ...counts };
-    mockFetch({ '/api/v1/feed': { status: 200, body: { items: [item], nextCursor: null } } });
-    renderAt('/feed');
+    mockFetch({ [FEED]: { status: 200, body: { items: [item], nextCursor: null } } });
+    renderFriends();
     expect((await screen.findByRole('alert')).textContent).toBe('一覧を読み込めませんでした');
     expect(screen.queryByText('みっかめ')).toBeNull();
     expect(screen.queryByRole('button', { name: /^いいね/ })).toBeNull();
@@ -442,10 +465,10 @@ describe('likes on the lists (012)', () => {
   // US3-2: 一覧を開いた後に権限がなくなった日記への「いいね」は、見つからないエラーになり、状態は変わらない
   it('shows not-found and keeps the state when the like is rejected with 404 (US3-2)', async () => {
     mockFetch({
-      '/api/v1/feed': { status: 200, body: { items: [listed('2026-11-03', 'みっかめ', true)], nextCursor: null } },
+      [FEED]: { status: 200, body: { items: [listed('2026-11-03', 'みっかめ', true)], nextCursor: null } },
       [`PUT ${likePath('2026-11-03')}`]: { status: 404, body: { type: 'not-found', title: '見つかりません', status: 404 } },
     });
-    renderAt('/feed');
+    renderFriends();
     await userEvent.click(await screen.findByRole('button', { name: likeName('2026-11-03') }));
     expect((await screen.findByRole('alert')).textContent).toBe('見つかりません');
     expect(screen.getByRole('button', { name: likeName('2026-11-03') }).getAttribute('aria-pressed')).toBe('true');
@@ -494,8 +517,8 @@ describe('author icons on the diary lists (021)', () => {
     [...container.querySelectorAll('.diary-page__author img')].map((img) => img.getAttribute('src') ?? '');
 
   it('shows each author’s own icon, with one URL per author on a page (US1-5、SC-002、T10)', async () => {
-    mockFetch({ '/api/v1/feed': page([by(bob, '2026-11-03'), by(carol, '2026-11-02'), by(bob, '2026-11-01')]) });
-    const { container } = renderAt('/feed');
+    mockFetch({ [FEED]: page([by(bob, '2026-11-03'), by(carol, '2026-11-02'), by(bob, '2026-11-01')]) });
+    const { container } = renderFriends();
     await screen.findByText('bob 2026-11-03');
     const [first, second, third] = iconSrcs(container);
     expect(first).toMatch(/^\/api\/v1\/users\/bob\/avatar\?v=\d+$/);
@@ -505,10 +528,10 @@ describe('author icons on the diary lists (021)', () => {
 
   it('takes a new version for the next page and keeps the earlier icons', async () => {
     mockFetch({
-      '/api/v1/feed': page([by(bob, '2026-11-03')], 'abc'),
-      '/api/v1/feed?cursor=abc': page([by(bob, '2026-11-01')]),
+      [FEED]: page([by(bob, '2026-11-03')], 'abc'),
+      [FEED_NEXT]: page([by(bob, '2026-11-01')]),
     });
-    const { container } = renderAt('/feed');
+    const { container } = renderFriends();
     await screen.findByText('bob 2026-11-03');
     const [first] = iconSrcs(container);
     await userEvent.click(screen.getByRole('button', { name: 'もっと見る' }));
@@ -521,10 +544,10 @@ describe('author icons on the diary lists (021)', () => {
 
   it('keeps the icon URL while a like is toggled', async () => {
     mockFetch({
-      '/api/v1/feed': page([by(bob, '2026-11-03')]),
+      [FEED]: page([by(bob, '2026-11-03')]),
       'PUT /api/v1/users/bob/diaries/2026-11-03/like': { status: 200, body: { liked: true, likeCount: 1 } },
     });
-    const { container } = renderAt('/feed');
+    const { container } = renderFriends();
     await screen.findByText('bob 2026-11-03');
     const [first] = iconSrcs(container);
     expect(first).toBeTruthy();
@@ -535,10 +558,9 @@ describe('author icons on the diary lists (021)', () => {
 
   // FR-002、SC-001。カレンダーの「みんなの日記」は diary-view.test.tsx で確かめる
   it.each([
-    ['feed', '/api/v1/feed', <FeedPage key="p" />],
+    ['friends diaries', FEED, <FriendsDiaries key="p" date="2026-11-03" />],
     ['favorites', '/api/v1/me/favorites', <FavoritesPage key="p" />],
     ['new reactions', '/api/v1/me/reactions/unread', <NewReactionsPage key="p" />],
-    ['user page', '/api/v1/users/bob/diaries', <DiaryList key="p" path="/users/bob/diaries" empty="なし" />],
   ])('shows the icon on the %s list', async (_name, url, element) => {
     mockFetch({ [url]: page([by(bob, '2026-11-03')]) });
     const { container } = render(<MemoryRouter>{element}</MemoryRouter>);
@@ -549,7 +571,7 @@ describe('author icons on the diary lists (021)', () => {
   it('shows the icon on the user page below the user header (FR-002)', async () => {
     mockFetch({
       '/api/v1/users/bob': { status: 200, body: bob },
-      '/api/v1/users/bob/diaries': page([by(bob, '2026-11-03')]),
+      '/api/v1/users/bob/notebook?limit=10': slice([by(bob, '2026-11-03')]),
     });
     const { container } = renderAt('/users/bob');
     await screen.findByText('bob 2026-11-03');

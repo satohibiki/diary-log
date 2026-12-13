@@ -122,3 +122,17 @@ export async function seedStyledDiary(
     ),
   );
 }
+
+/** 023: 文章の日記を1つの接続でまとめて作る(件数の多いノートの準備用。保存形式は seedStyledDiary と同じ) */
+export async function seedTextDiaries(user: SeededUser, dates: string[], bodyOf: (date: string) => string = (date) => `にっき ${date}`): Promise<void> {
+  await withClient(async (client) => {
+    for (const date of dates) {
+      const id = randomUUID();
+      const sealed = cipher.encrypt(Buffer.from(JSON.stringify({ style: 'text', body: bodyOf(date), weather: 'sunny' })), aad('diary.content', id));
+      await client.query(
+        'insert into diaries (id, user_id, diary_date, content_enc, image_enc, key_version) values ($1, $2, $3, $4, null, $5)',
+        [id, user.id, date, sealed.ciphertext, sealed.keyVersion],
+      );
+    }
+  });
+}

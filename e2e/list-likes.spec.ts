@@ -1,4 +1,5 @@
 // 012: みんなの日記の一覧・ユーザーページでの「いいね」と、閲覧画面へのコメント導線
+// 023: /feed は表紙の一覧になり、日記はユーザーページのノートのページに並ぶ。同じ操作・期待値を、表紙→ノートのページの上で確かめる
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
@@ -36,7 +37,7 @@ test.describe('US1: like from the list', () => {
   test('likes on the feed, sees it on the view screen, and unlikes there so the list shows it off (US1-4、US1-7、SC-003)', async ({ browser, context, page }) => {
     const w = await world(browser, context, page);
     try {
-      await w.followerPage.goto('/feed');
+      await w.followerPage.goto(`/users/${w.owner.handle}`);
       await expect(w.followerPage.getByText('いちらんで みる にっき')).toBeVisible();
       await expect(listLike(w.followerPage, w.owner)).toHaveAttribute('aria-pressed', 'false');
       await listLike(w.followerPage, w.owner).click();
@@ -49,7 +50,7 @@ test.describe('US1: like from the list', () => {
       await viewLike.click();
       await expect(viewLike).toHaveAttribute('aria-pressed', 'false');
 
-      await w.followerPage.goto('/feed');
+      await w.followerPage.goto(`/users/${w.owner.handle}`);
       await expect(listLike(w.followerPage, w.owner)).toHaveAttribute('aria-pressed', 'false');
       // ユーザーページでも同じ状態で、そこから付けられる
       await w.followerPage.goto(`/users/${w.owner.handle}`);
@@ -66,7 +67,7 @@ test.describe('US1: like from the list', () => {
   test('a list like marks new reactions for the owner, and only the view screen clears it (US1-5、FR-006)', async ({ browser, context, page }) => {
     const w = await world(browser, context, page);
     try {
-      await w.followerPage.goto('/feed');
+      await w.followerPage.goto(`/users/${w.owner.handle}`);
       await listLike(w.followerPage, w.owner).click();
       await expect(listLike(w.followerPage, w.owner)).toHaveAttribute('aria-pressed', 'true');
 
@@ -99,7 +100,7 @@ test.describe('US2: comment through the view screen', () => {
   test('opens the view screen from the feed and posts a comment (US2、SC-002)', async ({ browser, context, page }) => {
     const w = await world(browser, context, page);
     try {
-      await w.followerPage.goto('/feed');
+      await w.followerPage.goto(`/users/${w.owner.handle}`);
       await expect(w.followerPage.getByRole('textbox')).toHaveCount(0);
       await openLink(w.followerPage, w.owner).click();
       await expect(w.followerPage).toHaveURL(viewPath(w.owner));
@@ -116,7 +117,7 @@ test.describe('US3: stale list', () => {
   test('shows an error and keeps the state when the owner became private after the list was opened (US3、SC-004)', async ({ browser, context, page }) => {
     const w = await world(browser, context, page);
     try {
-      await w.followerPage.goto('/feed');
+      await w.followerPage.goto(`/users/${w.owner.handle}`);
       await expect(listLike(w.followerPage, w.owner)).toHaveAttribute('aria-pressed', 'false');
       const res = await w.ownerPage.request.patch('/api/v1/me', { data: { visibility: 'private' }, headers: { origin: ORIGIN } });
       expect(res.status()).toBe(200);
@@ -133,7 +134,7 @@ test.describe('keyboard, layout and accessibility', () => {
   test('likes and opens the diary from the list with the keyboard only (SC-007)', async ({ browser, context, page }) => {
     const w = await world(browser, context, page);
     try {
-      await w.followerPage.goto('/feed');
+      await w.followerPage.goto(`/users/${w.owner.handle}`);
       await expect(w.followerPage.getByText('いちらんで みる にっき')).toBeVisible();
       await tabTo(w.followerPage, new RegExp(`^いいね \\d+件\\(${w.owner.handle}さんの`), 'button');
       await w.followerPage.keyboard.press('Enter');
@@ -156,9 +157,10 @@ test.describe('keyboard, layout and accessibility', () => {
     await seedStyledDiary(owner, '2026-11-22', { style: 'text', body: 'てきすとの にっき', weather: 'rainy' });
     await seedDiary(owner, '2026-11-23', { body: 'えにっきの にっき', weather: 'cloudy' });
     await signInAs(context, follower);
-    for (const path of ['/feed', `/users/${owner.handle}`]) {
-      await page.goto(path);
-      await expect(listLike(page, owner)).toHaveCount(3);
+    // 023: ノートは1ページずつ表示するため、3つのスタイルのページを日付で順に開く
+    for (const date of [DATE, '2026-11-22', '2026-11-23']) {
+      await page.goto(`/users/${owner.handle}?date=${date}`);
+      await expect(listLike(page, owner)).toHaveCount(1);
       const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
       const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
       expect(serious.map((v) => `${v.id}: ${v.help} ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([]);

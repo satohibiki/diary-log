@@ -93,15 +93,15 @@ test.describe('US1: bottom toolbar', () => {
     await expectAboveToolbar(page, save);
     await save.click({ trial: true });
 
-    // 日記の一覧の末尾の「もっと見る」(みんなの日記・お気に入り・新しい反応と同じ部品)
+    // 023: 相手のページはノートになったため、ページの末尾の「前のページ」を確かめる(日記の一覧の末尾の操作は、ほかの画面にも残る)
     await page.goto(`/users/${user.handle}`);
-    const more = page.getByRole('button', { name: 'もっと見る' });
-    await expect(more).toBeVisible();
+    const previous = page.getByRole('button', { name: '前のページ' });
+    await expect(previous).toBeVisible();
     await scrollToEnd(page);
     await expectPinnedToBottom(page);
-    await expectAboveToolbar(page, more);
-    await more.click();
-    await expect(page.getByText('1にちめ', { exact: true })).toBeVisible();
+    await expectAboveToolbar(page, previous);
+    await previous.click();
+    await expect(page.getByText('22にちめ', { exact: true })).toBeVisible();
   });
 
   test('can be used with the keyboard only (US1-5、FR-014)', async ({ page, context }) => {

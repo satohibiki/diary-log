@@ -135,6 +135,26 @@ describe('log safety', () => {
     expect(logs).toContain('/api/v1/search');
   });
 
+  // 023 FR-018: ノートのページの取得で、date・before・after の値(読んでいる日付)をログに出さない。成功・404・422のどれでも
+  it('never writes the date, before or after values of the notebook to logs', async () => {
+    const { client } = await registerUser(ctx, 'alice', 'notebook-secret@example.com');
+    await createDiary(client, '2020-11-15', 'ノートの ひみつの ぶんしょう');
+    ctx.logs.length = 0;
+    expect((await client.get('/api/v1/users/alice/notebook?date=2020-11-15')).status).toBe(200);
+    expect((await client.get('/api/v1/users/alice/notebook?before=2020-11-16')).status).toBe(200);
+    expect((await client.get('/api/v1/users/alice/notebook?after=2020-11-14')).status).toBe(200);
+    expect((await client.get('/api/v1/users/alice/notebook?date=2020-11-17')).status).toBe(404);
+    expect((await client.get('/api/v1/users/nobody/notebook?before=2020-11-18')).status).toBe(404);
+    expect((await client.get('/api/v1/users/alice/notebook?date=2020-11-19&before=2020-11-20')).status).toBe(422);
+    expect((await client.get('/api/v1/users/alice/notebook?after=2020-11-21&limit=0')).status).toBe(422);
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(5);
+    for (const secret of ['2020-11-1', '2020-11-2', 'ひみつの ぶんしょう', 'notebook-secret@example.com']) {
+      expect(logs).not.toContain(secret);
+    }
+    expect(logs).toContain('/api/v1/users/:handle/notebook');
+  });
+
   // 010 FR-014: お気に入りの登録・解除で、本文・印の値をログに出さない
   it('never writes the body or the favorite value to logs when toggling a favorite', async () => {
     const { client } = await registerUser(ctx, 'alice', 'fav-secret@example.com');

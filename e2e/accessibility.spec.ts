@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { seedDiary, seedFollow, seedStyledDiary, seedUser, signInAs } from './helpers/seed-session.ts';
+import { seedDiary, seedFollow, seedStyledDiary, seedTextDiaries, seedUser, signInAs } from './helpers/seed-session.ts';
 import { uniqueHandle } from './helpers/auth.ts';
 
 const PUBLIC_PAGES = ['/login', '/signup', '/recover', '/privacy'];
@@ -119,7 +119,8 @@ test('the calendar with a star has no serious violations or horizontal scroll', 
   await expectNoHorizontalScroll(page);
 });
 
-test('the feed with a follower’s star has no serious violations or horizontal scroll', async ({ page, context, browser }) => {
+// 023: 全員の日記の一覧は表紙になったため、星のあるページはユーザーページのノートの上で確かめる
+test('the notebook page with a follower’s star has no serious violations or horizontal scroll', async ({ page, context, browser }) => {
   const { owner, date } = await seedFavorite('public');
   const follower = await seedUser(uniqueHandle('a11yw'));
   await seedFollow(follower, owner);
@@ -129,7 +130,7 @@ test('the feed with a follower’s star has no serious violations or horizontal 
   try {
     await signInAs(other, follower);
     const followerPage = await other.newPage();
-    await followerPage.goto('/feed');
+    await followerPage.goto(`/users/${owner.handle}`);
     await followerPage.getByRole('img', { name: 'お気に入り' }).waitFor();
     await expectNoSeriousViolations(followerPage);
     await expectNoHorizontalScroll(followerPage);
@@ -137,6 +138,75 @@ test('the feed with a follower’s star has no serious violations or horizontal 
     await other.close();
   }
 });
+
+// 023 T034: 表紙の画面と、ノート(最初・途中・最後のページ、仮のページ)に重大な違反がなく、360px で横にスクロールしない
+test('the covers and the notebook pages have no serious violations or horizontal scroll at 360px', async ({ page, context, browser }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const owner = await seedUser(uniqueHandle('a11yn'), 'public');
+  const reader = await seedUser(uniqueHandle('a11yr'));
+  await seedFollow(reader, owner);
+  for (const day of [1, 2, 3, 4, 5]) await seedStyledDiary(owner, `2026-10-0${String(day)}`, { style: 'text', body: `のーと ${String(day)}ばんめ`, weather: 'sunny' });
+  await signInAs(context, reader);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+
+  await page.goto('/feed');
+  await page.getByRole('link', { name: new RegExp(`^${owner.handle}さんのノート`) }).waitFor();
+  await expectNoSeriousViolations(page);
+  await expectNoHorizontalScroll(page);
+
+  // 最後のページ → 途中のページ → 最初のページ
+  await page.goto(`/users/${owner.handle}`);
+  await page.getByText('のーと 5ばんめ').waitFor();
+  await expectNoSeriousViolations(page);
+  await expectNoHorizontalScroll(page);
+  await page.getByRole('button', { name: '前のページ' }).click();
+  await page.getByText('のーと 4ばんめ').waitFor();
+  await expectNoSeriousViolations(page);
+  await expectNoHorizontalScroll(page);
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: '前のページ' }).click();
+  await page.getByText('のーと 1ばんめ').waitFor();
+  await expectNoSeriousViolations(page);
+  await expectNoHorizontalScroll(page);
+
+  // 仮のページ(読み込み中・失敗)。読み込みの応答を止めて、古い側の仮のページを出す
+  const stalled = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 360, height: 740 } });
+  try {
+    await signInAs(stalled, reader);
+    const stalledPage = await stalled.newPage();
+    await stalledPage.emulateMedia({ reducedMotion: 'reduce' });
+    await stalledPage.route('**/notebook?before=*', (route) => route.abort('failed'));
+    // 読み込んだ範囲(古い側に10件)より前に日記がある状態にして、その向きの読み込みを失敗させる
+    await seedTextDiaries(owner, Array.from({ length: 14 }, (_, i) => `2026-09-${String(i + 1).padStart(2, '0')}`));
+    await stalledPage.goto(`/users/${owner.handle}?date=2026-10-01`);
+    await stalledPage.getByText('のーと 1ばんめ').waitFor();
+    for (let i = 0; i < 11; i++) await stalledPage.getByRole('button', { name: '前のページ' }).click();
+    await stalledPage.getByRole('button', { name: '再試行' }).waitFor();
+    await expectNoSeriousViolations(stalledPage);
+    await expectNoHorizontalScroll(stalledPage);
+  } finally {
+    await stalled.close();
+  }
+});
+
+// 023 QA B1: ダークモードでも、表紙とノートの文字が読める(color-contrast を含む axe)。ライトも同じ順で調べる
+for (const colorScheme of ['dark', 'light'] as const) {
+  test(`the covers and a notebook page have no serious violations in ${colorScheme} mode, including color contrast`, async ({ page, context }) => {
+    const owner = await seedUser(uniqueHandle('a11yd'), 'public');
+    const reader = await seedUser(uniqueHandle('a11yq'));
+    await seedFollow(reader, owner);
+    await seedStyledDiary(owner, '2026-10-05', { style: 'text', body: 'いろの たしかめ', weather: 'sunny' });
+    await signInAs(context, reader);
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+
+    await page.goto('/feed');
+    const cover = page.getByRole('link', { name: new RegExp(`^${owner.handle}さんのノート`) });
+    await cover.waitFor();
+    await expectNoSeriousViolations(page);
+    await page.goto(`/users/${owner.handle}`);
+    await page.getByText('いろの たしかめ').waitFor();
+    await expectNoSeriousViolations(page);
+  });
+}
 
 test.describe('signed-in pages', () => {
   test.beforeEach(async ({ context }) => {

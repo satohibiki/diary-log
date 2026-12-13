@@ -1,4 +1,5 @@
 // 020: 日記カードの「いいね」(記号と件数)と「コメントを見る」、閲覧画面の「いいね」ボタン
+// 023: /feed は表紙の一覧になったため、日記のカードはユーザーページのノートのページの上で確かめる(期待値は同じ)
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
@@ -91,7 +92,7 @@ test.describe('US1: like count on the diary cards', () => {
   test('shows the symbol and the count, and follows the response when toggled (US1-1〜4、US1-8)', async ({ browser, context, page }) => {
     const w = await world(browser, context);
     try {
-      await page.goto('/feed');
+      await page.goto(`/users/${w.owner.handle}`);
       const like = listLike(page, w.owner);
       await expect(like).toHaveText('♡ 0');
       await likeBy(w.otherPage, w.owner);
@@ -116,7 +117,7 @@ test.describe('US1: like count on the diary cards', () => {
     try {
       await likeBy(w.otherPage, w.owner);
       await seedStyledDiary(w.viewer, DATE, { style: 'text', body: 'じぶんの にっき', weather: 'cloudy' });
-      const screens = ['/feed', `/users/${w.owner.handle}`, `/users/${w.viewer.handle}/diaries/${DATE}`];
+      const screens = [`/users/${w.owner.handle}`, `/users/${w.viewer.handle}/diaries/${DATE}`];
       for (const path of screens) {
         await page.goto(path);
         await expect(listLike(page, w.owner)).toHaveText('♡ 1');
@@ -139,7 +140,7 @@ test.describe('US1: like count on the diary cards', () => {
     const w = await world(browser, context);
     try {
       await likeBy(w.otherPage, w.owner);
-      await page.goto('/feed');
+      await page.goto(`/users/${w.owner.handle}`);
       await expect(listLike(page, w.owner)).toHaveText('♡ 1');
       expect((await w.ownerPage.request.patch('/api/v1/me', { data: { visibility: 'private' }, headers })).status()).toBe(200);
       await listLike(page, w.owner).click();
@@ -156,7 +157,7 @@ test.describe('US2: view comments from the diary cards', () => {
   test('puts the link with the comment count beside the like button and opens the view page (US2-1〜5、US2-7)', async ({ browser, context, page }) => {
     const w = await world(browser, context);
     try {
-      await page.goto('/feed');
+      await page.goto(`/users/${w.owner.handle}`);
       const link = commentLink(page, w.owner);
       await expect(link).toHaveText('コメントを見る 0');
       await commentBy(w.otherPage, w.owner, 'ふぉろわーの こめんと');
@@ -172,7 +173,7 @@ test.describe('US2: view comments from the diary cards', () => {
       await expect(page.getByRole('list', { name: 'コメント一覧' })).toContainText('ほんにんの へんじ');
 
       await seedBlock(w.other, w.viewer);
-      await page.goto('/feed');
+      await page.goto(`/users/${w.owner.handle}`);
       await expect(commentLink(page, w.owner)).toHaveText('コメントを見る 1');
     } finally {
       await w.close();
@@ -182,7 +183,7 @@ test.describe('US2: view comments from the diary cards', () => {
   test('moves from the like button to the link with the keyboard and opens it with Enter (US2-6)', async ({ browser, context, page }) => {
     const w = await world(browser, context);
     try {
-      await page.goto('/feed');
+      await page.goto(`/users/${w.owner.handle}`);
       await expect(commentLink(page, w.owner)).toBeVisible();
       await tabTo(page, new RegExp(`^いいね \\d+件\\(${w.owner.handle}さんの`), 'button');
       await page.keyboard.press(test.info().project.name === 'webkit' ? 'Alt+Tab' : 'Tab');
@@ -203,12 +204,12 @@ test.describe('US2: view comments from the diary cards', () => {
     await seedStyledDiary(owner, DATE, { style: 'text', body: 'けんすうを みる にっき', weather: 'sunny' });
     await signInAs(context, viewer);
     // 3桁の件数は、応答を差し替えて作る(データの作成を省く)
-    await page.route('**/api/v1/feed', async (route) => {
+    await page.route('**/api/v1/users/*/notebook?*', async (route) => {
       const response = await route.fetch();
       const body = (await response.json()) as { items: Record<string, unknown>[] };
       await route.fulfill({ response, json: { ...body, items: body.items.map((i) => ({ ...i, likeCount: 999, commentCount: 999 })) } });
     });
-    await page.goto('/feed');
+    await page.goto(`/users/${owner.handle}`);
     // Firefox は、ロールで要素を調べた後に axe を実行するとページが異常終了することがあるため、axe を先に実行する
     await page.locator('.card-reactions').waitFor();
     await expectNoSeriousViolations(page);
@@ -322,7 +323,7 @@ test.describe('US4: quick toggles on the view page', () => {
       await expect(people.filter({ hasText: w.viewer.handle })).toHaveCount(1);
 
       // 一覧も同じ状態(サーバーの状態)を示す
-      await page.goto('/feed');
+      await page.goto(`/users/${w.owner.handle}`);
       const listed = listLike(page, w.owner);
       await expect(listed).toHaveText('♥ 1');
       await expect(listed).toHaveAttribute('aria-pressed', 'true');
@@ -341,7 +342,7 @@ test.describe('privacy (T9)', () => {
         const url = new URL(request.url());
         if (url.protocol !== 'data:' && url.protocol !== 'blob:' && url.origin !== ORIGIN) outside.push(url.origin);
       });
-      await page.goto('/feed');
+      await page.goto(`/users/${w.owner.handle}`);
       await expect(commentLink(page, w.owner)).toBeVisible();
       await commentLink(page, w.owner).click();
       await expect(viewLike(page)).toBeVisible();

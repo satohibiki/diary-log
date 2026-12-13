@@ -215,21 +215,28 @@ test.describe('US3: read diaries of every style', () => {
     await expect(page.locator('.diary-page__weather')).toHaveText('天気');
   });
 
-  test('shows every style to an approved follower in the feed and on the user page (US3-5)', async ({ browser }) => {
-    await seedThreeStyles();
+  // 023: /feed は表紙の一覧になったため、3つのスタイルは、その人のノートのページ(ユーザーページ)を日付で順に開いて確かめる
+  test('shows every style to an approved follower on the notebook pages of the user page (US3-5)', async ({ browser }) => {
+    const { picture, text, line } = await seedThreeStyles();
     const viewer = await seedUser(uniqueHandle('vie'));
     await seedFollow(viewer, owner);
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
     await signInAs(context, viewer);
     const page = await context.newPage();
-    for (const path of ['/feed', `/users/${handle}`]) {
-      await page.goto(path);
-      await expect(page.getByText('いちぎょうにっきです')).toBeVisible();
-      await expect(page.getByText('てきすとにっきです')).toBeVisible();
-      await expect(page.getByText('えにっきです')).toBeVisible();
-      await expect(page.locator('article.diary-page--line')).toHaveCount(1);
-      await expect(page.locator('article.diary-page figure')).toHaveCount(1);
-    }
+    await page.goto(`/users/${handle}`);
+    await expect(page.getByText('いちぎょうにっきです')).toBeVisible();
+    await expect(page.locator('article.diary-page--line')).toHaveCount(1);
+    await page.goto(`/users/${handle}?date=${text.date}`);
+    await expect(page.getByText('てきすとにっきです')).toBeVisible();
+    await expect(page.locator('article.diary-page figure')).toHaveCount(0);
+    await page.goto(`/users/${handle}?date=${picture.date}`);
+    await expect(page.getByText('えにっきです')).toBeVisible();
+    await expect(page.locator('article.diary-page figure')).toHaveCount(1);
+    // 表紙の一覧からは、同じ人のノートを開ける
+    await page.goto('/feed');
+    await page.getByRole('link', { name: new RegExp(`^${handle}さんのノート`) }).click();
+    await expect(page.getByText('いちぎょうにっきです')).toBeVisible();
+    expect(line.date).toBeTruthy();
     await context.close();
   });
 
