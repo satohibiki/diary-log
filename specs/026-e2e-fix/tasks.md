@@ -84,31 +84,31 @@ description: "CI の E2E が失敗し続けている状態を直す の実装タ
   - `await expect(page.getByRole('alert')).toBeVisible()` を、`page.locator('.favorite-toggle').getByRole('alert')` が `インターネットに接続できません。接続を確認してから、もう一度お試しください` であることの `toHaveText` に置き換える
   - `aria-pressed="false"`、星マーク 0 件、`setOffline(false)` は変えない
   - firefox・webkit で1回ずつ合格することを確かめてからコミットする(例: `test: wait for reactions before going offline in favorites (026)`)
-- [ ] T007 [US2] D の確認を記録する(quickstart §5、SC-002、US2-2、US3-3): firefox・webkit で `--repeat-each=30`、chromium・mobile-360 で `--repeat-each=10`。すべて合格すること
+- [x] T007 [US2] D の確認を記録する(quickstart §5、SC-002、US2-2、US3-3): firefox・webkit で `--repeat-each=30`、chromium・mobile-360 で `--repeat-each=10`。すべて合格すること
 
 ### C: `e2e/diary-share.spec.ts` FR-020
 
-- [ ] T008 [US2] C の修正前の再現を試み、記録する(quickstart §4、research §4-C、FR-006、US2-1): chromium・mobile-360 でそれぞれ `--repeat-each=30`。失敗したらトレースで、Enter の後に選ばれたボタン(`aria-pressed`)、「共有用の内容を作っています」の有無、画像の取得の通信、エラー表示を確かめ、仮説 (a)〜(c) のどれかを記録する。再現しなければ、ファイル全体の1回の実行も行い、そのことを記録する。(b)・(c)(アプリの性能・不具合)なら差し戻しの条件に当たる
-- [ ] T009 [US2] C を直す(contracts §3、research §4-C): T008 で待ち方の問題と分かった場合はその状態を待つよう直す。再現しなかった場合は、推定の待ち不足(Enter の後に「1枚の画像」が `aria-pressed="true"` になったことを確かめてからプレビューを待つ)を直し、`verification.md` に推定であることを書く。期待値は変えない。1回合格を確かめてコミットする(T008 で差し戻しになった場合は行わない)
-- [ ] T010 [US2] C の確認を記録する(SC-002、US2-3、US3-3): chromium・mobile-360 で `--repeat-each=30`、firefox・webkit で `--repeat-each=10`。すべて合格すること
+- [x] T008 [US2] C の修正前の再現を試み、記録する(quickstart §4、research §4-C、FR-006、US2-1): chromium・mobile-360 でそれぞれ `--repeat-each=30`。失敗したらトレースで、Enter の後に選ばれたボタン(`aria-pressed`)、「共有用の内容を作っています」の有無、画像の取得の通信、エラー表示を確かめ、仮説 (a)〜(c) のどれかを記録する。再現しなければ、ファイル全体の1回の実行も行い、そのことを記録する。(b)・(c)(アプリの性能・不具合)なら差し戻しの条件に当たる
+- [x] T009 [US2] C を直す(contracts §3、research §4-C): T008 で待ち方の問題と分かった場合はその状態を待つよう直す。再現しなかった場合は、推定の待ち不足(Enter の後に「1枚の画像」が `aria-pressed="true"` になったことを確かめてからプレビューを待つ)を直し、`verification.md` に推定であることを書く。期待値は変えない。1回合格を確かめてコミットする(T008 で差し戻しになった場合は行わない)
+- [x] T010 [US2] C の確認を記録する(SC-002、US2-3、US3-3): chromium・mobile-360 で `--repeat-each=30`、firefox・webkit で `--repeat-each=10`。すべて合格すること
 
 ### E: `e2e/notebook.spec.ts` US2-1〜US2-6
 
-- [ ] T011 [US2] E の修正前の再現を試み、記録する(quickstart §4、research §4-E、FR-006、US2-1): chromium で `--repeat-each=30`。失敗したらトレースで、「前のページ」の状態、仮のページ・「ページを読み込んでいます」・再試行の表示の有無、「最初のページです」が DOM にあるか・見えないだけか、を確かめ、仮説 (a)・(b) のどちらかを記録する。アプリの状態の不整合・見た目の不具合なら差し戻しの条件に当たる
+- [x] T011 [US2] E の修正前の再現を試み、記録する(quickstart §4、research §4-E、FR-006、US2-1): chromium で `--repeat-each=30`。失敗したらトレースで、「前のページ」の状態、仮のページ・「ページを読み込んでいます」・再試行の表示の有無、「最初のページです」が DOM にあるか・見えないだけか、を確かめ、仮説 (a)・(b) のどちらかを記録する。アプリの状態の不整合・見た目の不具合なら差し戻しの条件に当たる
 - [ ] T012 [US2] E を直す(contracts §3、research §4-E): T011 で待ち方の問題と分かった場合だけ、その状態を待つよう直してコミットする。再現せず、推定の待ち不足も見当たらない場合は、テストを変えず、その判断と根拠を `verification.md` に書いてコミットする
 - [ ] T013 [US2] E の確認を記録する(SC-002、US2-3、US3-3): chromium で `--repeat-each=30`(テストを変えた場合は他の3プロジェクトで `--repeat-each=10` も)。すべて合格すること
 
 ### F: `e2e/toolbar.spec.ts` US1-8(T003 と同じファイルのため、T003 の後)
 
-- [ ] T014 [US2] F の修正前の再現を試み、記録する(quickstart §4、research §4-F、FR-006、US2-1): firefox で `--repeat-each=30`。失敗したらトレースで、`GET /me` の応答(状態・時間)、表示された画面(読み込み中・エラー・ログイン画面)を確かめ、仮説 (a)・(b) のどちらかを記録する。サーバーの不具合なら差し戻しの条件に当たる
-- [ ] T015 [US2] F を直す(contracts §3、research §4-F): T014 で待ち方の問題と分かった場合はその状態を待つよう直す。再現しなかった場合は、`/profile` の見出しの表示をツールバーの確認の前に確かめる1行を加え、推定であることを `verification.md` に書く。ツールバーの確認は変えない。1回合格を確かめてコミットする
-- [ ] T016 [US2] F の確認を記録する(SC-002、US2-3、US3-3): firefox で `--repeat-each=30`、他の3プロジェクトで `--repeat-each=10`。すべて合格すること。あわせて webkit で FR-015 を1回実行し、T003 の修正と衝突していないことを確かめる
+- [x] T014 [US2] F の修正前の再現を試み、記録する(quickstart §4、research §4-F、FR-006、US2-1): firefox で `--repeat-each=30`。失敗したらトレースで、`GET /me` の応答(状態・時間)、表示された画面(読み込み中・エラー・ログイン画面)を確かめ、仮説 (a)・(b) のどちらかを記録する。サーバーの不具合なら差し戻しの条件に当たる
+- [x] T015 [US2] F を直す(contracts §3、research §4-F): T014 で待ち方の問題と分かった場合はその状態を待つよう直す。再現しなかった場合は、`/profile` の見出しの表示をツールバーの確認の前に確かめる1行を加え、推定であることを `verification.md` に書く。ツールバーの確認は変えない。1回合格を確かめてコミットする
+- [x] T016 [US2] F の確認を記録する(SC-002、US2-3、US3-3): firefox で `--repeat-each=30`、他の3プロジェクトで `--repeat-each=10`。すべて合格すること。あわせて webkit で FR-015 を1回実行し、T003 の修正と衝突していないことを確かめる
 
 ### G: `e2e/diary-tags-search.spec.ts` 取り消しの直後(unfollow・block・private)
 
-- [ ] T017 [US2] G の修正前の再現を試み、記録する(quickstart §4、research §4-G、FR-006、US2-1): webkit で `-g "right after" --repeat-each=30`(3つのテストが対象)。失敗したらトレースで、タグのチップの有無、条件のエラー(`alert`)、`POST /search` の応答(状態・時間)、「該当する日記はありません。」の有無を確かめ、仮説 (a)・(b) のどちらかを記録する。サーバーの不具合なら差し戻しの条件に当たる
-- [ ] T018 [US2] G を直す(contracts §3、research §4-G): T017 で待ち方の問題と分かった場合はその状態を待つよう直す。再現しなかった場合は、推定の待ち不足(Enter の後に「タグ「旅行」を外す」ボタンの表示を待ってから「検索」を押す。件数を数える前に `2 件見つかりました`・`1 件見つかりました` の表示を待つ)を、ループの中の取り消しの前と後の両方の検索に加え、推定であることを書く。件数(2 → 1)と B の日記が出ないことの確認は変えない。webkit で1回合格を確かめてコミットする
-- [ ] T019 [US2] G の確認を記録する(SC-002、US2-3、US3-3): webkit で `-g "right after" --repeat-each=30`、他の3プロジェクトで `--repeat-each=10`。すべて合格すること
+- [x] T017 [US2] G の修正前の再現を試み、記録する(quickstart §4、research §4-G、FR-006、US2-1): webkit で `-g "right after" --repeat-each=30`(3つのテストが対象)。失敗したらトレースで、タグのチップの有無、条件のエラー(`alert`)、`POST /search` の応答(状態・時間)、「該当する日記はありません。」の有無を確かめ、仮説 (a)・(b) のどちらかを記録する。サーバーの不具合なら差し戻しの条件に当たる
+- [x] T018 [US2] G を直す(contracts §3、research §4-G): T017 で待ち方の問題と分かった場合はその状態を待つよう直す。再現しなかった場合は、推定の待ち不足(Enter の後に「タグ「旅行」を外す」ボタンの表示を待ってから「検索」を押す。件数を数える前に `2 件見つかりました`・`1 件見つかりました` の表示を待つ)を、ループの中の取り消しの前と後の両方の検索に加え、推定であることを書く。件数(2 → 1)と B の日記が出ないことの確認は変えない。webkit で1回合格を確かめてコミットする
+- [x] T019 [US2] G の確認を記録する(SC-002、US2-3、US3-3): webkit で `-g "right after" --repeat-each=30`、他の3プロジェクトで `--repeat-each=10`。すべて合格すること
 
 **Checkpoint**: C〜G のそれぞれについて、再現の結果と原因(または推定)が記録され、30 回合格している(または差し戻しの記録がある)。
 
