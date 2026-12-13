@@ -186,7 +186,8 @@ test.describe('US2: flip the pages', () => {
       await prev(page).click();
       const leaf = page.locator('.notebook__leaf');
       await expect(leaf).toHaveCount(1);
-      await expect(leaf).toHaveAttribute('aria-hidden', 'true');
+      // 024: 読み上げ・フォーカスの対象外にするのは、めくる紙を入れた枠(.notebook__turn)全体
+      await expect(page.locator('.notebook__turn')).toHaveAttribute('aria-hidden', 'true');
       // 動きの途中で続けてめくると、さらに1ページ進み、紙は1つだけ
       await prev(page).click();
       await shows(page, jan(1));
