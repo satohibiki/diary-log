@@ -1,7 +1,7 @@
 // 024-realistic-notebook-look: リングノートのページの見た目(contracts/ui.md の C1〜C17)
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
-import { seedUser, signInAs } from './helpers/seed-session.ts';
+import { seedDiary, seedFollow, seedStyledDiary, seedUser, signInAs } from './helpers/seed-session.ts';
 
 /**
  * 文章欄 `.ruled-text` の clientWidth の基準値(px)。契約 C13、research.md §6。
@@ -212,5 +212,122 @@ test.describe('US1: the editor looks like a ring notebook page (1280px, light)',
     await page.getByRole('button', { name: '保存する' }).click();
     await expect(page).toHaveURL(/\/users\/[^/]+\/diaries\/\d{4}-\d{2}-\d{2}$/);
     await expect(page.getByLabel('文章')).toHaveText('りんぐのーとに かく');
+  });
+});
+
+const ORIGIN = 'https://localhost:5173';
+
+/** ページ1枚が、C3(同じ配信元の svg)・C5(全高)・C7(内容に重ならない)・C8(親の内側)を満たすことを確かめる */
+async function expectNotebookLook(article: Locator): Promise<void> {
+  const g = await pageGeometry(article);
+  expect(g.ringBackgroundImage).toMatch(new RegExp(`^url\\("${ORIGIN.replaceAll('.', '\\.')}/[^"]+\\.svg"\\)$`));
+  expect(g.ringBackgroundImage).not.toContain('data:');
+  expect(Math.abs(g.ring.height - g.page.height)).toBeLessThanOrEqual(1);
+  expect(g.ring.right).toBeLessThanOrEqual((await contentLeft(article)) + 0.5);
+  const parent = await parentContentBox(article);
+  expect(g.ring.left).toBeGreaterThanOrEqual(parent.left - 0.5);
+  expect(g.page.right + 6).toBeLessThanOrEqual(parent.right + 0.5);
+}
+
+async function expectAllPages(page: Page, count: number): Promise<void> {
+  const pages = page.locator('article.diary-page');
+  await expect(pages).toHaveCount(count);
+  for (let i = 0; i < count; i++) await expectNotebookLook(pages.nth(i));
+}
+
+const text = (body: string) => ({ style: 'text' as const, body, weather: 'sunny' as const });
+
+test.describe('US2: the same look on the view, notebook and list screens (1280px, light)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.emulateMedia({ colorScheme: 'light' });
+  });
+
+  test('(US2-1) the view screen of my own diary', async ({ page }) => {
+    await seedDiary(signedIn, '2026-10-01', { body: 'じぶんの にっき', weather: 'sunny' });
+    await page.goto(`/users/${signedIn.handle}/diaries/2026-10-01`);
+    await expect(page.getByLabel('文章')).toHaveText('じぶんの にっき');
+    await expectAllPages(page, 1);
+  });
+
+  test('(US2-2) each page of a followed notebook, flipped by button and arrow key', async ({ page }) => {
+    const author = await seedUser(uniqueHandle('nb'), 'public');
+    await seedFollow(signedIn, author);
+    for (const d of [1, 2, 3]) await seedStyledDiary(author, `2026-01-0${String(d)}`, text(`ぺーじ${String(d)}`));
+    await page.goto(`/users/${author.handle}`);
+    const region = page.getByRole('region', { name: `${author.handle}さんのノート` });
+    await expect(region.getByText('ぺーじ3', { exact: true })).toBeVisible();
+    await expectNotebookLook(region.locator('article.diary-page', { hasText: 'ぺーじ3' }));
+    await page.getByRole('button', { name: '前のページ' }).click();
+    await expect(region.getByText('ぺーじ2', { exact: true })).toBeVisible();
+    await expectNotebookLook(region.locator('article.diary-page', { hasText: 'ぺーじ2' }));
+    await page.keyboard.press('ArrowLeft');
+    await expect(region.getByText('ぺーじ1', { exact: true })).toBeVisible();
+    await expectNotebookLook(region.locator('article.diary-page', { hasText: 'ぺーじ1' }));
+  });
+
+  test('(US2-3)(US2-4) picture, text and one-line diaries all look the same, even short ones', async ({ page }) => {
+    await seedDiary(signedIn, '2026-10-01', { body: 'えにっき', weather: 'sunny' });
+    await seedStyledDiary(signedIn, '2026-10-02', text('てきすと'));
+    await seedStyledDiary(signedIn, '2026-10-03', { style: 'line', body: 'いちぎょう' });
+    for (const day of ['01', '02', '03']) {
+      await page.goto(`/users/${signedIn.handle}/diaries/2026-10-${day}`);
+      await expect(page.getByLabel('文章')).toBeVisible();
+      await expectAllPages(page, 1);
+    }
+  });
+
+  test('(FR-009) the "みんなの日記" list on a date screen', async ({ page }) => {
+    const friend = await seedUser(uniqueHandle('nf'), 'public');
+    await seedFollow(signedIn, friend);
+    await seedStyledDiary(signedIn, '2026-10-05', text('わたしの にっき'));
+    await seedStyledDiary(friend, '2026-10-05', text('ともだちの にっき'));
+    await page.goto(`/users/${signedIn.handle}/diaries/2026-10-05`);
+    const friends = page.getByRole('region', { name: 'みんなの日記' });
+    await expect(friends.getByText('ともだちの にっき')).toBeVisible();
+    await expectNotebookLook(friends.locator('article.diary-page').first());
+  });
+
+  test('(FR-009) the favorites list', async ({ page }) => {
+    await seedStyledDiary(signedIn, '2026-10-06', text('おきにいりの にっき'));
+    await page.goto(`/users/${signedIn.handle}/diaries/2026-10-06`);
+    await page.getByRole('button', { name: 'お気に入り', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'お気に入り', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await page.goto('/favorites');
+    await expect(page.getByText('おきにいりの にっき')).toBeVisible();
+    await expectAllPages(page, 1);
+  });
+
+  test('(FR-009) the search results', async ({ page }) => {
+    await seedStyledDiary(signedIn, '2026-10-07', { style: 'line', body: 'けんさくの にっき' }, ['旅行']);
+    await page.goto('/search');
+    await page.getByRole('combobox', { name: /タグ/ }).fill('旅行');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    await expect(page.getByText('けんさくの にっき')).toBeVisible();
+    await expectAllPages(page, 1);
+  });
+
+  test('(C12) the notebook cover on the feed gets no ring and keeps its corners', async ({ page }) => {
+    const author = await seedUser(uniqueHandle('nc'), 'public');
+    await seedFollow(signedIn, author);
+    await seedStyledDiary(author, '2026-01-05', text('ひょうし'));
+    await page.goto('/feed');
+    const cover = page.locator('.notebook-cover').first();
+    await expect(cover).toBeVisible();
+    const style = await cover.evaluate((el) => ({
+      image: getComputedStyle(el, '::before').backgroundImage,
+      radius: getComputedStyle(el).borderTopLeftRadius,
+    }));
+    expect(style.image).toBe('none');
+    expect(style.radius).toBe('4px');
+  });
+
+  test('(US2-3) a diary saved before this change opens with the same look', async ({ page }) => {
+    // diary-page.spec.ts の (j) と同じ、保存形式の古い絵日記(縦書きのころの形式)
+    await seedDiary(signedIn, '2026-10-01', { body: 'まえに たてがきで かいた にっき', weather: 'snowy' });
+    await page.goto(`/users/${signedIn.handle}/diaries/2026-10-01`);
+    await expect(page.getByLabel('文章')).toHaveText('まえに たてがきで かいた にっき');
+    await expectAllPages(page, 1);
   });
 });

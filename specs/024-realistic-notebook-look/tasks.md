@@ -68,8 +68,9 @@ description: "Task list for 024-realistic-notebook-look"
 
 > T006 は `.diary-page` に付くため、US2 はほぼ自動的に満たされる見込み。T007 はその退行を防ぐテストで、書いた時点で通る場合もある。失敗した場合は、原因を直す CSS の変更を **別のコミット(T008)** にし、T007 のコミットでは失敗を確認したことを本文に書く。通った場合は T008 を「不要(T007 で確認済み)」として完了にする。
 
-- [ ] T007 [US2] `e2e/notebook-look.spec.ts` に US2 のテストを書く。(1) 本人の閲覧画面で C3〜C5・C7(US2-1)。(2) フォロワーとして相手のノート(`/users/:handle`)を開き、「次のページ」「前のページ」・矢印キーでめくった後の各ページで C3・C5・C7・C8、めくる操作が今までどおり働く(US2-2)。(3) 絵日記・テキスト日記・1行日記をそれぞれ seed して閲覧し、3つとも C3・C5・C7、1行日記の短いページでも `::before` がページからはみ出さない(US2-3、US2-4、Edge Cases)。(4) 日付の画面の「みんなの日記」の欄、お気に入り(`/favorites`)、検索の結果で、`article.diary-page` に C3 が成り立つ(FR-009)。(5) 表紙の一覧(`/feed`)の `.notebook-cover` の `::before` の背景画像が `none` で、角の丸みが今のまま(C12)。(6) この変更の前の形式で保存した日記(既存の seed の方法、`diary-page.spec.ts` の (j) と同じ)も同じ見た目で開ける(US2-3)。`test: check the notebook look on the view, notebook and list screens (024)`
-- [ ] T008 [US2] T007 で失敗した項目があれば、`apps/web/src/styles.css` を直して通す(例: 一覧の中のページの上下の余白が紙の重なりより小さい、ノートの `.notebook__stage` で切れる)。023 の `.notebook__stage`・`.notebook__leaf`・`.notebook-cover` のスタイルは変えない(plan.md「既存仕様との関係」)。T007 がすべて通っていれば、変更せずに完了にする。`fix: keep the notebook look on list and notebook pages (024)`
+- [x] T007 [US2] `e2e/notebook-look.spec.ts` に US2 のテストを書く。(1) 本人の閲覧画面で C3〜C5・C7(US2-1)。(2) フォロワーとして相手のノート(`/users/:handle`)を開き、「次のページ」「前のページ」・矢印キーでめくった後の各ページで C3・C5・C7・C8、めくる操作が今までどおり働く(US2-2)。(3) 絵日記・テキスト日記・1行日記をそれぞれ seed して閲覧し、3つとも C3・C5・C7、1行日記の短いページでも `::before` がページからはみ出さない(US2-3、US2-4、Edge Cases)。(4) 日付の画面の「みんなの日記」の欄、お気に入り(`/favorites`)、検索の結果で、`article.diary-page` に C3 が成り立つ(FR-009)。(5) 表紙の一覧(`/feed`)の `.notebook-cover` の `::before` の背景画像が `none` で、角の丸みが今のまま(C12)。(6) この変更の前の形式で保存した日記(既存の seed の方法、`diary-page.spec.ts` の (j) と同じ)も同じ見た目で開ける(US2-3)。`test: check the notebook look on the view, notebook and list screens (024)`
+- [x] T008 [US2] T007 で失敗した項目があれば、`apps/web/src/styles.css` を直して通す(例: 一覧の中のページの上下の余白が紙の重なりより小さい、ノートの `.notebook__stage` で切れる)。023 の `.notebook__stage`・`.notebook__leaf`・`.notebook-cover` のスタイルは変えない(plan.md「既存仕様との関係」)。T007 がすべて通っていれば、変更せずに完了にする。`fix: keep the notebook look on list and notebook pages (024)`
+  - 完了: T007 がすべて通ったため、変更なし(T007 で確認済み)。
 
 **Checkpoint**: 記入と閲覧の両方で同じ見た目。023 の表紙とめくる操作は変わらない
 
