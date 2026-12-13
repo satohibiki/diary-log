@@ -338,6 +338,8 @@ test.describe('US1: bottom toolbar', () => {
   test('is not shown on the screens opened without signing in (US1-8)', async ({ page, context }) => {
     await signedIn(context);
     await page.goto('/profile');
+    // ログイン済みの画面(見出し)が表示されてから、ツールバーとログアウトを確かめる
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(toolbar(page)).toBeVisible();
     await page.getByRole('button', { name: 'ログアウト' }).click();
     await expect(page).toHaveURL(/\/login$/);
