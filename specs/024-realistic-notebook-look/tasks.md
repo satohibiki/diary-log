@@ -31,7 +31,7 @@ description: "Task list for 024-realistic-notebook-look"
 
 **Purpose**: 文章欄の幅の基準値(research.md §6、contracts/ui.md C13)を、見た目を変える前に記録する
 
-- [ ] T001 今のスタイル(CSS の変更前)で、記入画面の `.ruled-text` の `clientWidth` を幅 360px と幅 1280px で測り、`e2e/notebook-look.spec.ts`(新規)の先頭に定数 `BASELINE_BODY_WIDTH = { 360: <値>, 1280: <値> }` と測った日付・方法のコメントとして記録する。同じファイルに、疑似要素 `::before` の矩形・ページの矩形・欄の矩形を返すヘルパー関数と、既存の `overflowingElements` と同じ方法のはみ出し検出のヘルパーを置く(このタスクではテストはまだ書かない)。research.md §6 の「約270px の見込み」を実測値に書き換える。`test: record baseline body width before the notebook look (024)`
+- [x] T001 今のスタイル(CSS の変更前)で、記入画面の `.ruled-text` の `clientWidth` を幅 360px と幅 1280px で測り、`e2e/notebook-look.spec.ts`(新規)の先頭に定数 `BASELINE_BODY_WIDTH = { 360: <値>, 1280: <値> }` と測った日付・方法のコメントとして記録する。同じファイルに、疑似要素 `::before` の矩形・ページの矩形・欄の矩形を返すヘルパー関数と、既存の `overflowingElements` と同じ方法のはみ出し検出のヘルパーを置く(このタスクではテストはまだ書かない)。research.md §6 の「約270px の見込み」を実測値に書き換える。`test: record baseline body width before the notebook look (024)`
 
 ---
 
