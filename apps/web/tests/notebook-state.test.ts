@@ -8,6 +8,7 @@ import {
   openState,
   retry,
   turnEnded,
+  turnLayers,
   wantsPrefetch,
   flip,
   type NotebookItem,
@@ -193,5 +194,49 @@ describe('likeChanged', () => {
     expect(t.items[0]).toBe(s.items[0]);
     expect(t.items[2]).toBe(s.items[2]);
     expect(t.index).toBe(s.index);
+  });
+});
+
+describe('turnLayers (024: ring-axis page turn)', () => {
+  it('draws nothing without a turn', () => {
+    expect(turnLayers(openState(days(1, 3), false, false))).toBeNull();
+  });
+
+  it('next: the leaf is the outgoing diary and nothing is laid under it', () => {
+    const s = flip(openState(days(1, 3), false, false, 0), 'next', false);
+    expect(turnLayers(s)).toEqual({ under: null, leaf: item(1) });
+  });
+
+  it('prev: the outgoing diary stays under, and the incoming (now shown) diary is the leaf', () => {
+    const s = flip(openState(days(1, 3), false, false), 'prev', false);
+    expect(turnLayers(s)).toEqual({ under: item(3), leaf: item(2) });
+  });
+
+  it('prev onto a placeholder page: the leaf is blank', () => {
+    // 古い側に続きがあるので、先頭から前へめくると仮のページ(index -1)になる
+    const s = flip(openState(days(1, 3), true, false, 0), 'prev', false);
+    expect(s.index).toBe(-1);
+    expect(turnLayers(s)).toEqual({ under: item(1), leaf: 'blank' });
+  });
+
+  it('keeps the blank leaf when older diaries arrive mid-turn (FR-018, C29)', () => {
+    const turning = flip(openState(days(8, 10), true, false, 0), 'prev', false);
+    expect(turnLayers(turning)).toEqual({ under: item(8), leaf: 'blank' });
+    const arrived = loaded(turning, 'older', days(1, 7), false);
+    // 仮のページには日記7が表示されるが、めくり始めに決めたとおり、めくる紙は白紙のまま
+    expect(arrived.items[arrived.index]).toEqual(item(7));
+    expect(turnLayers(arrived)).toEqual({ under: item(8), leaf: 'blank' });
+  });
+
+  it('follows the newest turn when flipped again mid-motion', () => {
+    const once = flip(openState(days(1, 3), false, false), 'prev', false);
+    const twice = flip(once, 'prev', false);
+    expect(twice.turn?.seq).toBe(2);
+    expect(turnLayers(twice)).toEqual({ under: item(2), leaf: item(1) });
+  });
+
+  it('draws nothing when motion is reduced, and after the turn ended', () => {
+    expect(turnLayers(flip(openState(days(1, 3), false, false), 'prev', true))).toBeNull();
+    expect(turnLayers(turnEnded(flip(openState(days(1, 3), false, false), 'prev', false)))).toBeNull();
   });
 });

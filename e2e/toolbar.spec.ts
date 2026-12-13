@@ -101,7 +101,8 @@ test.describe('US1: bottom toolbar', () => {
     await expectPinnedToBottom(page);
     await expectAboveToolbar(page, previous);
     await previous.click();
-    await expect(page.getByText('22にちめ', { exact: true })).toBeVisible();
+    // 024: 「前」にめくる間は、入ってくる日記の写しがめくる紙にもあるため、動かない層(.notebook__page)で確かめる
+    await expect(page.locator('.notebook__page').getByText('22にちめ', { exact: true })).toBeVisible();
   });
 
   test('can be used with the keyboard only (US1-5、FR-014)', async ({ page, context }) => {

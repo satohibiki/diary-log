@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 40" width="56" height="40" aria-hidden="true" focusable="false">
+  <!-- 024: リング綴じのタイル(1個分)。紙の左端は x = 20。手で描いた図形だけで、スクリプト・外部参照は含めない -->
+  <circle id="hole" cx="34" cy="20" r="5.5" fill="#3a3a3a"/>
+  <path id="wire-outer" d="M 32 21 C 22 21 10 24 6 18 C 3 13 8 9 14 13" fill="none" stroke="#7a7a7a" stroke-width="3" stroke-linecap="round"/>
+  <path id="wire-inner" d="M 32 21 C 22 21 10 24 6 18 C 3 13 8 9 14 13" fill="none" stroke="#d4d4d4" stroke-width="1" stroke-linecap="round"/>
+</svg>

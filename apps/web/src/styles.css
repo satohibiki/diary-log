@@ -335,7 +335,8 @@ input[type='file'] {
 
 /* ---------- 絵日記のページ(002-handwritten-diary-ui) ---------- */
 
-/* ページの配色はダークモードでも変えない(紙の色を保つ。FR-014) */
+/* 024 で外側の見た目(リング綴じ・縁・重なった紙)を加えた。002 FR-013 の「枠の見た目」の置き換え。
+   ページの配色はダークモードでも変えない(紙の色を保つ。FR-014) */
 .diary-page {
   --page-paper: #e6e6e6;
   --page-ink: #222;
@@ -345,15 +346,55 @@ input[type='file'] {
   --rule-gap: 2rem;
   /* 文字は行の中で上下中央に置かれるため、罫線だけを文字の下端まで上げる */
   --rule-offset: 0.3rem;
+  /* 024: リングノートの装飾の値(data-model.md)。ここが唯一の定義場所 */
+  --ring-pitch: 2rem;
+  --ring-tile-w: calc(var(--ring-pitch) * 1.4);
+  --ring-overhang: calc(var(--ring-pitch) * 0.5);
+  --ring-inset: calc(var(--ring-pitch) * 0.75);
+  /* 紙の外枠の左端から綴じ穴の中心までの距離。ページめくりの軸(FR-017)。SVG の (34 - 20) / 40 = 0.35(paper-look.test.ts で確かめる) */
+  --ring-axis: calc(var(--ring-pitch) * 0.35);
+  --stack-step: 0.1875rem;
+  --stack-depth: calc(var(--stack-step) * 2);
+  /* 縁の左右 1px ずつ(2px)を足し、1280px の文章欄の幅を 002 と同じにする */
+  --page-max: calc(37rem + 2px);
+  --page-edge: #767676;
 
-  max-width: 36rem;
-  margin: 1rem auto;
-  padding: 1rem;
-  border-radius: 1.5rem;
+  position: relative;
+  margin: 1rem max(var(--stack-depth), (100% - var(--page-max)) / 2) 1rem max(var(--ring-overhang), (100% - var(--page-max)) / 2);
+  padding: 1rem 1rem 1rem calc(var(--ring-inset) + 0.5rem);
+  border: 1px solid var(--page-edge);
+  border-radius: 0.5rem;
+  /* 右下へずれた紙2枚(紙の色と縁)と、束の下の影(research.md §5) */
+  box-shadow:
+    var(--stack-step) var(--stack-step) 0 -1px var(--page-paper),
+    var(--stack-step) var(--stack-step) 0 0 var(--page-edge),
+    calc(var(--stack-step) * 2) calc(var(--stack-step) * 2) 0 -1px var(--page-paper),
+    calc(var(--stack-step) * 2) calc(var(--stack-step) * 2) 0 0 var(--page-edge),
+    calc(var(--stack-depth) + 0.125rem) calc(var(--stack-depth) + 0.25rem) 0.375rem rgb(0 0 0 / 0.3);
   /* 手書き風の書体。読み込み中と、書体にない文字は端末の日本語の書体で表示する(ADR-0006) */
   font-family: 'Klee One', 'Hiragino Maru Gothic ProN', 'Yu Gothic', 'Noto Sans CJK JP', sans-serif;
   background: var(--page-paper);
   color: var(--page-ink);
+}
+
+/* 024: 左端のリングと綴じ穴。縁(1px)を含めた紙の左端から --ring-overhang だけ外へ出し、上下は縁の外側まで伸ばす。
+   タイルは縦に space で並べ、ページの高さが変わっても大きさが変わらない。装飾なので操作・読み上げの対象にしない */
+.diary-page::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: calc(-1 * var(--ring-overhang) - 1px);
+  width: var(--ring-tile-w);
+  background: url('./assets/notebook-ring.svg') left top / var(--ring-tile-w) var(--ring-pitch) no-repeat space;
+  pointer-events: none;
+}
+
+/* 024: 狭い画面(幅 30rem 以下)では、リングの間隔を小さくして、文章欄の幅を保つ(research.md §3、§6) */
+@media (max-width: 30rem) {
+  .diary-page {
+    --ring-pitch: 1.5rem;
+  }
 }
 
 .diary-page__sheet {
@@ -1099,13 +1140,15 @@ fieldset.visibility legend {
   font-size: 0.875rem;
 }
 
-/* 023: ノート(1ページずつ表示し、めくる)。見開きにしない。ページの見た目(.diary-page)は変えない */
+/* 023: ノート(1ページずつ表示し、めくる)。見開きにしない。
+   めくる動きは 024 で、紙1枚をリングを軸に返す形に置き換えた(024 research §12〜§15) */
 .notebook {
   max-width: 100%;
 }
 .notebook__stage {
   position: relative;
-  perspective: 1600px;
+  /* 重なりの文脈をここで閉じ、共通のメニュー・ツールバーの重なり順に影響させない */
+  isolation: isolate;
   touch-action: pan-y;
   overflow-x: clip;
 }
@@ -1119,40 +1162,82 @@ fieldset.visibility legend {
   text-align: center;
   overflow-wrap: anywhere;
 }
-.notebook__leaf {
+/* リングは、めくる紙(枠)より手前に描く。写しにはリングがないので、リングは綴じ穴を通る針金として紙の上に残る(FR-019) */
+.notebook__stage .diary-page::before {
+  z-index: 2;
+}
+/* めくりの枠: 今の紙の外枠と同じ位置・大きさ(Notebook.tsx がめくり始めに測って style に入れる)。はみ出す部分は切り取る(FR-020) */
+.notebook__turn {
+  position: absolute;
+  z-index: 1;
+  overflow: clip;
+  pointer-events: none;
+}
+/* 枠の中の紙は写し。リングと紙の束は動かない層にだけある */
+.notebook__turn .diary-page {
+  margin: 0;
+  box-shadow: none;
+}
+.notebook__turn .diary-page::before {
+  content: none;
+}
+/* 「前」: 出ていく紙を下に敷き、動かさない。下の新しいページを隠すため、枠いっぱいに紙を敷く */
+.notebook__under {
   position: absolute;
   inset: 0;
-  overflow: hidden;
-  background: var(--paper);
+  overflow: clip;
+}
+.notebook__under .diary-page {
+  min-height: 100%;
+}
+.notebook__leaf {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+}
+.notebook__leaf .diary-page {
+  /* --ring-axis は .diary-page で定義される。綴じ穴の中心が軸 */
+  transform-origin: var(--ring-axis) 50%;
   backface-visibility: hidden;
-  box-shadow: 0 0 18px rgb(0 0 0 / 0.35);
-  pointer-events: none;
   animation-duration: 400ms;
-  animation-timing-function: ease-in;
+  animation-timing-function: ease-in-out;
   animation-fill-mode: forwards;
 }
-.notebook__leaf--next {
-  transform-origin: left center;
+.notebook__leaf--next .diary-page {
   animation-name: notebook-turn-next;
 }
-.notebook__leaf--prev {
-  transform-origin: right center;
+.notebook__leaf--prev .diary-page,
+.notebook__leaf--blank {
   animation-name: notebook-turn-prev;
 }
+/* 仮のページへ「前」にめくるときの白紙。紙の色と縁と角の丸みだけ(軸は 0.7rem。狭い画面では 0.525rem とずれるが許容する) */
+.notebook__leaf--blank {
+  height: 100%;
+  border: 1px solid var(--page-edge, #767676);
+  border-radius: 0.5rem;
+  background: #e6e6e6;
+  box-sizing: border-box;
+  transform-origin: 0.7rem 50%;
+  backface-visibility: hidden;
+  animation-duration: 400ms;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: forwards;
+}
+/* 遠近は変形の関数 perspective() で付ける。変形の基準点(軸)が視点の基準にもなる */
 @keyframes notebook-turn-next {
   from {
-    transform: rotateY(0deg);
+    transform: perspective(1600px) rotateY(0deg);
   }
   to {
-    transform: rotateY(-100deg);
+    transform: perspective(1600px) rotateY(-90deg);
   }
 }
 @keyframes notebook-turn-prev {
   from {
-    transform: rotateY(0deg);
+    transform: perspective(1600px) rotateY(-90deg);
   }
   to {
-    transform: rotateY(100deg);
+    transform: perspective(1600px) rotateY(0deg);
   }
 }
 .notebook__controls {
@@ -1164,7 +1249,7 @@ fieldset.visibility legend {
   margin: 1rem 0;
 }
 @media (prefers-reduced-motion: reduce) {
-  .notebook__leaf {
+  .notebook__turn {
     display: none;
   }
 }

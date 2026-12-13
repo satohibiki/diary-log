@@ -14,7 +14,8 @@ const bodyOf = (date: string) => `ぺーじ ${date}`;
 const region = (page: Page, who: SeededUser) => page.getByRole('region', { name: `${who.handle}さんのノート` });
 const prev = (page: Page) => page.getByRole('button', { name: '前のページ' });
 const next = (page: Page) => page.getByRole('button', { name: '次のページ' });
-const shows = (page: Page, date: string) => expect(page.getByText(bodyOf(date), { exact: true })).toBeVisible();
+// 024: 「前」にめくる間は、入ってくる日記の写しがめくる紙にもあるため、動かない層(.notebook__page)で確かめる
+const shows = (page: Page, date: string) => expect(page.locator('.notebook__page').getByText(bodyOf(date), { exact: true })).toBeVisible();
 
 type World = { a: SeededUser; b: SeededUser; c: SeededUser; d: SeededUser; e: SeededUser; f: SeededUser; g: SeededUser };
 
@@ -186,7 +187,8 @@ test.describe('US2: flip the pages', () => {
       await prev(page).click();
       const leaf = page.locator('.notebook__leaf');
       await expect(leaf).toHaveCount(1);
-      await expect(leaf).toHaveAttribute('aria-hidden', 'true');
+      // 024: 読み上げ・フォーカスの対象外にするのは、めくる紙を入れた枠(.notebook__turn)全体
+      await expect(page.locator('.notebook__turn')).toHaveAttribute('aria-hidden', 'true');
       // 動きの途中で続けてめくると、さらに1ページ進み、紙は1つだけ
       await prev(page).click();
       await shows(page, jan(1));

@@ -10,7 +10,8 @@ export type Edge = 'more' | 'loading' | 'failed' | 'gone' | 'end';
 export type Direction = 'prev' | 'next';
 /** older は古い側(前のページの向き)、newer は新しい側 */
 export type Side = 'older' | 'newer';
-export type Turn = { from: NotebookItem; direction: Direction; seq: number };
+/** leaf: めくる紙(024)。めくり始めに決める。「前」で仮のページへ戻るときは、あとで日記が届いても白紙のまま */
+export type Turn = { from: NotebookItem; direction: Direction; seq: number; leaf: NotebookItem | 'blank' };
 
 export type NotebookState = {
   /** 日付の古い順 */
@@ -51,10 +52,13 @@ export function flip(s: NotebookState, direction: Direction, reducedMotion: bool
   if (!canFlip(s, direction)) return s;
   const outgoing = s.items[s.index];
   const seq = s.seq + 1;
+  const index = s.index + (direction === 'prev' ? -1 : 1);
+  // めくる紙は、めくり始めの時点で決める(あとから読み込みで仮のページに日記が届いても、動きをやり直さない。FR-018)
+  const leaf = direction === 'next' ? outgoing : (s.items[index] ?? 'blank');
   return {
     ...s,
-    index: s.index + (direction === 'prev' ? -1 : 1),
-    turn: outgoing && !reducedMotion ? { from: outgoing, direction, seq } : null,
+    index,
+    turn: outgoing && leaf && !reducedMotion ? { from: outgoing, direction, seq, leaf } : null,
     seq,
   };
 }
@@ -96,4 +100,16 @@ export function wantsPrefetch(s: NotebookState): Side | null {
 /** いいねの変化。該当する日記の liked と likeCount だけを書き換える */
 export function likeChanged(s: NotebookState, date: string, state: LikeState): NotebookState {
   return { ...s, items: s.items.map((i) => (i.date === date ? { ...i, liked: state.liked, likeCount: state.likeCount } : i)) };
+}
+
+/**
+ * 024: ページをめくる間に描く紙。リングを軸に回す紙(leaf)と、「前」のときだけ下に敷く紙(under)
+ * - 次: 出ていく日記を回す(下には動かない層の次のページが見える)
+ * - 前: 出ていく日記を下に敷き、入ってくる日記(今のページ。仮のページなら白紙)を回して上に重ねる
+ */
+export function turnLayers(s: NotebookState): { under: NotebookItem | null; leaf: NotebookItem | 'blank' } | null {
+  const turn = s.turn;
+  if (!turn) return null;
+  if (turn.direction === 'next') return { under: null, leaf: turn.leaf };
+  return { under: turn.from, leaf: turn.leaf };
 }

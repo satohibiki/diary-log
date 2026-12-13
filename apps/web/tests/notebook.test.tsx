@@ -228,39 +228,46 @@ describe('Notebook flipping (023 US2)', () => {
     expect(screen.getByText('日記3')).toBeTruthy();
   });
 
-  it('shows one aria-hidden inert leaf while turning, with no focusable button, and removes it on animationend (FR-010)', async () => {
+  it('shows one aria-hidden inert turning frame, with no focusable element, and removes it on animationend (FR-010, 024 C18)', async () => {
     stubReducedMotion(false);
     const { container } = await openThree();
     await flipPrev();
-    const leaves = container.querySelectorAll('.notebook__leaf');
-    expect(leaves).toHaveLength(1);
-    const leaf = leaves[0] as HTMLElement;
-    expect(leaf.getAttribute('aria-hidden')).toBe('true');
-    expect(leaf.hasAttribute('inert')).toBe(true);
-    expect(leaf.textContent).toContain('日記3');
+    const frames = container.querySelectorAll('.notebook__turn');
+    expect(frames).toHaveLength(1);
+    const frame = frames[0] as HTMLElement;
+    expect(frame.getAttribute('aria-hidden')).toBe('true');
+    expect(frame.hasAttribute('inert')).toBe(true);
+    // 024: 「前」は、出ていく日記(日記3)を下に敷き、入ってくる日記(日記2)が上に重なる
+    expect(frame.querySelector('.notebook__under')?.textContent).toContain('日記3');
+    const leaf = frame.querySelector('.notebook__leaf') as HTMLElement;
     expect(leaf.classList.contains('notebook__leaf--prev')).toBe(true);
-    expect(within(leaf).queryByRole('button')).toBeNull();
+    expect(leaf.textContent).toContain('日記2');
+    expect(within(frame).queryByRole('button')).toBeNull();
     endAnimation(leaf);
+    expect(container.querySelectorAll('.notebook__turn')).toHaveLength(0);
     expect(container.querySelectorAll('.notebook__leaf')).toHaveLength(0);
   });
 
-  it('shows no leaf and switches at once when motion is reduced (US2-7)', async () => {
+  it('shows no turning frame and switches at once when motion is reduced (US2-7, 024 C27)', async () => {
     stubReducedMotion(true);
     const { container } = await openThree();
     await flipPrev();
     expect(container.querySelectorAll('.notebook__leaf')).toHaveLength(0);
+    expect(container.querySelectorAll('.notebook__turn')).toHaveLength(0);
     expect(screen.getByText('日記2')).toBeTruthy();
   });
 
-  it('flips one more page when pressed during a turn, with a single leaf (US2-8, FR-011)', async () => {
+  it('flips one more page when pressed during a turn, with a single frame of the newest turn (US2-8, FR-011, 024 C26)', async () => {
     stubReducedMotion(false);
     const { container } = await openThree();
     await flipPrev();
     await flipPrev();
-    expect(screen.getByText('日記1')).toBeTruthy();
-    const leaves = container.querySelectorAll('.notebook__leaf');
-    expect(leaves).toHaveLength(1);
-    expect(leaves[0]?.textContent).toContain('日記2');
+    expect(container.querySelectorAll('.notebook__page .diary-page')[0]?.textContent).toContain('日記1');
+    const frames = container.querySelectorAll('.notebook__turn');
+    expect(frames).toHaveLength(1);
+    expect(container.querySelectorAll('.notebook__leaf')).toHaveLength(1);
+    expect(frames[0]?.querySelector('.notebook__leaf')?.textContent).toContain('日記1');
+    expect(frames[0]?.querySelector('.notebook__under')?.textContent).toContain('日記2');
   });
 
   it('announces each page and the ends in an aria-live sentence (US2-9, FR-011a)', async () => {
@@ -597,5 +604,75 @@ describe('Notebook reopening while a prefetch starts (023 QA)', () => {
     expect(await screen.findByText('日記44')).toBeTruthy();
     expect(screen.queryByText('日記19')).toBeNull();
     expect(urls.some((u) => u.includes(`before=${iso(45)}`))).toBe(true);
+  });
+});
+
+describe('Notebook single-sheet page turn frame (024 US4, contracts C18・C19・C29)', () => {
+  beforeEach(() => {
+    stubReducedMotion(false);
+  });
+
+  it('next: one sheet (the outgoing diary) in .notebook__leaf--next, with no reactions row and nothing focusable (C18, C19)', async () => {
+    const { container } = await openThree();
+    await flipPrev();
+    endAnimation(container.querySelector('.notebook__leaf') as Element);
+    await flipNext();
+    const frame = container.querySelector('.notebook__turn') as HTMLElement;
+    expect(container.querySelectorAll('.notebook__turn')).toHaveLength(1);
+    expect(frame.getAttribute('aria-hidden')).toBe('true');
+    expect(frame.hasAttribute('inert')).toBe(true);
+    expect(frame.querySelectorAll('article.diary-page')).toHaveLength(1);
+    expect(frame.querySelector('.notebook__under')).toBeNull();
+    const leaf = frame.querySelector('.notebook__leaf--next') as HTMLElement;
+    expect(leaf.querySelector('article.diary-page')?.textContent).toContain('日記2');
+    expect(frame.querySelector('.card-reactions')).toBeNull();
+    expect(frame.querySelectorAll('button, input, select, textarea, [tabindex]')).toHaveLength(0);
+  });
+
+  it('prev: the outgoing sheet stays under (.notebook__under) and the incoming sheet turns (.notebook__leaf--prev) (C19)', async () => {
+    const { container } = await openThree();
+    await flipPrev();
+    const frame = container.querySelector('.notebook__turn') as HTMLElement;
+    expect(frame.querySelectorAll('article.diary-page')).toHaveLength(2);
+    expect(frame.querySelector('.notebook__under article.diary-page')?.textContent).toContain('日記3');
+    expect(frame.querySelector('.notebook__leaf--prev article.diary-page')?.textContent).toContain('日記2');
+    expect(frame.querySelector('.card-reactions')).toBeNull();
+  });
+
+  it('removes the whole frame on the leaf animationend (C18)', async () => {
+    const { container } = await openThree();
+    await flipPrev();
+    endAnimation(container.querySelector('.notebook__leaf--prev') as Element);
+    expect(container.querySelector('.notebook__turn')).toBeNull();
+  });
+
+  it('puts the measured box on the frame as top / left / width / height (C20)', async () => {
+    const { container } = await openThree();
+    await flipPrev();
+    const frame = container.querySelector('.notebook__turn') as HTMLElement;
+    for (const property of ['top', 'left', 'width', 'height']) expect(frame.style.getPropertyValue(property)).not.toBe('');
+  });
+
+  it('prev onto a loading placeholder: the sheet that turns is blank, over the outgoing diary (C29)', async () => {
+    let release: (r: { status: number; body: unknown }) => void = () => undefined;
+    const gate = new Promise<{ status: number; body: unknown }>((resolve) => {
+      release = resolve;
+    });
+    const before = `/api/v1/users/carol/notebook?before=${day(8)}&limit=20`;
+    serve({ '/api/v1/users/carol': () => ({ status: 200, body: author }), [NOTEBOOK]: () => ok(diaries(8, 10), true), [before]: () => gate });
+    const { container } = renderUser();
+    await screen.findByText('日記10');
+    await flipPrev();
+    await flipPrev();
+    await flipPrev();
+    expect(document.querySelector('.notebook__placeholder')).not.toBeNull();
+    const frame = container.querySelector('.notebook__turn') as HTMLElement;
+    expect(frame.querySelector('.notebook__under')?.textContent).toContain('日記8');
+    expect(frame.querySelector('.notebook__leaf--prev.notebook__leaf--blank')).not.toBeNull();
+    expect(frame.querySelector('.notebook__leaf--blank article')).toBeNull();
+    await act(async () => {
+      release(ok(diaries(1, 7)));
+      await gate;
+    });
   });
 });
