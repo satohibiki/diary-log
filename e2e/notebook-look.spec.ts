@@ -488,3 +488,261 @@ test.describe('Delivery: the decoration is served from this origin only', () => 
     expect(svgResponses[0]?.type).toContain('image/svg+xml');
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// US4: リングを軸に紙1枚をめくる(contracts/ui.md C18〜C30、SC-008)
+// アニメーションを pause() して currentTime を指定し、途中の姿を時間に左右されずに測る。
+// pause() は CSS のアニメーションしか止めず、Notebook の片付けの setTimeout(LEAF_TIMEOUT_MS = 1000ms)は止まらないため、
+// page.clock で時計を止め、最後に play() と clock.runFor() で片付けを確かめる(Auditor M4)
+// ---------------------------------------------------------------------------------------------
+
+const prevButton = (page: Page) => page.getByRole('button', { name: '前のページ' });
+const nextButton = (page: Page) => page.getByRole('button', { name: '次のページ' });
+
+/** 日記が3件(1月1日〜3日)ある人のノートを、フォロワーとして開く。最新(1月3日)のページが出る */
+async function openNotebook(page: Page, bodies: [string, string, string] = ['ついたち', 'ふつかめ', 'みっかめ']): Promise<{ handle: string }> {
+  const author = await seedUser(uniqueHandle('nt'), 'public');
+  await seedFollow(signedIn, author);
+  for (const [i, body] of bodies.entries()) await seedStyledDiary(author, `2026-01-0${String(i + 1)}`, text(body));
+  await page.goto(`/users/${author.handle}`);
+  await expect(page.getByText(bodies[2], { exact: true })).toBeVisible();
+  return author;
+}
+
+/** 時計を止める。以後 setTimeout(片付け)は clock.runFor() まで発火しない */
+async function freezeClock(page: Page): Promise<void> {
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 10_000));
+}
+
+interface TurnSample {
+  time: number;
+  frames: number;
+  frame: Rect;
+  paper: Rect;
+  leafOffsetWidth: number;
+  leafPaperWidth: number;
+  originX: number;
+  pitch: number;
+  /** atan2(sin, cos)(度)。sin は m13。perspective() を含む行列でも、行 1・3 の成分で向きまで分かる */
+  angle: number;
+  ring: { left: number; width: number; image: string; size: string; zIndex: string };
+  copyBeforeContent: string;
+  frameZIndex: string;
+  overlapsFrame: boolean[];
+  overlapsPaper: boolean[];
+  pageOverflow: number;
+  duration: number;
+}
+
+/** アニメーションを止めて currentTime を time にし、そのときの姿を測る。まだ枠がなければ null */
+async function sampleTurn(page: Page, times: number[]): Promise<TurnSample[]> {
+  return page.evaluate((ts) => {
+    const rectOf = (r: DOMRect) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height });
+    const intersects = (a: DOMRect, b: DOMRect) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    const animations = document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest('.notebook__leaf'));
+    const out = [];
+    for (const time of ts) {
+      for (const a of animations) {
+        a.pause();
+        a.currentTime = time;
+      }
+      const frame = document.querySelector('.notebook__turn') as HTMLElement;
+      const paperEl = document.querySelector('.notebook__page .diary-page, .notebook__placeholder') as HTMLElement;
+      const leaf = frame.querySelector('.notebook__leaf') as HTMLElement;
+      const sheet: HTMLElement = leaf.querySelector<HTMLElement>('.diary-page') ?? leaf;
+      const paper = paperEl.getBoundingClientRect();
+      const frameRect = frame.getBoundingClientRect();
+      const style = getComputedStyle(sheet);
+      const matrix = new DOMMatrix(style.transform === 'none' ? undefined : style.transform);
+      const ringStyle = getComputedStyle(paperEl, '::before');
+      const pitch = parseFloat(ringStyle.backgroundSize.split(' ')[1] ?? 'NaN');
+      const stage = document.querySelector('.notebook__stage') as HTMLElement;
+      // 紙の外にある要素(見出し・めくるボタン・いいね・コメントの行・共通のメニュー・ツールバー)
+      const outside = [...document.querySelectorAll('main h1, header, nav, .notebook__page .card-reactions')].filter((el) => !stage.contains(el) || el.closest('.notebook__page'));
+      const targets = outside.filter((el) => !el.closest('.diary-page'));
+      out.push({
+        time,
+        frames: document.querySelectorAll('.notebook__turn').length,
+        frame: rectOf(frameRect),
+        paper: rectOf(paper),
+        leafOffsetWidth: leaf.offsetWidth,
+        leafPaperWidth: sheet.offsetWidth,
+        originX: parseFloat(style.transformOrigin.split(' ')[0] ?? 'NaN'),
+        pitch,
+        angle: (Math.atan2(matrix.m13, matrix.m11) * 180) / Math.PI,
+        ring: {
+          left: paper.left - parseFloat(ringStyle.width) / 2 + parseFloat(getComputedStyle(paperEl).borderLeftWidth),
+          width: parseFloat(ringStyle.width),
+          image: ringStyle.backgroundImage,
+          size: ringStyle.backgroundSize,
+          zIndex: ringStyle.zIndex,
+        },
+        copyBeforeContent: getComputedStyle(sheet.matches('.diary-page') ? sheet : (sheet.querySelector('.diary-page') ?? sheet), '::before').content,
+        frameZIndex: getComputedStyle(frame).zIndex,
+        overlapsFrame: targets.map((el) => intersects(frameRect, el.getBoundingClientRect())),
+        overlapsPaper: targets.map((el) => intersects(paper, el.getBoundingClientRect())),
+        pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        duration: Number(animations[0] ? (animations[0].effect as KeyframeEffect).getTiming().duration : Number.NaN),
+      });
+    }
+    return out;
+  }, times);
+}
+
+/** 「次」「前」の途中(100・200・300ms)の姿が C20〜C25・C30 を満たすことを確かめ、最後に片付けを確かめる */
+async function expectTurnMidAnimation(page: Page, direction: 'next' | 'prev', before: PageGeometry): Promise<TurnSample[]> {
+  const samples = await sampleTurn(page, [100, 200, 300]);
+  for (const sample of samples) {
+    expect(sample.frames, 'めくりの枠は1つ').toBe(1);
+    // C20: 枠 = 今の紙の外枠、めくる紙の幅 = 今の紙の外枠の幅
+    for (const key of ['left', 'top', 'width', 'height'] as const) expect(Math.abs(sample.frame[key] - sample.paper[key]), `枠の ${key}`).toBeLessThanOrEqual(1);
+    expect(Math.abs(sample.leafPaperWidth - sample.paper.width)).toBeLessThanOrEqual(1);
+    // C21: 軸は紙の外枠の左端 + --ring-pitch × 0.35(綴じ穴の直径 --ring-pitch × 11/40 以内)
+    const axisX = sample.frame.left + sample.originX;
+    expect(Math.abs(axisX - (sample.paper.left + sample.pitch * 0.35))).toBeLessThanOrEqual((sample.pitch * 11) / 40);
+    // C23: リング(動かない層の ::before)は動かない。写しにはリングがなく、リングは枠より手前
+    expect(sample.ring.image).toBe(before.ringBackgroundImage);
+    expect(sample.ring.size).toBe(before.ringBackgroundSize);
+    expect(sample.copyBeforeContent).toBe('none');
+    expect(Number(sample.ring.zIndex)).toBeGreaterThan(Number(sample.frameZIndex));
+    // C24: 紙の外の要素と、紙そのもの以上には交わらない。紙の左端より左に出ない
+    expect(sample.overlapsFrame).toEqual(sample.overlapsPaper);
+    expect(sample.frame.left).toBeGreaterThanOrEqual(sample.paper.left - 0.5);
+    // C25: 横スクロールがない
+    expect(sample.pageOverflow).toBeLessThanOrEqual(0);
+    // C30: 400ms(600ms 以下)
+    expect(sample.duration).toBe(400);
+  }
+  // C22: 角度の向き(L8: cos だけでなく sin の符号を使う)。「次」は 0 → -90 へ単調に負へ、「前」は -90 → 0 へ単調に戻る
+  const angles = samples.map((x) => x.angle);
+  for (const angle of angles) {
+    expect(angle).toBeLessThan(0);
+    expect(angle).toBeGreaterThan(-90);
+  }
+  const [a0 = 0, a1 = 0, a2 = 0] = angles;
+  if (direction === 'next') expect(a0 > a1 && a1 > a2, `next: ${angles.join(', ')}`).toBe(true);
+  else expect(a0 < a1 && a1 < a2, `prev: ${angles.join(', ')}`).toBe(true);
+  return samples;
+}
+
+/** 最後に play() して動きを終わらせ、時計を進めて、枠が取り除かれることを確かめる */
+async function finishTurn(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const a of document.getAnimations()) if ((a.effect as KeyframeEffect | null)?.target?.closest('.notebook__leaf')) a.play();
+  });
+  await page.clock.runFor(1500);
+  await expect(page.locator('.notebook__turn')).toHaveCount(0);
+}
+
+test.describe('US4: the page turns around the ring axis (SC-008)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+  });
+
+  for (const width of [1280, 360]) {
+    for (const direction of ['next', 'prev'] as const) {
+      test(`(C18〜C25)(C30) at ${String(width)}px, "${direction}" turns one sheet about the ring, measured at 100, 200 and 300ms`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await openNotebook(page);
+        // 「次」を試すため、先に1枚戻って(動きは待たずに片付けて)から測る
+        if (direction === 'next') {
+          await prevButton(page).click();
+          await expect(page.getByText('ふつかめ', { exact: true }).first()).toBeVisible();
+          await expect(page.locator('.notebook__turn')).toHaveCount(0);
+        }
+        const before = await pageGeometry(page.locator('.notebook__page .diary-page'));
+        await freezeClock(page);
+        await (direction === 'next' ? nextButton(page) : prevButton(page)).click();
+        const frame = page.locator('.notebook__turn');
+        await expect(frame).toHaveCount(1);
+        await expect(frame).toHaveAttribute('aria-hidden', 'true');
+        await expect(page.locator(`.notebook__leaf--${direction}`)).toHaveCount(1);
+        await expectTurnMidAnimation(page, direction, before);
+        await finishTurn(page);
+      });
+    }
+  }
+
+  test('(C26) pressing "previous" during a turn goes one more page, with a single frame', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openNotebook(page);
+    await freezeClock(page);
+    await prevButton(page).click();
+    await expect(page.locator('.notebook__turn')).toHaveCount(1);
+    await prevButton(page).click();
+    await expect(page.getByText('ついたち', { exact: true }).first()).toBeVisible();
+    await expect(page.locator('.notebook__turn')).toHaveCount(1);
+    await expect(page.locator('.notebook__leaf')).toHaveCount(1);
+    await finishTurn(page);
+  });
+
+  test('(C27) with reduced motion no frame is drawn and the neighbouring page shows at once', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openNotebook(page);
+    await prevButton(page).click();
+    await expect(page.getByText('ふつかめ', { exact: true })).toBeVisible();
+    await expect(page.locator('.notebook__turn')).toHaveCount(0);
+  });
+
+  test('(C28) a right swipe and the left arrow key turn "previous"; a left swipe and the right arrow key turn "next"', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await openNotebook(page);
+    const swipe = (from: number, to: number) =>
+      page.locator('.notebook__stage').evaluate(
+        (stage, [start, end]) => {
+          const init = { pointerId: 9, pointerType: 'touch', bubbles: true, cancelable: true, isPrimary: true };
+          stage.dispatchEvent(new PointerEvent('pointerdown', { ...init, clientX: start, clientY: 100 }));
+          stage.dispatchEvent(new PointerEvent('pointerup', { ...init, clientX: end, clientY: 100 }));
+        },
+        [from, to] as const,
+      );
+    const settle = async () => {
+      await expect(page.locator('.notebook__turn')).toHaveCount(1);
+      await page.evaluate(() => {
+        for (const a of document.getAnimations()) a.finish();
+      });
+      await expect(page.locator('.notebook__turn')).toHaveCount(0);
+    };
+    await swipe(100, 300);
+    await expect(page.locator('.notebook__leaf--prev')).toHaveCount(1);
+    await settle();
+    await swipe(300, 100);
+    await expect(page.locator('.notebook__leaf--next')).toHaveCount(1);
+    await settle();
+    await page.locator('.notebook__controls button').first().focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('.notebook__leaf--prev')).toHaveCount(1);
+    await settle();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.notebook__leaf--next')).toHaveCount(1);
+    await settle();
+  });
+
+  test('(Edge cases) between a one-line diary, a 400-character diary and a picture diary the box and the clearances hold', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const author = await seedUser(uniqueHandle('ne'), 'public');
+    await seedFollow(signedIn, author);
+    await seedStyledDiary(author, '2026-01-01', { style: 'line', body: 'いちぎょう' });
+    await seedStyledDiary(author, '2026-01-02', text('あ'.repeat(400)));
+    await seedDiary(author, '2026-01-03', { body: 'えにっき', weather: 'sunny' });
+    await page.goto(`/users/${author.handle}`);
+    await expect(page.getByLabel('文章')).toHaveText('えにっき');
+    for (const [direction, expectedText] of [['prev', 'あ'.repeat(400)], ['prev', 'いちぎょう'], ['next', 'あ'.repeat(400)]] as const) {
+      const before = await pageGeometry(page.locator('.notebook__page .diary-page'));
+      await freezeClock(page);
+      await (direction === 'next' ? nextButton(page) : prevButton(page)).click();
+      await expect(page.locator('.notebook__turn')).toHaveCount(1);
+      const samples = await sampleTurn(page, [200]);
+      const [sample] = samples;
+      for (const key of ['left', 'top', 'width', 'height'] as const) expect(Math.abs((sample?.frame[key] ?? 0) - (sample?.paper[key] ?? 99999))).toBeLessThanOrEqual(1);
+      expect(sample?.overlapsFrame).toEqual(sample?.overlapsPaper);
+      expect(sample?.pageOverflow).toBeLessThanOrEqual(0);
+      expect(before.page.height).toBeGreaterThan(0);
+      await finishTurn(page);
+      await expect(page.locator('.notebook__page .ruled-text')).toHaveText(expectedText);
+      await page.clock.resume();
+    }
+  });
+});
