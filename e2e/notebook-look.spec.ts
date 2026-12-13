@@ -573,7 +573,7 @@ async function sampleTurn(page: Page, times: number[]): Promise<TurnSample[]> {
         pitch,
         angle: (Math.atan2(matrix.m31, matrix.m11) * 180) / Math.PI,
         ring: {
-          left: paper.left - parseFloat(ringStyle.width) / 2 + parseFloat(getComputedStyle(paperEl).borderLeftWidth),
+          left: paper.left + parseFloat(getComputedStyle(paperEl).borderLeftWidth) + parseFloat(ringStyle.left),
           width: parseFloat(ringStyle.width),
           image: ringStyle.backgroundImage,
           size: ringStyle.backgroundSize,
@@ -605,6 +605,9 @@ async function expectTurnMidAnimation(page: Page, direction: 'next' | 'prev', be
     // C23: リング(動かない層の ::before)は動かない。写しにはリングがなく、リングは枠より手前
     expect(sample.ring.image).toBe(before.ringBackgroundImage);
     expect(sample.ring.size).toBe(before.ringBackgroundSize);
+    // FR-019: めくる前のリングと同じ位置・大きさ
+    expect(Math.abs(sample.ring.left - before.ring.left)).toBeLessThanOrEqual(1);
+    expect(Math.abs(sample.ring.width - before.ring.width)).toBeLessThanOrEqual(1);
     expect(sample.copyBeforeContent).toBe('none');
     expect(Number(sample.ring.zIndex)).toBeGreaterThan(Number(sample.frameZIndex));
     // C24: 紙の外の要素と、紙そのもの以上には交わらない。紙の左端より左に出ない
@@ -655,11 +658,13 @@ test.describe('US4: the page turns around the ring axis (SC-008)', () => {
         const before = await pageGeometry(page.locator('.notebook__page .diary-page'));
         await freezeClock(page);
         await (direction === 'next' ? nextButton(page) : prevButton(page)).click();
+        // クリックの直後に、1回の evaluate でアニメーションを止める(往復の間に 400ms が過ぎないように)。確認はそのあと
+        const samples = await expectTurnMidAnimation(page, direction, before);
+        expect(samples).toHaveLength(3);
         const frame = page.locator('.notebook__turn');
         await expect(frame).toHaveCount(1);
         await expect(frame).toHaveAttribute('aria-hidden', 'true');
         await expect(page.locator(`.notebook__leaf--${direction}`)).toHaveCount(1);
-        await expectTurnMidAnimation(page, direction, before);
         await finishTurn(page);
       });
     }
