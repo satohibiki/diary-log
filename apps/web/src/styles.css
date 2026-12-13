@@ -1140,13 +1140,15 @@ fieldset.visibility legend {
   font-size: 0.875rem;
 }
 
-/* 023: ノート(1ページずつ表示し、めくる)。見開きにしない。ページの見た目(.diary-page)は変えない */
+/* 023: ノート(1ページずつ表示し、めくる)。見開きにしない。
+   めくる動きは 024 で、紙1枚をリングを軸に返す形に置き換えた(024 research §12〜§15) */
 .notebook {
   max-width: 100%;
 }
 .notebook__stage {
   position: relative;
-  perspective: 1600px;
+  /* 重なりの文脈をここで閉じ、共通のメニュー・ツールバーの重なり順に影響させない */
+  isolation: isolate;
   touch-action: pan-y;
   overflow-x: clip;
 }
@@ -1160,40 +1162,82 @@ fieldset.visibility legend {
   text-align: center;
   overflow-wrap: anywhere;
 }
-.notebook__leaf {
+/* リングは、めくる紙(枠)より手前に描く。写しにはリングがないので、リングは綴じ穴を通る針金として紙の上に残る(FR-019) */
+.notebook__stage .diary-page::before {
+  z-index: 2;
+}
+/* めくりの枠: 今の紙の外枠と同じ位置・大きさ(Notebook.tsx がめくり始めに測って style に入れる)。はみ出す部分は切り取る(FR-020) */
+.notebook__turn {
+  position: absolute;
+  z-index: 1;
+  overflow: clip;
+  pointer-events: none;
+}
+/* 枠の中の紙は写し。リングと紙の束は動かない層にだけある */
+.notebook__turn .diary-page {
+  margin: 0;
+  box-shadow: none;
+}
+.notebook__turn .diary-page::before {
+  content: none;
+}
+/* 「前」: 出ていく紙を下に敷き、動かさない。下の新しいページを隠すため、枠いっぱいに紙を敷く */
+.notebook__under {
   position: absolute;
   inset: 0;
-  overflow: hidden;
-  background: var(--paper);
+  overflow: clip;
+}
+.notebook__under .diary-page {
+  min-height: 100%;
+}
+.notebook__leaf {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+}
+.notebook__leaf .diary-page {
+  /* --ring-axis は .diary-page で定義される。綴じ穴の中心が軸 */
+  transform-origin: var(--ring-axis) 50%;
   backface-visibility: hidden;
-  box-shadow: 0 0 18px rgb(0 0 0 / 0.35);
-  pointer-events: none;
   animation-duration: 400ms;
-  animation-timing-function: ease-in;
+  animation-timing-function: ease-in-out;
   animation-fill-mode: forwards;
 }
-.notebook__leaf--next {
-  transform-origin: left center;
+.notebook__leaf--next .diary-page {
   animation-name: notebook-turn-next;
 }
-.notebook__leaf--prev {
-  transform-origin: right center;
+.notebook__leaf--prev .diary-page,
+.notebook__leaf--blank {
   animation-name: notebook-turn-prev;
 }
+/* 仮のページへ「前」にめくるときの白紙。紙の色と縁と角の丸みだけ(軸は 0.7rem。狭い画面では 0.525rem とずれるが許容する) */
+.notebook__leaf--blank {
+  height: 100%;
+  border: 1px solid var(--page-edge, #767676);
+  border-radius: 0.5rem;
+  background: #e6e6e6;
+  box-sizing: border-box;
+  transform-origin: 0.7rem 50%;
+  backface-visibility: hidden;
+  animation-duration: 400ms;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: forwards;
+}
+/* 遠近は変形の関数 perspective() で付ける。変形の基準点(軸)が視点の基準にもなる */
 @keyframes notebook-turn-next {
   from {
-    transform: rotateY(0deg);
+    transform: perspective(1600px) rotateY(0deg);
   }
   to {
-    transform: rotateY(-100deg);
+    transform: perspective(1600px) rotateY(-90deg);
   }
 }
 @keyframes notebook-turn-prev {
   from {
-    transform: rotateY(0deg);
+    transform: perspective(1600px) rotateY(-90deg);
   }
   to {
-    transform: rotateY(100deg);
+    transform: perspective(1600px) rotateY(0deg);
   }
 }
 .notebook__controls {
@@ -1205,7 +1249,7 @@ fieldset.visibility legend {
   margin: 1rem 0;
 }
 @media (prefers-reduced-motion: reduce) {
-  .notebook__leaf {
+  .notebook__turn {
     display: none;
   }
 }

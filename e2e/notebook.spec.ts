@@ -14,7 +14,8 @@ const bodyOf = (date: string) => `ぺーじ ${date}`;
 const region = (page: Page, who: SeededUser) => page.getByRole('region', { name: `${who.handle}さんのノート` });
 const prev = (page: Page) => page.getByRole('button', { name: '前のページ' });
 const next = (page: Page) => page.getByRole('button', { name: '次のページ' });
-const shows = (page: Page, date: string) => expect(page.getByText(bodyOf(date), { exact: true })).toBeVisible();
+// 024: 「前」にめくる間は、入ってくる日記の写しがめくる紙にもあるため、動かない層(.notebook__page)で確かめる
+const shows = (page: Page, date: string) => expect(page.locator('.notebook__page').getByText(bodyOf(date), { exact: true })).toBeVisible();
 
 type World = { a: SeededUser; b: SeededUser; c: SeededUser; d: SeededUser; e: SeededUser; f: SeededUser; g: SeededUser };
 

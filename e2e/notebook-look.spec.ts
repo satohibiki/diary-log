@@ -261,11 +261,12 @@ test.describe('US2: the same look on the view, notebook and list screens (1280px
     await expect(region.getByText('ぺーじ3', { exact: true })).toBeVisible();
     await expectNotebookLook(region.locator('article.diary-page', { hasText: 'ぺーじ3' }));
     await page.getByRole('button', { name: '前のページ' }).click();
-    await expect(region.getByText('ぺーじ2', { exact: true })).toBeVisible();
-    await expectNotebookLook(region.locator('article.diary-page', { hasText: 'ぺーじ2' }));
+    // めくる間は、めくる紙の写しにも同じ文章があるため、動かない層(.notebook__page)で確かめる
+    await expect(region.locator('.notebook__page').getByText('ぺーじ2', { exact: true })).toBeVisible();
+    await expectNotebookLook(region.locator('.notebook__page article.diary-page', { hasText: 'ぺーじ2' }));
     await page.keyboard.press('ArrowLeft');
-    await expect(region.getByText('ぺーじ1', { exact: true })).toBeVisible();
-    await expectNotebookLook(region.locator('article.diary-page', { hasText: 'ぺーじ1' }));
+    await expect(region.locator('.notebook__page').getByText('ぺーじ1', { exact: true })).toBeVisible();
+    await expectNotebookLook(region.locator('.notebook__page article.diary-page', { hasText: 'ぺーじ1' }));
   });
 
   test('(US2-3)(US2-4) picture, text and one-line diaries all look the same, even short ones', async ({ page }) => {
@@ -462,9 +463,9 @@ test.describe('Delivery: the decoration is served from this origin only', () => 
     await page.getByRole('button', { name: '保存する' }).click();
     await expect(page.getByLabel('文章')).toHaveText('つうしんしない');
     await page.goto(`/users/${author.handle}`);
-    await expect(page.getByText('ぺーじ2', { exact: true })).toBeVisible();
+    await expect(page.locator('.notebook__page').getByText('ぺーじ2', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: '前のページ' }).click();
-    await expect(page.getByText('ぺーじ1', { exact: true })).toBeVisible();
+    await expect(page.locator('.notebook__page').getByText('ぺーじ1', { exact: true })).toBeVisible();
     expect([...origins]).toEqual([new URL(String(baseURL)).origin]);
   });
 
@@ -524,7 +525,7 @@ interface TurnSample {
   leafPaperWidth: number;
   originX: number;
   pitch: number;
-  /** atan2(sin, cos)(度)。sin は m13。perspective() を含む行列でも、行 1・3 の成分で向きまで分かる */
+  /** atan2(sin, cos)(度)。rotateY(θ) の行列は m11 = cos θ、m31 = sin θ(m13 = -sin θ)。perspective() は第4行だけを変えるため、これらの成分で向きまで分かる */
   angle: number;
   ring: { left: number; width: number; image: string; size: string; zIndex: string };
   copyBeforeContent: string;
@@ -570,7 +571,7 @@ async function sampleTurn(page: Page, times: number[]): Promise<TurnSample[]> {
         leafPaperWidth: sheet.offsetWidth,
         originX: parseFloat(style.transformOrigin.split(' ')[0] ?? 'NaN'),
         pitch,
-        angle: (Math.atan2(matrix.m13, matrix.m11) * 180) / Math.PI,
+        angle: (Math.atan2(matrix.m31, matrix.m11) * 180) / Math.PI,
         ring: {
           left: paper.left - parseFloat(ringStyle.width) / 2 + parseFloat(getComputedStyle(paperEl).borderLeftWidth),
           width: parseFloat(ringStyle.width),
