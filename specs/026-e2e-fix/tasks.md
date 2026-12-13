@@ -30,7 +30,7 @@ description: "CI の E2E が失敗し続けている状態を直す の実装タ
 
 ## Phase 1: Setup
 
-- [ ] T001 quickstart §0 のとおり一時 postgres を用意し、`specs/026-e2e-fix/verification.md` を新規作成して、冒頭に実行日・コミット(`git rev-parse --short HEAD`)・Playwright のバージョン・OS・一時 DB を使ったこと(ポート)を書く。修正前の状態で `npx playwright test e2e/toolbar.spec.ts -g "FR-015" --project=chromium` が合格し、環境が動くことを確かめて記録する。`.env` はコミットしない
+- [x] T001 quickstart §0 のとおり一時 postgres を用意し、`specs/026-e2e-fix/verification.md` を新規作成して、冒頭に実行日・コミット(`git rev-parse --short HEAD`)・Playwright のバージョン・OS・一時 DB を使ったこと(ポート)を書く。修正前の状態で `npx playwright test e2e/toolbar.spec.ts -g "FR-015" --project=chromium` が合格し、環境が動くことを確かめて記録する。`.env` はコミットしない
 
 ---
 
@@ -38,7 +38,7 @@ description: "CI の E2E が失敗し続けている状態を直す の実装タ
 
 **Purpose**: 修正前の A の失敗が、タグの入力欄で「スクロールが終わる前に測った」ことによること、`6.09` の失敗がどの要素で起きるかを確かめる(FR-003、US1-4、SC-003)。判断と異なれば A の修正(Phase 3)に進まない。
 
-- [ ] T002 A の修正前の失敗を、要素ごとの記録で再現し、`verification.md` に記録する(quickstart §1、research §2):
+- [x] T002 A の修正前の失敗を、要素ごとの記録で再現し、`verification.md` に記録する(quickstart §1、research §2):
   - コミットしない一時的な変更で、FR-015 のテストの各フォーカスについて、何回目の Tab か・要素(タグ名・名前)・測った `overlap`・`scrollY`・要素の矩形・画面の高さ・ツールバーの高さ(`bar.height`)と、research §1 の条件(画面内かつ2フレーム静止)が成り立つまで待った後の `overlap` を出す。判定はそのまま
   - `npx playwright test e2e/toolbar.spec.ts -g "FR-015" --project=webkit --repeat-each=30` を実行し、合格・失敗の回数と、失敗ごとの要素・値を記録する
   - (a) 失敗がタグの入力欄で、測った時点は画面の外、待った後は 0.5 以下であること、(b) `6.09` 前後の失敗の要素と、待った後の値、を確かめて記録する。`6.09` が出なければ、そのことを記録する
@@ -57,7 +57,7 @@ description: "CI の E2E が失敗し続けている状態を直す の実装タ
 
 **Independent Test**: webkit で該当のテストを連続 30 回実行し、すべて合格する。
 
-- [ ] T003 [US1] `e2e/toolbar.spec.ts` の `does not overlap or scroll sideways with 200% text, and keeps the focused element visible (FR-015)` を直す(contracts §1、research §1、FR-001・FR-002・FR-008):
+- [x] T003 [US1] `e2e/toolbar.spec.ts` の `does not overlap or scroll sideways with 200% text, and keeps the focused element visible (FR-015)` を直す(contracts §1、research §1、FR-001・FR-002・FR-008):
   - ファイルの中に、フォーカスした要素が「画面内」かつ「連続する2つのアニメーションフレームで `scrollY` と `top` が同じ」(T002 で強い条件に決めた場合は「前回の観測とも同じ」も)になるまで `expect.poll(...).toBe(true)` で待つ関数を1つ作る。`message` に何回目の Tab と要素の説明を入れる
   - ループの中で、textarea への `a` の入力の後、`overlap` を測る前に、フォーカスした要素が `main` の中のときだけこの関数で待つ
   - 判定の式(`target - bar.top`、textarea は `top + lineHeight`)、`toBeLessThanOrEqual(0.5)`、`checked > 3`、Tab の回数とキーは変えない

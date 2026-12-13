@@ -43,6 +43,38 @@ async function expectNoHorizontalScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 }
 
+/**
+ * フォーカスした要素が、画面内で、連続する2つのアニメーションフレームで位置(scrollY と top)が変わらない状態になるまで待つ。
+ * ブラウザ(WebKit)はフォーカスしてから少し後にスクロールするため、位置を測る前にスクロールが落ち着くのを待つ(026)。
+ * 画面の外のまま落ち着かない場合は、message(何回目の Tab と要素)つきで失敗する
+ */
+async function expectFocusScrollSettled(page: Page, message: string) {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            new Promise<boolean>((resolve) => {
+              const read = () => {
+                const rect = document.activeElement?.getBoundingClientRect();
+                return { scrollY: window.scrollY, top: rect?.top, inView: rect ? rect.bottom > 0 && rect.top < window.innerHeight : false };
+              };
+              const first = read();
+              requestAnimationFrame(() => {
+                const second = read();
+                requestAnimationFrame(() => {
+                  const third = read();
+                  const same = (a: typeof first, b: typeof first) => a.scrollY === b.scrollY && a.top === b.top;
+                  resolve(third.inView && same(first, second) && same(second, third));
+                });
+              });
+            }),
+        ),
+      { message },
+    )
+    .toBe(true);
+}
+
 /** ツールバーが画面の下端に見えている */
 async function expectPinnedToBottom(page: Page) {
   await expect(toolbar(page)).toBeVisible();
@@ -200,6 +232,15 @@ test.describe('US1: bottom toolbar', () => {
       // WebKit は、ツールバーの裏でも画面内にある入力欄はフォーカスだけではスクロールせず、入力を始めると入力位置を表示する
       if (await page.evaluate(() => document.activeElement instanceof HTMLTextAreaElement)) {
         await page.keyboard.type('a');
+      }
+      // フォーカスによるスクロールが落ち着いてから測る(本文の中の要素だけ)
+      const inMain = await page.evaluate(() => Boolean(document.activeElement?.closest('main')));
+      if (inMain) {
+        const label = await page.evaluate(() => {
+          const el = document.activeElement;
+          return `${el?.tagName ?? ''} ${el?.getAttribute('role') ?? ''} ${el?.getAttribute('aria-label') ?? el?.textContent.slice(0, 20) ?? ''}`;
+        });
+        await expectFocusScrollSettled(page, `${String(i + 1)} 回目の Tab のフォーカス(${label})のスクロールが落ち着かない`);
       }
       const overlap = await page.evaluate(() => {
         const active = document.activeElement;
