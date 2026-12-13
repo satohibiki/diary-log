@@ -1,7 +1,8 @@
 import { useEffect, useRef, type FocusEvent, type MouseEvent } from 'react';
 import { NavLink, Outlet } from 'react-router';
+import { useMe } from './RequireAuth.tsx';
 import { UnreadBadge, UnreadProvider } from '../features/reactions/unread.tsx';
-import { BellIcon, BookIcon, CalendarIcon, PenIcon, PeopleIcon, PersonIcon, SearchIcon, StarIcon } from './icons.tsx';
+import { BellIcon, BookIcon, CalendarIcon, NotebookIcon, PenIcon, PeopleIcon, PersonIcon, SearchIcon, StarIcon } from './icons.tsx';
 
 /** ヘッダーの項目。アイコンだけを表示し、名前は文字で持つ(014 FR-007、FR-007a) */
 const HEADER = [
@@ -12,11 +13,15 @@ const HEADER = [
   { to: '/profile', name: 'プロフィール', Icon: PersonIcon },
 ];
 
-/** 画面下部のツールバーの項目(014。ヘッダーには置かない) */
+/**
+ * 画面下部のツールバーの項目(014。ヘッダーには置かない)。
+ * 025: 先頭の「自分の日記」のリンク先はログイン中の利用者の handle から作る(URL・クエリ・保存値からは作らない。FR-007)。
+ * `end` と `caseSensitive` を付け、`/users/<自分>` の画面だけを現在の画面にする(研究 §2)
+ */
 const TOOLBAR = [
-  { to: '/feed', label: 'みんなの日記', Icon: BookIcon, badge: null },
-  { to: '/connections', label: 'フォロー', Icon: PeopleIcon, badge: null },
-  { to: '/reactions', label: '新しい反応', Icon: BellIcon, badge: <UnreadBadge /> },
+  { to: '/feed', label: 'みんなの日記', Icon: BookIcon, badge: null, exact: false },
+  { to: '/connections', label: 'フォロー', Icon: PeopleIcon, badge: null, exact: false },
+  { to: '/reactions', label: '新しい反応', Icon: BellIcon, badge: <UnreadBadge />, exact: false },
 ];
 
 const DISMISSED = 'data-name-dismissed';
@@ -58,6 +63,8 @@ function useDismissibleNames() {
 /** ログイン後の共通レイアウト */
 export function Layout() {
   const nameHandlers = useDismissibleNames();
+  const me = useMe();
+  const items = [{ to: `/users/${me.handle}`, label: '自分の日記', Icon: NotebookIcon, badge: null, exact: true }, ...TOOLBAR];
   return (
     <UnreadProvider>
       <div className="app">
@@ -84,9 +91,9 @@ export function Layout() {
         {/* 本文の後ろに置く(Tab の順が本文 → ツールバーになる。末尾では本文を隠さない。research.md §5) */}
         <nav aria-label="ツールバー" className="toolbar">
           <ul>
-            {TOOLBAR.map(({ to, label, Icon, badge }) => (
+            {items.map(({ to, label, Icon, badge, exact }) => (
               <li key={to}>
-                <NavLink to={to} className="toolbar__link">
+                <NavLink to={to} className="toolbar__link" end={exact} caseSensitive={exact}>
                   <Icon />
                   <span className="toolbar__label">{label}</span>
                   {badge}

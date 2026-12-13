@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserPage } from '../src/features/social/UserPage.tsx';
 import { formatJapaneseDate } from '../src/lib/dates.ts';
-import { mockFetch, renderRoutes } from './helpers.ts';
+import { me, mockFetch, renderRoutes, signedIn } from './helpers.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -35,7 +35,7 @@ function renderUser(path = '/users/carol') {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/users/:handle" element={<UserPage />} />
+        <Route path="/users/:handle" element={signedIn(<UserPage />)} />
         <Route path="/users/:handle/diaries/:date" element={<p>閲覧画面</p>} />
       </Routes>
     </MemoryRouter>,
@@ -70,6 +70,52 @@ describe('Notebook first display (023 US1)', () => {
     expect(await screen.findByText('まだ絵日記がありません。')).toBeTruthy();
   });
 
+  // 025 US4: 本人のノートが0件のときだけ「絵日記を書く」を出す(me は alice)
+  describe('my own notebook with no diaries (025 US4)', () => {
+    const mine = { handle: 'alice', nickname: 'ありす', hasAvatar: false };
+    const MINE = { '/api/v1/users/alice': { status: 200, body: mine } };
+    const MY_NOTEBOOK = '/api/v1/users/alice/notebook?limit=10';
+    const renderMine = () =>
+      renderRoutes(
+        [
+          { path: '/users/:handle', element: signedIn(<UserPage />) },
+          { path: '/diaries/new', element: <p>記入画面</p> },
+        ],
+        ['/users/alice'],
+      );
+
+    it('shows the sentence and a link to write, with no flipping buttons (US4-1, FR-010)', async () => {
+      mockFetch({ ...MINE, [MY_NOTEBOOK]: slice([]) });
+      renderMine();
+      expect(await screen.findByText('まだ絵日記がありません。')).toBeTruthy();
+      expect(screen.getByRole('link', { name: '絵日記を書く' }).getAttribute('href')).toBe('/diaries/new');
+      expect(screen.queryByRole('button', { name: '前のページ' })).toBeNull();
+      expect(screen.queryByRole('region', { name: /のノート$/ })).toBeNull();
+    });
+
+    it('does not offer to write on another user\'s empty notebook (FR-015)', async () => {
+      mockFetch({ ...USER, [NOTEBOOK]: slice([]) });
+      renderUser();
+      expect(await screen.findByText('まだ絵日記がありません。')).toBeTruthy();
+      expect(screen.queryByRole('link', { name: '絵日記を書く' })).toBeNull();
+    });
+
+    it('shows the error, not the empty sentence or the write link, when reading fails (FR-010、憲章 VIII)', async () => {
+      mockFetch({ ...MINE, [MY_NOTEBOOK]: problem500 });
+      renderMine();
+      expect(await screen.findByRole('alert')).toBeTruthy();
+      expect(screen.queryByText('まだ絵日記がありません。')).toBeNull();
+      expect(screen.queryByRole('link', { name: '絵日記を書く' })).toBeNull();
+    });
+
+    it('moves to the entry screen when the link is chosen (US4-2)', async () => {
+      mockFetch({ ...MINE, [MY_NOTEBOOK]: slice([]) });
+      renderMine();
+      await userEvent.click(await screen.findByRole('link', { name: '絵日記を書く' }));
+      expect(await screen.findByText('記入画面')).toBeTruthy();
+    });
+  });
+
   it.each([
     ['missing', { likeCount: undefined, commentCount: undefined }],
     ['a string', { likeCount: '1' }],
@@ -102,6 +148,10 @@ function serve(routes: Record<string, () => Reply>) {
   const urls: string[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    // 025: UserPage を RequireAuth で包んだため、GET /me は me(alice)を返し、urls には記録しない。検証している性質は変わらない
+    if (url === '/api/v1/me' && !(url in routes)) {
+      return new Response(JSON.stringify(me), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
     urls.push(url);
     const route = routes[`${init?.method ?? 'GET'} ${url}`] ?? routes[url];
     if (!route) throw new TypeError(`unexpected fetch ${url}`);
@@ -440,7 +490,7 @@ describe('Notebook URL (023 US4)', () => {
   const withDate = (date: string) => `/api/v1/users/carol/notebook?date=${date}&limit=10`;
   const routes = [
     { path: '/other', element: <p>ほかの画面</p> },
-    { path: '/users/:handle', element: <UserPage /> },
+    { path: '/users/:handle', element: signedIn(<UserPage />) },
     { path: '/users/:handle/diaries/:date', element: <p>閲覧画面</p> },
   ];
   const search = (router: { state: { location: { search: string } } }) => router.state.location.search;
@@ -578,7 +628,7 @@ describe('Notebook reopening while a prefetch starts (023 QA)', () => {
       [`/api/v1/users/carol/notebook?before=${iso(45)}&limit=20`]: () => ok(range(25, 44), true),
     });
     const { router } = renderRoutes(
-      [{ path: '/users/:handle', element: <UserPage /> }],
+      [{ path: '/users/:handle', element: signedIn(<UserPage />) }],
       [`/users/carol?date=${iso(30)}`],
     );
     await screen.findByText('日記30');

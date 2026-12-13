@@ -8,7 +8,7 @@ import { RequireAuth, useMe } from '../src/components/RequireAuth.tsx';
 import { ErrorMessage } from '../src/components/ErrorMessage.tsx';
 import { ApiError, setUnauthorizedHandler } from '../src/lib/api-client.ts';
 import { useUnread } from '../src/features/reactions/unread.tsx';
-import { me, mockFetch, renderRoutes } from './helpers.ts';
+import { me, mockFetch, renderRoutes, signedIn, withImplicitMe } from './helpers.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -76,17 +76,18 @@ describe('ErrorMessage', () => {
 
 // 010: 共通メニューに「お気に入り」(contracts/ui.md)
 describe('Layout menu', () => {
-  it('has the favorites link right after the calendar', () => {
+  it('has the favorites link right after the calendar', async () => {
     mockFetch({ '/api/v1/me/reactions/unread-count': { status: 200, body: { count: 0 } } });
     render(
       <MemoryRouter initialEntries={['/favorites']}>
         <Routes>
-          <Route element={<Layout />}>
+          <Route element={signedIn(<Layout />)}>
             <Route path="/favorites" element={<p>本体</p>} />
           </Route>
         </Routes>
       </MemoryRouter>,
     );
+    await screen.findByText('本体');
     const links = screen.getAllByRole('link', { name: /.+/ }).filter((l) => l.closest('nav'));
     const names = links.map((l) => l.textContent);
     expect(names.indexOf('お気に入り')).toBe(names.indexOf('カレンダー') + 1);
@@ -98,17 +99,18 @@ describe('Layout menu', () => {
 
 // 022 FR-018: 共通メニューに「検索」(お気に入りの次)
 describe('Layout menu: search (022)', () => {
-  it('has the search link right after the favorites', () => {
+  it('has the search link right after the favorites', async () => {
     mockFetch({ '/api/v1/me/reactions/unread-count': { status: 200, body: { count: 0 } } });
     render(
       <MemoryRouter initialEntries={['/search']}>
         <Routes>
-          <Route element={<Layout />}>
+          <Route element={signedIn(<Layout />)}>
             <Route path="/search" element={<p>本体</p>} />
           </Route>
         </Routes>
       </MemoryRouter>,
     );
+    await screen.findByText('本体');
     const names = screen.getAllByRole('link', { name: /.+/ }).filter((l) => l.closest('nav')).map((l) => l.textContent);
     expect(names.indexOf('検索')).toBe(names.indexOf('お気に入り') + 1);
     const search = screen.getByRole('link', { name: '検索' });
@@ -127,7 +129,7 @@ describe('Layout menu: new reactions (011)', () => {
     renderRoutes(
       [
         {
-          element: <Layout />,
+          element: signedIn(<Layout />),
           children: [
             { path: '/', element: extra?.element ?? <p>本体</p> },
             { path: '/other', element: <p>べつの画面</p> },
@@ -140,14 +142,15 @@ describe('Layout menu: new reactions (011)', () => {
   const badge = () => link().querySelector('.unread-badge');
   const shows = (name: string) => screen.findByRole('link', { name });
 
-  it('always has the link as the third item of the toolbar, with no number when there is nothing new (US2-2、FR-003)', async () => {
+  it('always has the link as the fourth item of the toolbar, with no number when there is nothing new (US2-2、FR-003)', async () => {
     const calls = mockFetch({ [UNREAD]: counted(0) });
     renderLayout();
     await screen.findByText('本体');
     await act(() => Promise.resolve());
     expect(calls.map((c) => c.url)).toEqual([UNREAD]);
     const toolbar = screen.getByRole('navigation', { name: 'ツールバー' });
-    expect(within(toolbar).getAllByRole('link')[2]).toBe(link());
+    // 025: 「自分の日記」が先頭に加わり4項目になったため、3番目から4番目に更新。検証している性質(最後に置かれる)は変えない
+    expect(within(toolbar).getAllByRole('link')[3]).toBe(link());
     expect(link().getAttribute('href')).toBe('/reactions');
     expect(badge()).toBeNull();
     expect(link().textContent).toBe('新しい反応');
@@ -179,7 +182,7 @@ describe('Layout menu: new reactions (011)', () => {
   });
 
   it('shows neither a number nor the warning before the first check ends', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    vi.stubGlobal('fetch', vi.fn(withImplicitMe(() => new Promise<Response>(() => {}))));
     renderLayout();
     await screen.findByText('本体');
     expect(badge()).toBeNull();
@@ -236,12 +239,14 @@ describe('Layout menu: new reactions (011)', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(
-        () =>
-          new Promise<Response>((resolve) => {
-            pending.push((count) => {
-              resolve(new Response(JSON.stringify({ count }), { status: 200, headers: { 'content-type': 'application/json' } }));
-            });
-          }),
+        withImplicitMe(
+          () =>
+            new Promise<Response>((resolve) => {
+              pending.push((count) => {
+                resolve(new Response(JSON.stringify({ count }), { status: 200, headers: { 'content-type': 'application/json' } }));
+              });
+            }),
+        ),
       ),
     );
     renderLayout({ element: <Reader /> });
@@ -276,19 +281,49 @@ describe('Layout toolbar (014 US1)', () => {
   const NOTHING = { '/api/v1/me/reactions/unread-count': { status: 200, body: { count: 0 } } };
   const renderAt = (path: string) => {
     mockFetch(NOTHING);
-    return renderRoutes([{ element: <Layout />, children: [{ path: '*', element: <p>本体</p> }] }], [path]);
+    return renderRoutes([{ element: signedIn(<Layout />), children: [{ path: '*', element: <p>本体</p> }] }], [path]);
   };
   const toolbar = () => screen.getByRole('navigation', { name: 'ツールバー' });
   const toolbarLinks = () => within(toolbar()).getAllByRole('link');
 
-  it('has exactly the feed, the connections and the new reactions, in this order (US1-1、US1-2)', async () => {
+  // 025: FR-001 で「自分の日記」が先頭に加わり4項目になったため、期待値を4項目に更新(順序とリンク先を同じ厳しさで確かめる)
+  it('has exactly my diary, the feed, the connections and the new reactions, in this order (025 US1-1、FR-001)', async () => {
     renderAt('/calendar');
     await screen.findByText('本体');
     expect(toolbarLinks().map((l) => [l.textContent, l.getAttribute('href')])).toEqual([
+      ['自分の日記', '/users/alice'],
       ['みんなの日記', '/feed'],
       ['フォロー', '/connections'],
       ['新しい反応', '/reactions'],
     ]);
+  });
+
+  it('has the my diary link in the toolbar and not in the header, with an icon and a label (025 FR-001、FR-002)', async () => {
+    renderAt('/calendar');
+    await screen.findByText('本体');
+    const mine = within(toolbar()).getByRole('link', { name: '自分の日記' });
+    expect(mine.querySelector('svg[aria-hidden="true"]')).toBeTruthy();
+    expect(mine.querySelector('svg')?.getAttribute('style')).toBeNull();
+    expect(mine.querySelector('.toolbar__label')?.textContent).toBe('自分の日記');
+    const main = screen.getByRole('navigation', { name: 'メイン' });
+    const hrefs = within(main).getAllByRole('link').map((l) => l.getAttribute('href'));
+    expect(hrefs).not.toContain('/users/alice');
+  });
+
+  // 025 contracts/ui.md「現在の画面」の表
+  it.each([
+    ['/users/alice', [true, false, false, false]],
+    ['/users/alice?date=2026-01-02', [true, false, false, false]],
+    ['/users/alice/diaries/2026-01-02', [false, false, false, false]],
+    ['/users/bob', [false, false, false, false]],
+    ['/users/ALICE', [false, false, false, false]],
+    ['/calendar', [false, false, false, false]],
+    ['/feed', [false, true, false, false]],
+  ])('marks the current screen on %s (025 US1-3、US1-4、FR-003)', async (path, current) => {
+    renderAt(path);
+    await screen.findByText('本体');
+    expect(toolbarLinks().map((l) => l.getAttribute('aria-current') === 'page')).toEqual(current);
+    for (const l of toolbarLinks()) expect([null, 'page']).toContain(l.getAttribute('aria-current'));
   });
 
   it('no longer has those three links in the header (US1-7、FR-003)', async () => {
@@ -314,7 +349,8 @@ describe('Layout toolbar (014 US1)', () => {
   it('marks the current screen with aria-current (US1-4、FR-013)', async () => {
     renderAt('/feed');
     await screen.findByText('本体');
-    expect(toolbarLinks().map((l) => l.getAttribute('aria-current'))).toEqual(['page', null, null]);
+    // 025: 4項目になったため配列を4つに更新(「みんなの日記」は2番目)。検証している性質は変えない
+    expect(toolbarLinks().map((l) => l.getAttribute('aria-current'))).toEqual([null, 'page', null, null]);
   });
 
   it('comes after the main content, so Tab reaches it last', async () => {
@@ -335,7 +371,7 @@ describe('Layout toolbar (014 US1)', () => {
 describe('Layout header icons (014 US3)', () => {
   const renderAt = async (path: string) => {
     mockFetch({ '/api/v1/me/reactions/unread-count': { status: 200, body: { count: 0 } } });
-    renderRoutes([{ element: <Layout />, children: [{ path: '*', element: <p>本体</p> }] }], [path]);
+    renderRoutes([{ element: signedIn(<Layout />), children: [{ path: '*', element: <p>本体</p> }] }], [path]);
     await screen.findByText('本体');
   };
   const header = () => screen.getByRole('banner');

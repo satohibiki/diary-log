@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { diaryDateSchema, type LikeState, type NotebookSlice } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
@@ -56,7 +56,7 @@ function toItems(slice: NotebookSlice): NotebookItem[] {
  * 1人のノート(023)。読み込んだ日記を1ページずつ表示し、ボタン・矢印キー・スワイプでめくる。
  * 持つのはこの部品の state だけで、端末のストレージ・サーバーには書かない(FR-015、FR-018)
  */
-export function Notebook({ handle, nickname, notFound, empty }: { handle: string; nickname: string; notFound: string; empty: string }) {
+export function Notebook({ handle, nickname, notFound, empty }: { handle: string; nickname: string; notFound: string; empty: ReactNode }) {
   const [state, setState] = useState<NotebookState | null>(null);
   /** owner: 相手のノートを読めない(承認前など) / page: ?date= のページを読めない。理由は区別しない(FR-017) */
   const [gone, setGone] = useState<'owner' | 'page' | null>(null);
