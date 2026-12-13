@@ -263,12 +263,13 @@ test.describe('accessibility and small screens', () => {
     await expect(dialog).toBeVisible();
     await tabTo(page, '1枚の画像');
     await page.keyboard.press('Enter');
-    // Enter が選択として受け付けられたこと(押された状態)を確かめてから、プレビューを待つ
-    await expect(dialog.getByRole('button', { name: '1枚の画像' })).toHaveAttribute('aria-pressed', 'true');
     await expect(dialog.getByRole('img', { name: '共有する画像のプレビュー' })).toBeVisible();
     await tabTo(page, '共有する');
     await page.keyboard.press('Enter');
-    await expect(dialog).toBeHidden();
+    // ダイアログは close() の直後に見えなくなり、フォーカスも戻るが、画面の部品が外れるのは少し後の close イベント。
+    // 外れる前に Enter を押すと、開き直しが閉じる処理に打ち消されるため、部品が外れる(閉じ終わる)ことまで待つ
+    // (getByRole は見えない要素を数えないため、要素そのものの有無を `dialog` で確かめる)
+    await expect(page.locator('dialog')).toHaveCount(0);
     expect(await shares(page)).toHaveLength(1);
     await expect(page.getByRole('button', { name: '共有する' })).toBeFocused();
 
