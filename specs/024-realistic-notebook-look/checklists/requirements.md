@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,5 +31,5 @@
 
 ## Notes
 
-- [NEEDS CLARIFICATION] が3件残っている(Q1: 装飾の範囲 → FR-003〜FR-005、Q2: 適用する画面 → FR-009、Q3: 配色 → FR-006)。いずれもプロダクトの方向性に関わるため、Issue で人間に確認中。回答を受けて Clarifications に記録し、この項目を完了にする。
-- 参考資料は有料ストック素材の見本のため、素材の複製・転用はしないことを FR-012 に明記した。
+- 人間の回答(Session 2026-12-13: Q1 = 参考画像のリングノートに近づける、Q2 = A、Q3 = A)を Clarifications に記録し、[NEEDS CLARIFICATION] を解消した。
+- 参考画像の PNG はページに貼らず、拡大と縦の伸び縮みに耐える形で作り直す(FR-003、FR-012)。最初の参考資料(ストック素材)は使わない。
