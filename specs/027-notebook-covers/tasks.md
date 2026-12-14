@@ -72,12 +72,12 @@ description: "日記帳(ノート)に表紙と裏表紙を付け、めくる操�
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T009 [P] [US1] `apps/web/tests/notebook-covers.test.tsx` に、各表紙のリンクが `.cover-board--front` を1つ含み、その中のラベルにアイコン・ニックネーム・最新の日付があること、リンクの読み上げの名前が今と同じ「〇〇さんのノート 最新 YYYY年M月D日」であること、長いニックネーム(200文字)でも DOM の文字が全体のまま残ることを確かめるテストを追加する。既存のテスト(順序・アイコン・内容なし・0冊・失敗・もっと見る・Tab と Enter・マークアップ)は変えずに通す。失敗を確かめる(US1-1〜US1-4、FR-003、FR-010、FR-027)
-- [ ] T010 [P] [US1] `e2e/notebook-covers.spec.ts`(新規)に US1 の e2e を書く: (1) 表紙が C、B の順、各表紙に青い板(背景色 `rgb(79, 116, 160)`)・左端のリングの背景画像(`notebook-ring.svg`)・四隅の丸み・生成りのラベル、ラベルにニックネーム・日付、本文・件数・いいねがない(US1-1、US1-2)、(2) Tab でフォーカスし Enter で B の最新のページが開く(US1-3)、(3) A 本人の表紙がない(US1-4)、(4) 幅 360px と拡大200%相当(幅 640px・`deviceScaleFactor` 2)で横スクロールなし、ラベルの文字の矩形が板の中に収まりリングの領域と交わらない、360px で2列(US1-5、FR-008)、(5) ダークモードで axe の `color-contrast` を含む重大な違反なし(US1-6、FR-007a)、(6) プロフィール画像の読み込みを失敗させても表紙とラベルの文字があり、選んで開ける(Edge Cases)、(7) リングの SVG を失敗させてもラベルの文字と選ぶ操作が使える(Edge Cases)。あわせて `e2e/notebook-look.spec.ts` の (C12) を「表紙にリングが付き、角の丸みが紙と同じ 0.5rem」に置き換える(「既存テストの変更の記録」)。失敗を確かめる
+- [x] T009 [P] [US1] `apps/web/tests/notebook-covers.test.tsx` に、各表紙のリンクが `.cover-board--front` を1つ含み、その中のラベルにアイコン・ニックネーム・最新の日付があること、リンクの読み上げの名前が今と同じ「〇〇さんのノート 最新 YYYY年M月D日」であること、長いニックネーム(200文字)でも DOM の文字が全体のまま残ることを確かめるテストを追加する。既存のテスト(順序・アイコン・内容なし・0冊・失敗・もっと見る・Tab と Enter・マークアップ)は変えずに通す。失敗を確かめる(US1-1〜US1-4、FR-003、FR-010、FR-027)
+- [x] T010 [P] [US1] `e2e/notebook-covers.spec.ts`(新規)に US1 の e2e を書く: (1) 表紙が C、B の順、各表紙に青い板(背景色 `rgb(79, 116, 160)`)・左端のリングの背景画像(`notebook-ring.svg`)・四隅の丸み・生成りのラベル、ラベルにニックネーム・日付、本文・件数・いいねがない(US1-1、US1-2)、(2) Tab でフォーカスし Enter で B の最新のページが開く(US1-3)、(3) A 本人の表紙がない(US1-4)、(4) 幅 360px と拡大200%相当(幅 640px・`deviceScaleFactor` 2)で横スクロールなし、ラベルの文字の矩形が板の中に収まりリングの領域と交わらない、360px で2列(US1-5、FR-008)、(5) ダークモードで axe の `color-contrast` を含む重大な違反なし(US1-6、FR-007a)、(6) プロフィール画像の読み込みを失敗させても表紙とラベルの文字があり、選んで開ける(Edge Cases)、(7) リングの SVG を失敗させてもラベルの文字と選ぶ操作が使える(Edge Cases)。あわせて `e2e/notebook-look.spec.ts` の (C12) を「表紙にリングが付き、角の丸みが紙と同じ 0.5rem」に置き換える(「既存テストの変更の記録」)。失敗を確かめる
 
 ### Implementation for User Story 1
 
-- [ ] T011 [US1] `apps/web/src/features/social/FeedPage.tsx` の表紙を `<Link className="notebook-cover"><FrontCover … /></Link>` に置き換え、`apps/web/src/styles.css` の 023 の `.notebook-cover` の枠線のカードの見た目を取り除き、`.notebook-covers` の格子(`minmax(min(9.5rem, 100%), 1fr)`、各表紙の最大幅 15rem)、リンクのホバー・フォーカスの影を実装する。T009・T010 を通す
+- [x] T011 [US1] `apps/web/src/features/social/FeedPage.tsx` の表紙を `<Link className="notebook-cover"><FrontCover … /></Link>` に置き換え、`apps/web/src/styles.css` の 023 の `.notebook-cover` の枠線のカードの見た目を取り除き、`.notebook-covers` の格子(`minmax(min(9.5rem, 100%), 1fr)`、各表紙の最大幅 15rem)、リンクのホバー・フォーカスの影を実装する。T009・T010 を通す
 
 **Checkpoint**: みんなの日記がリングノートの表紙の一覧になる(ノートの中はまだ 023 のまま)
 
