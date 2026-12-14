@@ -702,3 +702,84 @@ test.describe('US4: arrow buttons above the page', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// プライバシー(FR-025、FR-026、FR-028、SC-007)
+// ---------------------------------------------------------------------------------------------
+
+test.describe('privacy of the covers', () => {
+  test('leaves nothing in the device storage, sends no request to another origin and writes no name or date to the console (FR-025、FR-028)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a);
+    try {
+      const outside: string[] = [];
+      const logged: string[] = [];
+      page.on('request', (request) => {
+        const url = new URL(request.url());
+        if (url.origin !== ORIGIN && url.protocol.startsWith('http')) outside.push(request.url());
+      });
+      page.on('console', (message) => logged.push(message.text()));
+      page.on('pageerror', (error) => logged.push(error.message));
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('/feed');
+      await page.getByRole('link', { name: new RegExp(`^${w.b.handle}さんのノート`) }).click();
+      await shows(page, jan(3));
+      await next(page).click();
+      await expect(backCover(page)).toBeVisible();
+      for (let i = 0; i < 4; i++) await prev(page).click();
+      await expect(frontCover(page)).toBeVisible();
+
+      const stored = await page.evaluate(async () => {
+        const dump: string[] = [];
+        for (const storage of [localStorage, sessionStorage]) for (let i = 0; i < storage.length; i++) dump.push(`${storage.key(i) ?? ''}=${storage.getItem(storage.key(i) ?? '') ?? ''}`);
+        dump.push(JSON.stringify(history.state));
+        for (const db of await indexedDB.databases()) dump.push(`idb:${db.name ?? ''}`);
+        for (const name of await caches.keys()) {
+          dump.push(`cache:${name}`);
+          for (const request of await (await caches.open(name)).keys()) dump.push(request.url);
+        }
+        return dump.join('\n');
+      });
+      expect(stored).not.toMatch(/ぺーじ|2026-01/);
+      expect(stored).not.toContain(w.b.handle);
+      expect(outside).toEqual([]);
+      // 表紙・裏表紙までめくる間、コンソールにニックネーム(ID)・日付を出さない(FR-028)
+      for (const line of logged) {
+        expect(line).not.toContain(w.b.handle);
+        expect(line).not.toMatch(/2026-01|2026年1月/);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('the notebook responses used for the covers carry no counts, date lists or people the reader cannot see (FR-026、SC-007)', async ({ browser }) => {
+    const w = await seedWorld();
+    const hidden = await seedUser(uniqueHandle('ch'), 'private');
+    await seedTextDiaries(hidden, [jan(2), jan(9)], (date) => `ひみつ ${date}`);
+    const { context, page } = await readerPage(browser, w.a);
+    try {
+      const bodies: string[] = [];
+      page.on('response', (res) => {
+        if (/\/api\/v1\/users\/[^/]+\/notebook/.test(res.url())) void res.text().then((text) => bodies.push(text));
+      });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`/users/${w.b.handle}?cover=front`);
+      await expect(frontCover(page)).toBeVisible();
+      await page.goto(`/users/${w.b.handle}?cover=back`);
+      await expect(backCover(page)).toBeVisible();
+      await expect.poll(() => bodies.length).toBeGreaterThanOrEqual(2);
+      for (const text of bodies) {
+        const json = JSON.parse(text) as Record<string, unknown>;
+        // 応答の項目は、日記・端の印・最新の日付だけ(件数・日付の一覧はない)
+        expect(Object.keys(json).sort()).toEqual(['hasNewer', 'hasOlder', 'items', 'latestDate']);
+        expect(text).not.toContain(hidden.handle);
+        expect(text).not.toContain('ひみつ');
+        expect(text).not.toContain(w.c.handle);
+        expect(text).not.toContain(w.a.handle);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+});
