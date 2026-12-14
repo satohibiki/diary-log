@@ -141,8 +141,8 @@ description: "CI の E2E が失敗し続けている状態を直す の実装タ
 
 ## Phase 6: Setup と H の再現(ゲート)
 
-- [ ] T022 2 回目の環境を用意して記録する(quickstart §0・§7): 一時 postgres(55432)を起動し、`npx playwright --version` と同じ版の Docker イメージ `mcr.microsoft.com/playwright:v<版>-noble` で、Linux の WebKit が動くことを確かめる(例: `e2e/toolbar.spec.ts -g "US1-8" --project=webkit` を 1 回)。`verification.md` に「2 回目」の見出しを作り、実行日・コミット・イメージの名前と版・一時 DB のポートを書く。展開先・`.env`・`.certs/` の写しはコミットしない
-- [ ] T023 [US5] H の修正前の再現を試み、原因を記録する(quickstart §7・§9、research §10、FR-013、US5-1、SC-003):
+- [x] T022 2 回目の環境を用意して記録する(quickstart §0・§7): 一時 postgres(55432)を起動し、`npx playwright --version` と同じ版の Docker イメージ `mcr.microsoft.com/playwright:v<版>-noble` で、Linux の WebKit が動くことを確かめる(例: `e2e/toolbar.spec.ts -g "US1-8" --project=webkit` を 1 回)。`verification.md` に「2 回目」の見出しを作り、実行日・コミット・イメージの名前と版・一時 DB のポートを書く。展開先・`.env`・`.certs/` の写しはコミットしない
+- [x] T023 [US5] H の修正前の再現を試み、原因を記録する(quickstart §7・§9、research §10、FR-013、US5-1、SC-003):
   - macOS の webkit: `e2e/my-notebook.spec.ts -g "session is gone" --repeat-each=30`。再現しなければ、ファイル全体を `--repeat-each=10`
   - Linux の WebKit: 同じテストを 30 回。再現しなければ、ファイル全体を 10 回と、E2E 全体の webkit を 1 回(CI と同じ順序)
   - 失敗したら、トレースで次を確かめて (h1)〜(h3) のどれかを記録する: Cookie を消した時点で読み込み中だった通信(`/me/diaries?month=`・`/me/reactions/unread-count` など)、401 の後の移動、ツールバーのリンクが現れては消える(`Layout`・`RequireAuth` の作り直し)様子
@@ -159,21 +159,21 @@ description: "CI の E2E が失敗し続けている状態を直す の実装タ
 
 **Independent Test**: Linux の WebKit と macOS の webkit で、A のテストを連続 30 回実行し、すべて合格する。
 
-- [ ] T024 [US1] `e2e/toolbar.spec.ts` の FR-015 のテストの判定に、失敗時のメッセージを加える(contracts §5、FR-011):
+- [x] T024 [US1] `e2e/toolbar.spec.ts` の FR-015 のテストの判定に、失敗時のメッセージを加える(contracts §5、FR-011):
   - `overlap` を測る `page.evaluate` で、同時に、要素(タグ名・`role`・ラベル)、`scrollY`、ツールバーの上端と高さ、`getComputedStyle(document.documentElement).scrollPaddingBottom` を読む
   - `expect(overlap, message).toBeLessThanOrEqual(0.5)` にする。式・閾値・`checked > 3`・待ち(`expectFocusScrollSettled`)は変えない
   - macOS の webkit で 1 回合格することを確かめてからコミットする(例: `test: report measurements when the focused element is hidden (026)`)
-- [ ] T025 [US1] Linux の WebKit で、修正前のアプリが失敗することを確かめ、直し方を決めて記録する(quickstart §7、research §7・§8、US1-6、FR-010):
+- [x] T025 [US1] Linux の WebKit で、修正前のアプリが失敗することを確かめ、直し方を決めて記録する(quickstart §7、research §7・§8、US1-6、FR-010):
   - T024 のコミットで `-g "FR-015" --project=webkit --repeat-each=5` を実行し、タグの入力欄で失敗することと、メッセージの値(overlap・`scrollY`・ツールバーの上端と高さ・`scroll-padding-bottom`)を記録する。失敗しなければ、差し戻しの条件として記録して Solution Architect へ戻す(前提が違う)
   - 展開先の `apps/web/src/styles.css` に、コミットしない一時的な規則(本文の 1 行の入力欄に `scroll-margin-bottom`。値は入力欄の下側の余白と枠を見込んだもの)を加えて、同じテストを 5 回実行する。結果を記録する
   - 5 回すべて合格し、macOS の webkit と chromium でも FR-015 が合格するなら **CSS の直し方**、そうでなければ **JS の補正**(research §8 の Decision)を採ると記録する
   - `verification.md` だけをコミットする
-- [ ] T026 [US1] (JS の補正を採る場合)失敗する単体テストを先に書く(contracts §5 の 1〜5、憲章 V): `apps/web/tests/` に、判定の関数と、`Layout` の `focusin` の登録・解除のテストを加える。jsdom には配置がないので、`getBoundingClientRect` と `scrollIntoView` を差し替えて確かめる。`npx vitest run <ファイル>` で、実装がないために失敗することを確かめてコミットする(例: `test: cover keeping a focused field above the toolbar (026)`)。CSS の直し方を採る場合は、jsdom ではスクロールを確かめられないため単体テストを作らず、T025 の修正前の失敗(Linux の WebKit の E2E)を失敗するテストとすることを `verification.md` に書く
-- [ ] T027 [US1] アプリを直す(research §8、contracts §5、FR-010):
+- [x] T026 [US1] (JS の補正を採る場合)失敗する単体テストを先に書く(contracts §5 の 1〜5、憲章 V): `apps/web/tests/` に、判定の関数と、`Layout` の `focusin` の登録・解除のテストを加える。jsdom には配置がないので、`getBoundingClientRect` と `scrollIntoView` を差し替えて確かめる。`npx vitest run <ファイル>` で、実装がないために失敗することを確かめてコミットする(例: `test: cover keeping a focused field above the toolbar (026)`)。CSS の直し方を採る場合は、jsdom ではスクロールを確かめられないため単体テストを作らず、T025 の修正前の失敗(Linux の WebKit の E2E)を失敗するテストとすることを `verification.md` に書く
+- [x] T027 [US1] アプリを直す(research §8、contracts §5、FR-010):
   - JS の補正: `apps/web/src/lib/` に判定の関数のファイルを作り、`apps/web/src/components/Layout.tsx` で `focusin` を `useEffect` で登録・解除する。対象は本文の 1 行の入力欄で、ツールバーが表示されていて、隠れているときだけ `scrollIntoView({ block: 'nearest', inline: 'nearest' })` を呼ぶ
   - CSS の直し方: T025 で試した規則だけを `apps/web/src/styles.css` に加え、注記(014・026、WebKit の 1 行の入力欄)を書く
   - T026 のテストと既存の単体テストが合格し、`npm run verify` が合格することを確かめてコミットする(例: `fix: keep a focused text field above the toolbar on webkit (026)`)
-- [ ] T028 [US1] A の確認を記録する(quickstart §2・§3・§7、SC-001、SC-006、US1-1・US1-5・US1-7・US1-8、US3-3):
+- [x] T028 [US1] A の確認を記録する(quickstart §2・§3・§7、SC-001、SC-006、US1-1・US1-5・US1-7・US1-8、US3-3):
   - Linux の WebKit: `-g "FR-015" --repeat-each=30` が 30 回すべて合格する(SC-006)
   - macOS の webkit: 30 回すべて合格する(SC-001)
   - chromium・firefox・mobile-360: 各 10 回、すべて合格する
@@ -191,16 +191,16 @@ description: "CI の E2E が失敗し続けている状態を直す の実装タ
 
 **Independent Test**: chromium で E のテストを連続 60 回実行し、すべて合格し、`notebook?date=` の要求が出ない。
 
-- [ ] T029 [US4] E の E2E のテストを強め、修正前のアプリで失敗を再現して記録する(contracts §6、quickstart §8、US4-1、SC-003、憲章 V):
+- [x] T029 [US4] E の E2E のテストを強め、修正前のアプリで失敗を再現して記録する(contracts §6、quickstart §8、US4-1、SC-003、憲章 V):
   - `e2e/notebook.spec.ts` の `flips with the buttons, arrow keys and touch swipes, and the ends are disabled (US2-1〜US2-6)` で、最初の `shows` の後から `page.on('request')` で、`/notebook?` を含み `date=` を含む要求の URL を集め、テストの最後に 0 件であることを確かめる(`expect(urls).toEqual([])`)。ほかの判定は変えない
   - 修正前のアプリで、chromium で `--repeat-each=60` を実行し、失敗の回数と、失敗ごとの場所(ページが戻った・要求が出た)を記録する。1 回目(`verification.md` の E)と合わせ、`date=` の要求とページの戻りが同じ原因であることを確かめる
   - 60 回で 1 回も失敗しなければ、もう 60 回実行する。それでも失敗しなければ、そのことを記録し、T030 の単体テストを失敗するテストの根拠にする
   - テストと `verification.md` をコミットする(例: `test: assert no reopening request while flipping the notebook (026)`)。push は T031 の後にする
-- [ ] T030 [US4] 失敗する単体テストを先に書く(contracts §6 の 1〜5、research §9、憲章 V):
+- [x] T030 [US4] 失敗する単体テストを先に書く(contracts §6 の 1〜5、research §9、憲章 V):
   - `apps/web/tests/notebook-state.test.ts` に、`consumeOwnWrite`(名前は例)の 1〜4 のテストを加える
   - `apps/web/tests/notebook.test.tsx` で、「めくりの URL の反映の前にもう一度めくる」順序を決定的に作れるかを試す。作れる場合は、最後にめくった先のページが表示され、`date=` の要求が出ないことのテストを加える。作れない場合は、その理由を `verification.md` に書く
   - 実装がないために失敗することを確かめてコミットする(例: `test: cover own url writes in the notebook (026)`)
-- [ ] T031 [US4] `Notebook` を直す(research §9、contracts §6、FR-012):
+- [x] T031 [US4] `Notebook` を直す(research §9、contracts §6、FR-012):
   - `notebook-state.ts` に判定の関数を加える
   - `Notebook.tsx` に、自分が書いた `date` の並び(`useRef<string[]>`)を加える。書き戻すときに足し、開く処理では、並びにある `date` の反映なら取り除いて開き直さない。外からの変化で開き直すときは、並びを空にする
   - Web Storage・`history.state` には書かない
@@ -221,13 +221,13 @@ description: "CI の E2E が失敗し続けている状態を直す の実装タ
 
 **Independent Test**: Linux と macOS の webkit で、H のテストを連続 30 回実行し、すべて合格する。
 
-- [ ] T033 [US5] (T023 の原因が (h2) アプリの場合)失敗する単体テストを先に書く(research §10、contracts §7、憲章 V): 繰り返しを起こしている処理の単体テストを `apps/web/tests/` に加え、修正前に失敗することを確かめてコミットする。(h1)・再現しない場合・(h3) は、このタスクを行わず、その理由を `verification.md` に書く
-- [ ] T034 [US5] H を直す(contracts §7、FR-013):
+- [x] T033 [US5] (T023 の原因が (h2) アプリの場合)失敗する単体テストを先に書く(research §10、contracts §7、憲章 V): 繰り返しを起こしている処理の単体テストを `apps/web/tests/` に加え、修正前に失敗することを確かめてコミットする。(h1)・再現しない場合・(h3) は、このタスクを行わず、その理由を `verification.md` に書く
+- [x] T034 [US5] H を直す(contracts §7、FR-013):
   - (h1)・再現しない場合: `e2e/my-notebook.spec.ts` の「session is gone」で、Cookie を消す前に、カレンダーの画面の読み込みの完了を待つ。画面の要素で分かるもの(月の日記の表示など。T023 で特定する)は要素で待つ。画面に出ないもの(件数が 0 のときのツールバーの件数の確認)は、`page.goto` の**前に**登録した `page.waitForResponse` で待つ。判定(`/login` へ移る、日記の本文が 0 件)は変えない。再現しなかった場合は、推定であることを `verification.md` に書く
   - (h2): T033 のテストが合格するよう、025 の振る舞いの範囲でアプリを直す。`npm run verify` が合格することを確かめる
   - (h3): 変更しない
   - 変更したらコミットする(例: `test: wait for the calendar to load before clearing the session (026)` / `fix: ... (026)`)
-- [ ] T035 [US5] H の確認を記録する(quickstart §7・§9、SC-008、US5-2〜US5-4):
+- [x] T035 [US5] H の確認を記録する(quickstart §7・§9、SC-008、US5-2〜US5-4):
   - Linux の WebKit と macOS の webkit で、`-g "session is gone" --repeat-each=30` が、それぞれ 30 回すべて合格する(SC-008)
   - chromium・mobile-360 で各 10 回、すべて合格する(firefox は 025 から対象外)
   - `my-notebook.spec.ts` の Edge Cases の 2 つのテスト(「session is gone」「signed in again」)が webkit・chromium で合格し、セッションが切れた状態で押すと `/login` へ移り、日記の本文が出ないこと(US5-2)。リンクが押せる状態になること(US5-3)

@@ -172,3 +172,136 @@ E(`notebook.spec.ts` US2)は、アプリの状態の不整合(めくった後の
 ## PR(T021)
 
 https://github.com/satohibiki/diary-log/pull/34(base: `main`)。CI の結果の確認は Code Reviewer / QA の段階で行う。
+
+# 2 回目(2026-12-14。E・H を含める決定を受けて)
+
+## 環境(T022)
+
+- 開始時のコミット: `1c892af`
+- OS: macOS 27.2.1(Darwin 27.2.0)、Node v26.14.0、Playwright 1.65.0
+- Linux の WebKit: Docker イメージ `mcr.microsoft.com/playwright:v1.65.0-noble`(`@playwright/test` と同じ版)。作業ツリーの外に `git archive` で展開し、`CI=1` で実行した。展開先・`.env`・`.certs/` の写しはコミットしない
+- DB: 一時 postgres(`postgres:18`、ポート 55432)。開発用 DB(5432)には触れていない
+- Linux の WebKit が動くことの確認: `e2e/toolbar.spec.ts -g "US1-8" --project=webkit` が合格した
+- 制限: コンテナの中からは、テストが `127.0.0.1:8025` で呼ぶ Mailpit に届かないため、Linux の全体の実行では `auth.spec.ts` の 7 件が `ECONNREFUSED 127.0.0.1:8025` で失敗する(環境の問題。CI では Mailpit が `localhost` にある)
+
+## H: セッションが切れた後の「自分の日記」(T023・T034・T035)
+
+### 修正前の再現(T023)
+
+| 実行 | 結果 |
+|---|---|
+| macOS webkit `-g "session is gone" --repeat-each=30` | 30/30 合格(再現せず) |
+| Linux WebKit 同上 | 30/30 合格(再現せず) |
+| macOS webkit `my-notebook.spec.ts` 全体 `--repeat-each=10` | **170 回中 1 回失敗**(1 回目)。もう 1 回の同じ実行(E の修正後)では 170 回中 3 回失敗した |
+| Linux WebKit `my-notebook.spec.ts` 全体 `--repeat-each=10` | 170/170 合格 |
+| Linux WebKit E2E 全体(`--project=webkit`、CI と同じ順序) | 「session is gone」は合格(auth の 7 件は Mailpit に届かないため。FR-015 は A のアプリ修正前で失敗) |
+
+### 原因(トレース。(h1) テストの待ち不足)
+
+失敗した回のトレースで、`my-notebook.spec.ts` の「session is gone」は、CI の失敗と同じ形(`locator.click: Test timeout of 30000ms exceeded`、`element was detached from the DOM, retrying`)だった。通信と操作の時刻は次のとおり。
+
+```
+GET /me → 200
+GET /me/diaries?month=2026-12            → 401   ┐ すべて clearCookies と同じ時刻
+GET /me/reactions/unread-count (2 回)     → 401   ┘
+clearCookies
+click「自分の日記」 → 待っている間に画面が /login へ移り、ツールバーごとリンクが外れる
+```
+
+- テストは「前の月」のボタンが見えたことだけを待って Cookie を消すため、月の日記と件数の確認の読み込みが終わっていない。
+- 読み込みが 401 になり、アプリは(025 の Edge Cases のとおり)`/login` へ移る。押す前に移ると、押すリンクが画面から消え(detached)、`/login` にはツールバーがないので、リンクはもう現れない。クリックは見つからないまま 30 秒待って失敗する。
+- アプリの繰り返し(h2)ではない。最後の画面はログイン画面で、`Layout` が作り直され続ける様子はなかった。(h1) と確定した。T033 は行わない。
+
+### 修正(T034)
+
+`my-notebook.spec.ts` の「session is gone」で、Cookie を消す前に次を待つようにした。判定(`/login` へ移る・日記の本文が 0 件)は変えていない。
+- 月の日記の読み込みの完了: カレンダーの凡例「自分の日記がある日」が見えること(`dates` が読み込まれた後にだけ描かれる)
+- ツールバーの件数の確認の完了: 件数 0 のときは画面に何も出ないため、`page.goto` の**前**に登録した `page.waitForResponse`(`/me/reactions/unread-count`)
+
+### 修正後の確認(T035)
+
+| 実行 | 結果 |
+|---|---|
+| macOS webkit `-g "session is gone" --repeat-each=30` | 30/30 合格 |
+| Linux WebKit 同上 | 30/30 合格 |
+| chromium・mobile-360 各 `--repeat-each=10` | 10/10、10/10 合格 |
+| `-g "Edge Cases"`(4 件。「session is gone」「signed in again」を含む)webkit・chromium | 各 4/4 合格 |
+
+firefox は 025 から対象外。セッションが切れた状態で押すと `/login` へ移り日記の本文が出ないこと(US5-2)は、判定のまま合格している。
+
+## A: 1 行の入力欄(Linux の WebKit。T024〜T028)
+
+### 修正前の失敗(T025)
+
+FR-011 のメッセージを足したコミット(`84f5871`)で、Linux WebKit の `-g "FR-015" --repeat-each=5`(3 テスト × 5): タグの入力欄のテストが 5/5 失敗した。
+
+```
+10 回目の Tab のフォーカス(INPUT combobox )がツールバーの裏にある: overlap=5.09375 scrollY=2287 ツールバーの上端=528.8125 高さ=111.1875 scroll-padding-bottom=128px
+```
+
+### CSS の試し(T025)
+
+展開先の `styles.css` に、コミットしない規則 `.app-main input { scroll-margin-bottom: 24px; }` を足して、同じ実行を 5 回: **5/5 失敗(overlap=5.09375 で変わらない)**。WebKit は 1 行の入力欄で要素の `scroll-margin` を使っていない。**CSS の直し方は採らず、JS の補正(research §8 の Decision)を採る**。
+
+### 失敗する単体テスト(T026)
+
+`apps/web/tests/keep-field-visible.test.tsx`(15 件)を、実装の前に書いて、モジュールがないために失敗することを確かめてからコミットした(`jsdom` には配置がないため、`getBoundingClientRect` と `scrollIntoView` を差し替えた)。
+
+### 修正(T027)
+
+`apps/web/src/lib/keep-field-visible.ts`(`revealFieldAboveToolbar`)と、`Layout.tsx` の `document` への `focusin` の登録・解除。本文(`main`)の中の、文字を入力する 1 行の `input` で、ツールバーが `visibility: hidden` でなく、下端がツールバーの上端より 0.5px を超えて下にあるときだけ、`scrollIntoView({ block: 'nearest', inline: 'nearest' })` を呼ぶ。`textarea`・ボタン・ラジオ・チェックボックスなどは対象外。
+
+### 修正後の確認(T028)
+
+| 実行 | 結果 |
+|---|---|
+| Linux WebKit `-g "FR-015" --repeat-each=30`(SC-006) | 90/90 合格(30 回 × 3 テスト) |
+| macOS webkit `--repeat-each=30`(SC-001) | 90/90 合格 |
+| chromium・firefox・mobile-360 各 `--repeat-each=10` | 30/30 ずつ合格 |
+| `toolbar.spec.ts` 全体(標準の文字の大きさのテストを含む。US1-8) | chromium 20/20、webkit 20/20、mobile-360 20/20、firefox 18 合格・2 スキップ |
+| US1-5(`scroll-padding-bottom: 0`・`main` の下余白 0 の一時的なスタイル) | webkit・chromium とも位置の判定で失敗した。メッセージ: `7 回目の Tab のフォーカス(BUTTON tab テキスト日記)がツールバーの裏にある: overlap=111.46875 scrollY=29 ツールバーの上端=528.8125 高さ=111.1875 scroll-padding-bottom=0px`(補正は、入力欄でないボタンの隠れを見逃さない。一時的な変更は戻した) |
+
+L3(待ちの記録): FR-015 の待ち(`expectFocusScrollSettled`)は、画面内で 2 フレーム静止するまで待つもので、時間や回数に頼らない。待った後に 0.5 を超える値は、アプリの補正の前は 5.09375(Linux)で、補正の後は出ていない。
+
+## E: ノートの競合(T029〜T032)
+
+### 修正前の再現(T029)
+
+E2E に、`/notebook?` を含み `date=` を含む要求を集め、最後に 0 件であることを確かめる判定を足した(ほかの判定は変えていない)。修正前の `Notebook.tsx` で chromium `-g "US2-1" --repeat-each=60`(2 テスト × 60):
+
+| 実行 | 結果 |
+|---|---|
+| 1 回目 | 120/120 合格(Linux の WebKit の全体の実行を同時に動かしていた) |
+| 2 回目 | 120/120 合格 |
+| 3 回目(ほかの実行なし) | **119 合格・1 失敗**。トレースの通信に `notebook?date=2026-01-01&limit=10`(余分な開き直しの要求)があり、ページが 1 月 1 日に戻った(`notebook.spec.ts:181` の `shows(page, jan(2))`) |
+
+1 回目の記録(要求の確認なしで 4/60・1/60)と同じ原因(自分が書いた古い `date` による開き直し)であることを確かめた。再現は実行時の負荷で変わる(競合のため)。そのため、失敗する単体テストを根拠にした。
+
+### 失敗する単体テスト(T030)
+
+- `apps/web/tests/notebook-state.test.ts` の `consumeOwnWrite`(4 件): 関数がないために失敗した
+- `apps/web/tests/notebook.test.tsx` に、「めくりの URL の反映の前にもう一度めくる」順序を決定的に作るテストを加えた。`router.navigate` を差し替えて URL への反映を遅らせ、`prev` → `next` とめくった後に、遅れた書き込みを書いた順に反映する。修正前は、`notebook?date=2026-01-01&limit=10` が要求されて(テストの fetch にはなく、読み込みの失敗の表示になる)失敗した。**決定的に作れた**
+
+### 修正(T031)
+
+`notebook-state.ts` に `consumeOwnWrite(pending, urlDate)`、`Notebook.tsx` に自分が書いた `date` の並び(`useRef<string[]>`)。書き戻すときに足し(すでにあれば足さない)、開く処理では、並びにある `date` の反映なら、その `date` までを取り除いて開き直さない。並びにない `date`(「戻る」「進む」・リンク)は、並びを空にして、これまでどおり開き直す(L4: 並びにない `date` で並びが空になることは `consumeOwnWrite` の単体テストに含めた)。Web Storage・`history.state` には書かない(既存の単体テストが合格)。
+
+### 修正後の確認(T032)
+
+| 実行 | 結果 |
+|---|---|
+| chromium `-g "US2-1" --repeat-each=60`(要求の確認を含む) | 120/120 合格(要求は 0 件) |
+| webkit・mobile-360 各 `--repeat-each=10` | 20/20、20/20 合格 |
+| chromium `my-notebook.spec.ts --repeat-each=10` | 170/170 合格 |
+| webkit `my-notebook.spec.ts --repeat-each=10` | 修正前に H が失敗した回があるため、H の修正後に再実行する予定だった。**実行の途中で Docker が停止し、結果を取れていない**(下の「未完了」) |
+
+## 未完了(Docker が停止したため。2026-12-14 の作業の途中)
+
+作業の途中で Docker Desktop のデーモンが止まり(`Cannot connect to the Docker daemon`)、このセッションからは再起動できなかった(アプリの起動も、`initdb` の実行もできない)。一時 postgres と Linux の WebKit が使えないため、次を実行できていない。
+
+- T032: webkit の `my-notebook.spec.ts --repeat-each=10`、`my-notebook.spec.ts`・`notebook.spec.ts` の全体を chromium・webkit で 1 回
+- T036: `npx playwright test`(4 つのプロジェクトの全体)の 1 回
+- T037: Linux の WebKit での E2E 全体の webkit(修正後)の 1 回
+- T038: PR #34 の本文の更新(push の後に行う)
+
+`npm run verify`(単体テスト・lint・型)は DB なしで動くため、push のときの pre-push フックで実行される。
