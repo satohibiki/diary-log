@@ -11,6 +11,7 @@ import { DiaryListItem } from '../social/DiaryListItem.tsx';
 import { classifySwipe, FLIP_BUTTON_ATTRIBUTE, flipForKey } from './input.ts';
 import {
   canFlip,
+  consumeOwnWrite,
   flip,
   isFirst,
   isLast,
@@ -84,6 +85,8 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
   const pressedRef = useRef<Direction | null>(null);
   /** めくる操作をしたか。開いただけのときは URL を書き換えない */
   const interactedRef = useRef(false);
+  /** 026: 自分が URL へ書いて、まだ反映されていない date(書いた順)。メモリだけに置く。外からの URL の変更と区別するため */
+  const ownWritesRef = useRef<string[]>([]);
 
   const update = useCallback((next: (s: NotebookState) => NotebookState) => {
     const current = stateRef.current;
@@ -100,6 +103,11 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
   useEffect(() => {
     if (!urlDateValid) return;
     const current = stateRef.current;
+    // めくりで自分が書いた date の反映なら、開き直さない(先に書いた古い date が後から反映されても、ページが戻らないように)。
+    // 書き戻しの処理が、表示中の日付と URL が違えば改めて書く
+    const { own, rest } = consumeOwnWrite(ownWritesRef.current, urlDate);
+    ownWritesRef.current = rest;
+    if (current && own) return;
     if (current && urlDate !== null && current.items[current.index]?.date === urlDate) return;
     const mine = ++generationRef.current;
     inflightRef.current = { older: false, newer: false };
@@ -180,6 +188,7 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
   const shownDate = state?.items[state.index]?.date;
   useEffect(() => {
     if (!interactedRef.current || !shownDate || shownDate === urlDate) return;
+    if (!ownWritesRef.current.includes(shownDate)) ownWritesRef.current.push(shownDate);
     setSearchParams({ date: shownDate }, { replace: true });
   }, [shownDate, urlDate, setSearchParams]);
 
