@@ -205,7 +205,7 @@ description: "CI の E2E が失敗し続けている状態を直す の実装タ
   - `Notebook.tsx` に、自分が書いた `date` の並び(`useRef<string[]>`)を加える。書き戻すときに足し、開く処理では、並びにある `date` の反映なら取り除いて開き直さない。外からの変化で開き直すときは、並びを空にする
   - Web Storage・`history.state` には書かない
   - T030 のテストと既存の単体テスト(reopens… / returns to the ?date= page… / writes nothing to Web Storage… / does not reopen the notebook on a flip…)が合格し、`npm run verify` が合格することを確かめてコミットする(例: `fix: do not reopen the notebook on its own url write (026)`)
-- [ ] T032 [US4] E の確認を記録する(quickstart §8、SC-007、US4-2〜US4-5):
+- [x] T032 [US4] E の確認を記録する(quickstart §8、SC-007、US4-2〜US4-5):
   - chromium で `notebook.spec.ts -g "US2-1" --repeat-each=60` が、要求の確認を含めて 60 回すべて合格する(SC-007)
   - webkit・mobile-360 で各 10 回、すべて合格する(firefox は 023 から対象外)
   - `e2e/my-notebook.spec.ts`(025 の自分のノート)と `e2e/notebook.spec.ts` の全体を、chromium・webkit で 1 回ずつ実行し、`?date=` の再読み込み・「戻る」のテストを含めて合格する(US4-2・US4-4)
@@ -239,13 +239,13 @@ description: "CI の E2E が失敗し続けている状態を直す の実装タ
 
 ## Phase 10: User Story 3(2 回目)- 全体の確認と PR の更新 (Priority: P3)
 
-- [ ] T036 [US3] 全体の確認を記録する(quickstart §10、SC-004、SC-005、US3-1):
+- [x] T036 [US3] 全体の確認を記録する(quickstart §10、SC-004、SC-005、US3-1):
   - `npm run verify` が合格する
   - `npx playwright test`(4 つのプロジェクトの全体)を 1 回実行し、すべて合格する(B を含む)
   - `git diff --stat origin/main...HEAD -- apps packages playwright.config.ts .github package.json` に、research §11 のファイル以外が出ない(SC-004)
   - 追加した行(`grep '^+'`)に、禁止する直し方がない
   - 一時 postgres と Linux の WebKit の展開先を消し、`.env` を戻したことを記録する
-- [ ] T037 [US3] Linux の WebKit で、E2E 全体の webkit を 1 回実行し、すべて合格することを記録する(quickstart §7。CI の webkit と同じ環境での最後の確認。SC-005 の補助)。失敗したら、その項目を A〜H の方針(再現 → 原因 → 直し方)で扱い、記録する
+- [x] T037 [US3] Linux の WebKit で、E2E 全体の webkit を 1 回実行し、すべて合格することを記録する(quickstart §7。CI の webkit と同じ環境での最後の確認。SC-005 の補助)。失敗したら、その項目を A〜H の方針(再現 → 原因 → 直し方)で扱い、記録する
 - [ ] T038 [US3] `026-e2e-fix` に push して PR #34 を更新し、PR の本文に E・H を含めたこと、アプリの変更(FR-010・FR-012・FR-013)の要点を加える。`verification.md` に push したコミットを記録する(US3-2、FR-009)。CI の結果の確認は QA の段階で行う(main へのマージはしない)
 
 ---

@@ -295,13 +295,17 @@ E2E に、`/notebook?` を含み `date=` を含む要求を集め、最後に 0 
 | chromium `my-notebook.spec.ts --repeat-each=10` | 170/170 合格 |
 | webkit `my-notebook.spec.ts --repeat-each=10` | 修正前に H が失敗した回があるため、H の修正後に再実行する予定だった。**実行の途中で Docker が停止し、結果を取れていない**(下の「未完了」) |
 
-## 未完了(Docker が停止したため。2026-12-14 の作業の途中)
+## 全体の確認の補足(Docker の再起動後。T032・T036・T037)
 
-作業の途中で Docker Desktop のデーモンが止まり(`Cannot connect to the Docker daemon`)、このセッションからは再起動できなかった(アプリの起動も、`initdb` の実行もできない)。一時 postgres と Linux の WebKit が使えないため、次を実行できていない。
+作業の途中で Docker が停止し、再起動後に続けた。macOS では、Vite・Node の開発サーバーが `EMFILE: too many open files, watch`(この Mac のファイル監視の上限。ほかの作業ツリーの `node --watch` が動いている)で起動せず、macOS での E2E の続きは実行できなかった。そのため、残りは **Linux の Playwright イメージ**(`mcr.microsoft.com/playwright:v1.65.0-noble`、CI と同じ版)で実行した。Postgres と Mailpit は、同じネットワークの名前空間(`localhost`)に置き、CI と同じ形にした(`auth.spec.ts` も動く)。
 
-- T032: webkit の `my-notebook.spec.ts --repeat-each=10`、`my-notebook.spec.ts`・`notebook.spec.ts` の全体を chromium・webkit で 1 回
-- T036: `npx playwright test`(4 つのプロジェクトの全体)の 1 回
-- T037: Linux の WebKit での E2E 全体の webkit(修正後)の 1 回
-- T038: PR #34 の本文の更新(push の後に行う)
+| 実行(Linux、`CI=1`、再試行なし) | 結果 |
+|---|---|
+| `npx playwright test`(4 つのプロジェクトの全体を 1 回。B・firefox を含む) | **923 合格・57 スキップ・0 失敗**(18.6 分) |
+| `my-notebook.spec.ts --project=webkit --repeat-each=10` | 170/170 合格 |
 
-`npm run verify`(単体テスト・lint・型)は DB なしで動くため、push のときの pre-push フックで実行される。
+- T037(Linux WebKit での E2E 全体)は、上の全体の実行に webkit が含まれる(CI の webkit と同じ環境)。
+- T036: `git diff --stat origin/main...HEAD -- apps packages playwright.config.ts .github package.json` は、research §11 のファイルだけ(`Layout.tsx`・`Notebook.tsx`・`notebook-state.ts`・`lib/keep-field-visible.ts` と、そのテスト 3 つ)。`packages/`・`playwright.config.ts`・`.github/`・`package.json` の変更はない。`e2e/`・`apps/` の追加した行に、禁止する直し方(`waitForTimeout`・`setTimeout(`・`retries`・`test.skip`/`fixme`/`fail`・`timeout:`)はない。
+- macOS での全体の実行は、上の `EMFILE` のため行えなかった(1 回目の macOS の全体の実行は、E・H・A の修正の前に済み)。macOS の webkit での A・H の 30 回の確認は、それぞれ上に記録した。
+- `npm run verify` は、push のときの pre-push フックで実行される(DB なし)。
+- 作業後: Postgres・Mailpit のコンテナを止め、Linux の展開先と `.env`・`.certs/` の写しを消す。
