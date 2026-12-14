@@ -309,3 +309,7 @@ E2E に、`/notebook?` を含み `date=` を含む要求を集め、最後に 0 
 - macOS での全体の実行は、上の `EMFILE` のため行えなかった(1 回目の macOS の全体の実行は、E・H・A の修正の前に済み)。macOS の webkit での A・H の 30 回の確認は、それぞれ上に記録した。
 - `npm run verify` は、push のときの pre-push フックで実行される(DB なし)。
 - 作業後: Postgres・Mailpit のコンテナを止め、Linux の展開先と `.env`・`.certs/` の写しを消す。
+
+## PR の更新(T038)
+
+PR #34(https://github.com/satohibiki/diary-log/pull/34)に `026-e2e-fix` を push し(5b4374f)、本文に E・H を含めたこと、アプリの変更(FR-010・FR-012)の要点を加えた。CI の結果の確認は QA の段階で行う。

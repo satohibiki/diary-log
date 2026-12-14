@@ -246,7 +246,7 @@ description: "CI の E2E が失敗し続けている状態を直す の実装タ
   - 追加した行(`grep '^+'`)に、禁止する直し方がない
   - 一時 postgres と Linux の WebKit の展開先を消し、`.env` を戻したことを記録する
 - [x] T037 [US3] Linux の WebKit で、E2E 全体の webkit を 1 回実行し、すべて合格することを記録する(quickstart §7。CI の webkit と同じ環境での最後の確認。SC-005 の補助)。失敗したら、その項目を A〜H の方針(再現 → 原因 → 直し方)で扱い、記録する
-- [ ] T038 [US3] `026-e2e-fix` に push して PR #34 を更新し、PR の本文に E・H を含めたこと、アプリの変更(FR-010・FR-012・FR-013)の要点を加える。`verification.md` に push したコミットを記録する(US3-2、FR-009)。CI の結果の確認は QA の段階で行う(main へのマージはしない)
+- [x] T038 [US3] `026-e2e-fix` に push して PR #34 を更新し、PR の本文に E・H を含めたこと、アプリの変更(FR-010・FR-012・FR-013)の要点を加える。`verification.md` に push したコミットを記録する(US3-2、FR-009)。CI の結果の確認は QA の段階で行う(main へのマージはしない)
 
 ---
 
