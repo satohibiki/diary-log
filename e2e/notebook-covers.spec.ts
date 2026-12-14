@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type BrowserContext } from '@playwright/test';
 import sharp from 'sharp';
 import { uniqueHandle } from './helpers/auth.ts';
+import { tabTo } from './helpers/keyboard.ts';
 import { seedFollow, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 
 // 対象は Chromium と WebKit(023 と同じ)
@@ -69,9 +70,9 @@ test.describe('US1: the feed shows ring-notebook covers', () => {
       await expect(page.getByText('ぺーじ')).toHaveCount(0);
       await expect(page.getByRole('button', { name: /^いいね/ })).toHaveCount(0);
       // Tab でフォーカスし、Enter でそのノートの最新のページが開く
-      await page.keyboard.press('Tab');
+      await tabTo(page, new RegExp(`^${w.c.handle}さんのノート`), 'link');
       await expect(covers.first()).toBeFocused();
-      await page.keyboard.press('Tab');
+      await tabTo(page, new RegExp(`^${w.b.handle}さんのノート`), 'link');
       await expect(covers.nth(1)).toBeFocused();
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(new RegExp(`/users/${w.b.handle}$`));
