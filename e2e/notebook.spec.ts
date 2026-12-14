@@ -150,6 +150,12 @@ test.describe('US2: flip the pages', () => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.goto(`/users/${w.b.handle}`);
       await shows(page, jan(3));
+      // めくる間に、URL の date でノートを開き直す要求が出ないこと(026。自分が書いた date で開き直すと、ページが戻る)
+      const reopened: string[] = [];
+      page.on('request', (req) => {
+        const url = req.url();
+        if (url.includes('/notebook?') && url.includes('date=')) reopened.push(url);
+      });
       await expect(next(page)).toBeDisabled();
       await expect(page.getByRole('navigation', { name: 'ページをめくる' }).getByText('最後のページです')).toBeVisible();
       await prev(page).click();
@@ -173,6 +179,7 @@ test.describe('US2: flip the pages', () => {
       await page.getByRole('button', { name: /^いいね/ }).focus();
       await page.keyboard.press('ArrowRight');
       await shows(page, jan(2));
+      expect(reopened).toEqual([]);
     } finally {
       await context.close();
     }
