@@ -212,7 +212,7 @@ describe('loaded / failures', () => {
     expect(failed.older).toBe('failed');
     expect(failed.items).toEqual(s.items);
     expect(failed.index).toBe(-1);
-    expect(isFirst(failed)).toBe(false);
+    expect(frontCover(failed)).toBe(false);
     expect(wantsPrefetch(failed)).toBeNull();
     expect(retry(failed, 'older').older).toBe('loading');
     expect(loadFailed(s, 'older', true).older).toBe('gone');

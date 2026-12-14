@@ -1,6 +1,7 @@
 // 023: ノートの画面の状態。保存せず、ノートの部品の state にだけ持つ(FR-015、FR-018)。
 // 状態の移り変わりは、副作用のない関数にして単体で確かめられるようにする(data-model.md「画面の状態」)
 import type { LikeState, ListedDiary } from '@diary/shared';
+import type { Position } from './notebook-url.ts';
 
 /** avatarVersion: その日記を含むまとまりを読み込んだときの番号(021) */
 export type NotebookItem = ListedDiary & { avatarVersion: number };
@@ -10,13 +11,15 @@ export type Edge = 'more' | 'loading' | 'failed' | 'gone' | 'end';
 export type Direction = 'prev' | 'next';
 /** older は古い側(前のページの向き)、newer は新しい側 */
 export type Side = 'older' | 'newer';
+/** 027: めくる紙・下に敷く紙になれるもの。'blank' は仮のページへ「前」にめくるときの白紙 */
+export type Sheet = NotebookItem | 'front' | 'back' | 'blank';
 /** leaf: めくる紙(024)。めくり始めに決める。「前」で仮のページへ戻るときは、あとで日記が届いても白紙のまま */
-export type Turn = { from: NotebookItem; direction: Direction; seq: number; leaf: NotebookItem | 'blank' };
+export type Turn = { from: Sheet; direction: Direction; seq: number; leaf: Sheet };
 
 export type NotebookState = {
   /** 日付の古い順 */
   items: NotebookItem[];
-  /** 表示中の位置。-1 = 古い側の仮のページ、items.length = 新しい側の仮のページ */
+  /** 表示中の位置。-1 = 古い側の端(表紙。端が確認できていなければ仮のページ)、items.length = 新しい側の端(裏表紙。同じく仮のページ) */
   index: number;
   older: Edge;
   newer: Edge;
@@ -44,25 +47,41 @@ export function openState(
   return { items, index, older: edgeOf(hasOlder), newer: edgeOf(hasNewer), turn: null, seq: 0, latestDate };
 }
 
-/** 最初のページ(本当の端)を表示している */
-export const isFirst = (s: NotebookState): boolean => s.index === 0 && s.older === 'end';
-/** 最後のページ(本当の端)を表示している */
-export const isLast = (s: NotebookState): boolean => s.index === s.items.length - 1 && s.newer === 'end';
+/** 表示中の紙。日記・表紙(古い側が end)・裏表紙(新しい側が end)・null(仮のページ)。日記が0件のときは表紙・裏表紙を持たない(FR-019) */
+export function sheetAt(s: NotebookState, index: number): NotebookItem | 'front' | 'back' | null {
+  const diary = s.items[index];
+  if (diary) return diary;
+  if (index === -1 && s.older === 'end' && s.items.length > 0) return 'front';
+  if (index === s.items.length && s.newer === 'end' && s.items.length > 0) return 'back';
+  return null;
+}
 
-/** その向きにめくれる(本当の端と、仮のページから同じ向きへは、めくれない) */
+/** 表紙を表示している(古い側が本当の端と確認できているとき) */
+export const frontCover = (s: NotebookState): boolean => sheetAt(s, s.index) === 'front';
+/** 裏表紙を表示している(新しい側が本当の端と確認できているとき) */
+export const backCover = (s: NotebookState): boolean => sheetAt(s, s.index) === 'back';
+
+/** 表示中の位置(URL に書くため)。仮のページは null */
+export function positionOf(s: NotebookState): Position | null {
+  const sheet = sheetAt(s, s.index);
+  if (sheet === null) return null;
+  if (sheet === 'front' || sheet === 'back') return { kind: sheet };
+  return { kind: 'date', date: sheet.date };
+}
+
+/** その向きにめくれる(表紙・古い側の仮のページから「前」へ、裏表紙・新しい側の仮のページから「次」へは、めくれない) */
 export function canFlip(s: NotebookState, direction: Direction): boolean {
-  if (direction === 'prev') return s.index > -1 && !isFirst(s);
-  return s.index < s.items.length && !isLast(s);
+  return direction === 'prev' ? s.index > -1 : s.index < s.items.length;
 }
 
 /** 1ページめくる。動きを減らす設定のときと、仮のページから出るときは、めくれる紙を作らない */
 export function flip(s: NotebookState, direction: Direction, reducedMotion: boolean): NotebookState {
   if (!canFlip(s, direction)) return s;
-  const outgoing = s.items[s.index];
+  const outgoing = sheetAt(s, s.index);
   const seq = s.seq + 1;
   const index = s.index + (direction === 'prev' ? -1 : 1);
   // めくる紙は、めくり始めの時点で決める(あとから読み込みで仮のページに日記が届いても、動きをやり直さない。FR-018)
-  const leaf = direction === 'next' ? outgoing : (s.items[index] ?? 'blank');
+  const leaf: Sheet | null = direction === 'next' ? outgoing : (sheetAt(s, index) ?? 'blank');
   return {
     ...s,
     index,
@@ -80,12 +99,12 @@ export function turnEnded(s: NotebookState, seq?: number): NotebookState {
 /** 読み込みの成功。仮のページにいたときは、隣の日記を表示する */
 export function loaded(s: NotebookState, side: Side, added: NotebookItem[], hasMore: boolean, latestDate: string | null): NotebookState {
   if (side === 'older') {
-    const index = s.index === -1 ? Math.max(added.length - 1, 0) : s.index + added.length;
+    // 仮のページにいて0件なら、-1 のまま(端が確認されれば表紙になる。027 FR-015)
+    const index = s.index === -1 ? added.length - 1 : s.index + added.length;
     return { ...s, items: [...added, ...s.items], index, older: edgeOf(hasMore), latestDate };
   }
-  const atPlaceholder = s.index === s.items.length;
-  const index = atPlaceholder && added.length === 0 ? s.items.length - 1 : s.index;
-  return { ...s, items: [...s.items, ...added], index, newer: edgeOf(hasMore), latestDate };
+  // index は変えない。仮のページにいて0件なら、そのまま(端が確認されれば裏表紙になる。027 FR-015)
+  return { ...s, items: [...s.items, ...added], newer: edgeOf(hasMore), latestDate };
 }
 
 /** 読み込みの失敗(404 は閲覧できなくなった)。日記と表示中のページは変えない */
@@ -115,11 +134,11 @@ export function likeChanged(s: NotebookState, date: string, state: LikeState): N
  * - 次: 出ていく日記を回す(下には動かない層の次のページが見える)
  * - 前: 出ていく日記を下に敷き、入ってくる日記(今のページ。仮のページなら白紙)を回して上に重ねる
  */
-export function turnLayers(s: NotebookState): { under: NotebookItem | null; leaf: NotebookItem | 'blank' } | null {
+export function turnLayers(s: NotebookState): { under: Exclude<Sheet, 'blank'> | null; leaf: Sheet } | null {
   const turn = s.turn;
   if (!turn) return null;
   if (turn.direction === 'next') return { under: null, leaf: turn.leaf };
-  return { under: turn.from, leaf: turn.leaf };
+  return { under: turn.from === 'blank' ? null : turn.from, leaf: turn.leaf };
 }
 
 /**
