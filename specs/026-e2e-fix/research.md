@@ -156,3 +156,21 @@ Technical Context に NEEDS CLARIFICATION はない。ここでは、各項目�
 ### Rationale
 
 Requirements Analyst の申し送りと Spec Lead の指示。開発用のデータを汚さない(憲章 II の趣旨)。
+
+## §7 A の再検証(2026-12-14、Requirements Analyst。QA の差し戻しを受けて)
+
+§2 の前提(`6.09` はスクロールの途中で測った値)は誤りだった。詳しくは spec.md の「A の再検証」を参照。要点は次のとおり。
+
+- CI と同じ Linux の WebKit(`mcr.microsoft.com/playwright:v1.65.0-noble`)で 047e8a7 のテストを実行すると、`expectFocusScrollSettled` の後も、タグの入力欄の overlap が **+5.09** になる(2 回とも同じ値。CI では 6.09375)。スクロールは `scrollY` 2287 で止まっていて、待っても変わらない。
+- ほかの要素(タブ・「保存する」)は、`scroll-padding-bottom`(128px)を反映して、ツールバーより 16.53px 上で止まる。値は macOS と同じ。タグの入力欄だけが、画面の下端から約 106px の位置で止まり、`scroll-padding-bottom` どおりの位置に来ない。
+- ツールバーの高さ(111.19px)と `scroll-padding-bottom`(128px)は、macOS と Linux で同じ。したがって、Spec Auditor の M1(`scroll-padding-bottom` がツールバーより小さい)は原因ではない。
+- QA の `111.47` は、US1-5 で下の余白をなくしたときの値で、別の状況である。
+
+これにより A の残りはアプリの問題として扱い、spec の FR-010(1 行の入力欄をツールバーの裏に隠さない)と FR-011(失敗時のメッセージに測定値を含める)を加えた。直し方(CSS の `scroll-margin`、フォーカス時のスクロールの補正など)は、Solution Architect が plan で決める。決めるときは、Linux の WebKit で修正前の失敗と修正後の合格を確かめる手順を quickstart に加えること。
+
+### 手元で Linux の WebKit を動かす手順(実績)
+
+1. 一時 postgres を 55432 で起動する(quickstart §0 と同じ)。
+2. 作業ツリーを `git archive HEAD` で別のディレクトリーに展開する。`.certs/` をコピーし、`.env` の `DATABASE_URL` のホストを `host.docker.internal:55432` にする。
+3. `docker run --rm --add-host=host.docker.internal:host-gateway -v <dir>:/work -w /work -e CI=1 mcr.microsoft.com/playwright:v1.65.0-noble bash -c 'git init -q . && npm ci && npm run db:migrate && npx playwright test <spec> --project=webkit'` を実行する。`git init` は、`prepare` スクリプト(`git config core.hooksPath`)を通すために必要。
+4. `node_modules` は Linux 用になるので、macOS の作業ツリーとは分ける。
