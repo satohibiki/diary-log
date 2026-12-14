@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,4 +31,4 @@
 
 ## Notes
 
-- FR-023(矢印のボタンの「日記の上」の位置)に [NEEDS CLARIFICATION] が1件残る。人間の回答を受けて spec.md を更新し、このチェックを完了にしてから `/speckit-plan` へ進む。
+- FR-023(矢印のボタンの位置)は人間の回答 A(2026-12-14)で確定し、[NEEDS CLARIFICATION] は残っていない。すべての項目を満たし、`/speckit-plan` へ進める。
