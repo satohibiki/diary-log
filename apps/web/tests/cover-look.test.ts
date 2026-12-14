@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const css = readFileSync(resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
+// コメントの文字(セレクターの前に付く)を取り除いて読む
+const css = readFileSync(resolve(import.meta.dirname, '../src/styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 /** WCAG 2.1 の相対輝度 */
 function luminance(hex: string): number {
