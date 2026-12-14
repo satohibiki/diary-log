@@ -1,6 +1,6 @@
 // 026: 本文の 1 行の入力欄にフォーカスしたとき、ツールバーの裏に隠れていれば、ツールバーの上まで見える位置へ動かす。
 // jsdom には配置がないため、getBoundingClientRect と scrollIntoView を差し替えて確かめる
-import { render } from '@testing-library/react';
+import { fireEvent, render } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Layout } from '../src/components/Layout.tsx';
@@ -98,14 +98,13 @@ describe('Layout focusin (026 FR-010)', () => {
     const bar = document.querySelector('nav[aria-label="ツールバー"]') as HTMLElement;
     vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(rect(TOOLBAR_TOP + 100, TOOLBAR_TOP));
 
-    field.focus();
+    fireEvent.focusIn(field);
     expect(scroll).toHaveBeenCalledTimes(1);
 
-    field.blur();
     view.unmount();
     // アンマウントの後は、同じ入力欄にフォーカスしても呼ばれない
     document.body.append(field);
-    field.focus();
+    fireEvent.focusIn(field);
     expect(scroll).toHaveBeenCalledTimes(1);
   });
 });
