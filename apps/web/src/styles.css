@@ -1233,6 +1233,10 @@ fieldset.visibility legend {
 .notebook__page {
   min-width: 0;
 }
+/* 027: ノートの中の表紙・裏表紙の外側の余白と最大幅は、日記のページ(.diary-page)と同じにする */
+.notebook__page .cover-board {
+  margin: 1rem max(var(--stack-depth), (100% - var(--page-max)) / 2) 1rem max(var(--ring-overhang), (100% - var(--page-max)) / 2);
+}
 .notebook__placeholder {
   margin: 2rem 0;
   padding: 2rem 1rem;
@@ -1241,7 +1245,8 @@ fieldset.visibility legend {
   overflow-wrap: anywhere;
 }
 /* リングは、めくる紙(枠)より手前に描く。写しにはリングがないので、リングは綴じ穴を通る針金として紙の上に残る(FR-019) */
-.notebook__stage .diary-page::before {
+.notebook__stage .diary-page::before,
+.notebook__stage .cover-board::before {
   z-index: 2;
 }
 /* めくりの枠: 今の紙の外枠と同じ位置・大きさ(Notebook.tsx がめくり始めに測って style に入れる)。はみ出す部分は切り取る(FR-020) */
@@ -1252,11 +1257,13 @@ fieldset.visibility legend {
   pointer-events: none;
 }
 /* 枠の中の紙は写し。リングと紙の束は動かない層にだけある */
-.notebook__turn .diary-page {
+.notebook__turn .diary-page,
+.notebook__turn .cover-board {
   margin: 0;
   box-shadow: none;
 }
-.notebook__turn .diary-page::before {
+.notebook__turn .diary-page::before,
+.notebook__turn .cover-board::before {
   content: none;
 }
 /* 「前」: 出ていく紙を下に敷き、動かさない。下の新しいページを隠すため、枠いっぱいに紙を敷く */
@@ -1265,7 +1272,8 @@ fieldset.visibility legend {
   inset: 0;
   overflow: clip;
 }
-.notebook__under .diary-page {
+.notebook__under .diary-page,
+.notebook__under .cover-board {
   min-height: 100%;
 }
 .notebook__leaf {
@@ -1273,18 +1281,21 @@ fieldset.visibility legend {
   inset: 0 auto auto 0;
   width: 100%;
 }
-.notebook__leaf .diary-page {
-  /* --ring-axis は .diary-page で定義される。綴じ穴の中心が軸 */
+.notebook__leaf .diary-page,
+.notebook__leaf .cover-board {
+  /* --ring-axis は .diary-page と .cover-board で定義される(同じ値)。綴じ穴の中心が軸 */
   transform-origin: var(--ring-axis) 50%;
   backface-visibility: hidden;
   animation-duration: 400ms;
   animation-timing-function: ease-in-out;
   animation-fill-mode: forwards;
 }
-.notebook__leaf--next .diary-page {
+.notebook__leaf--next .diary-page,
+.notebook__leaf--next .cover-board {
   animation-name: notebook-turn-next;
 }
 .notebook__leaf--prev .diary-page,
+.notebook__leaf--prev .cover-board,
 .notebook__leaf--blank {
   animation-name: notebook-turn-prev;
 }

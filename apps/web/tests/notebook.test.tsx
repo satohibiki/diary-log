@@ -877,7 +877,7 @@ describe('Notebook covers (027 US2・US3)', () => {
     });
 
     it('opens ?cover=front with start=oldest and shows the cover with latestDate from the response (FR-017)', async () => {
-      const urls = serve({ [USERS]: () => ({ status: 200, body: author }), [START]: () => slice(diaries(1, 3), false, true, '2026-02-20') });
+      const urls = serve({ [USERS]: () => ({ status: 200, body: author }), [START]: () => slice(diaries(1, 3), false, false, '2026-02-20') });
       renderRoutes(routes, ['/users/carol?cover=front']);
       await waitFor(() => {
         expect(front()).not.toBeNull();
@@ -1034,7 +1034,7 @@ describe('Notebook covers (027 US2・US3)', () => {
     });
 
     it('opens ?cover=back with limit=10 and shows the back cover', async () => {
-      const urls = serve({ [USERS]: () => ({ status: 200, body: author }), [NOTEBOOK]: () => ok(diaries(1, 3), true) });
+      const urls = serve({ [USERS]: () => ({ status: 200, body: author }), [NOTEBOOK]: () => ok(diaries(1, 3)) });
       renderRoutes(routes, ['/users/carol?cover=back']);
       await waitFor(() => {
         expect(back()).not.toBeNull();
