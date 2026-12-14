@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  consumeOwnWrite,
   isFirst,
   isLast,
   likeChanged,
@@ -238,5 +239,27 @@ describe('turnLayers (024: ring-axis page turn)', () => {
   it('draws nothing when motion is reduced, and after the turn ended', () => {
     expect(turnLayers(flip(openState(days(1, 3), false, false), 'prev', true))).toBeNull();
     expect(turnLayers(turnEnded(flip(openState(days(1, 3), false, false), 'prev', false)))).toBeNull();
+  });
+});
+
+// 026: めくりが URL へ書いた date と、外からの URL の変更(「戻る」「進む」・リンク)を区別する
+describe('consumeOwnWrite', () => {
+  it('treats the reflection of a date we wrote as our own and takes it off the list', () => {
+    expect(consumeOwnWrite(['2026-01-01'], '2026-01-01')).toEqual({ own: true, rest: [] });
+  });
+
+  it('takes off every date up to the reflected one and keeps the ones written after it', () => {
+    expect(consumeOwnWrite(['2026-01-01', '2026-01-02'], '2026-01-01')).toEqual({ own: true, rest: ['2026-01-02'] });
+    expect(consumeOwnWrite(['2026-01-01', '2026-01-02'], '2026-01-02')).toEqual({ own: true, rest: [] });
+  });
+
+  it('treats a date we did not write as an outside change and empties the list, so the notebook is reopened', () => {
+    expect(consumeOwnWrite(['2026-01-01', '2026-01-02'], '2026-01-03')).toEqual({ own: false, rest: [] });
+  });
+
+  it('is not our own when the list is empty or there is no date in the URL', () => {
+    expect(consumeOwnWrite([], '2026-01-01')).toEqual({ own: false, rest: [] });
+    expect(consumeOwnWrite([], null)).toEqual({ own: false, rest: [] });
+    expect(consumeOwnWrite(['2026-01-01'], null)).toEqual({ own: false, rest: [] });
   });
 });
