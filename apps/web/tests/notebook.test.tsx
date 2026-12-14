@@ -1096,4 +1096,61 @@ describe('Notebook covers (027 US2・US3)', () => {
   });
 });
 
+// ---- 027 US4: 矢印のボタン ----
+
+describe('Notebook arrow buttons (027 US4)', () => {
+  beforeEach(() => {
+    stubReducedMotion(true);
+  });
+
+  it('puts the page-flip navigation before the stage with only the previous and next buttons, in that order (US4-1、FR-020)', async () => {
+    const { container } = await openThree();
+    const nav = screen.getByRole('navigation', { name: 'ページをめくる' });
+    const stage = container.querySelector('.notebook__stage');
+    expect(stage).not.toBeNull();
+    // nav が stage より前(DOM の順で先)にある
+    expect(nav.compareDocumentPosition(stage as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const buttons = within(nav).getAllByRole('button');
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['前のページ', '次のページ']);
+    expect(within(nav).getAllByRole('button')).toHaveLength(2);
+  });
+
+  it('names the buttons by aria-label, with decorative svg icons and no visible text (US4-3)', async () => {
+    await openThree();
+    for (const name of ['前のページ', '次のページ']) {
+      const button = screen.getByRole('button', { name });
+      expect(button.getAttribute('aria-label')).toBe(name);
+      expect(button.textContent).toBe('');
+      const svg = button.querySelector('svg');
+      expect(svg?.getAttribute('aria-hidden')).toBe('true');
+      expect(svg?.getAttribute('focusable')).toBe('false');
+    }
+  });
+
+  it('has no text button or sentence below the page (FR-020)', async () => {
+    const { container } = await openThree();
+    const stage = container.querySelector('.notebook__stage');
+    const region = container.querySelector('.notebook');
+    for (const child of Array.from(region?.children ?? [])) {
+      if (child === stage || child.tagName === 'NAV') continue;
+      expect(child.querySelector('button')).toBeNull();
+    }
+    expect(screen.queryByText('最初のページです')).toBeNull();
+    expect(screen.queryByText('最後のページです')).toBeNull();
+    // 「次のページ」「前のページ」の文字ボタンがページの下にない
+    expect(region?.lastElementChild?.tagName).not.toBe('NAV');
+  });
+
+  it('marks the buttons with data-notebook-flip, and flips with the arrow keys while a button has focus (FR-020)', async () => {
+    await openThree();
+    for (const name of ['前のページ', '次のページ']) expect(screen.getByRole('button', { name }).hasAttribute('data-notebook-flip')).toBe(true);
+    prevButton().focus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(screen.getByText('日記2')).toBeTruthy();
+    nextButton().focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(screen.getByText('日記3')).toBeTruthy();
+  });
+});
+
 const withDateUrl = (date: string) => `/api/v1/users/carol/notebook?date=${date}&limit=10`;
