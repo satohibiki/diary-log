@@ -153,3 +153,18 @@ webkit で `-g "right after" --repeat-each=30`(3 つのテスト): 90/90 合格(
 ### 修正後の確認(T019)
 
 webkit 90/90(30 回 × 3 テスト)、chromium・firefox・mobile-360 各 30/30(10 回 × 3 テスト)合格。
+
+## 全体の確認(T020)
+
+- `npm run verify`: 合格(型・lint・単体テスト 1608 件・audit・secrets。`git push` の pre-push フックでも実行され、合格した)。
+- `npx playwright test`(4 つのプロジェクトの全体を 1 回、E の修正なし・B を含む): **922 合格、57 スキップ、1 失敗**。失敗は `[firefox] e2e/toolbar.spec.ts` の `underlines the current screen and has no violations (US3-5、SC-006)`(axe の実行中に `frame.evaluate: Page crashed`)。
+  - この Feature の対象外で、過去の CI でも失敗していない(spec の A〜G に含まれない)。
+  - この環境(macOS・Firefox)では、`toolbar.spec.ts` を firefox で通して実行すると毎回起きる(単独で 30 回実行すると 30/30 合格する)。
+  - この Feature の修正が原因ではないことの確認: 修正前の `toolbar.spec.ts`(`c522c4f`)に差し替えて firefox で通して実行しても、同じテストが同じように失敗した。ブラウザの異常終了で、環境(この Mac の Firefox)の問題と判断した。範囲外のため、直していない。CI(ubuntu)で合格するかは PR の CI で確かめる。
+- `git diff --stat origin/main...HEAD -- apps packages playwright.config.ts .github package.json`: 空(変更なし)。
+- `e2e/` の追加した行(`grep '^+'`)に、禁止する直し方(`waitForTimeout`・`setTimeout`・`retries`・`test.skip`/`fixme`/`fail`・`timeout:`)はない。
+- 一時 postgres(`diary-e2e-026`、55432)は停止する。今回の `.env`(一時 DB を指す、コミット対象外)は削除した(元の `.env` は無かった)。
+
+## E の扱い(まとめ)
+
+E(`notebook.spec.ts` US2)は、アプリの状態の不整合(めくった後の URL の `date` による開き直し)と判断し、テストを変えず、要件定義へ差し戻す(上の「E」を参照)。この PR で E は直らないため、CI で E が稀に失敗する可能性が残る。
