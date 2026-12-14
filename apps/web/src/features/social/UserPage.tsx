@@ -35,7 +35,7 @@ export function UserPage() {
           <Notebook
             key={user.handle}
             handle={user.handle}
-            nickname={user.nickname}
+            owner={user}
             empty={
               // 025: 自分のノートが0件のときだけ、書き始める入口を出す(他人のページは文字のまま)
               user.handle === me.handle ? (

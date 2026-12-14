@@ -187,7 +187,8 @@ function serve(routes: Record<string, () => Reply>) {
   });
   return urls;
 }
-const ok = (items: unknown[], hasOlder = false, hasNewer = false) => ({ status: 200, body: { items, hasOlder, hasNewer } });
+// 027 contracts/api.md: latestDate への追従(期待値は変えない)
+const ok = (items: unknown[], hasOlder = false, hasNewer = false) => slice(items, hasOlder, hasNewer);
 const problem500 = { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } };
 const problem404 = { status: 404, body: { type: 'not-found', title: '見つかりません', status: 404 } };
 

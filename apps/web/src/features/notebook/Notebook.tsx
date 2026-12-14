@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { diaryDateSchema, type LikeState, type NotebookSlice } from '@diary/shared';
+import { diaryDateSchema, type LikeState, type NotebookSlice, type UserSummary } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
 import { nextAvatarVersion } from '../../lib/avatar.ts';
@@ -43,11 +43,15 @@ function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/** 読み込んだ日記を画面の項目にする。件数のない応答は、空欄や 0 で表示せず読み込みの失敗にする(020 FR-012、憲章 VIII) */
+/**
+ * 読み込んだ日記を画面の項目にする。件数のない応答は、空欄や 0 で表示せず読み込みの失敗にする(020 FR-012、憲章 VIII)。
+ * 027: latestDate が null でも日付でもない応答も、空欄や今日の日付で補わず読み込みの失敗にする
+ */
 function toItems(slice: NotebookSlice): NotebookItem[] {
   if (!slice.items.every((d) => Number.isInteger(d.likeCount) && Number.isInteger(d.commentCount))) {
     throw new UserFacingError(LOAD_FAILED);
   }
+  if (slice.latestDate !== null && !diaryDateSchema.safeParse(slice.latestDate).success) throw new UserFacingError(LOAD_FAILED);
   // 読み込みの1回ごとに1つ採る。同じ書き手は同じ URL になり、画像の取得は1回で済む(021)
   const avatarVersion = nextAvatarVersion();
   return slice.items.map((d) => ({ ...d, avatarVersion }));
@@ -57,7 +61,8 @@ function toItems(slice: NotebookSlice): NotebookItem[] {
  * 1人のノート(023)。読み込んだ日記を1ページずつ表示し、ボタン・矢印キー・スワイプでめくる。
  * 持つのはこの部品の state だけで、端末のストレージ・サーバーには書かない(FR-015、FR-018)
  */
-export function Notebook({ handle, nickname, notFound, empty }: { handle: string; nickname: string; notFound: string; empty: ReactNode }) {
+export function Notebook({ handle, owner, notFound, empty }: { handle: string; owner: UserSummary; notFound: string; empty: ReactNode }) {
+  const nickname = owner.nickname;
   const [state, setState] = useState<NotebookState | null>(null);
   /** owner: 相手のノートを読めない(承認前など) / page: ?date= のページを読めない。理由は区別しない(FR-017) */
   const [gone, setGone] = useState<'owner' | 'page' | null>(null);
@@ -119,7 +124,7 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
         if (generationRef.current !== mine) return;
         const items = toItems(slice);
         const at = urlDate === null ? items.length - 1 : items.findIndex((d) => d.date === urlDate);
-        const next = openState(items, slice.hasOlder, slice.hasNewer, Math.max(at, 0));
+        const next = openState(items, slice.hasOlder, slice.hasNewer, slice.latestDate, Math.max(at, 0));
         stateRef.current = next;
         openingRef.current = false;
         setState(next);
@@ -163,7 +168,7 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
           // 要求した端の日付が今の端と同じときだけ足す(違えば、範囲が入れ替わっているため捨てる。日記が飛ばないように)
           update((s) => {
             const nowEdge = side === 'older' ? s.items[0] : s.items.at(-1);
-            return nowEdge?.date === edge.date ? loaded(s, side, added, side === 'older' ? slice.hasOlder : slice.hasNewer) : s;
+            return nowEdge?.date === edge.date ? loaded(s, side, added, side === 'older' ? slice.hasOlder : slice.hasNewer, slice.latestDate) : s;
           });
         })
         .catch((error: unknown) => {

@@ -24,6 +24,8 @@ export type NotebookState = {
   turn: Turn | null;
   /** 動きの通し番号 */
   seq: number;
+  /** 027: 最後に受け取った応答の latestDate(閲覧できる最新の日付。表紙のラベル用) */
+  latestDate: string | null;
 };
 
 /** 端から、この数のページ以内に入ったら、先に次のまとまりを読む(FR-013) */
@@ -32,8 +34,14 @@ export const PREFETCH_DISTANCE = 3;
 const edgeOf = (hasMore: boolean): Edge => (hasMore ? 'more' : 'end');
 
 /** 開いた直後の状態。index を省くと最後のページ(最新) */
-export function openState(items: NotebookItem[], hasOlder: boolean, hasNewer: boolean, index = items.length - 1): NotebookState {
-  return { items, index, older: edgeOf(hasOlder), newer: edgeOf(hasNewer), turn: null, seq: 0 };
+export function openState(
+  items: NotebookItem[],
+  hasOlder: boolean,
+  hasNewer: boolean,
+  latestDate: string | null,
+  index = items.length - 1,
+): NotebookState {
+  return { items, index, older: edgeOf(hasOlder), newer: edgeOf(hasNewer), turn: null, seq: 0, latestDate };
 }
 
 /** 最初のページ(本当の端)を表示している */
@@ -70,14 +78,14 @@ export function turnEnded(s: NotebookState, seq?: number): NotebookState {
 }
 
 /** 読み込みの成功。仮のページにいたときは、隣の日記を表示する */
-export function loaded(s: NotebookState, side: Side, added: NotebookItem[], hasMore: boolean): NotebookState {
+export function loaded(s: NotebookState, side: Side, added: NotebookItem[], hasMore: boolean, latestDate: string | null): NotebookState {
   if (side === 'older') {
     const index = s.index === -1 ? Math.max(added.length - 1, 0) : s.index + added.length;
-    return { ...s, items: [...added, ...s.items], index, older: edgeOf(hasMore) };
+    return { ...s, items: [...added, ...s.items], index, older: edgeOf(hasMore), latestDate };
   }
   const atPlaceholder = s.index === s.items.length;
   const index = atPlaceholder && added.length === 0 ? s.items.length - 1 : s.index;
-  return { ...s, items: [...s.items, ...added], index, newer: edgeOf(hasMore) };
+  return { ...s, items: [...s.items, ...added], index, newer: edgeOf(hasMore), latestDate };
 }
 
 /** 読み込みの失敗(404 は閲覧できなくなった)。日記と表示中のページは変えない */

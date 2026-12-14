@@ -166,7 +166,7 @@ describe('loaded / failures', () => {
     const t = loaded({ ...s, newer: 'loading' }, 'newer', days(4, 6), true, LATEST);
     expect(t.items[t.index]?.date).toBe('2026-01-04');
     expect(t.newer).toBe('more');
-    const u = loaded(openState(days(1, 3), false, true, LATEST), 'newer', days(4, 6), false);
+    const u = loaded(openState(days(1, 3), false, true, LATEST), 'newer', days(4, 6), false, LATEST);
     expect(u.index).toBe(2);
     expect(u.newer).toBe('end');
   });
