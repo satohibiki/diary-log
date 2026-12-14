@@ -137,16 +137,18 @@ test.describe('US2: flip my notebook', () => {
       await page.goto('/calendar');
       await mine(page).click();
       await shows(page, jan(3));
-      const nav = page.getByRole('navigation', { name: 'ページをめくる' });
-      await expect(next(page)).toBeDisabled();
-      await expect(nav.getByText('最後のページです')).toBeVisible();
+      // 027 FR-011〜FR-014・FR-024 による仕様変更(025 US2-2・US2-3 の置き換え): 自分のノートでも表紙・裏表紙
+      await expect(next(page)).toBeEnabled();
       await prev(page).click();
       await shows(page, jan(2));
       await expect(page.locator('.notebook__turn')).toHaveCount(0);
       await page.keyboard.press('ArrowLeft');
       await shows(page, jan(1));
+      await page.keyboard.press('ArrowLeft');
+      await expect(page.locator('.notebook__page .cover-board--front')).toBeVisible();
       await expect(prev(page)).toBeDisabled();
-      await expect(nav.getByText('最初のページです')).toBeVisible();
+      await page.keyboard.press('ArrowRight');
+      await shows(page, jan(1));
       await page.locator('.notebook__stage').evaluate((stage) => {
         const init = { pointerId: 7, pointerType: 'touch', bubbles: true, cancelable: true, isPrimary: true };
         stage.dispatchEvent(new PointerEvent('pointerdown', { ...init, clientX: 200, clientY: 200 }));
@@ -201,11 +203,20 @@ test.describe('US2: flip my notebook', () => {
     }
   });
 
-  test('has both buttons disabled for a notebook of one diary (Edge Cases)', async ({ page, context }) => {
+  // 027 FR-011〜FR-014・FR-024 による仕様変更(025 Edge Cases の置き換え): 1件のノートは 表紙 ⇄ 1件 ⇄ 裏表紙
+  test('goes front cover, the diary, back cover for a notebook of one diary (Edge Cases)', async ({ page, context }) => {
     const a = await writer(context, 'mo', [jan(5)]);
     await page.goto(`/users/${a.handle}`);
     await shows(page, jan(5));
+    await expect(prev(page)).toBeEnabled();
+    await expect(next(page)).toBeEnabled();
+    await prev(page).click();
+    await expect(page.locator('.notebook__page .cover-board--front')).toBeVisible();
     await expect(prev(page)).toBeDisabled();
+    await next(page).click();
+    await shows(page, jan(5));
+    await next(page).click();
+    await expect(page.locator('.notebook__page .cover-board--back')).toBeVisible();
     await expect(next(page)).toBeDisabled();
   });
 
@@ -246,6 +257,10 @@ test.describe('US3: only my own diaries', () => {
         await shows(page, jan(day));
         if (day > 1) await prev(page).click();
       }
+      // 027 FR-011・FR-013・FR-024 による仕様変更(025 US3 の置き換え): 1月1日から「前のページ」で表紙が出て、表紙で前へは使えない。他人の日記が含まれないことの確認は残す
+      await expect(prev(page)).toBeEnabled();
+      await prev(page).click();
+      await expect(page.locator('.notebook__page .cover-board--front')).toBeVisible();
       await expect(prev(page)).toBeDisabled();
       await expect(page.getByText('びーの', { exact: false })).toHaveCount(0);
       await expect.poll(() => responses.length).toBeGreaterThan(0);

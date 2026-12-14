@@ -1,6 +1,6 @@
 // 027: 日記帳の表紙と裏表紙(みんなの日記の表紙の一覧、表紙・裏表紙までめくる、矢印のボタン)
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Browser, type BrowserContext } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { uniqueHandle } from './helpers/auth.ts';
 import { tabTo } from './helpers/keyboard.ts';
@@ -159,6 +159,368 @@ test.describe('US1: the feed shows ring-notebook covers', () => {
       await expect(cover.locator('.cover-board__label')).toContainText('最新 2026年1月3日');
       await cover.click();
       await expect(page).toHaveURL(new RegExp(`/users/${w.b.handle}$`));
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// US2・US3: 最初のページから表紙へ、最後のページから裏表紙へめくる
+// ---------------------------------------------------------------------------------------------
+
+const prev = (page: Page) => page.getByRole('button', { name: '前のページ' });
+const next = (page: Page) => page.getByRole('button', { name: '次のページ' });
+const shows = (page: Page, date: string) => expect(page.locator('.notebook__page').getByText(bodyOf(date), { exact: true })).toBeVisible();
+const frontCover = (page: Page) => page.locator('.notebook__page .cover-board--front');
+const backCover = (page: Page) => page.locator('.notebook__page .cover-board--back');
+const live = (page: Page) => page.locator('[aria-live="polite"]');
+
+/** タッチのスワイプ(Pointer Events)を、ノートのページの領域へ送る */
+async function swipe(page: Page, from: [number, number], to: [number, number]) {
+  await page.locator('.notebook__stage').evaluate(
+    (stage, [start, end]) => {
+      const init = { pointerId: 7, pointerType: 'touch', bubbles: true, cancelable: true, isPrimary: true };
+      stage.dispatchEvent(new PointerEvent('pointerdown', { ...init, clientX: start[0], clientY: start[1] }));
+      stage.dispatchEvent(new PointerEvent('pointerup', { ...init, clientX: end[0], clientY: end[1] }));
+    },
+    [from, to] as const,
+  );
+}
+
+/** めくりの動きが終わるまで待つ(アニメーションを終わらせる) */
+async function settle(page: Page) {
+  await page.evaluate(() => {
+    for (const a of document.getAnimations()) a.finish();
+  });
+  await expect(page.locator('.notebook__turn')).toHaveCount(0);
+}
+
+test.describe('US2: flip to the front cover', () => {
+  test('reaches the front cover from January 1 by button, ArrowLeft and a right swipe, and cannot go further (US2-1〜US2-4)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a, { hasTouch: true });
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`/users/${w.b.handle}`);
+      await shows(page, jan(3));
+      await prev(page).click();
+      await prev(page).click();
+      await shows(page, jan(1));
+      // 前のページで表紙
+      await prev(page).click();
+      await expect(frontCover(page)).toBeVisible();
+      await expect(frontCover(page).locator('.cover-board__label')).toContainText(`${w.b.handle}さんのノート`);
+      await expect(frontCover(page).locator('.cover-board__label')).toContainText('最新 2026年1月3日');
+      await expect(prev(page)).toBeDisabled();
+      await expect(live(page)).toContainText('表紙');
+      await expect(live(page)).toContainText('これより前のページはありません');
+      // ← では先へ進まない
+      await page.keyboard.press('ArrowLeft');
+      await expect(frontCover(page)).toBeVisible();
+      // 次のページ・→・左へのスワイプで 1月1日へ戻る
+      await next(page).click();
+      await shows(page, jan(1));
+      await page.keyboard.press('ArrowLeft');
+      await expect(frontCover(page)).toBeVisible();
+      await page.keyboard.press('ArrowRight');
+      await shows(page, jan(1));
+      await swipe(page, [100, 200], [200, 210]);
+      await expect(frontCover(page)).toBeVisible();
+      await swipe(page, [200, 200], [100, 200]);
+      await shows(page, jan(1));
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('turns the front cover about the ring axis without moving the ring or leaving the notebook (FR-016)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a);
+    try {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.goto(`/users/${w.b.handle}`);
+      await shows(page, jan(3));
+      await prev(page).click();
+      await settle(page);
+      await prev(page).click();
+      await settle(page);
+      await shows(page, jan(1));
+      const ringBefore = await page.locator('.notebook__page .diary-page').evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, top: r.top };
+      });
+      await prev(page).click();
+      const samples = await page.evaluate(() => {
+        const animations = document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest('.notebook__leaf'));
+        const out = [];
+        for (const time of [100, 200, 300]) {
+          for (const a of animations) {
+            a.pause();
+            a.currentTime = time;
+          }
+          const frame = document.querySelector('.notebook__turn') as HTMLElement;
+          const region = document.querySelector('.notebook') as HTMLElement;
+          const copy = frame.querySelector('.notebook__leaf .cover-board') as HTMLElement;
+          const board = document.querySelector('.notebook__page .cover-board') as HTMLElement;
+          const f = frame.getBoundingClientRect();
+          const r = region.getBoundingClientRect();
+          const b = board.getBoundingClientRect();
+          const matrix = new DOMMatrix(getComputedStyle(copy).transform);
+          out.push({
+            frames: document.querySelectorAll('.notebook__turn').length,
+            hasCopy: Boolean(copy),
+            copyRing: getComputedStyle(copy, '::before').content,
+            boardRing: getComputedStyle(board, '::before').backgroundImage,
+            axisX: f.left + parseFloat(getComputedStyle(copy).transformOrigin.split(' ')[0] ?? 'NaN'),
+            boardLeft: b.left,
+            pitch: parseFloat(getComputedStyle(board, '::before').backgroundSize.split(' ')[1] ?? 'NaN'),
+            insideRegion: f.left >= r.left - 0.5 && f.right <= r.right + 0.5,
+            angle: (Math.atan2(matrix.m31, matrix.m11) * 180) / Math.PI,
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          });
+        }
+        return out;
+      });
+      for (const sample of samples) {
+        expect(sample.frames).toBe(1);
+        expect(sample.hasCopy).toBe(true);
+        expect(sample.copyRing).toBe('none');
+        expect(sample.boardRing).toContain('notebook-ring');
+        expect(Math.abs(sample.axisX - (sample.boardLeft + sample.pitch * 0.35))).toBeLessThanOrEqual((sample.pitch * 11) / 40);
+        expect(sample.insideRegion).toBe(true);
+        expect(sample.overflow).toBeLessThanOrEqual(0);
+      }
+      // 「前」は -90 → 0 へ戻る(角度は単調に 0 へ)
+      const angles = samples.map((x) => x.angle);
+      expect(angles[0] ?? 0).toBeLessThan(angles[1] ?? 0);
+      expect(angles[1] ?? 0).toBeLessThan(angles[2] ?? 0);
+      expect(ringBefore.left).toBeGreaterThan(0);
+      await settle(page);
+      await expect(frontCover(page)).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('draws no frame when motion is reduced (US2-5)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a);
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`/users/${w.b.handle}`);
+      await shows(page, jan(3));
+      for (let i = 0; i < 3; i++) await prev(page).click();
+      await expect(frontCover(page)).toBeVisible();
+      await expect(page.locator('.notebook__turn')).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('shows no cover and offers a retry when the older page fails to load (US2-6、SC-005)', async ({ browser }) => {
+    const author = await seedUser(uniqueHandle('cz'), 'public');
+    const reader = await seedUser(uniqueHandle('cr'), 'public');
+    await seedFollow(reader, author);
+    await seedTextDiaries(author, Array.from({ length: 30 }, (_, i) => jan(i + 1)), bodyOf);
+    const { context, page } = await readerPage(browser, reader);
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.route('**/notebook?before=*', (route) => route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 }) }));
+      await page.goto(`/users/${author.handle}?date=${jan(15)}`);
+      await shows(page, jan(15));
+      for (let i = 0; i < 40; i++) {
+        if (await page.getByRole('alert').isVisible()) break;
+        if (await prev(page).isEnabled()) await prev(page).click();
+        else await page.waitForTimeout(100);
+      }
+      await expect(page.getByRole('alert')).toBeVisible();
+      await expect(page.getByRole('button', { name: '再試行' })).toBeVisible();
+      await expect(page.locator('.cover-board')).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('shows the same view on reload, back and forward (FR-017)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a);
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`/users/${w.b.handle}`);
+      await shows(page, jan(3));
+      for (let i = 0; i < 3; i++) await prev(page).click();
+      await expect(page).toHaveURL(new RegExp(`\\?cover=front$`));
+      await page.reload();
+      await expect(frontCover(page)).toBeVisible();
+      await expect(frontCover(page).locator('.cover-board__label')).toContainText('最新 2026年1月3日');
+      await page.goto(`/users/${w.b.handle}?date=${jan(2)}`);
+      await shows(page, jan(2));
+      await page.goBack();
+      await expect(frontCover(page)).toBeVisible();
+      await page.goForward();
+      await shows(page, jan(2));
+      // 不正な指定は、要求せずに開けないと伝える
+      await page.goto(`/users/${w.b.handle}?cover=FRONT`);
+      await expect(page.getByText('このページは開けません。日記がないか、閲覧できません。')).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('works the same in my own notebook (FR-024)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a);
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`/users/${w.a.handle}`);
+      await shows(page, jan(4));
+      await prev(page).click();
+      await expect(frontCover(page)).toBeVisible();
+      await expect(prev(page)).toBeDisabled();
+      await next(page).click();
+      await shows(page, jan(4));
+      await next(page).click();
+      await expect(backCover(page)).toBeVisible();
+      await expect(next(page)).toBeDisabled();
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+test.describe('US3: flip to the back cover', () => {
+  test('reaches the back cover from January 3 by button, ArrowRight and a left swipe, and cannot go further (US3-1〜US3-5)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a, { hasTouch: true });
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`/users/${w.b.handle}`);
+      await shows(page, jan(3));
+      await next(page).click();
+      await expect(backCover(page)).toBeVisible();
+      // 利用者の情報・日記の内容がない。表紙と同じ板の色とリング
+      await expect(backCover(page)).toHaveText('');
+      await expect(backCover(page)).toHaveCSS('background-color', BOARD);
+      expect(await backCover(page).evaluate((el) => getComputedStyle(el, '::before').backgroundImage)).toContain('notebook-ring');
+      await expect(next(page)).toBeDisabled();
+      await expect(live(page)).toContainText('裏表紙');
+      await page.keyboard.press('ArrowRight');
+      await expect(backCover(page)).toBeVisible();
+      await prev(page).click();
+      await shows(page, jan(3));
+      await page.keyboard.press('ArrowRight');
+      await expect(backCover(page)).toBeVisible();
+      await page.keyboard.press('ArrowLeft');
+      await shows(page, jan(3));
+      await swipe(page, [200, 200], [100, 200]);
+      await expect(backCover(page)).toBeVisible();
+      await swipe(page, [100, 200], [200, 210]);
+      await shows(page, jan(3));
+      await expect(page).toHaveURL(new RegExp(`\\?date=${jan(3)}$`));
+      await next(page).click();
+      await expect(page).toHaveURL(new RegExp(`\\?cover=back$`));
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('turns the last page toward the back cover about the ring axis (FR-016)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a);
+    try {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.goto(`/users/${w.b.handle}`);
+      await shows(page, jan(3));
+      await next(page).click();
+      const samples = await page.evaluate(() => {
+        const animations = document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest('.notebook__leaf'));
+        const out = [];
+        for (const time of [100, 200, 300]) {
+          for (const a of animations) {
+            a.pause();
+            a.currentTime = time;
+          }
+          const frame = document.querySelector('.notebook__turn') as HTMLElement;
+          const region = document.querySelector('.notebook') as HTMLElement;
+          const board = document.querySelector('.notebook__page .cover-board--back') as HTMLElement;
+          const leaf = frame.querySelector('.notebook__leaf .diary-page') as HTMLElement;
+          const f = frame.getBoundingClientRect();
+          const r = region.getBoundingClientRect();
+          const b = board.getBoundingClientRect();
+          const matrix = new DOMMatrix(getComputedStyle(leaf).transform);
+          out.push({
+            frames: document.querySelectorAll('.notebook__turn').length,
+            ring: getComputedStyle(board, '::before').backgroundImage,
+            axisX: f.left + parseFloat(getComputedStyle(leaf).transformOrigin.split(' ')[0] ?? 'NaN'),
+            boardLeft: b.left,
+            pitch: parseFloat(getComputedStyle(board, '::before').backgroundSize.split(' ')[1] ?? 'NaN'),
+            insideRegion: f.left >= r.left - 0.5 && f.right <= r.right + 0.5,
+            angle: (Math.atan2(matrix.m31, matrix.m11) * 180) / Math.PI,
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          });
+        }
+        return out;
+      });
+      for (const sample of samples) {
+        expect(sample.frames).toBe(1);
+        expect(sample.ring).toContain('notebook-ring');
+        expect(Math.abs(sample.axisX - (sample.boardLeft + sample.pitch * 0.35))).toBeLessThanOrEqual((sample.pitch * 11) / 40);
+        expect(sample.insideRegion).toBe(true);
+        expect(sample.overflow).toBeLessThanOrEqual(0);
+      }
+      // 「次」は 0 → -90 へ負の向きに進む
+      const angles = samples.map((x) => x.angle);
+      expect(angles[0] ?? 0).toBeGreaterThan(angles[1] ?? 0);
+      expect(angles[1] ?? 0).toBeGreaterThan(angles[2] ?? 0);
+      await settle(page);
+      await expect(backCover(page)).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('shows no back cover when the newer page fails to load (SC-005)', async ({ browser }) => {
+    const author = await seedUser(uniqueHandle('cy'), 'public');
+    const reader = await seedUser(uniqueHandle('cq'), 'public');
+    await seedFollow(reader, author);
+    await seedTextDiaries(author, Array.from({ length: 30 }, (_, i) => jan(i + 1)), bodyOf);
+    const { context, page } = await readerPage(browser, reader);
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.route('**/notebook?after=*', (route) => route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 }) }));
+      await page.goto(`/users/${author.handle}?date=${jan(15)}`);
+      await shows(page, jan(15));
+      for (let i = 0; i < 40; i++) {
+        if (await page.getByRole('alert').isVisible()) break;
+        if (await next(page).isEnabled()) await next(page).click();
+        else await page.waitForTimeout(100);
+      }
+      await expect(page.getByRole('alert')).toBeVisible();
+      await expect(page.locator('.cover-board')).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('goes front cover, the diary, back cover for a notebook of one diary (Edge Cases)', async ({ browser }) => {
+    const author = await seedUser(uniqueHandle('c1'), 'public');
+    const reader = await seedUser(uniqueHandle('c1r'), 'public');
+    await seedFollow(reader, author);
+    await seedTextDiaries(author, [jan(7)], bodyOf);
+    const { context, page } = await readerPage(browser, reader);
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`/users/${author.handle}`);
+      await shows(page, jan(7));
+      await prev(page).click();
+      await expect(frontCover(page)).toBeVisible();
+      await expect(prev(page)).toBeDisabled();
+      await next(page).click();
+      await shows(page, jan(7));
+      await next(page).click();
+      await expect(backCover(page)).toBeVisible();
+      await expect(next(page)).toBeDisabled();
     } finally {
       await context.close();
     }

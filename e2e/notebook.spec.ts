@@ -156,15 +156,19 @@ test.describe('US2: flip the pages', () => {
         const url = req.url();
         if (url.includes('/notebook?') && url.includes('date=')) reopened.push(url);
       });
-      await expect(next(page)).toBeDisabled();
-      await expect(page.getByRole('navigation', { name: 'ページをめくる' }).getByText('最後のページです')).toBeVisible();
+      // 027 FR-011〜FR-014 による仕様変更(023 US2-3・US2-4 の置き換え): 端では表紙・裏表紙へめくれ、その先で使えない
+      await expect(next(page)).toBeEnabled();
       await prev(page).click();
       await shows(page, jan(2));
       await page.keyboard.press('ArrowLeft');
       await shows(page, jan(1));
-      await expect(prev(page)).toBeDisabled();
-      await expect(page.getByRole('navigation', { name: 'ページをめくる' }).getByText('最初のページです')).toBeVisible();
+      await expect(prev(page)).toBeEnabled();
       await page.keyboard.press('ArrowLeft');
+      await expect(page.locator('.notebook__page .cover-board--front')).toBeVisible();
+      await expect(prev(page)).toBeDisabled();
+      await page.keyboard.press('ArrowLeft');
+      await expect(page.locator('.notebook__page .cover-board--front')).toBeVisible();
+      await page.keyboard.press('ArrowRight');
       await shows(page, jan(1));
       await page.keyboard.press('ArrowRight');
       await shows(page, jan(2));
@@ -245,8 +249,11 @@ test.describe('US2: flip the pages', () => {
         await prev(page).click();
         await shows(page, jan(day));
       }
+      // 027 による仕様変更: 最初のページの先は表紙。表紙で「前のページ」が使えない
+      await expect(prev(page)).toBeEnabled();
+      await prev(page).click();
+      await expect(page.locator('.notebook__page .cover-board--front')).toBeVisible();
       await expect(prev(page)).toBeDisabled();
-      await expect(page.getByRole('navigation', { name: 'ページをめくる' }).getByText('最初のページです')).toBeVisible();
     } finally {
       await context.close();
     }
@@ -271,7 +278,8 @@ test.describe('US2: flip the pages', () => {
       await prev(page).click();
       await expect(page.getByRole('alert')).toBeVisible();
       await expect(page.getByRole('button', { name: '再試行' })).toBeVisible();
-      await expect(page.getByText('最初のページです')).toHaveCount(0);
+      // 027: 読み込みに失敗したときは表紙を出さない(FR-015)
+      await expect(page.locator('.cover-board')).toHaveCount(0);
       await context.setOffline(false);
       await page.getByRole('button', { name: '再試行' }).click();
       await shows(page, jan(15));
