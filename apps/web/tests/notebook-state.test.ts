@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   consumeOwnWrite,
-  isFirst,
-  isLast,
+  backCover,
+  canFlip,
+  frontCover,
+  positionOf,
+  sheetAt,
   likeChanged,
   loaded,
   loadFailed,
@@ -88,25 +91,40 @@ describe('flip', () => {
     expect(s.turn).toBeNull();
   });
 
-  it('does nothing at a real end, and reports first / last', () => {
+  // 027 FR-011〜FR-013 による仕様変更(023 FR-009 の置き換え): 本当の端でも最初・最後のページから表紙・裏表紙へめくれ、その先で止まる
+  it('flips from the first page to the front cover and from the last page to the back cover, and stops there', () => {
     const last = openState(days(1, 3), false, false, LATEST);
-    expect(isLast(last)).toBe(true);
-    expect(isFirst(last)).toBe(false);
-    expect(flip(last, 'next', false)).toEqual(last);
+    expect(canFlip(last, 'next')).toBe(true);
+    const back = flip(last, 'next', true);
+    expect(back.index).toBe(3);
+    expect(backCover(back)).toBe(true);
+    expect(canFlip(back, 'next')).toBe(false);
+    expect(flip(back, 'next', false)).toEqual(back);
     const first = flip(flip(last, 'prev', true), 'prev', true);
-    expect(isFirst(first)).toBe(true);
-    expect(flip(first, 'prev', false)).toEqual(first);
+    expect(canFlip(first, 'prev')).toBe(true);
+    const front = flip(first, 'prev', true);
+    expect(front.index).toBe(-1);
+    expect(frontCover(front)).toBe(true);
+    expect(canFlip(front, 'prev')).toBe(false);
+    expect(flip(front, 'prev', false)).toEqual(front);
   });
 
-  it('a one-diary notebook is both first and last', () => {
+  // 027: 日記1件のノートは 表紙 ⇄ 1件 ⇄ 裏表紙
+  it('a one-diary notebook goes front cover, the diary, back cover', () => {
     const s = openState(days(1, 1), false, false, LATEST);
-    expect(isFirst(s) && isLast(s)).toBe(true);
+    expect([frontCover(s), backCover(s)]).toEqual([false, false]);
+    const front = flip(s, 'prev', true);
+    expect(frontCover(front)).toBe(true);
+    expect(flip(front, 'next', true).index).toBe(0);
+    const back = flip(s, 'next', true);
+    expect(backCover(back)).toBe(true);
+    expect(flip(back, 'prev', true).index).toBe(0);
   });
 
   it('moves to a placeholder at the loaded edge when more can be read, and can come back', () => {
     const s0 = flip(flip(openState(days(1, 3), true, false, LATEST), 'prev', true), 'prev', true);
     expect(s0.index).toBe(0);
-    expect(isFirst(s0)).toBe(false);
+    expect(frontCover(s0)).toBe(false);
     const placeholder = flip(s0, 'prev', false);
     expect(placeholder.index).toBe(-1);
     expect(placeholder.older).toBe('more');
@@ -171,10 +189,21 @@ describe('loaded / failures', () => {
     expect(u.newer).toBe('end');
   });
 
-  it('leaves the placeholder when the response is empty', () => {
+  // 027 FR-015 による仕様変更: 仮のページから0件で戻るのではなく、端が確認されれば表紙・裏表紙になる
+  it('turns the older placeholder into the front cover when the response is empty and there is no more', () => {
     const t = loaded(atPlaceholder(), 'older', [], false, LATEST);
-    expect(t.index).toBe(0);
+    expect(t.index).toBe(-1);
     expect(t.older).toBe('end');
+    expect(frontCover(t)).toBe(true);
+  });
+
+  it('turns the newer placeholder into the back cover when the response is empty and there is no more', () => {
+    const s = flip(openState(days(1, 3), false, true, LATEST), 'next', true);
+    expect(backCover(s)).toBe(false);
+    const t = loaded({ ...s, newer: 'loading' }, 'newer', [], false, LATEST);
+    expect(t.index).toBe(3);
+    expect(t.newer).toBe('end');
+    expect(backCover(t)).toBe(true);
   });
 
   it('keeps items and the shown page on failure, marks failed / gone, and retry goes to loading', () => {
@@ -278,5 +307,69 @@ describe('consumeOwnWrite', () => {
     expect(consumeOwnWrite([], '2026-01-01')).toEqual({ own: false, rest: [] });
     expect(consumeOwnWrite([], null)).toEqual({ own: false, rest: [] });
     expect(consumeOwnWrite(['2026-01-01'], null)).toEqual({ own: false, rest: [] });
+  });
+});
+
+// 027 data-model.md §2: 表紙・裏表紙は、その側の端が end のときだけ(FR-015)
+describe('front and back cover state (027)', () => {
+  it('has no cover unless the side is confirmed to be the end', () => {
+    for (const edge of ['more', 'loading', 'failed', 'gone'] as const) {
+      const older = { ...flip(openState(days(1, 3), true, false, LATEST, 0), 'prev', true), older: edge };
+      expect(older.index).toBe(-1);
+      expect(frontCover(older), edge).toBe(false);
+      expect(positionOf(older), edge).toBeNull();
+      expect(sheetAt(older, -1), edge).toBeNull();
+      const newer = { ...flip(openState(days(1, 3), false, true, LATEST), 'next', true), newer: edge };
+      expect(backCover(newer), edge).toBe(false);
+      expect(positionOf(newer), edge).toBeNull();
+    }
+  });
+
+  it('has no covers for a notebook with no diaries (FR-019)', () => {
+    const s = { ...openState([], false, false, null), index: -1 };
+    expect(frontCover(s)).toBe(false);
+    expect(backCover({ ...s, index: 0 })).toBe(false);
+  });
+
+  it('describes the position: diary, front and back', () => {
+    const s = openState(days(1, 3), false, false, LATEST);
+    expect(positionOf(s)).toEqual({ kind: 'date', date: '2026-01-03' });
+    expect(positionOf(flip(flip(flip(flip(s, 'prev', true), 'prev', true), 'prev', true), 'prev', true))).toEqual({ kind: 'front' });
+    expect(positionOf(flip(s, 'next', true))).toEqual({ kind: 'back' });
+  });
+
+  it('sheetAt returns the diary, the covers or null for a placeholder', () => {
+    const s = openState(days(1, 3), false, true, LATEST);
+    expect(sheetAt(s, 1)).toEqual(item(2));
+    expect(sheetAt(s, -1)).toBe('front');
+    expect(sheetAt(s, 3)).toBeNull();
+    expect(sheetAt({ ...s, newer: 'end' }, 3)).toBe('back');
+  });
+
+  it('turns front → first page with the front cover as the leaf over nothing, and back (first page → front) with the first page under it', () => {
+    const first = openState(days(1, 3), false, false, LATEST, 0);
+    const toFront = flip(first, 'prev', false);
+    expect(toFront.turn).toMatchObject({ from: item(1), direction: 'prev', leaf: 'front' });
+    expect(turnLayers(toFront)).toEqual({ under: item(1), leaf: 'front' });
+    const fromFront = flip(turnEnded(toFront), 'next', false);
+    expect(fromFront.index).toBe(0);
+    expect(fromFront.turn).toMatchObject({ from: 'front', direction: 'next', leaf: 'front' });
+    expect(turnLayers(fromFront)).toEqual({ under: null, leaf: 'front' });
+  });
+
+  it('turns last page → back cover and back cover → last page', () => {
+    const last = openState(days(1, 3), false, false, LATEST);
+    const toBack = flip(last, 'next', false);
+    expect(turnLayers(toBack)).toEqual({ under: null, leaf: item(3) });
+    const fromBack = flip(turnEnded(toBack), 'prev', false);
+    expect(fromBack.index).toBe(2);
+    expect(turnLayers(fromBack)).toEqual({ under: 'back', leaf: item(3) });
+  });
+
+  it('makes no turn when motion is reduced, or when leaving a placeholder', () => {
+    const first = openState(days(1, 3), false, false, LATEST, 0);
+    expect(flip(first, 'prev', true).turn).toBeNull();
+    const placeholder = flip(openState(days(1, 3), true, false, LATEST, 0), 'prev', false);
+    expect(flip(placeholder, 'next', false).turn).toBeNull();
   });
 });
