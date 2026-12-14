@@ -121,7 +121,7 @@ description: "CI の E2E が失敗し続けている状態を直す の実装タ
 **Independent Test**: E2E 全体をローカルで1回実行し、PR の CI の結果を確認する。
 
 - [x] T020 [US3] 全体の確認を記録する(quickstart §6、SC-004、SC-005、US3-1): `npm run verify` が合格すること、`npx playwright test`(4つのプロジェクトの全体)を1回実行してすべて合格すること(B の `list-likes.spec.ts` を含む)、`git diff --stat origin/main...HEAD` に `apps/`・`packages/`・`playwright.config.ts`・`.github/`・`package.json` の変更がないこと、`e2e/` の差分に禁止する直し方(`waitForTimeout`・`setTimeout`・`retries`・`test.skip`/`fixme`/`fail`・`timeout:`)がないことを確かめる。一時 postgres を止め、`.env` を戻したことも記録する
-- [ ] T021 [US3] フィーチャーブランチを push して PR(base: `main`)を作り、`verification.md` に PR の URL を記録する(US3-2、FR-009、SC-005)。CI の結果の確認は Code Reviewer / QA の段階で行う(main へのマージはしない)
+- [x] T021 [US3] フィーチャーブランチを push して PR(base: `main`)を作り、`verification.md` に PR の URL を記録する(US3-2、FR-009、SC-005)。CI の結果の確認は Code Reviewer / QA の段階で行う(main へのマージはしない)
 
 ---
 

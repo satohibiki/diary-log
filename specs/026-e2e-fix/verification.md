@@ -168,3 +168,7 @@ webkit 90/90(30 回 × 3 テスト)、chromium・firefox・mobile-360 各 30/30(
 ## E の扱い(まとめ)
 
 E(`notebook.spec.ts` US2)は、アプリの状態の不整合(めくった後の URL の `date` による開き直し)と判断し、テストを変えず、要件定義へ差し戻す(上の「E」を参照)。この PR で E は直らないため、CI で E が稀に失敗する可能性が残る。
+
+## PR(T021)
+
+https://github.com/satohibiki/diary-log/pull/34(base: `main`)。CI の結果の確認は Code Reviewer / QA の段階で行う。
