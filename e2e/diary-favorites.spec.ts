@@ -69,9 +69,14 @@ test.describe('US1: register and unregister', () => {
     await seedStyledDiary(owner, date, { style: 'line', body: 'おふらいんの いちぎょう' });
     await page.goto(`/users/${handle}/diaries/${date}`);
     await expect(page.getByText('おふらいんの いちぎょう')).toBeVisible();
+    // 反応の欄の読み込みが終わってからオフラインにする(読み込み中にオフラインにすると、別の通知(alert)も出る。017 と同じ)
+    await expect(page.getByRole('region', { name: '反応' }).getByRole('heading', { name: 'いいね' })).toBeVisible();
     await context.setOffline(true);
     await page.getByRole('button', { name: 'お気に入り', exact: true }).click();
-    await expect(page.getByRole('alert')).toBeVisible();
+    // お気に入りのボタンの通知だけを確かめる(反応の欄の通知と取り違えない)
+    await expect(page.locator('.favorite-toggle').getByRole('alert')).toHaveText(
+      'インターネットに接続できません。接続を確認してから、もう一度お試しください',
+    );
     await expect(page.getByRole('button', { name: 'お気に入り', exact: true })).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByRole('img', { name: 'お気に入り' })).toHaveCount(0);
     await context.setOffline(false);

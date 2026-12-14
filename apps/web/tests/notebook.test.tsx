@@ -543,6 +543,33 @@ describe('Notebook URL (023 US4)', () => {
     expect(urls.filter((u) => u.includes('date='))).toEqual([withDate(day(2))]);
   });
 
+  it('does not reopen on its own earlier URL write when flipped again before it is reflected, and ends on the last page flipped to (026 FR-012)', async () => {
+    const urls = serve({ [USERS]: () => ({ status: 200, body: author }), [withDate(day(2))]: () => ok(diaries(1, 3)) });
+    const { router } = renderRoutes(routes, [`/users/carol?date=${day(2)}`]);
+    await screen.findByText('日記2');
+    // URL への反映を遅らせて、めくりの書き込みが反映される前に、続けてめくる順序を決定的に作る(ブラウザでは数 ms のずれ)
+    const original = router.navigate.bind(router);
+    const held: (() => Promise<void>)[] = [];
+    router.navigate = ((...args: Parameters<typeof original>) => {
+      held.push(() => original(...args));
+      return Promise.resolve();
+    }) as typeof router.navigate;
+    await flipPrev();
+    await flipNext();
+    expect(screen.getByText('日記2')).toBeTruthy();
+    // 遅れていた書き込みが、書いた順に反映される
+    router.navigate = original;
+    for (const apply of held) {
+      await act(async () => {
+        await apply();
+      });
+    }
+    expect(await screen.findByText('日記2')).toBeTruthy();
+    expect(screen.queryByText('日記1')).toBeNull();
+    expect(search(router)).toBe(`?date=${day(2)}`);
+    expect(urls.filter((u) => u.includes('date='))).toEqual([withDate(day(2))]);
+  });
+
   it('reopens when the URL date changes to a date other than the shown one (back / forward / links)', async () => {
     const urls = serve({
       [USERS]: () => ({ status: 200, body: author }),

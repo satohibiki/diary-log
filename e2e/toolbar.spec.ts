@@ -43,6 +43,38 @@ async function expectNoHorizontalScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 }
 
+/**
+ * フォーカスした要素が、画面内で、連続する2つのアニメーションフレームで位置(scrollY と top)が変わらない状態になるまで待つ。
+ * ブラウザ(WebKit)はフォーカスしてから少し後にスクロールするため、位置を測る前にスクロールが落ち着くのを待つ(026)。
+ * 画面の外のまま落ち着かない場合は、message(何回目の Tab と要素)つきで失敗する
+ */
+async function expectFocusScrollSettled(page: Page, message: string) {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            new Promise<boolean>((resolve) => {
+              const read = () => {
+                const rect = document.activeElement?.getBoundingClientRect();
+                return { scrollY: window.scrollY, top: rect?.top, inView: rect ? rect.bottom > 0 && rect.top < window.innerHeight : false };
+              };
+              const first = read();
+              requestAnimationFrame(() => {
+                const second = read();
+                requestAnimationFrame(() => {
+                  const third = read();
+                  const same = (a: typeof first, b: typeof first) => a.scrollY === b.scrollY && a.top === b.top;
+                  resolve(third.inView && same(first, second) && same(second, third));
+                });
+              });
+            }),
+        ),
+      { message },
+    )
+    .toBe(true);
+}
+
 /** ツールバーが画面の下端に見えている */
 async function expectPinnedToBottom(page: Page) {
   await expect(toolbar(page)).toBeVisible();
@@ -201,18 +233,41 @@ test.describe('US1: bottom toolbar', () => {
       if (await page.evaluate(() => document.activeElement instanceof HTMLTextAreaElement)) {
         await page.keyboard.type('a');
       }
-      const overlap = await page.evaluate(() => {
+      // フォーカスによるスクロールが落ち着いてから測る(本文の中の要素だけ)
+      const inMain = await page.evaluate(() => Boolean(document.activeElement?.closest('main')));
+      if (inMain) {
+        const label = await page.evaluate(() => {
+          const el = document.activeElement;
+          return `${el?.tagName ?? ''} ${el?.getAttribute('role') ?? ''} ${el?.getAttribute('aria-label') ?? el?.textContent.slice(0, 20) ?? ''}`;
+        });
+        await expectFocusScrollSettled(page, `${String(i + 1)} 回目の Tab のフォーカス(${label})のスクロールが落ち着かない`);
+      }
+      const measured = await page.evaluate(() => {
         const active = document.activeElement;
         const bar = document.querySelector('nav[aria-label="ツールバー"]');
         if (!active || !bar || !active.closest('main')) return null;
         const a = active.getBoundingClientRect();
+        const barRect = bar.getBoundingClientRect();
         // 複数行の入力欄は画面に近い高さで、ブラウザは全体でなく入力位置(先頭の行)が見える位置へスクロールする
         const target = active instanceof HTMLTextAreaElement ? a.top + parseFloat(getComputedStyle(active).lineHeight) : a.bottom;
-        return target - bar.getBoundingClientRect().top;
+        // 失敗したときに原因を特定できるよう、同じ時点の値を一緒に読む(026)
+        const label = `${active.tagName} ${active.getAttribute('role') ?? ''} ${active.getAttribute('aria-label') ?? active.textContent.slice(0, 20)}`;
+        return {
+          overlap: target - barRect.top,
+          label,
+          scrollY: window.scrollY,
+          barTop: barRect.top,
+          barHeight: barRect.height,
+          scrollPaddingBottom: getComputedStyle(document.documentElement).scrollPaddingBottom,
+        };
       });
-      if (overlap === null) continue;
+      if (measured === null) continue;
       checked += 1;
-      expect(overlap).toBeLessThanOrEqual(0.5);
+      const { overlap, label, scrollY, barTop, barHeight, scrollPaddingBottom } = measured;
+      expect(
+        overlap,
+        `${String(i + 1)} 回目の Tab のフォーカス(${label})がツールバーの裏にある: overlap=${String(overlap)} scrollY=${String(scrollY)} ツールバーの上端=${String(barTop)} 高さ=${String(barHeight)} scroll-padding-bottom=${scrollPaddingBottom}`,
+      ).toBeLessThanOrEqual(0.5);
     }
     expect(checked).toBeGreaterThan(3);
   });
@@ -297,6 +352,8 @@ test.describe('US1: bottom toolbar', () => {
   test('is not shown on the screens opened without signing in (US1-8)', async ({ page, context }) => {
     await signedIn(context);
     await page.goto('/profile');
+    // ログイン済みの画面(見出し)が表示されてから、ツールバーとログアウトを確かめる
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expect(toolbar(page)).toBeVisible();
     await page.getByRole('button', { name: 'ログアウト' }).click();
     await expect(page).toHaveURL(/\/login$/);

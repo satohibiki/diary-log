@@ -113,3 +113,14 @@ export function turnLayers(s: NotebookState): { under: NotebookItem | null; leaf
   if (turn.direction === 'next') return { under: null, leaf: turn.leaf };
   return { under: turn.from, leaf: turn.leaf };
 }
+
+/**
+ * 026: URL の `date` が変わったとき、それがめくりで自分が書いた `date` の反映か、外からの変更(「戻る」「進む」・リンク)かを決める。
+ * pending は、自分が書いて、まだ URL に反映されていない `date`(書いた順)。
+ * 自分の書き込みなら、その `date` までを並びから取り除く(その後に書いたものは、まだ反映されていないので残す)。
+ * 外からの変更なら、並びを空にする(開き直すため)
+ */
+export function consumeOwnWrite(pending: string[], urlDate: string | null): { own: boolean; rest: string[] } {
+  const at = urlDate === null ? -1 : pending.indexOf(urlDate);
+  return at < 0 ? { own: false, rest: [] } : { own: true, rest: pending.slice(at + 1) };
+}

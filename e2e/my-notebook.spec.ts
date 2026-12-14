@@ -112,8 +112,14 @@ test.describe('US1: open my notebook from the toolbar', () => {
 
   test('goes to the login screen without showing diaries when the session is gone (Edge Cases)', async ({ page, context }) => {
     await writer(context);
+    // 件数 0 のときは画面に何も出ないため、ツールバーの件数の確認の応答は、画面を開く前に登録して待つ
+    const unread = page.waitForResponse((res) => res.url().includes('/me/reactions/unread-count'));
     await page.goto('/calendar');
     await expect(page.getByRole('button', { name: '前の月' })).toBeVisible();
+    // 月の日記の読み込みが終わった(カレンダーの表と凡例が出た)ことと、件数の確認が終わったことを待ってから、Cookie を消す。
+    // 読み込みが残っていると、401 による移動が押す操作とぶつかり、押すリンクが見つからなくなる(026)
+    await expect(page.getByText('自分の日記がある日')).toBeVisible();
+    await unread;
     await context.clearCookies();
     await mine(page).click();
     await expect(page).toHaveURL(/\/login$/);
