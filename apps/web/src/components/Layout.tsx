@@ -1,6 +1,7 @@
 import { useEffect, useRef, type FocusEvent, type MouseEvent } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { useMe } from './RequireAuth.tsx';
+import { revealFieldAboveToolbar } from '../lib/keep-field-visible.ts';
 import { UnreadBadge, UnreadProvider } from '../features/reactions/unread.tsx';
 import { BellIcon, BookIcon, CalendarIcon, NotebookIcon, PenIcon, PeopleIcon, PersonIcon, SearchIcon, StarIcon } from './icons.tsx';
 
@@ -60,9 +61,23 @@ function useDismissibleNames() {
   };
 }
 
+/** 026: 本文の 1 行の入力欄にフォーカスしたとき、ツールバーの裏に隠れていれば、見える位置へ動かす(WebKit。FR-010) */
+function useKeepFieldAboveToolbar() {
+  useEffect(() => {
+    const onFocusIn = (event: FocusEvent | globalThis.FocusEvent) => {
+      revealFieldAboveToolbar(event.target);
+    };
+    document.addEventListener('focusin', onFocusIn);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+    };
+  }, []);
+}
+
 /** ログイン後の共通レイアウト */
 export function Layout() {
   const nameHandlers = useDismissibleNames();
+  useKeepFieldAboveToolbar();
   const me = useMe();
   const items = [{ to: `/users/${me.handle}`, label: '自分の日記', Icon: NotebookIcon, badge: null, exact: true }, ...TOOLBAR];
   return (

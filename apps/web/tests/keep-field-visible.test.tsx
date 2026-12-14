@@ -9,7 +9,7 @@ import { mockFetch, me, signedIn } from './helpers.ts';
 
 const TOOLBAR_TOP = 500;
 
-const rect = (bottom: number) => ({ top: bottom - 20, bottom, left: 0, right: 100, width: 100, height: 20, x: 0, y: bottom - 20, toJSON: () => ({}) }) as DOMRect;
+const rect = (bottom: number, top = bottom - 20) => ({ top, bottom, left: 0, right: 100, width: 100, height: 20, x: 0, y: bottom - 20, toJSON: () => ({}) }) as DOMRect;
 
 let scroll: ReturnType<typeof vi.fn>;
 beforeEach(() => {
@@ -28,7 +28,7 @@ function build(options: { bottom?: number; inMain?: boolean; toolbarHidden?: boo
   const main = document.querySelector('main') as HTMLElement;
   const bar = document.querySelector('nav') as HTMLElement;
   bar.style.visibility = toolbarHidden ? 'hidden' : 'visible';
-  vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue({ ...rect(TOOLBAR_TOP + 100), top: TOOLBAR_TOP });
+  vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(rect(TOOLBAR_TOP + 100, TOOLBAR_TOP));
   const field = document.createElement(tag);
   if (type) field.setAttribute('type', type);
   (inMain ? main : (document.getElementById('outside') as HTMLElement)).append(field);
@@ -96,7 +96,7 @@ describe('Layout focusin (026 FR-010)', () => {
     const field = (await view.findByLabelText('タグ')) as HTMLInputElement;
     vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(rect(TOOLBAR_TOP + 20));
     const bar = document.querySelector('nav[aria-label="ツールバー"]') as HTMLElement;
-    vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue({ ...rect(TOOLBAR_TOP + 100), top: TOOLBAR_TOP });
+    vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(rect(TOOLBAR_TOP + 100, TOOLBAR_TOP));
 
     field.focus();
     expect(scroll).toHaveBeenCalledTimes(1);
