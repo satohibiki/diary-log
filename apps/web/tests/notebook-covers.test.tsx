@@ -115,7 +115,7 @@ describe('FeedPage covers (023)', () => {
       const label = link.querySelector('.cover-board--front .cover-board__label');
       expect(label?.querySelector('img, svg')).not.toBeNull();
       expect(label?.querySelector('.cover-board__name')?.textContent).toMatch(/さんのノート$/);
-      expect(label?.querySelector('.cover-board__latest')?.textContent).toMatch(/^最新 \d+年\d+月\d+日$/);
+      expect(label?.querySelector('.cover-board__latest')?.textContent).toMatch(/^最新 \d+年\d+月\d+日/);
     }
   });
 

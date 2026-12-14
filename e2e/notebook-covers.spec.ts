@@ -1,6 +1,6 @@
 // 027: 日記帳の表紙と裏表紙(みんなの日記の表紙の一覧、表紙・裏表紙までめくる、矢印のボタン)
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext } from '@playwright/test';
 import sharp from 'sharp';
 import { uniqueHandle } from './helpers/auth.ts';
 import { seedFollow, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';

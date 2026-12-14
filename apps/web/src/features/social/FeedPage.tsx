@@ -4,9 +4,8 @@ import type { NotebookCover, NotebookCoverPage } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api } from '../../lib/api-client.ts';
 import { nextAvatarVersion } from '../../lib/avatar.ts';
-import { formatJapaneseDate } from '../../lib/dates.ts';
 import { useAction } from '../../lib/use-action.ts';
-import { AuthorIcon } from '../diary/AuthorIcon.tsx';
+import { FrontCover } from '../notebook/Covers.tsx';
 
 /** avatarVersion: その表紙を含むページを読み込んだときの番号(021) */
 type Cover = NotebookCover & { avatarVersion: number };
@@ -43,9 +42,7 @@ export function FeedPage() {
             <li key={c.author.handle}>
               {/* 読み上げの名前は見えている文字から作る(「〇〇さんのノート 最新 2026年1月5日」。WCAG 2.5.3) */}
               <Link className="notebook-cover" to={`/users/${c.author.handle}`}>
-                <AuthorIcon author={c.author} version={c.avatarVersion} />
-                <span className="notebook-cover__name">{c.author.nickname}さんのノート</span>{' '}
-                <span className="notebook-cover__latest">最新 {formatJapaneseDate(c.latestDate)}</span>
+                <FrontCover owner={c.author} latestDate={c.latestDate} avatarVersion={c.avatarVersion} />
               </Link>
             </li>
           ))}
