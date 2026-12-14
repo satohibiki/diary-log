@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { Link, useSearchParams } from 'react-router';
 import { diaryDateSchema, type LikeState, type NotebookSlice, type UserSummary } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
+import { ArrowLeftIcon, ArrowRightIcon } from '../../components/icons.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
 import { nextAvatarVersion } from '../../lib/avatar.ts';
 import { formatJapaneseDate } from '../../lib/dates.ts';
@@ -342,6 +343,36 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
 
   return (
     <section role="region" aria-label={`${nickname}さんのノート`} className="notebook" ref={regionRef}>
+      <nav aria-label="ページをめくる" className="notebook__controls">
+        <button
+          type="button"
+          ref={prevRef}
+          className="notebook__arrow notebook__arrow--prev"
+          aria-label="前のページ"
+          {...{ [FLIP_BUTTON_ATTRIBUTE]: '' }}
+          disabled={!canFlip(state, 'prev')}
+          onClick={() => {
+            pressedRef.current = 'prev';
+            turn('prev');
+          }}
+        >
+          <ArrowLeftIcon />
+        </button>
+        <button
+          type="button"
+          ref={nextRef}
+          className="notebook__arrow notebook__arrow--next"
+          aria-label="次のページ"
+          {...{ [FLIP_BUTTON_ATTRIBUTE]: '' }}
+          disabled={!canFlip(state, 'next')}
+          onClick={() => {
+            pressedRef.current = 'next';
+            turn('next');
+          }}
+        >
+          <ArrowRightIcon />
+        </button>
+      </nav>
       <div className="notebook__stage" ref={stageRef} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => (startRef.current = null)}>
         {sheet ? (
           <div className="notebook__page" key={sheet === 'front' || sheet === 'back' ? sheet : sheet.date}>
@@ -396,32 +427,6 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
       <p className="visually-hidden" aria-live="polite">
         {announcement}
       </p>
-      <nav aria-label="ページをめくる" className="notebook__controls">
-        <button
-          type="button"
-          ref={prevRef}
-          {...{ [FLIP_BUTTON_ATTRIBUTE]: '' }}
-          disabled={!canFlip(state, 'prev')}
-          onClick={() => {
-            pressedRef.current = 'prev';
-            turn('prev');
-          }}
-        >
-          前のページ
-        </button>
-        <button
-          type="button"
-          ref={nextRef}
-          {...{ [FLIP_BUTTON_ATTRIBUTE]: '' }}
-          disabled={!canFlip(state, 'next')}
-          onClick={() => {
-            pressedRef.current = 'next';
-            turn('next');
-          }}
-        >
-          次のページ
-        </button>
-      </nav>
     </section>
   );
 }

@@ -134,12 +134,12 @@ description: "日記帳(ノート)に表紙と裏表紙を付け、めくる操�
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T022 [US4] `apps/web/tests/notebook.test.tsx` に、(1) `nav[aria-label="ページをめくる"]` が `.notebook__stage` より前にあり、中のボタンは「前のページ」「次のページ」の順の2つだけ、(2) 各ボタンの名前は `aria-label` で、中の SVG は `aria-hidden="true"`・`focusable="false"`、ボタンに見える文字がない、(3) ページの下に文字のボタン・「最初のページです」「最後のページです」がない、(4) ボタンに `data-notebook-flip` があり、フォーカスがあるときも ←/→ でめくれる、を確かめるテストを追加する。失敗を確かめる(US4-1〜US4-3、FR-020)
-- [ ] T023 [P] [US4] `e2e/notebook-covers.spec.ts` に US4 の e2e を追加する: (1) 幅 1280px で、ボタンの行が相手の見出し(`header.user-header`)の下端より下・ページの紙(`.diary-page` または `.cover-board`)の上端より上にあり、「前のページ」が行の左端・「次のページ」が右端、ボタンの矩形が紙・表紙・裏表紙と交わらない(US4-1、FR-022、FR-023)、(2) 左右の矢印でそれぞれ前後へめくれる(US4-2)、(3) Tab でボタンにフォーカスが移り、輪郭が見え、名前が「前のページ」「次のページ」(US4-3)、(4) 幅 360px と拡大200%相当でボタンが縦横 44px 以上、日付・天気・文章・絵・見出し・いいね・コメントの行の矩形と交わらず、横スクロールなし(US4-4、FR-021、FR-022)、(5) 使えないボタンの枠が点線で不透明度が下がる(FR-021)、(6) めくる途中の枠の矩形がボタンの矩形と交わらない(FR-022)、(7) 自分のノート(ツールバーの「自分の日記」)でも同じボタン・表紙・裏表紙(US4-5、FR-024)。あわせて `e2e/toolbar.spec.ts` の相手のページの「ページの末尾の『前のページ』」の確認を、末尾の「コメントを見る」で同じ性質を確かめ、「前のページ」がページの上にあることを確かめる形に置き換える(「既存テストの変更の記録」)。失敗を確かめる
+- [x] T022 [US4] `apps/web/tests/notebook.test.tsx` に、(1) `nav[aria-label="ページをめくる"]` が `.notebook__stage` より前にあり、中のボタンは「前のページ」「次のページ」の順の2つだけ、(2) 各ボタンの名前は `aria-label` で、中の SVG は `aria-hidden="true"`・`focusable="false"`、ボタンに見える文字がない、(3) ページの下に文字のボタン・「最初のページです」「最後のページです」がない、(4) ボタンに `data-notebook-flip` があり、フォーカスがあるときも ←/→ でめくれる、を確かめるテストを追加する。失敗を確かめる(US4-1〜US4-3、FR-020)
+- [x] T023 [P] [US4] `e2e/notebook-covers.spec.ts` に US4 の e2e を追加する: (1) 幅 1280px で、ボタンの行が相手の見出し(`header.user-header`)の下端より下・ページの紙(`.diary-page` または `.cover-board`)の上端より上にあり、「前のページ」が行の左端・「次のページ」が右端、ボタンの矩形が紙・表紙・裏表紙と交わらない(US4-1、FR-022、FR-023)、(2) 左右の矢印でそれぞれ前後へめくれる(US4-2)、(3) Tab でボタンにフォーカスが移り、輪郭が見え、名前が「前のページ」「次のページ」(US4-3)、(4) 幅 360px と拡大200%相当でボタンが縦横 44px 以上、日付・天気・文章・絵・見出し・いいね・コメントの行の矩形と交わらず、横スクロールなし(US4-4、FR-021、FR-022)、(5) 使えないボタンの枠が点線で不透明度が下がる(FR-021)、(6) めくる途中の枠の矩形がボタンの矩形と交わらない(FR-022)、(7) 自分のノート(ツールバーの「自分の日記」)でも同じボタン・表紙・裏表紙(US4-5、FR-024)。あわせて `e2e/toolbar.spec.ts` の相手のページの「ページの末尾の『前のページ』」の確認を、末尾の「コメントを見る」で同じ性質を確かめ、「前のページ」がページの上にあることを確かめる形に置き換える(「既存テストの変更の記録」)。失敗を確かめる
 
 ### Implementation for User Story 4
 
-- [ ] T024 [US4] `apps/web/src/components/icons.tsx` に `ArrowLeftIcon`・`ArrowRightIcon` を加え、`apps/web/src/features/notebook/Notebook.tsx` の `nav.notebook__controls` を `.notebook__stage` の前へ移し、ボタンを `aria-label` と矢印のアイコンにする。`apps/web/src/styles.css` の `.notebook__controls`(1行、`space-between`)と `.notebook__arrow`(2.75rem 以上、丸い枠、使えない状態の点線と不透明度 0.4)を実装する。T022・T023 を通す
+- [x] T024 [US4] `apps/web/src/components/icons.tsx` に `ArrowLeftIcon`・`ArrowRightIcon` を加え、`apps/web/src/features/notebook/Notebook.tsx` の `nav.notebook__controls` を `.notebook__stage` の前へ移し、ボタンを `aria-label` と矢印のアイコンにする。`apps/web/src/styles.css` の `.notebook__controls`(1行、`space-between`)と `.notebook__arrow`(2.75rem 以上、丸い枠、使えない状態の点線と不透明度 0.4)を実装する。T022・T023 を通す
 
 **Checkpoint**: すべてのストーリーが独立して動く
 

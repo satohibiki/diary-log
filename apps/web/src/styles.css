@@ -1331,11 +1331,26 @@ fieldset.visibility legend {
 }
 .notebook__controls {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
   margin: 1rem 0;
+}
+/* 027: 矢印のボタン。縦横 44px 以上。使えない状態は、色だけに頼らず、点線の枠と薄さで示す */
+.notebook__arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+.notebook__arrow:disabled {
+  border-style: dashed;
+  opacity: 0.4;
 }
 @media (prefers-reduced-motion: reduce) {
   .notebook__turn {

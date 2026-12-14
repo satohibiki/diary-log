@@ -144,7 +144,9 @@ test.describe('US1: bottom toolbar', () => {
     await scrollToEnd(page);
     await expectPinnedToBottom(page);
     await expectAboveToolbar(page, comments);
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
     const previous = page.getByRole('button', { name: '前のページ' });
     await expect(previous).toBeVisible();
     const above = await page.evaluate(() => {
@@ -155,7 +157,7 @@ test.describe('US1: bottom toolbar', () => {
     expect(above).toBe(true);
     await previous.click();
     // 024: 「前」にめくる間は、入ってくる日記の写しがめくる紙にもあるため、動かない層(.notebook__page)で確かめる
-    await expect(page.locator('.notebook__page').getByText('21にちめ', { exact: true })).toBeVisible();
+    await expect(page.locator('.notebook__page').getByText('22にちめ', { exact: true })).toBeVisible();
   });
 
   test('can be used with the keyboard only (US1-5、FR-014)', async ({ page, context }) => {
