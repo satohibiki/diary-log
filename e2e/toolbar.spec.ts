@@ -136,16 +136,26 @@ test.describe('US1: bottom toolbar', () => {
     await expectAboveToolbar(page, save);
     await save.click({ trial: true });
 
-    // 023: 相手のページはノートになったため、ページの末尾の「前のページ」を確かめる(日記の一覧の末尾の操作は、ほかの画面にも残る)
+    // 027 FR-023(ボタンがページの上へ移る)による仕様変更: 相手のページの末尾の操作は「コメントを見る」のリンクになる。
+    // 「前のページ」はページの上にあり、ツールバーに隠れない
     await page.goto(`/users/${user.handle}`);
-    const previous = page.getByRole('button', { name: '前のページ' });
-    await expect(previous).toBeVisible();
+    const comments = page.getByRole('link', { name: /^コメントを見る/ });
+    await expect(comments).toBeVisible();
     await scrollToEnd(page);
     await expectPinnedToBottom(page);
-    await expectAboveToolbar(page, previous);
+    await expectAboveToolbar(page, comments);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const previous = page.getByRole('button', { name: '前のページ' });
+    await expect(previous).toBeVisible();
+    const above = await page.evaluate(() => {
+      const button = document.querySelector('.notebook__controls button')?.getBoundingClientRect();
+      const paper = document.querySelector('.notebook__page .diary-page')?.getBoundingClientRect();
+      return Boolean(button && paper && button.bottom <= paper.top + 0.5);
+    });
+    expect(above).toBe(true);
     await previous.click();
     // 024: 「前」にめくる間は、入ってくる日記の写しがめくる紙にもあるため、動かない層(.notebook__page)で確かめる
-    await expect(page.locator('.notebook__page').getByText('22にちめ', { exact: true })).toBeVisible();
+    await expect(page.locator('.notebook__page').getByText('21にちめ', { exact: true })).toBeVisible();
   });
 
   test('can be used with the keyboard only (US1-5、FR-014)', async ({ page, context }) => {

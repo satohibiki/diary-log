@@ -526,3 +526,179 @@ test.describe('US3: flip to the back cover', () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// US4: 矢印のボタン
+// ---------------------------------------------------------------------------------------------
+
+type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number };
+const boxOf = (page: Page, selector: string, nth = 0) =>
+  page.locator(selector).nth(nth).evaluate((el): Box => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+  });
+const intersects = (a: Box, b: Box) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+
+test.describe('US4: arrow buttons above the page', () => {
+  test('places a single row of arrows between the header and the page, previous at the left and next at the right (US4-1、FR-022、FR-023)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a, { viewport: { width: 1280, height: 900 } });
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`/users/${w.b.handle}`);
+      await shows(page, jan(3));
+      const header = await boxOf(page, 'header.user-header');
+      const nav = await boxOf(page, '.notebook__controls');
+      const prevBox = await boxOf(page, '.notebook__arrow--prev');
+      const nextBox = await boxOf(page, '.notebook__arrow--next');
+      const paper = await boxOf(page, '.notebook__page .diary-page');
+      expect(nav.top).toBeGreaterThanOrEqual(header.bottom - 0.5);
+      expect(nav.bottom).toBeLessThanOrEqual(paper.top + 0.5);
+      // 1行: 2つのボタンの縦の位置が同じ。前が左端、次が右端
+      expect(Math.abs(prevBox.top - nextBox.top)).toBeLessThanOrEqual(1);
+      expect(prevBox.left).toBeLessThan(nextBox.left);
+      expect(Math.abs(prevBox.left - nav.left)).toBeLessThanOrEqual(1);
+      expect(Math.abs(nextBox.right - nav.right)).toBeLessThanOrEqual(1);
+      for (const box of [prevBox, nextBox]) expect(intersects(box, paper)).toBe(false);
+      // 表紙・裏表紙とも交わらない
+      await next(page).click();
+      const back = await boxOf(page, '.notebook__page .cover-board--back');
+      for (const box of [prevBox, nextBox]) expect(intersects(box, back)).toBe(false);
+      await prev(page).click();
+      await prev(page).click();
+      await prev(page).click();
+      await prev(page).click();
+      const frontBox = await boxOf(page, '.notebook__page .cover-board--front');
+      for (const box of [prevBox, nextBox]) expect(intersects(box, frontBox)).toBe(false);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('flips with the left and right arrows and is operable by keyboard with a visible focus and the right names (US4-2、US4-3)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a);
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`/users/${w.b.handle}`);
+      await shows(page, jan(3));
+      await prev(page).click();
+      await shows(page, jan(2));
+      await next(page).click();
+      await shows(page, jan(3));
+      await tabTo(page, '前のページ', 'button');
+      await expect(prev(page)).toBeFocused();
+      const outline = await prev(page).evaluate((el) => {
+        const style = getComputedStyle(el);
+        return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+      });
+      expect(outline.style).not.toBe('none');
+      expect(outline.width).toBeGreaterThan(0);
+      await page.keyboard.press('Enter');
+      await shows(page, jan(2));
+      await tabTo(page, '次のページ', 'button');
+      await expect(next(page)).toBeFocused();
+      await expect(prev(page)).toHaveAccessibleName('前のページ');
+      await expect(next(page)).toHaveAccessibleName('次のページ');
+    } finally {
+      await context.close();
+    }
+  });
+
+  for (const view of [
+    { name: '360px', viewport: { width: 360, height: 740 }, deviceScaleFactor: 1 },
+    { name: '200% zoom', viewport: { width: 640, height: 740 }, deviceScaleFactor: 2 },
+  ]) {
+    test(`keeps the arrows at least 44px and clear of the page contents at ${view.name} (US4-4、FR-021、FR-022)`, async ({ browser }) => {
+      const w = await seedWorld();
+      const { context, page } = await readerPage(browser, w.a, view);
+      try {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.goto(`/users/${w.b.handle}`);
+        await shows(page, jan(3));
+        const boxes = [await boxOf(page, '.notebook__arrow--prev'), await boxOf(page, '.notebook__arrow--next')];
+        for (const box of boxes) {
+          expect(box.width).toBeGreaterThanOrEqual(44);
+          expect(box.height).toBeGreaterThanOrEqual(44);
+        }
+        const contents = await page.locator('.notebook__page').evaluate((root) =>
+          [...root.querySelectorAll('.diary-page__meta, .diary-page__body, .diary-page__picture, .diary-page__heading, .card-reactions, .like-button')].map((el) => {
+            const r = el.getBoundingClientRect();
+            return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+          }),
+        );
+        for (const box of boxes) for (const content of contents) expect(intersects(box, content)).toBe(false);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
+  test('draws a disabled arrow with a dashed border and lower opacity (FR-021)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a);
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto(`/users/${w.b.handle}`);
+      await shows(page, jan(3));
+      await expect(next(page)).toBeEnabled();
+      await next(page).click();
+      await expect(next(page)).toBeDisabled();
+      await expect(next(page)).toHaveCSS('border-top-style', 'dashed');
+      expect(Number(await next(page).evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(1);
+      await expect(prev(page)).toHaveCSS('border-top-style', 'solid');
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('keeps the turning frame clear of the arrows (FR-022)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a);
+    try {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.goto(`/users/${w.b.handle}`);
+      await shows(page, jan(3));
+      const buttons = [await boxOf(page, '.notebook__arrow--prev'), await boxOf(page, '.notebook__arrow--next')];
+      await prev(page).click();
+      const frames = await page.evaluate(() => {
+        const out = [];
+        const animations = document.getAnimations().filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest('.notebook__leaf'));
+        for (const time of [100, 200, 300]) {
+          for (const a of animations) {
+            a.pause();
+            a.currentTime = time;
+          }
+          const r = (document.querySelector('.notebook__turn') as HTMLElement).getBoundingClientRect();
+          out.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height });
+        }
+        return out;
+      });
+      for (const frame of frames) for (const button of buttons) expect(intersects(frame, button)).toBe(false);
+      await settle(page);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('shows the same arrows, front cover and back cover in my own notebook from the toolbar (US4-5、FR-024)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a);
+    try {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('/calendar');
+      await page.getByRole('link', { name: '自分の日記' }).click();
+      await expect(page).toHaveURL(`/users/${w.a.handle}`);
+      await shows(page, jan(4));
+      await expect(page.locator('.notebook__controls .notebook__arrow')).toHaveCount(2);
+      await prev(page).click();
+      await expect(frontCover(page)).toBeVisible();
+      await next(page).click();
+      await next(page).click();
+      await expect(backCover(page)).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+});
