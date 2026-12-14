@@ -150,7 +150,7 @@ description: "日記帳(ノート)に表紙と裏表紙を付け、めくる操�
 - [x] T025 [P] `e2e/accessibility.spec.ts` の「the covers and the notebook pages have no serious violations…」と、ダークモードの color-contrast のテストに、ノートの表紙・裏表紙を表示した状態(`?cover=front`・`?cover=back`)を axe と横スクロールの確認の対象として追加する(FR-007a、SC-003、SC-004)
 - [x] T026 [P] `e2e/notebook-covers.spec.ts` に、表紙・裏表紙までめくった後に `localStorage`・`sessionStorage`・IndexedDB に表紙・日記の情報がないこと、同じ配信元以外への要求が 0 件であること、表紙・裏表紙の表示のための応答(`/notebook`)に件数・日付の一覧・閲覧できない人の情報がないことを確かめる e2e を追加する(FR-025、FR-026、FR-028、SC-007。023 の `e2e/notebook.spec.ts`「privacy of reading」と同じ判定)
 - [x] T027 [P] 023 の `specs/023-feed-notebook-flip/contracts/ui.md` の「端」の行と、024 の `specs/024-realistic-notebook-look/contracts/ui.md` の表紙に関する記述に、「027 で置き換え(`specs/027-notebook-covers/contracts/ui.md`)」の注記だけを加える(023・024 の spec は書き換えない)。023 の `contracts/api.md` の `GET /users/:handle/notebook` に、027 で `start`・`latestDate` を加えた旨の注記を加える
-- [ ] T028 品質ゲートと回帰の確認: `npm run verify`(typecheck・lint・test・audit・secrets)と `npm run test:e2e` を実行し、023〜026 の既存の e2e(`e2e/notebook.spec.ts`・`e2e/notebook-look.spec.ts`・`e2e/my-notebook.spec.ts`・`e2e/toolbar.spec.ts`・`e2e/performance.spec.ts`・`e2e/diary-*.spec.ts`)を含めてすべて成功することを確かめる(FR-029)。`quickstart.md` §3 を手で行い(SC-006 の見た目の確認を含む)、結果を PR の説明に書く
+- [x] T028 品質ゲートと回帰の確認: `npm run verify`(typecheck・lint・test・audit・secrets)と `npm run test:e2e` を実行し、023〜026 の既存の e2e(`e2e/notebook.spec.ts`・`e2e/notebook-look.spec.ts`・`e2e/my-notebook.spec.ts`・`e2e/toolbar.spec.ts`・`e2e/performance.spec.ts`・`e2e/diary-*.spec.ts`)を含めてすべて成功することを確かめる(FR-029)。`quickstart.md` §3 を手で行い(SC-006 の見た目の確認を含む)、結果を PR の説明に書く
 
 ---
 
