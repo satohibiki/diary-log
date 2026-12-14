@@ -314,19 +314,20 @@ test.describe('US2: the same look on the view, notebook and list screens (1280px
     await expectAllPages(page, 1);
   });
 
-  test('(C12) the notebook cover on the feed gets no ring and keeps its corners', async ({ page }) => {
+  // 027 FR-001 による仕様変更(024 FR-009 の置き換え): 表紙にもリングが付き、角の丸みは紙と同じ 0.5rem(8px)になる
+  test('(C12) the notebook cover on the feed gets the ring and the same corner radius as a page (027 FR-001)', async ({ page }) => {
     const author = await seedUser(uniqueHandle('nc'), 'public');
     await seedFollow(signedIn, author);
     await seedStyledDiary(author, '2026-01-05', text('ひょうし'));
     await page.goto('/feed');
-    const cover = page.locator('.notebook-cover').first();
+    const cover = page.locator('.notebook-cover .cover-board').first();
     await expect(cover).toBeVisible();
     const style = await cover.evaluate((el) => ({
       image: getComputedStyle(el, '::before').backgroundImage,
       radius: getComputedStyle(el).borderTopLeftRadius,
     }));
-    expect(style.image).toBe('none');
-    expect(style.radius).toBe('4px');
+    expect(style.image).toContain('notebook-ring');
+    expect(style.radius).toBe('8px');
   });
 
   test('(US2-3) a diary saved before this change opens with the same look', async ({ page }) => {
