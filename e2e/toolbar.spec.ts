@@ -242,18 +242,32 @@ test.describe('US1: bottom toolbar', () => {
         });
         await expectFocusScrollSettled(page, `${String(i + 1)} 回目の Tab のフォーカス(${label})のスクロールが落ち着かない`);
       }
-      const overlap = await page.evaluate(() => {
+      const measured = await page.evaluate(() => {
         const active = document.activeElement;
         const bar = document.querySelector('nav[aria-label="ツールバー"]');
         if (!active || !bar || !active.closest('main')) return null;
         const a = active.getBoundingClientRect();
+        const barRect = bar.getBoundingClientRect();
         // 複数行の入力欄は画面に近い高さで、ブラウザは全体でなく入力位置(先頭の行)が見える位置へスクロールする
         const target = active instanceof HTMLTextAreaElement ? a.top + parseFloat(getComputedStyle(active).lineHeight) : a.bottom;
-        return target - bar.getBoundingClientRect().top;
+        // 失敗したときに原因を特定できるよう、同じ時点の値を一緒に読む(026)
+        const label = `${active.tagName} ${active.getAttribute('role') ?? ''} ${active.getAttribute('aria-label') ?? active.textContent.slice(0, 20)}`;
+        return {
+          overlap: target - barRect.top,
+          label,
+          scrollY: window.scrollY,
+          barTop: barRect.top,
+          barHeight: barRect.height,
+          scrollPaddingBottom: getComputedStyle(document.documentElement).scrollPaddingBottom,
+        };
       });
-      if (overlap === null) continue;
+      if (measured === null) continue;
       checked += 1;
-      expect(overlap).toBeLessThanOrEqual(0.5);
+      const { overlap, label, scrollY, barTop, barHeight, scrollPaddingBottom } = measured;
+      expect(
+        overlap,
+        `${String(i + 1)} 回目の Tab のフォーカス(${label})がツールバーの裏にある: overlap=${String(overlap)} scrollY=${String(scrollY)} ツールバーの上端=${String(barTop)} 高さ=${String(barHeight)} scroll-padding-bottom=${scrollPaddingBottom}`,
+      ).toBeLessThanOrEqual(0.5);
     }
     expect(checked).toBeGreaterThan(3);
   });
