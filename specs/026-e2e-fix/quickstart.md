@@ -93,3 +93,90 @@ git diff origin/main...HEAD -- e2e | grep -nE "waitForTimeout|setTimeout|retries
 ```
 
 PR を作り、CI の E2E を含むすべての手順が合格することを確かめる(SC-005、FR-009)。
+
+---
+
+## 2 回目の設計(2026-12-14)
+
+§6 の差分の確認のうち、`apps` は、research §11 の範囲のファイルだけが変わっていることを確かめる形に読み替える(§10)。
+
+## §7 Linux の WebKit(CI と同じ)で実行する(research §7)
+
+```bash
+# 版を揃える(@playwright/test と同じ版のイメージを使う)
+npx playwright --version            # 例: Version 1.65.0 → イメージは v1.65.0-noble
+
+# 一時 postgres(§0)を 55432 で起動しておく。展開先は作業ツリーの外に作る
+WORK=$(mktemp -d)
+git archive <コミット> | tar -x -C "$WORK"
+cp -R .certs "$WORK/"
+sed 's#@127.0.0.1:55432#@host.docker.internal:55432#' .env > "$WORK/.env"   # §0 で一時 DB に向けた .env を写す
+
+docker run --rm --add-host=host.docker.internal:host-gateway -v "$WORK":/work -w /work -e CI=1 \
+  mcr.microsoft.com/playwright:v1.65.0-noble \
+  bash -c 'git init -q . && npm ci && npm run db:migrate && npx playwright test <spec> -g "<名前>" --project=webkit --repeat-each=<回数>'
+
+# 作業後: 展開先を消す(.env と証明書の写しを残さない)
+rm -rf "$WORK"
+```
+
+- `git init` は、`prepare` スクリプト(`git config core.hooksPath`)を通すために必要。
+- 失敗したときのトレースは `"$WORK/test-results/"` にある。消す前に、必要な値だけを `verification.md` に写す。
+
+### A: 修正前の失敗と修正後の合格(SC-006、US1-6・US1-7)
+
+| 段階 | `<コミット>` | コマンドの `<spec>` / `-g` / 回数 | 期待 |
+|---|---|---|---|
+| 修正前 | FR-011 のメッセージを足した後、アプリを直す前 | `e2e/toolbar.spec.ts` / `FR-015` / 5 | タグの入力欄で失敗する。メッセージに overlap(約 5〜6)・`scrollY`・ツールバーの上端と高さ・`scroll-padding-bottom` が出る |
+| `scroll-margin` の試し | 修正前のコミットに、コミットしない CSS の変更を加えたもの(`git stash create` は使わず、展開先の `apps/web/src/styles.css` を直接編集する) | 同上 / 5 | 合格すれば CSS だけの直し方を採る。失敗すれば JS の補正を採る |
+| 修正後 | アプリの修正の後 | 同上 / 30 | 30 回すべて合格する |
+
+### H: Linux の WebKit での再現(SC-008、US5-1)
+
+`<spec>` は `e2e/my-notebook.spec.ts`、`-g` は `session is gone`。修正前は 30 回、再現しなければ `-g` を外してファイル全体を 10 回、さらに `npx playwright test --project=webkit`(E2E 全体の webkit)を 1 回。修正後は 30 回。
+
+## §8 E: ノートの競合の再現と確認(SC-007、US4)
+
+```bash
+# 修正前: アプリを直す前(E2E のテストに要求の確認を足した後)
+npx playwright test e2e/notebook.spec.ts -g "US2-1" --project=chromium --repeat-each=60
+# 単体テスト(実装の前に失敗すること、実装の後に合格すること)
+npx vitest run apps/web/tests/notebook-state.test.ts apps/web/tests/notebook.test.tsx
+# 修正後
+npx playwright test e2e/notebook.spec.ts -g "US2-1" --project=chromium --repeat-each=60
+for p in webkit mobile-360; do npx playwright test e2e/notebook.spec.ts -g "US2-1" --project=$p --repeat-each=10; done   # firefox は 023 から対象外(test.skip)
+# 025 の自分のノート(同じ部品)
+for p in chromium webkit; do npx playwright test e2e/my-notebook.spec.ts --project=$p --repeat-each=10; done
+```
+
+- 修正前に失敗したら、トレースの通信に `notebook?date=` の要求があることと、画面が前のページに戻っていることを記録する。
+- 修正後は、追加した要求の確認(0 件)を含めて合格すること。
+- 「戻る」・再読み込みの振る舞い(US4-4)は、単体テスト(reopens… / returns to the ?date= page…)と、`notebook.spec.ts`・`my-notebook.spec.ts` の既存の `?date=` のテストで確かめる。
+
+## §9 H: macOS の webkit での再現と確認(SC-008、US5)
+
+```bash
+npx playwright test e2e/my-notebook.spec.ts -g "session is gone" --project=webkit --repeat-each=30
+# 再現しなければ、ファイル全体の繰り返し
+npx playwright test e2e/my-notebook.spec.ts --project=webkit --repeat-each=10
+# 修正後(Linux は §7)
+npx playwright test e2e/my-notebook.spec.ts -g "session is gone" --project=webkit --repeat-each=30
+npx playwright test e2e/my-notebook.spec.ts -g "session is gone" --project=chromium --repeat-each=10
+npx playwright test e2e/my-notebook.spec.ts -g "Edge Cases" --project=webkit
+```
+
+- `my-notebook.spec.ts` は firefox を対象外にしている(025)。US5-4 の「ほかの 3 つのプロジェクト」は、このファイルが対象とする chromium(と、同じ chromium を使う mobile-360 で実行できる場合はそれ)で確かめ、firefox は対象外であることを記録する。
+- 失敗したらトレースで、Cookie を消した時点の読み込み中の通信、401 の後の移動、`Layout` の作り直し(ツールバーのリンクが現れては消える)を確かめ、(h1)〜(h3) を記録する。
+
+## §10 2 回目の全体の確認(SC-004・SC-005・FR-009)
+
+```bash
+npm run verify
+npx playwright test                      # 4 つのプロジェクトの E2E 全体を1回
+git diff --stat origin/main...HEAD -- apps packages playwright.config.ts .github package.json
+#   → apps/web の research §11 のファイルだけが出ること(packages・設定・CI は出ないこと)
+git diff origin/main...HEAD -- e2e apps | grep '^+' | grep -nE "waitForTimeout|setTimeout\(|retries|test\.(skip|fixme|fail)|timeout:"
+#   → 何も出ないこと(既存の Notebook.tsx の LEAF_TIMEOUT_MS など、変更していない行は対象外)
+```
+
+PR #34 に push し、CI の E2E を含むすべての手順が合格することは、QA の段階で確かめる(FR-009)。

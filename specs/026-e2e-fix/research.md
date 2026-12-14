@@ -174,3 +174,130 @@ Requirements Analyst の申し送りと Spec Lead の指示。開発用のデー
 2. 作業ツリーを `git archive HEAD` で別のディレクトリーに展開する。`.certs/` をコピーし、`.env` の `DATABASE_URL` のホストを `host.docker.internal:55432` にする。
 3. `docker run --rm --add-host=host.docker.internal:host-gateway -v <dir>:/work -w /work -e CI=1 mcr.microsoft.com/playwright:v1.65.0-noble bash -c 'git init -q . && npm ci && npm run db:migrate && npx playwright test <spec> --project=webkit'` を実行する。`git init` は、`prepare` スクリプト(`git config core.hooksPath`)を通すために必要。
 4. `node_modules` は Linux 用になるので、macOS の作業ツリーとは分ける。
+
+### SC-006 の確認の手順(Solution Architect が追加。2026-12-14)
+
+上の「手元で Linux の WebKit を動かす手順(実績)」を、修正の前と後の比較に使う。CI と同じ版の Docker イメージ(`@playwright/test` の版と同じ `mcr.microsoft.com/playwright:v<版>-noble`。版は `npx playwright --version` で確かめる)を使う。
+
+1. **修正前(FR-010 の前提の確認。US1-6)**: アプリの修正の前のコミットを `git archive <コミット>` で展開し、`npx playwright test e2e/toolbar.spec.ts -g "FR-015" --project=webkit --repeat-each=5` を実行する。タグの入力欄で、スクロールが落ち着いた後に overlap が 0.5 を超えて失敗することを確かめる(FR-011 のメッセージで、要素・overlap・`scrollY`・ツールバーの上端と高さ・`scroll-padding-bottom` を記録する)。
+2. **修正後(SC-006・US1-7)**: アプリの修正の後のコミットで、同じテストを `--repeat-each=30` で実行し、30 回すべて合格することを確かめる。
+3. あわせて、H のテスト(`e2e/my-notebook.spec.ts` の `session is gone`)の Linux の WebKit での繰り返し(SC-008)も、同じ展開先で実行する(§10)。
+4. Docker の中の `node_modules` と `test-results/` は展開先にだけ置き、macOS の作業ツリーへ持ち込まない。展開先は作業後に消す。`.env` と `.certs/` の写しも消す。
+
+## §8 A のアプリの修正(FR-010):1 行の入力欄のフォーカス時のスクロールの補正
+
+### 分かっていること(§7 から)
+
+- Linux の WebKit では、タグの入力欄だけが、下端が画面の下端から約 106px の位置で止まる。ほかの要素は `scroll-padding-bottom`(128px)どおりの位置(下端がツールバーの上端より 16.53px 上)で止まる。
+- 106 ≒ 128 − 22。WebKit は 1 行の入力欄では、要素の箱ではなく**入力位置(キャレット・選択範囲)の矩形**を、`scroll-padding-bottom` を反映して画面に入れている、と考えられる(推定)。入力欄の下側の余白と枠(200% で約 22px)の分だけ、要素の下端がツールバーの裏に残る。
+
+### Decision
+
+ログイン後の共通レイアウト(`apps/web/src/components/Layout.tsx`)に、次の処理を 1 つ加える。CSS とレイアウトは変えない。
+
+- `document` の `focusin` を受け、フォーカスした要素が次をすべて満たすときだけ、`element.scrollIntoView({ block: 'nearest', inline: 'nearest' })` を呼ぶ。
+  1. 本文(`.app-main`)の中の、1 行の入力欄である(`input` のうち、文字を入力する種類: `text`・`search`・`email`・`url`・`tel`・`password`・`number`、および種類の指定のないもの。タグの入力欄 `role="combobox"` を含む)。`textarea`・ボタン・ラジオボタンなどは対象にしない(FR-010 の範囲)。
+  2. ツールバーが表示されている(`visibility` が `hidden` でない。タッチ端末で入力中にツールバーを隠す 014 の振る舞いのときは何もしない)。
+  3. 要素の下端が、ツールバーの上端より下にある(隠れている。0.5px の誤差を許す)。隠れていないときは何もしない。
+- `scrollIntoView` の `block: 'nearest'` は、ルートの `scroll-padding-bottom` を反映して、要素の**箱**がツールバーの上に来るまでだけスクロールする(タブ・「保存する」と同じ位置)。その後に WebKit が入力位置を見せるスクロールをしても、入力位置はすでに見えているため動かない。WebKit のスクロールがフォーカスより後に来る場合(macOS で観察した遅れ)も、`focusin` の時点では要素が画面の外(ツールバーより下)にあるため、条件 3 を満たして同じ位置まで動かす。
+- 判定(条件 1〜3)は、DOM の矩形だけを受け取る副作用のない関数に分け、単体テスト(vitest)で先に確かめる(憲章 V)。置き場所は `apps/web/src/lib/` の新しい小さなファイル(例: `keep-field-visible.ts`)とし、`Layout.tsx` からは `useEffect` で登録・解除するだけにする。
+- 標準の文字の大きさの画面では、ツールバーは 200% のとき(111.19px)より低く、`scroll-padding-bottom`(128px)の内側に収まるため、ブラウザのスクロールで隠れず、条件 3 を満たさない。何もしないので、見た目・レイアウトは変わらない(US1-8)。T028 で、既存のツールバーのテスト(標準の文字の大きさ)が全プロジェクトで合格することを確かめる。
+
+### Rationale
+
+- 原因は「どの矩形を画面に入れるか」が WebKit の 1 行の入力欄だけ違うことで、`scroll-padding-bottom` の値の問題ではない(§7: 値は macOS と同じ)。要素の箱を基準に入れ直すのが、原因に直接対応する最小の修正である。
+- 隠れているときだけ動かすので、ほかのブラウザ・ほかの要素・標準の文字の大きさの振る舞いは変わらない。
+- テストの判定(0.5)・待ち方は変えない。テストは「隠れない」ことを確かめ続ける。
+
+### Alternatives considered
+
+- **`scroll-padding-bottom` を大きくする(例: 9rem)**: 入力欄の余白(約 22px)を見込んだ値にすれば Linux の WebKit で合格しうるが、すべての要素のスクロール位置が変わる(標準の文字の大きさでも、フォーカスのたびに上へ余分に動く)。入力欄の余白や文字の大きさが変わると、また足りなくなる。FR-010 の「ほかの振る舞いを変えない」に反し、壊れやすい。却下。
+- **入力欄に `scroll-margin-bottom` を付ける(CSS だけ)**: WebKit が入力位置の矩形を画面に入れているなら、要素の `scroll-margin` は使われない可能性が高い(推定)。CSS だけで済むなら最も単純なので、T025 の再現のときに一時的な変更として Linux の WebKit で試し、結果を記録する。**合格した場合はこちらを採る**(JS を足さない。憲章 VI)。合格しなければ上の Decision を採る。
+- **フォーカスのたびに必ず `scrollIntoView` する**: 隠れていない要素まで動かすことになり、ほかの振る舞いを変える。却下。
+- **テストで WebKit の入力欄を対象から外す・閾値を緩める**: 憲章 V・FR-002 で禁止。
+
+### 補正が効かなかった場合
+
+Linux の WebKit で SC-006 が合格しない(補正の後に WebKit がさらにスクロールして隠すなど)場合は、補正の時点を変えて合わせ込まず、記録して Solution Architect へ戻す(設計の見直し)。固定時間の後に補正する、などの時間に頼る直し方はしない。
+
+## §9 E のアプリの修正(FR-012):めくったときの URL の書き戻しと、開き直しの競合
+
+### 原因(`verification.md` の E と、`Notebook.tsx` のコード)
+
+- めくると、表示中の日記の日付を URL の `date` へ書く(`setSearchParams({ date }, { replace: true })`)。URL の `date` が変わると、開く処理(`useEffect`、依存は `urlDate`)が動き、「表示中の日記の日付と URL の `date` が同じ」でなければ、その日付で開き直す。
+- 失敗の順序(例: 1月2日 → スワイプで 1月1日 → すぐにスワイプで 1月2日):
+  1. 1月1日にめくる。書き戻しの処理が `date=2026-01-01` を書く(URL への反映はまだ)。
+  2. 反映の前に 1月2日にめくる。このとき `urlDate` はまだ 1月2日(古い値)で、表示も 1月2日なので、書き戻しの処理は何も書かない。
+  3. 1 の `date=2026-01-01` が URL に反映される。開く処理は、表示(1月2日)と URL(1月1日)が違うので、**外からの URL の変更と区別できず**、1月1日で開き直す(`notebook?date=2026-01-01&limit=10`)。`interactedRef` も戻るため、1月2日は書き戻されず、ページが 1月1日に戻る。
+- つまり、**自分(めくる操作)が書いた URL の変更**と、**外からの URL の変更(「戻る」「進む」・リンク)**を区別していないことが原因である。
+
+### Decision
+
+`Notebook` に「自分が書いて、まだ URL に反映されていない `date`」の並び(`useRef<string[]>`)を持つ。
+
+1. 書き戻しの処理は、`setSearchParams` を呼ぶときに、その `date` を並びの末尾に足す。
+2. 開く処理は、部品がすでに日記を表示していて、URL の `date` が並びの中にあるとき、**自分が書いた変更の反映**とみなし、その `date` までを並びから取り除いて、開き直さない。
+3. 開き直さなかった後、書き戻しの処理(依存に `urlDate` を含む既存の `useEffect`)が、表示中の日付と URL の `date` を比べ、違えば表示中の日付を改めて書く(上の例では 1月2日を書く)。これで URL は最後にめくった先に揃う。
+4. 外からの URL の変更(並びにない `date`)は、これまでどおり開き直す。開き直すときは並びを空にする。
+- 「並びにあるか・何を取り除くか」の判定は、副作用のない関数(例: `notebook-state.ts` の `consumeOwnWrite(pending, urlDate)`)にし、単体テストで先に確かめる(憲章 V)。
+- 並びはメモリの `ref` だけに置き、端末の保存先や `history.state` には書かない(023 FR-015、憲章 II。既存の単体テスト「writes nothing to Web Storage and no diary content to history.state」を保つ)。
+- 対象は `Notebook` 部品なので、023 の相手のノートと 025 の自分のノートの両方に同時に効く。
+
+### Rationale
+
+- 原因(自分の書き込みと外からの変更を区別していない)に直接対応する。時間や回数に頼らない。
+- 「戻る」「進む」・リンクで URL の `date` のページを開き直す振る舞い(US2-5、既存の単体テスト「reopens when the URL date changes to a date other than the shown one」「returns to the ?date= page after going to the view screen and back」)は、並びにない `date` として、これまでどおり動く。
+
+### Alternatives considered
+
+- **`history.state`(`location.state`)に「めくりで書いた」印を付ける**: `replace` で書いた履歴の項目に印が残り、後で「戻る」でその項目に戻ったときに、外からの変更を自分の書き込みと誤る。023 FR-015 の確認(`history.state` に書かない)にも触れる。却下。
+- **URL の書き戻しを遅らせる(一定時間まとめる)・やめる**: 時間に頼る。やめると再読み込みで同じページを開けなくなる(US2-5)。却下。
+- **開く処理の依存から `urlDate` を外し、`popstate` だけで開き直す**: React Router のリンクによる移動(同じ画面の `?date=` へのリンク)で開き直せなくなる。却下。
+- **テストに待ちを足す(URL の変化を待ってから次をめくる)**: 原因を隠す。FR-012・憲章 V に反する。却下。
+
+### 修正前の再現(憲章 V)
+
+- 単体テスト: `consumeOwnWrite` の振る舞いのテスト(自分が書いた `date` の反映は開き直さない、外からの `date` は開き直す、並びの途中の `date` が反映されたらそこまで取り除く)を先に書き、関数がない・振る舞いがない状態で失敗することを確かめる。部品のテスト(`apps/web/tests/notebook.test.tsx`)で、「めくった URL の反映の前にもう一度めくる」順序を決定的に作れる場合は、修正前に失敗するテストとして加える(作れない場合は、その理由を記録し、E2E の繰り返しを再現の根拠にする)。
+- E2E: 修正前のアプリで、chromium で `notebook.spec.ts -g "US2-1" --repeat-each=60` を実行し、失敗とトレースの `notebook?date=` の余分な要求を記録する(`verification.md` の E の記録の続き)。
+- E2E のテストは、判定を緩めずに強める: E のテストで、ノートを開いた後のめくる操作の間に `notebook?date=` の要求が出ないことを、`page.on('request')` で集めて確かめる(SC-007 の「古い `date` で開き直す要求が出ていない」を、テストの中で確かめる)。追加はアプリの修正より前に行い、修正前に(繰り返しで)失敗しうることを確かめる。
+
+## §10 H: `my-notebook.spec.ts`「session is gone」の再現と原因
+
+### 分かっていること
+
+- PR #34 の CI(run 49184168729、webkit)で 1 回だけ失敗した。Cookie を消した後、ツールバーの「自分の日記」のリンクを押す操作が、`element is not stable` → `element was detached from the DOM` を 30 秒繰り返した。Linux の WebKit で 20 回繰り返しても再現しなかった(Requirements Analyst)。
+- テストは、`/calendar` を開いて「前の月」のボタンが見えたことだけを待ち、Cookie を消して「自分の日記」を押す。
+- コードから分かること:
+  - ツールバーは `RequireAuth` が `GET /me` に成功した後の `Layout` の中にある。`Layout` が作り直されると、リンクは DOM から外れる(detached)。
+  - ログイン切れの 401 を受けると、`UnauthorizedRedirect`(`apps/web/src/app.tsx`)が、公開の画面でなければ `/login` へ移る。
+  - `/calendar` は表示の後も、月の日記(`/me/diaries?month=`)と、ツールバーの件数(`/me/reactions/unread-count`、画面の移動のたび)を読む。Cookie を消した時点でこれらの読み込みが終わっていないと、401 を受けて `/login` へ移る。
+
+### 仮説(再現の後に、トレースで確かめる)
+
+- (h1) **テストの待ち不足**: Cookie を消した時点で、カレンダーの読み込み・件数の確認が終わっていない。押す操作の途中で 401 による移動が起き、ツールバーが外れる。外れた後の `/login` にはツールバーがないので、本来は「見つからない」で待つはずだが、移動と作り直しの間に同じリンクが短く現れて消える(不安定・detached を繰り返す)可能性がある。
+- (h2) **アプリの再描画の問題**: Cookie がない状態で、`RequireAuth`(または `Layout`)が作り直され続ける(例: 401 による移動と、別の移動が交互に起きる、`/me` の読み込みがやり直され続ける)。ツールバーのリンクが現れては外れる。
+- (h3) その他(ブラウザの一時的な異常など)。トレースで (h1)・(h2) に当たらない場合。
+
+### Decision(手順)
+
+1. **再現(tasks の新しい段階の先頭)**: macOS の webkit と Linux の WebKit(§7 の Docker)で、`-g "session is gone" --repeat-each=30` を実行する。再現しなければ、条件を変えて試す: ファイル全体(`my-notebook.spec.ts`)の繰り返し、E2E 全体の webkit の 1 回(CI と同じ順序)。失敗したらトレース(手元では `retain-on-failure` で残る)の通信・画面のスナップショットで、(h1)〜(h3) のどれかを記録する。
+2. **原因ごとの直し方**:
+   - (h1) テストの待ち不足: Cookie を消す前に、カレンダーの画面の読み込みが終わった状態(月の日記の表示、ツールバーの件数の確認の完了)を待つ。画面に出る状態は要素で待ち、件数 0 の確認のように画面に出ない状態は、`page.goto` の前に登録した `page.waitForResponse` で待つ(通信を待つのは、画面で分からない場合に限る)。判定(ログイン画面へ移る・日記の本文が 0 件)は変えない。
+   - (h2) アプリ: トレースで、作り直しを繰り返している処理を特定し、025 の Edge Cases の振る舞い(セッションが切れたら日記を見せずにログイン画面へ移る)の範囲で、繰り返しを止める修正をする。修正は単体テストを先に書く(憲章 V)。直し方が新しい振る舞い(例: 画面に通知を出す)を必要とする場合は、要件定義へ差し戻す(spec の Clarifications)。
+   - (h3): 直さず、記録する。
+3. **再現しない場合**: コードから推定できる原因を記録する。根拠のある修正は (h1) の待ち(Cookie を消す前に読み込みの完了を待つ)だけとし、それ以外の待ちやアプリの変更は足さない(spec の Clarifications)。
+4. **確認**: 直した後(直さなかった場合も)、SC-008(Linux と macOS の webkit で各 30 回)と、ほかの 3 つのプロジェクトで各 10 回。あわせて、025 の Edge Cases のテスト(`my-notebook.spec.ts` の「session is gone」と「signed in again」)が合格し、セッションが切れた状態で押すと `/login` へ移り日記の本文が出ないことを確かめる(US5-2)。
+
+### Rationale
+
+原因が分からないまま待ちを足すと、FR-005・FR-013 に反する。再現とトレースで原因を確かめてから、原因に合った直し方を選ぶ。
+
+## §11 アプリのコードの変更の範囲(FR-007・SC-004)
+
+| 変更してよいファイル | 理由 |
+|---|---|
+| `apps/web/src/components/Layout.tsx` と、新しい `apps/web/src/lib/keep-field-visible.ts`(名前は例)、そのテスト `apps/web/tests/` | FR-010(§8)。CSS だけで直る場合は `apps/web/src/styles.css` の該当の規則だけ |
+| `apps/web/src/features/notebook/Notebook.tsx`・`notebook-state.ts`、そのテスト `apps/web/tests/notebook*.test.ts(x)` | FR-012(§9) |
+| H で原因がアプリと分かった場合の、その処理のファイルとテスト | FR-013(§10)。どのファイルかは再現の後に `verification.md` に記録する |
+
+`apps/server/`・`packages/`、上以外の `apps/web/` は変更しない。`playwright.config.ts`・`.github/`・`package.json` も変更しない。新しい依存は追加しない。
