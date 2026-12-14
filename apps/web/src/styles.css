@@ -337,15 +337,10 @@ input[type='file'] {
 
 /* 024 で外側の見た目(リング綴じ・縁・重なった紙)を加えた。002 FR-013 の「枠の見た目」の置き換え。
    ページの配色はダークモードでも変えない(紙の色を保つ。FR-014) */
+/* 027: リングノートの装飾の値は、ページ(.diary-page)と表紙・裏表紙(.cover-board)で同じにする。定義の場所はここ1箇所(憲章 VII) */
+.cover-board,
 .diary-page {
   --page-paper: #e6e6e6;
-  --page-ink: #222;
-  --page-line: #222;
-  --page-rule: #666;
-  /* 行の高さと罫線の間隔は同じ値(research.md §3) */
-  --rule-gap: 2rem;
-  /* 文字は行の中で上下中央に置かれるため、罫線だけを文字の下端まで上げる */
-  --rule-offset: 0.3rem;
   /* 024: リングノートの装飾の値(data-model.md)。ここが唯一の定義場所 */
   --ring-pitch: 2rem;
   --ring-tile-w: calc(var(--ring-pitch) * 1.4);
@@ -358,6 +353,16 @@ input[type='file'] {
   /* 縁の左右 1px ずつ(2px)を足し、1280px の文章欄の幅を 002 と同じにする */
   --page-max: calc(37rem + 2px);
   --page-edge: #767676;
+}
+
+.diary-page {
+  --page-ink: #222;
+  --page-line: #222;
+  --page-rule: #666;
+  /* 行の高さと罫線の間隔は同じ値(research.md §3) */
+  --rule-gap: 2rem;
+  /* 文字は行の中で上下中央に置かれるため、罫線だけを文字の下端まで上げる */
+  --rule-offset: 0.3rem;
 
   position: relative;
   margin: 1rem max(var(--stack-depth), (100% - var(--page-max)) / 2) 1rem max(var(--ring-overhang), (100% - var(--page-max)) / 2);
@@ -392,8 +397,89 @@ input[type='file'] {
 
 /* 024: 狭い画面(幅 30rem 以下)では、リングの間隔を小さくして、文章欄の幅を保つ(research.md §3、§6) */
 @media (max-width: 30rem) {
+  .cover-board,
   .diary-page {
     --ring-pitch: 1.5rem;
+  }
+}
+
+/* 027: 表紙・裏表紙。ライト・ダークで色を変えない固定の色(research.md §3)。ロゴ・柄は描かない(FR-006) */
+.cover-board {
+  --cover-board: #4f74a0;
+  --cover-edge: #3d5b82;
+  --cover-label: #fffdf3;
+  --cover-ink: #222222;
+
+  position: relative;
+  box-sizing: border-box;
+  aspect-ratio: 3 / 4;
+  border: 2px solid var(--cover-edge);
+  border-radius: 0.5rem;
+  background-color: var(--cover-board);
+  /* 縦のわずかな濃淡(板の厚み) */
+  background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.08), rgb(0 0 0 / 0.1));
+  color: var(--cover-ink);
+  font-family: 'Klee One', 'Hiragino Maru Gothic ProN', 'Yu Gothic', 'Noto Sans CJK JP', sans-serif;
+}
+/* 後ろの紙の束(右下へずれた紙2枚と影)。表紙だけ。裏表紙は影だけ */
+.cover-board--front {
+  box-shadow:
+    var(--stack-step) var(--stack-step) 0 -1px var(--page-paper),
+    var(--stack-step) var(--stack-step) 0 0 var(--page-edge),
+    calc(var(--stack-step) * 2) calc(var(--stack-step) * 2) 0 -1px var(--page-paper),
+    calc(var(--stack-step) * 2) calc(var(--stack-step) * 2) 0 0 var(--page-edge),
+    calc(var(--stack-depth) + 0.125rem) calc(var(--stack-depth) + 0.25rem) 0.375rem rgb(0 0 0 / 0.3);
+}
+.cover-board--back {
+  box-shadow: calc(var(--stack-depth) + 0.125rem) calc(var(--stack-depth) + 0.25rem) 0.375rem rgb(0 0 0 / 0.3);
+}
+/* 左端のリングと綴じ穴(.diary-page::before と同じ。装飾なので操作・読み上げの対象にしない) */
+.cover-board::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: calc(-1 * var(--ring-overhang) - 2px);
+  width: var(--ring-tile-w);
+  background: url('./assets/notebook-ring.svg') left top / var(--ring-tile-w) var(--ring-pitch) no-repeat space;
+  pointer-events: none;
+}
+/* 名前のラベル(題箋)。リングの領域に重ならないよう、左を --ring-inset 以上あける */
+.cover-board__label {
+  position: absolute;
+  top: 10%;
+  left: calc(var(--ring-inset) + 0.5rem);
+  right: 0.75rem;
+  max-width: 18rem;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.375rem 0.25rem;
+  border: 3px double var(--cover-ink);
+  border-radius: 0.25rem;
+  background: var(--cover-label);
+  color: var(--cover-ink);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.cover-board__name {
+  font-size: 0.9375rem;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-weight: bold;
+}
+.cover-board__latest {
+  font-size: 0.8125rem;
+}
+@media (forced-colors: active) {
+  .cover-board,
+  .cover-board__label {
+    border-color: CanvasText;
   }
 }
 
@@ -1107,37 +1193,29 @@ fieldset.visibility legend {
 /* 023: みんなの日記の表紙 */
 .notebook-covers {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(14rem, 100%), 1fr));
+  /* 各表紙の幅は 9.5rem 以上 15rem 以下(下の li で上限)。360px で2列(027 FR-008)。
+     上限を minmax の最大にすると、列の数が最大の幅で数えられて 360px で1列になるため、1fr にする */
+  grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr));
   gap: 1rem;
   list-style: none;
   margin: 0 0 1rem;
   padding: 0;
 }
+.notebook-covers li {
+  max-width: 15rem;
+}
 .notebook-cover {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  min-height: 7rem;
-  padding: 0.75rem 1rem 0.75rem 1.5rem;
-  border: 1px solid var(--line);
-  border-left: 1rem solid var(--accent);
-  border-radius: 0.25rem 0.75rem 0.75rem 0.25rem;
-  /* 背景と文字はテーマの変数で組み、ライト・ダークのどちらでも 4.5:1 以上にする */
-  background: var(--paper);
-  box-shadow: 2px 3px 6px rgb(0 0 0 / 0.18);
-  color: var(--fg);
+  display: block;
+  color: inherit;
   text-decoration: none;
-  overflow-wrap: anywhere;
 }
-.notebook-cover:hover,
-.notebook-cover:focus-visible {
-  box-shadow: 3px 5px 10px rgb(0 0 0 / 0.28);
+/* リングは板の左へ、紙の束は右下へはみ出すため、その分を表紙の外側に空ける */
+.notebook-cover .cover-board {
+  margin: 0 var(--stack-depth) calc(var(--stack-depth) + 0.25rem) var(--ring-overhang);
 }
-.notebook-cover__name {
-  font-weight: bold;
-}
-.notebook-cover__latest {
-  font-size: 0.875rem;
+.notebook-cover:hover .cover-board,
+.notebook-cover:focus-visible .cover-board {
+  filter: brightness(0.96);
 }
 
 /* 023: ノート(1ページずつ表示し、めくる)。見開きにしない。
@@ -1155,6 +1233,10 @@ fieldset.visibility legend {
 .notebook__page {
   min-width: 0;
 }
+/* 027: ノートの中の表紙・裏表紙の外側の余白と最大幅は、日記のページ(.diary-page)と同じにする */
+.notebook__page .cover-board {
+  margin: 1rem max(var(--stack-depth), (100% - var(--page-max)) / 2) 1rem max(var(--ring-overhang), (100% - var(--page-max)) / 2);
+}
 .notebook__placeholder {
   margin: 2rem 0;
   padding: 2rem 1rem;
@@ -1163,7 +1245,8 @@ fieldset.visibility legend {
   overflow-wrap: anywhere;
 }
 /* リングは、めくる紙(枠)より手前に描く。写しにはリングがないので、リングは綴じ穴を通る針金として紙の上に残る(FR-019) */
-.notebook__stage .diary-page::before {
+.notebook__stage .diary-page::before,
+.notebook__stage .cover-board::before {
   z-index: 2;
 }
 /* めくりの枠: 今の紙の外枠と同じ位置・大きさ(Notebook.tsx がめくり始めに測って style に入れる)。はみ出す部分は切り取る(FR-020) */
@@ -1174,11 +1257,13 @@ fieldset.visibility legend {
   pointer-events: none;
 }
 /* 枠の中の紙は写し。リングと紙の束は動かない層にだけある */
-.notebook__turn .diary-page {
+.notebook__turn .diary-page,
+.notebook__turn .cover-board {
   margin: 0;
   box-shadow: none;
 }
-.notebook__turn .diary-page::before {
+.notebook__turn .diary-page::before,
+.notebook__turn .cover-board::before {
   content: none;
 }
 /* 「前」: 出ていく紙を下に敷き、動かさない。下の新しいページを隠すため、枠いっぱいに紙を敷く */
@@ -1187,7 +1272,8 @@ fieldset.visibility legend {
   inset: 0;
   overflow: clip;
 }
-.notebook__under .diary-page {
+.notebook__under .diary-page,
+.notebook__under .cover-board {
   min-height: 100%;
 }
 .notebook__leaf {
@@ -1195,18 +1281,21 @@ fieldset.visibility legend {
   inset: 0 auto auto 0;
   width: 100%;
 }
-.notebook__leaf .diary-page {
-  /* --ring-axis は .diary-page で定義される。綴じ穴の中心が軸 */
+.notebook__leaf .diary-page,
+.notebook__leaf .cover-board {
+  /* --ring-axis は .diary-page と .cover-board で定義される(同じ値)。綴じ穴の中心が軸 */
   transform-origin: var(--ring-axis) 50%;
   backface-visibility: hidden;
   animation-duration: 400ms;
   animation-timing-function: ease-in-out;
   animation-fill-mode: forwards;
 }
-.notebook__leaf--next .diary-page {
+.notebook__leaf--next .diary-page,
+.notebook__leaf--next .cover-board {
   animation-name: notebook-turn-next;
 }
 .notebook__leaf--prev .diary-page,
+.notebook__leaf--prev .cover-board,
 .notebook__leaf--blank {
   animation-name: notebook-turn-prev;
 }
@@ -1242,11 +1331,26 @@ fieldset.visibility legend {
 }
 .notebook__controls {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
   margin: 1rem 0;
+}
+/* 027: 矢印のボタン。縦横 44px 以上。使えない状態は、色だけに頼らず、点線の枠と薄さで示す */
+.notebook__arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+.notebook__arrow:disabled {
+  border-style: dashed;
+  opacity: 0.4;
 }
 @media (prefers-reduced-motion: reduce) {
   .notebook__turn {

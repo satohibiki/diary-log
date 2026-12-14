@@ -103,4 +103,33 @@ describe('FeedPage covers (023)', () => {
     expect(within(link).getByText('<script>alert(1)</script>さんのノート')).toBeTruthy();
     expect(container.querySelector('script')).toBeNull();
   });
+
+  // 027 US1: 表紙をリングノートの見た目の部品にする
+  it('puts one front cover board in each link, with the icon, name and latest date in its label (US1-1、US1-2、FR-003)', async () => {
+    mockFetch({ '/api/v1/feed/notebooks': page([cover('c_san', 'シー', '2026-01-05'), cover('b_san', 'ビー', '2026-01-03', true)]) });
+    renderFeed();
+    const links = await screen.findAllByRole('link', { name: /さんのノート/ });
+    expect(links).toHaveLength(2);
+    for (const link of links) {
+      expect(link.querySelectorAll('.cover-board--front')).toHaveLength(1);
+      const label = link.querySelector('.cover-board--front .cover-board__label');
+      expect(label?.querySelector('img, svg')).not.toBeNull();
+      expect(label?.querySelector('.cover-board__name')?.textContent).toMatch(/さんのノート$/);
+      expect(label?.querySelector('.cover-board__latest')?.textContent).toMatch(/^最新 \d+年\d+月\d+日/);
+    }
+  });
+
+  it('keeps the accessible name of each link as “nickname さんのノート 最新 date” (FR-010)', async () => {
+    mockFetch({ '/api/v1/feed/notebooks': page([cover('c_san', 'シー', '2026-01-05')]) });
+    renderFeed();
+    expect(await screen.findByRole('link', { name: `シーさんのノート 最新 ${formatJapaneseDate('2026-01-05')}` })).toBeTruthy();
+  });
+
+  it('keeps the whole of a 200-character nickname in the DOM (FR-027)', async () => {
+    const nickname = 'あ'.repeat(200);
+    mockFetch({ '/api/v1/feed/notebooks': page([cover('c_san', nickname, '2026-01-05')]) });
+    const { container } = renderFeed();
+    await screen.findByRole('link', { name: /さんのノート/ });
+    expect(container.querySelector('.cover-board__name')?.textContent).toBe(`${nickname}さんのノート`);
+  });
 });

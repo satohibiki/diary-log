@@ -1,33 +1,37 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { diaryDateSchema, type LikeState, type NotebookSlice } from '@diary/shared';
+import { diaryDateSchema, type LikeState, type NotebookSlice, type UserSummary } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
+import { ArrowLeftIcon, ArrowRightIcon } from '../../components/icons.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
 import { nextAvatarVersion } from '../../lib/avatar.ts';
 import { formatJapaneseDate } from '../../lib/dates.ts';
 import { UserFacingError } from '../../lib/errors.ts';
 import { DiaryCard } from '../diary/DiaryView.tsx';
 import { DiaryListItem } from '../social/DiaryListItem.tsx';
+import { BackCover, FrontCover } from './Covers.tsx';
 import { classifySwipe, FLIP_BUTTON_ATTRIBUTE, flipForKey } from './input.ts';
 import {
   canFlip,
   consumeOwnWrite,
   flip,
-  isFirst,
-  isLast,
   likeChanged,
   loaded,
   loadFailed,
   openState,
+  positionOf,
   retry,
+  sheetAt,
   turnEnded,
   turnLayers,
   wantsPrefetch,
   type Direction,
   type NotebookItem,
   type NotebookState,
+  type Sheet,
   type Side,
 } from './notebook-state.ts';
+import { locationQuery, parseNotebookLocation, type NotebookLocation, type Position } from './notebook-url.ts';
 
 const LOAD_FAILED = '一覧を読み込めませんでした';
 /** 開くときに読む件数と、先読みで読む件数(contracts/ui.md「読み込み」) */
@@ -38,16 +42,35 @@ const LEAF_TIMEOUT_MS = 1000;
 
 const PAGE_UNAVAILABLE = 'このページは開けません。日記がないか、閲覧できません。';
 
+/** URL の位置の指定を、自分の書き込みの記録・比較に使う文字列にする(`date=…`・`cover=front`・`cover=back`。最新・不正は '') */
+function keyOf(location: NotebookLocation | Position | null): string {
+  if (!location) return '';
+  const query = location.kind === 'latest' || location.kind === 'invalid' ? null : locationQuery(location);
+  return query ? new URLSearchParams(query).toString() : '';
+}
+
+/** 開くときの要求の読み方と、開いたときの位置(contracts/ui.md「URL」) */
+function openQuery(location: NotebookLocation): string {
+  const limit = `limit=${String(FIRST_LIMIT)}`;
+  if (location.kind === 'date') return `date=${location.date}&${limit}`;
+  if (location.kind === 'front') return `start=oldest&${limit}`;
+  return limit;
+}
+
 /** 動きを減らす設定か。めくる瞬間に調べ、設定の変更にも追従する */
 function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-/** 読み込んだ日記を画面の項目にする。件数のない応答は、空欄や 0 で表示せず読み込みの失敗にする(020 FR-012、憲章 VIII) */
+/**
+ * 読み込んだ日記を画面の項目にする。件数のない応答は、空欄や 0 で表示せず読み込みの失敗にする(020 FR-012、憲章 VIII)。
+ * 027: latestDate が null でも日付でもない応答も、空欄や今日の日付で補わず読み込みの失敗にする
+ */
 function toItems(slice: NotebookSlice): NotebookItem[] {
   if (!slice.items.every((d) => Number.isInteger(d.likeCount) && Number.isInteger(d.commentCount))) {
     throw new UserFacingError(LOAD_FAILED);
   }
+  if (slice.latestDate !== null && !diaryDateSchema.safeParse(slice.latestDate).success) throw new UserFacingError(LOAD_FAILED);
   // 読み込みの1回ごとに1つ採る。同じ書き手は同じ URL になり、画像の取得は1回で済む(021)
   const avatarVersion = nextAvatarVersion();
   return slice.items.map((d) => ({ ...d, avatarVersion }));
@@ -57,13 +80,20 @@ function toItems(slice: NotebookSlice): NotebookItem[] {
  * 1人のノート(023)。読み込んだ日記を1ページずつ表示し、ボタン・矢印キー・スワイプでめくる。
  * 持つのはこの部品の state だけで、端末のストレージ・サーバーには書かない(FR-015、FR-018)
  */
-export function Notebook({ handle, nickname, notFound, empty }: { handle: string; nickname: string; notFound: string; empty: ReactNode }) {
+export function Notebook({ handle, owner, notFound, empty }: { handle: string; owner: UserSummary; notFound: string; empty: ReactNode }) {
+  const nickname = owner.nickname;
   const [state, setState] = useState<NotebookState | null>(null);
   /** owner: 相手のノートを読めない(承認前など) / page: ?date= のページを読めない。理由は区別しない(FR-017) */
   const [gone, setGone] = useState<'owner' | 'page' | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
-  const urlDate = searchParams.get('date');
-  const urlDateValid = urlDate === null || diaryDateSchema.safeParse(urlDate).success;
+  const location = parseNotebookLocation(searchParams);
+  const urlValid = location.kind !== 'invalid';
+  /** 開く効果は urlKey が変わったときだけ動く。そのときの位置の指定はここから読む */
+  const locationRef = useRef(location);
+  locationRef.current = location;
+  const urlKey = keyOf(location);
+  /** 表紙の画像の番号。開いたときに1つ採る(021) */
+  const [coverAvatarVersion] = useState(nextAvatarVersion);
   const [openError, setOpenError] = useState<unknown>(null);
   const [edgeErrors, setEdgeErrors] = useState<Partial<Record<Side, unknown>>>({});
   const stateRef = useRef<NotebookState | null>(null);
@@ -85,7 +115,7 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
   const pressedRef = useRef<Direction | null>(null);
   /** めくる操作をしたか。開いただけのときは URL を書き換えない */
   const interactedRef = useRef(false);
-  /** 026: 自分が URL へ書いて、まだ反映されていない date(書いた順)。メモリだけに置く。外からの URL の変更と区別するため */
+  /** 026: 自分が URL へ書いて、まだ反映されていない位置(`date=…`・`cover=…`。書いた順)。メモリだけに置く。外からの URL の変更と区別するため */
   const ownWritesRef = useRef<string[]>([]);
 
   const update = useCallback((next: (s: NotebookState) => NotebookState) => {
@@ -101,25 +131,36 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
    * めくる操作以外で URL の date が変わったとき(「戻る」「進む」・リンク)だけ。めくるたびには開き直さない(監査 M1)
    */
   useEffect(() => {
-    if (!urlDateValid) return;
+    const location = locationRef.current;
+    if (location.kind === 'invalid') return;
     const current = stateRef.current;
     // めくりで自分が書いた date の反映なら、開き直さない(先に書いた古い date が後から反映されても、ページが戻らないように)。
     // 書き戻しの処理が、表示中の日付と URL が違えば改めて書く
-    const { own, rest } = consumeOwnWrite(ownWritesRef.current, urlDate);
+    const { own, rest } = consumeOwnWrite(ownWritesRef.current, urlKey);
     ownWritesRef.current = rest;
     if (current && own) return;
-    if (current && urlDate !== null && current.items[current.index]?.date === urlDate) return;
+    if (current && urlKey !== '' && keyOf(positionOf(current)) === urlKey) return;
     const mine = ++generationRef.current;
     inflightRef.current = { older: false, newer: false };
     interactedRef.current = false;
     openingRef.current = true;
-    const query = urlDate === null ? `limit=${String(FIRST_LIMIT)}` : `date=${urlDate}&limit=${String(FIRST_LIMIT)}`;
-    api<NotebookSlice>(`/users/${encodeURIComponent(handle)}/notebook?${query}`)
+    api<NotebookSlice>(`/users/${encodeURIComponent(handle)}/notebook?${openQuery(location)}`)
       .then((slice) => {
         if (generationRef.current !== mine) return;
         const items = toItems(slice);
-        const at = urlDate === null ? items.length - 1 : items.findIndex((d) => d.date === urlDate);
-        const next = openState(items, slice.hasOlder, slice.hasNewer, Math.max(at, 0));
+        // 表紙は index -1、裏表紙は items.length(その側の端が end なら表紙・裏表紙。そうでなければ仮のページ)
+        const at =
+          location.kind === 'front'
+            ? -1
+            : location.kind === 'back'
+              ? items.length
+              : location.kind === 'date'
+                ? Math.max(
+                    items.findIndex((d) => d.date === location.date),
+                    0,
+                  )
+                : items.length - 1;
+        const next = openState(items, slice.hasOlder, slice.hasNewer, slice.latestDate, at);
         stateRef.current = next;
         openingRef.current = false;
         setState(next);
@@ -131,10 +172,10 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
       .catch((error: unknown) => {
         if (generationRef.current !== mine) return;
         openingRef.current = false;
-        if (error instanceof ApiError && error.status === 404) setGone(urlDate === null ? 'owner' : 'page');
+        if (error instanceof ApiError && error.status === 404) setGone(location.kind === 'latest' ? 'owner' : 'page');
         else setOpenError(error);
       });
-  }, [handle, urlDate, urlDateValid]);
+  }, [handle, urlKey, urlValid]);
 
   // 画面を離れたら、読み込み中の応答を捨てる(めくるたびの URL の書き換えでは捨てない)
   useEffect(
@@ -163,7 +204,7 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
           // 要求した端の日付が今の端と同じときだけ足す(違えば、範囲が入れ替わっているため捨てる。日記が飛ばないように)
           update((s) => {
             const nowEdge = side === 'older' ? s.items[0] : s.items.at(-1);
-            return nowEdge?.date === edge.date ? loaded(s, side, added, side === 'older' ? slice.hasOlder : slice.hasNewer) : s;
+            return nowEdge?.date === edge.date ? loaded(s, side, added, side === 'older' ? slice.hasOlder : slice.hasNewer, slice.latestDate) : s;
           });
         })
         .catch((error: unknown) => {
@@ -184,13 +225,15 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
     if (wanted) read(wanted);
   }, [wanted, read, openedCount]);
 
-  // めくった結果、表示中の日記の日付を URL の date に書く(履歴は増やさない)。仮のページでは書き換えない
-  const shownDate = state?.items[state.index]?.date;
+  // めくった結果、表示中の位置(日記・表紙・裏表紙)を URL に書く(履歴は増やさない)。仮のページでは書き換えない
+  const shownPosition = state ? positionOf(state) : null;
+  const shownKey = shownPosition ? keyOf(shownPosition) : null;
   useEffect(() => {
-    if (!interactedRef.current || !shownDate || shownDate === urlDate) return;
-    if (!ownWritesRef.current.includes(shownDate)) ownWritesRef.current.push(shownDate);
-    setSearchParams({ date: shownDate }, { replace: true });
-  }, [shownDate, urlDate, setSearchParams]);
+    if (!interactedRef.current || !shownKey || shownKey === urlKey) return;
+    if (!ownWritesRef.current.includes(shownKey)) ownWritesRef.current.push(shownKey);
+    // shownKey は locationQuery() の書き出し(`date=…`・`cover=…`)
+    setSearchParams(new URLSearchParams(shownKey), { replace: true });
+  }, [shownKey, urlKey, setSearchParams]);
 
   const turn = useCallback(
     (direction: Direction) => {
@@ -230,7 +273,7 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (turnSeqForFrame === undefined || !stage) return;
-    const target = stage.querySelector('.notebook__page .diary-page') ?? stage.querySelector('.notebook__placeholder');
+    const target = stage.querySelector('.notebook__page .diary-page, .notebook__page .cover-board') ?? stage.querySelector('.notebook__placeholder');
     if (!target) return;
     const box = target.getBoundingClientRect();
     const origin = stage.getBoundingClientRect();
@@ -271,7 +314,7 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
     [update],
   );
 
-  if (!urlDateValid || gone === 'page') {
+  if (!urlValid || gone === 'page') {
     return (
       <>
         <p>{PAGE_UNAVAILABLE}</p>
@@ -286,21 +329,64 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
   if (!state) return null;
   if (state.items.length === 0) return <p>{empty}</p>;
 
-  const page = state.items[state.index];
-  const placeholderSide: Side | null = state.index < 0 ? 'older' : state.index >= state.items.length ? 'newer' : null;
+  const sheet = sheetAt(state, state.index);
+  const placeholderSide: Side | null = sheet === null ? (state.index < 0 ? 'older' : 'newer') : null;
   const layers = turnLayers(state);
-  const first = isFirst(state);
-  const last = isLast(state);
-  const announcement = page
-    ? `${formatJapaneseDate(page.date)}のページ${first ? '。最初のページです' : ''}${last ? '。最後のページです' : ''}`
-    : placeholderMessage(placeholderSide ? state[placeholderSide] : 'loading');
+  const announcement =
+    sheet === null
+      ? placeholderMessage(placeholderSide ? state[placeholderSide] : 'loading')
+      : sheet === 'front'
+        ? `${nickname}さんのノートの表紙。${state.latestDate ? `最新 ${formatJapaneseDate(state.latestDate)}。` : ''}これより前のページはありません`
+        : sheet === 'back'
+          ? '裏表紙。これより後ろのページはありません'
+          : `${formatJapaneseDate(sheet.date)}のページ`;
 
   return (
     <section role="region" aria-label={`${nickname}さんのノート`} className="notebook" ref={regionRef}>
+      <nav aria-label="ページをめくる" className="notebook__controls">
+        <button
+          type="button"
+          ref={prevRef}
+          className="notebook__arrow notebook__arrow--prev"
+          aria-label="前のページ"
+          {...{ [FLIP_BUTTON_ATTRIBUTE]: '' }}
+          disabled={!canFlip(state, 'prev')}
+          onClick={() => {
+            pressedRef.current = 'prev';
+            turn('prev');
+          }}
+        >
+          <ArrowLeftIcon />
+        </button>
+        <button
+          type="button"
+          ref={nextRef}
+          className="notebook__arrow notebook__arrow--next"
+          aria-label="次のページ"
+          {...{ [FLIP_BUTTON_ATTRIBUTE]: '' }}
+          disabled={!canFlip(state, 'next')}
+          onClick={() => {
+            pressedRef.current = 'next';
+            turn('next');
+          }}
+        >
+          <ArrowRightIcon />
+        </button>
+      </nav>
       <div className="notebook__stage" ref={stageRef} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => (startRef.current = null)}>
-        {page ? (
-          <div className="notebook__page" key={page.date}>
-            <DiaryListItem item={page} likes onLikeChange={likeFor(page.date)} />
+        {sheet ? (
+          <div className="notebook__page" key={sheet === 'front' || sheet === 'back' ? sheet : sheet.date}>
+            {sheet === 'front' ? (
+              state.latestDate ? (
+                <FrontCover owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} />
+              ) : (
+                <p className="notebook__placeholder">{LOAD_FAILED}</p>
+              )
+            ) : sheet === 'back' ? (
+              <BackCover />
+            ) : (
+              <DiaryListItem item={sheet} likes onLikeChange={likeFor(sheet.date)} />
+            )}
           </div>
         ) : (
           placeholderSide && (
@@ -323,7 +409,7 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
           >
             {layers.under && (
               <div className="notebook__under">
-                <DiaryCard diary={layers.under} avatarVersion={layers.under.avatarVersion} />
+                <SheetCopy sheet={layers.under} owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} />
               </div>
             )}
             <div
@@ -333,7 +419,7 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
                 update((s) => turnEnded(s, seq));
               }}
             >
-              {layers.leaf !== 'blank' && <DiaryCard diary={layers.leaf} avatarVersion={layers.leaf.avatarVersion} />}
+              <SheetCopy sheet={layers.leaf} owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} />
             </div>
           </div>
         )}
@@ -341,34 +427,6 @@ export function Notebook({ handle, nickname, notFound, empty }: { handle: string
       <p className="visually-hidden" aria-live="polite">
         {announcement}
       </p>
-      <nav aria-label="ページをめくる" className="notebook__controls">
-        <button
-          type="button"
-          ref={prevRef}
-          {...{ [FLIP_BUTTON_ATTRIBUTE]: '' }}
-          disabled={!canFlip(state, 'prev')}
-          onClick={() => {
-            pressedRef.current = 'prev';
-            turn('prev');
-          }}
-        >
-          前のページ
-        </button>
-        {first && <span>最初のページです</span>}
-        {last && <span>最後のページです</span>}
-        <button
-          type="button"
-          ref={nextRef}
-          {...{ [FLIP_BUTTON_ATTRIBUTE]: '' }}
-          disabled={!canFlip(state, 'next')}
-          onClick={() => {
-            pressedRef.current = 'next';
-            turn('next');
-          }}
-        >
-          次のページ
-        </button>
-      </nav>
     </section>
   );
 }
@@ -393,4 +451,12 @@ function PlaceholderPage({ edge, error, onRetry }: { edge: string; error: unknow
     );
   }
   return <p className="notebook__placeholder">{placeholderMessage(edge)}</p>;
+}
+
+/** めくりの枠の中の紙の写し。日記・表紙・裏表紙。白紙は何も描かない(枠の CSS が紙の色を付ける) */
+function SheetCopy({ sheet, owner, latestDate, avatarVersion }: { sheet: Sheet; owner: UserSummary; latestDate: string | null; avatarVersion: number }) {
+  if (sheet === 'blank') return null;
+  if (sheet === 'back') return <BackCover />;
+  if (sheet === 'front') return latestDate ? <FrontCover owner={owner} latestDate={latestDate} avatarVersion={avatarVersion} /> : null;
+  return <DiaryCard diary={sheet} avatarVersion={sheet.avatarVersion} />;
 }

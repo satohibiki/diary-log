@@ -109,3 +109,17 @@ export const SearchIcon = () => (
     <path d="M16 16l4.5 4.5" />
   </Icon>
 );
+
+/** 027: 左向きの山形の矢印(前のページ) */
+export const ArrowLeftIcon = () => (
+  <Icon>
+    <path d="M15 5l-7 7 7 7" />
+  </Icon>
+);
+
+/** 027: 右向きの山形の矢印(次のページ) */
+export const ArrowRightIcon = () => (
+  <Icon>
+    <path d="M9 5l7 7-7 7" />
+  </Icon>
+);

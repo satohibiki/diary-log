@@ -168,6 +168,18 @@ test('the covers and the notebook pages have no serious violations or horizontal
   await expectNoSeriousViolations(page);
   await expectNoHorizontalScroll(page);
 
+  // 027: 表紙・裏表紙(めくった状態と、URL で開いた状態の両方)
+  await page.getByRole('button', { name: '前のページ' }).click();
+  await page.locator('.notebook__page .cover-board--front').waitFor();
+  await expectNoSeriousViolations(page);
+  await expectNoHorizontalScroll(page);
+  for (const cover of ['front', 'back']) {
+    await page.goto(`/users/${owner.handle}?cover=${cover}`);
+    await page.locator(`.notebook__page .cover-board--${cover}`).waitFor();
+    await expectNoSeriousViolations(page);
+    await expectNoHorizontalScroll(page);
+  }
+
   // 仮のページ(読み込み中・失敗)。読み込みの応答を止めて、古い側の仮のページを出す
   const stalled = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 360, height: 740 } });
   try {
@@ -205,6 +217,12 @@ for (const colorScheme of ['dark', 'light'] as const) {
     await page.goto(`/users/${owner.handle}`);
     await page.getByText('いろの たしかめ').waitFor();
     await expectNoSeriousViolations(page);
+    // 027: ノートの表紙・裏表紙
+    for (const side of ['front', 'back']) {
+      await page.goto(`/users/${owner.handle}?cover=${side}`);
+      await page.locator(`.notebook__page .cover-board--${side}`).waitFor();
+      await expectNoSeriousViolations(page);
+    }
   });
 }
 

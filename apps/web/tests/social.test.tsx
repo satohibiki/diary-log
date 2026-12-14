@@ -54,7 +54,11 @@ function renderFriends() {
 }
 // 023: 相手のページのノートの取得先。items は日付の古い順
 const NOTEBOOK = '/api/v1/users/carol/notebook?limit=10';
-const slice = (items: unknown[], hasOlder = false, hasNewer = false) => ({ status: 200, body: { items, hasOlder, hasNewer } });
+// 027 contracts/api.md: 応答に latestDate が加わった(最新の日付。items は日付の古い順なので最後の日記の日付)。期待値の変更ではなく応答の型への追従
+const slice = (items: unknown[], hasOlder = false, hasNewer = false) => ({
+  status: 200,
+  body: { items, hasOlder, hasNewer, latestDate: (items.at(-1) as { date?: string } | undefined)?.date ?? null },
+});
 
 const emptyLists = {
   '/api/v1/me/following': { status: 200, body: { approved: [], pending: [] } },

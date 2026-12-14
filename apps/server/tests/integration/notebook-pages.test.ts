@@ -12,7 +12,7 @@ beforeEach(resetDb);
 afterAll(closeDb);
 
 type Item = { date: string; body: string; liked: boolean; canLike: boolean; likeCount: number; commentCount: number; tags: string[]; favorite: boolean; style: string };
-type Slice = { items: Item[]; hasOlder: boolean; hasNewer: boolean };
+type Slice = { items: Item[]; hasOlder: boolean; hasNewer: boolean; latestDate: string | null };
 
 async function notebook(client: TestClient, handle: string, query = ''): Promise<Slice> {
   const res = await client.get(`/api/v1/users/${handle}/notebook${query}`);
@@ -69,7 +69,8 @@ describe('GET /users/:handle/notebook (no pointer)', () => {
 
   it('returns an empty slice for a viewable user with no diaries', async () => {
     const { v } = await seed([]);
-    expect(await notebook(v, 'b_san')).toEqual({ items: [], hasOlder: false, hasNewer: false });
+    // 027 contracts/api.md による仕様変更: 応答に latestDate が加わる(0件なら null。FR-026)
+    expect(await notebook(v, 'b_san')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null });
   });
 
   it('returns byte-identical 404s for every unviewable case and 401 when anonymous (US1-9, FR-003)', async () => {
@@ -118,8 +119,9 @@ describe('GET /users/:handle/notebook before / after (US2)', () => {
   it('works when the boundary day has no diary, and at the ends', async () => {
     const { v } = await seed(['2026-01-01', '2026-01-05', '2026-01-09']);
     expect(dates(await notebook(v, 'b_san', '?before=2026-01-07'))).toEqual(['2026-01-01', '2026-01-05']);
-    expect(await notebook(v, 'b_san', '?before=2026-01-01')).toEqual({ items: [], hasOlder: false, hasNewer: false });
-    expect(await notebook(v, 'b_san', '?after=2026-01-09')).toEqual({ items: [], hasOlder: false, hasNewer: false });
+    // 027 contracts/api.md による仕様変更: 応答に latestDate が加わる(読んだ範囲が空でも、閲覧できる最新の日付を返す)
+    expect(await notebook(v, 'b_san', '?before=2026-01-01')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: '2026-01-09' });
+    expect(await notebook(v, 'b_san', '?after=2026-01-09')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: '2026-01-09' });
     // 日記のない日をはさんでも、隣の日記が返る
     const next = await notebook(v, 'b_san', '?after=2026-01-01&limit=1');
     expect(dates(next)).toEqual(['2026-01-05']);
@@ -257,6 +259,96 @@ describe('GET /users/:handle/notebook never mixes in other people (025 US3)', ()
       // B の日記の日付(1月4日)・本文は、応答のどこにも現れない
       expect(text, query).not.toContain('2026-01-04');
       expect(text, query).not.toContain('Bの');
+    }
+  });
+});
+
+// 027: 表紙へめくるための start=oldest と、表紙のラベル用の latestDate
+describe('GET /users/:handle/notebook start=oldest and latestDate (027)', () => {
+  it('start=oldest returns the oldest diaries oldest first, with hasOlder false (FR-019)', async () => {
+    const { v } = await seed(januaryDates(5));
+    const slice = await notebook(v, 'b_san', '?start=oldest&limit=2');
+    expect(dates(slice)).toEqual(['2026-01-01', '2026-01-02']);
+    expect(slice).toMatchObject({ hasOlder: false, hasNewer: true, latestDate: '2026-01-05' });
+  });
+
+  it('start=oldest has hasNewer false when the diaries fit in the limit', async () => {
+    const { v } = await seed(januaryDates(3));
+    expect(await notebook(v, 'b_san', '?start=oldest&limit=3')).toMatchObject({ hasOlder: false, hasNewer: false });
+    expect(await notebook(v, 'b_san', '?start=oldest')).toMatchObject({ hasOlder: false, hasNewer: false });
+  });
+
+  it('start=oldest on a notebook with no diaries is empty with latestDate null', async () => {
+    const { v } = await seed([]);
+    expect(await notebook(v, 'b_san', '?start=oldest')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null });
+  });
+
+  it('attaches latestDate to every reading mode, even when items is empty (FR-003)', async () => {
+    const { v } = await seed(['2026-01-01', '2026-01-02', '2026-01-03']);
+    for (const query of ['', '?before=2026-01-03', '?after=2026-01-01', '?date=2026-01-02', '?start=oldest&limit=1']) {
+      expect((await notebook(v, 'b_san', query)).latestDate, query).toBe('2026-01-03');
+    }
+    // 古い側に何もなくても latestDate は値を持つ
+    const empty = await notebook(v, 'b_san', '?before=2026-01-01');
+    expect(empty.items).toEqual([]);
+    expect(empty.latestDate).toBe('2026-01-03');
+  });
+
+  it("latestDate is the owner's newest diary for the owner, and never another user's date (FR-026)", async () => {
+    const a = await createUser(ctx, { handle: 'a_san', visibility: 'private' });
+    const b = await createUser(ctx, { handle: 'b_san', visibility: 'public' });
+    await follow(ctx, a, b);
+    const ac = await loginAs(ctx, a);
+    await createTextDiaries(ac, ['2026-01-01', '2026-01-02']);
+    await createTextDiaries(await loginAs(ctx, b), ['2026-01-09']);
+    for (const query of ['', '?start=oldest', '?before=2026-01-01']) {
+      const res = await ac.get(`/api/v1/users/a_san/notebook${query}`);
+      const text = await res.text();
+      expect((JSON.parse(text) as Slice).latestDate, query).toBe('2026-01-02');
+      expect(text, query).not.toContain('2026-01-09');
+    }
+  });
+
+  it('rejects start=newest, an empty start and a non-oldest start with 422 on field start (contracts/api.md)', async () => {
+    const { v } = await seed(januaryDates(3));
+    for (const query of ['?start=newest', '?start=', '?start=OLDEST', '?start=oldest%20']) {
+      const res = await v.get(`/api/v1/users/b_san/notebook${query}`);
+      expect(res.status, query).toBe(422);
+      expect(JSON.stringify(await res.json()), query).toContain('"start"');
+    }
+  });
+
+  it('rejects start combined with date / before / after and repeated start with 422 on field query', async () => {
+    const { v } = await seed(januaryDates(3));
+    for (const query of [
+      '?start=oldest&date=2026-01-02',
+      '?start=oldest&before=2026-01-03',
+      '?start=oldest&after=2026-01-01',
+      '?start=oldest&start=oldest',
+    ]) {
+      const res = await v.get(`/api/v1/users/b_san/notebook${query}`);
+      expect(res.status, query).toBe(422);
+      expect(JSON.stringify(await res.json()), query).toContain('"query"');
+    }
+  });
+
+  it('keeps the same 404 for unviewable owners even with start=oldest (FR-026)', async () => {
+    const viewer = await createUser(ctx, { handle: 'viewer' });
+    const stranger = await createUser(ctx, { handle: 'nofollow', visibility: 'public' });
+    await createTextDiaries(await loginAs(ctx, stranger), ['2026-01-01']);
+    const pending = await createUser(ctx, { handle: 'pend_san', visibility: 'public' });
+    await follow(ctx, viewer, pending, 'pending');
+    const blocked = await createUser(ctx, { handle: 'bbm_san', visibility: 'public' });
+    await follow(ctx, viewer, blocked);
+    await block(ctx, viewer, blocked);
+    const v = await loginAs(ctx, viewer);
+    const reference = await v.get('/api/v1/users/nobody/notebook?start=oldest');
+    expect(reference.status).toBe(404);
+    const expected = await reference.text();
+    for (const handle of ['nofollow', 'pend_san', 'bbm_san']) {
+      const res = await v.get(`/api/v1/users/${handle}/notebook?start=oldest`);
+      expect(res.status, handle).toBe(404);
+      expect(await res.text(), handle).toBe(expected);
     }
   });
 });

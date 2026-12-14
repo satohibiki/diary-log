@@ -24,10 +24,12 @@ const pageQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(10),
   before: diaryDateSchema.optional(),
   after: diaryDateSchema.optional(),
+  /** 027: 最も古い日記から読む(表紙へめくるとき)。oldest だけ */
+  start: z.literal('oldest').optional(),
 });
 
 /** 読み始めの位置の指定は同時に1つまで、各キーは1回まで。満たさなければ 422 */
-const POINTER_KEYS = ['date', 'before', 'after'] as const;
+const POINTER_KEYS = ['date', 'before', 'after', 'start'] as const;
 function assertSinglePointer(queries: (key: string) => string[] | undefined): void {
   const repeated = [...POINTER_KEYS, 'limit'].some((k) => (queries(k)?.length ?? 0) > 1);
   const given = POINTER_KEYS.filter((k) => queries(k) !== undefined).length;
@@ -91,7 +93,7 @@ async function existsWhere(tx: Tx, where: SQL, condition: SQL): Promise<boolean>
  * 反対側の端は、返す最初/最後の日付より外に行があるかを1行だけ読んで決める。items が空なら両方 false
  */
 async function readSlice(tx: Tx, where: SQL, query: z.infer<typeof pageQuerySchema>, date?: string) {
-  const { limit, before, after } = query;
+  const { limit, before, after, start } = query;
   if (date) {
     // その日付の日記と、前後それぞれ limit 件。その日付の日記がなければ 404(存在しない・閲覧できないと区別しない)
     const [center] = await rowsWhere(tx, where, eq(diaries.diaryDate, date), asc(diaries.diaryDate), 1);
@@ -103,6 +105,11 @@ async function readSlice(tx: Tx, where: SQL, query: z.infer<typeof pageQuerySche
       hasOlder: older.length > limit,
       hasNewer: newer.length > limit,
     };
+  }
+  if (start) {
+    // 027: 最も古い日記から limit 件。古い側にはもう何もない
+    const rows = await rowsWhere(tx, where, undefined, asc(diaries.diaryDate), limit + 1);
+    return { items: rows.slice(0, limit), hasOlder: false, hasNewer: rows.length > limit };
   }
   if (after) {
     const rows = await rowsWhere(tx, where, gt(diaries.diaryDate, after), asc(diaries.diaryDate), limit + 1);
@@ -145,7 +152,13 @@ export function notebookRoutes(api: ApiApp, deps: AppDeps): void {
     const slice = await deps.db.transaction(
       async (tx) => {
         const read = await readSlice(tx, where, query, date);
-        return { ...read, items: await toListedItems(deps, tx, userId, read.items) };
+        // 027: 表紙のラベル用。items と同じトランザクション・同じ閲覧条件で、閲覧できる最新の日付を読む(0件なら null)
+        const [latest] = await tx
+          .select({ latestDate: sql<string | null>`max(${diaries.diaryDate})` })
+          .from(diaries)
+          .innerJoin(users, eq(users.id, diaries.userId))
+          .where(where);
+        return { ...read, items: await toListedItems(deps, tx, userId, read.items), latestDate: latest?.latestDate ?? null };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );

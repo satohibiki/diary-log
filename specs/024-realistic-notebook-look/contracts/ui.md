@@ -4,7 +4,7 @@
 
 - `article.diary-page`(`apps/web/src/components/DiaryPage.tsx`)。DOM・属性・クラス名は変えない。
 - これを使うすべての画面に同じ見た目が付く(FR-009): 記入・編集(`DiaryEditor`)、閲覧(`DiaryView`)、ノートの各ページ(`Notebook` → `DiaryListItem`)、日付の画面の「みんなの日記」の欄・お気に入り(`DiaryList`)、検索の結果(`SearchPage`)。3つのスタイル(`diary-page--line` を含む)すべて。
-- 対象外: 023 の表紙(`.notebook-cover`)、日記のページ以外の画面。
+- 対象外: 023 の表紙(`.notebook-cover`)、日記のページ以外の画面。※ 027 で表紙もリングノートの見た目になった(`specs/027-notebook-covers/contracts/ui.md`)。
 - ノートのめくる動き(`Notebook`、`.notebook__turn`・`.notebook__under`・`.notebook__leaf`)は、下の「ページめくりの契約」(FR-016〜FR-022、人間の回答 B で追加)に従う。
 
 ## 見た目の契約(テストで確かめる性質)
@@ -22,7 +22,7 @@
 | C9 | 紙の重なりは右下へ2枚と影 | `boxShadow` に、正の x・y のずれを持つ影が3つ以上ある |
 | C10 | 装飾はクリックを妨げない | `::before` の `pointerEvents` が `none` |
 | C11 | 装飾は読み上げ・フォーカスの対象にならない | `::before` の `content` が `""`。ページの中のフォーカスできる要素の数と順序が変わらない(既存のキーボードのテスト) |
-| C12 | 表紙には付かない | `.notebook-cover` の `::before` の背景画像が `none`、角の丸みが今のまま |
+| C12 | 表紙には付かない | `.notebook-cover` の `::before` の背景画像が `none`、角の丸みが今のまま。※ 027 で置き換え(`specs/027-notebook-covers/contracts/ui.md`): 表紙にもリングが付き、角の丸みは紙と同じ 0.5rem になった |
 | C13 | 幅 1280px で文章欄の幅が 002 と同じ(差 1px 以内)。幅 360px で 002 の 85% 以上 | `.ruled-text` の `clientWidth` を、T001 で記録した値と比べる |
 | C14 | 幅 360px・幅 640px(1280px の拡大200%相当)で横スクロールがない | `document.documentElement.scrollWidth ≤ clientWidth`。既存の `overflowingElements` と同じ方法 |
 | C15 | SVG が読み込めなくても、文章・日付・天気・絵が表示され、記入と保存ができる | `page.route('**/*.svg', abort)` の下で記入・保存 |

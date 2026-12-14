@@ -43,6 +43,8 @@
 
 ## GET /api/v1/users/:handle/notebook(新規)
 
+> ※ 027 で、クエリ `start=oldest` と応答の `latestDate` を加えた(`specs/027-notebook-covers/contracts/api.md`)。
+
 1人のノートのページ(FR-004〜FR-006、FR-013、FR-016、FR-017)。
 
 ### パスとクエリ
