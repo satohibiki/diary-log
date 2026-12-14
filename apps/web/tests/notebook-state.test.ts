@@ -32,28 +32,45 @@ const item = (day: number): NotebookItem => ({
   avatarVersion: 1,
 });
 const days = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => item(from + i));
+// 027: ノートの最新の日付(表紙のラベル用)。応答の latestDate
+const LATEST = '2026-01-31';
 const dates = (s: { items: NotebookItem[] }) => s.items.map((i) => i.date.slice(-2));
 
 describe('openState', () => {
   it('opens at the last page, with the ends decided by hasOlder / hasNewer', () => {
-    const s = openState(days(1, 3), false, false);
+    const s = openState(days(1, 3), false, false, LATEST);
     expect(s.index).toBe(2);
     expect([s.older, s.newer]).toEqual(['end', 'end']);
     expect(s.turn).toBeNull();
-    const t = openState(days(1, 3), true, false);
+    const t = openState(days(1, 3), true, false, LATEST);
     expect([t.older, t.newer]).toEqual(['more', 'end']);
   });
 
   it('opens at a given index with both ends from the response', () => {
-    const s = openState(days(10, 14), true, true, 2);
+    const s = openState(days(10, 14), true, true, LATEST, 2);
     expect(s.index).toBe(2);
     expect([s.older, s.newer]).toEqual(['more', 'more']);
   });
 });
 
+describe('latestDate (027 data-model.md §1)', () => {
+  it('openState keeps the latestDate it is given, including null', () => {
+    expect(openState(days(1, 3), false, false, '2026-01-31').latestDate).toBe('2026-01-31');
+    expect(openState(days(1, 3), false, false, null).latestDate).toBeNull();
+    expect(openState(days(10, 14), true, true, '2026-02-01', 2)).toMatchObject({ index: 2, latestDate: '2026-02-01' });
+  });
+
+  it('loaded replaces the latestDate with the one of the newest response, on both sides', () => {
+    const s = openState(days(5, 7), true, true, '2026-01-31');
+    expect(loaded(s, 'older', days(1, 4), false, '2026-02-02').latestDate).toBe('2026-02-02');
+    expect(loaded(s, 'newer', days(8, 9), false, '2026-02-03').latestDate).toBe('2026-02-03');
+    expect(loaded(s, 'older', [], false, null).latestDate).toBeNull();
+  });
+});
+
 describe('flip', () => {
   it('moves the index and creates a turn of the outgoing item with a new seq', () => {
-    const s0 = openState(days(1, 3), false, false);
+    const s0 = openState(days(1, 3), false, false, LATEST);
     const s1 = flip(s0, 'prev', false);
     expect(s1.index).toBe(1);
     expect(s1.turn).toMatchObject({ from: s0.items[2], direction: 'prev' });
@@ -66,13 +83,13 @@ describe('flip', () => {
   });
 
   it('makes no turn when motion is reduced', () => {
-    const s = flip(openState(days(1, 3), false, false), 'prev', true);
+    const s = flip(openState(days(1, 3), false, false, LATEST), 'prev', true);
     expect(s.index).toBe(1);
     expect(s.turn).toBeNull();
   });
 
   it('does nothing at a real end, and reports first / last', () => {
-    const last = openState(days(1, 3), false, false);
+    const last = openState(days(1, 3), false, false, LATEST);
     expect(isLast(last)).toBe(true);
     expect(isFirst(last)).toBe(false);
     expect(flip(last, 'next', false)).toEqual(last);
@@ -82,12 +99,12 @@ describe('flip', () => {
   });
 
   it('a one-diary notebook is both first and last', () => {
-    const s = openState(days(1, 1), false, false);
+    const s = openState(days(1, 1), false, false, LATEST);
     expect(isFirst(s) && isLast(s)).toBe(true);
   });
 
   it('moves to a placeholder at the loaded edge when more can be read, and can come back', () => {
-    const s0 = flip(flip(openState(days(1, 3), true, false), 'prev', true), 'prev', true);
+    const s0 = flip(flip(openState(days(1, 3), true, false, LATEST), 'prev', true), 'prev', true);
     expect(s0.index).toBe(0);
     expect(isFirst(s0)).toBe(false);
     const placeholder = flip(s0, 'prev', false);
@@ -101,14 +118,14 @@ describe('flip', () => {
   });
 
   it('turns a newer-side placeholder symmetrically', () => {
-    const s = flip(openState(days(1, 3), false, true), 'next', true);
+    const s = flip(openState(days(1, 3), false, true, LATEST), 'next', true);
     expect(s.index).toBe(3);
     expect(flip(s, 'next', true)).toEqual(s);
     expect(flip(s, 'prev', true).index).toBe(2);
   });
 
   it('replaces a running turn on the next flip and moves one more page (FR-011)', () => {
-    const s1 = flip(openState(days(1, 3), false, false), 'prev', false);
+    const s1 = flip(openState(days(1, 3), false, false, LATEST), 'prev', false);
     const s2 = flip(s1, 'prev', false);
     expect(s2.index).toBe(0);
     expect(s2.turn).toMatchObject({ from: s1.items[1], direction: 'prev' });
@@ -116,7 +133,7 @@ describe('flip', () => {
   });
 
   it('ends a turn', () => {
-    const s = flip(openState(days(1, 3), false, false), 'prev', false);
+    const s = flip(openState(days(1, 3), false, false, LATEST), 'prev', false);
     expect(turnEnded(s, s.turn?.seq).turn).toBeNull();
     // 古い動きの終わりは、新しい動きを消さない
     expect(turnEnded(s, (s.turn?.seq ?? 0) - 1).turn).toEqual(s.turn);
@@ -124,38 +141,38 @@ describe('flip', () => {
 });
 
 describe('loaded / failures', () => {
-  const atPlaceholder = () => flip(flip(flip(openState(days(5, 7), true, false), 'prev', true), 'prev', true), 'prev', true);
+  const atPlaceholder = () => flip(flip(flip(openState(days(5, 7), true, false, LATEST), 'prev', true), 'prev', true), 'prev', true);
 
   it('prepends older items and shifts the index so the same page stays shown', () => {
-    const s = flip(openState(days(5, 7), true, false), 'prev', true);
-    const t = loaded(s, 'older', days(1, 4), true);
+    const s = flip(openState(days(5, 7), true, false, LATEST), 'prev', true);
+    const t = loaded(s, 'older', days(1, 4), true, LATEST);
     expect(dates(t)).toEqual(['01', '02', '03', '04', '05', '06', '07']);
     expect(t.items[t.index]?.date).toBe('2026-01-06');
     expect(t.older).toBe('more');
-    expect(loaded(s, 'older', days(1, 4), false).older).toBe('end');
+    expect(loaded(s, 'older', days(1, 4), false, LATEST).older).toBe('end');
   });
 
   it('shows the neighbouring diary when loaded from the placeholder', () => {
     const s = atPlaceholder();
     expect(s.index).toBe(-1);
-    const t = loaded({ ...s, older: 'loading' }, 'older', days(1, 4), false);
+    const t = loaded({ ...s, older: 'loading' }, 'older', days(1, 4), false, LATEST);
     expect(t.items[t.index]?.date).toBe('2026-01-04');
     expect(t.older).toBe('end');
   });
 
   it('appends newer items symmetrically, showing the first added item from the placeholder', () => {
-    const s = flip(openState(days(1, 3), false, true), 'next', true);
+    const s = flip(openState(days(1, 3), false, true, LATEST), 'next', true);
     expect(s.index).toBe(3);
-    const t = loaded({ ...s, newer: 'loading' }, 'newer', days(4, 6), true);
+    const t = loaded({ ...s, newer: 'loading' }, 'newer', days(4, 6), true, LATEST);
     expect(t.items[t.index]?.date).toBe('2026-01-04');
     expect(t.newer).toBe('more');
-    const u = loaded(openState(days(1, 3), false, true), 'newer', days(4, 6), false);
+    const u = loaded(openState(days(1, 3), false, true, LATEST), 'newer', days(4, 6), false);
     expect(u.index).toBe(2);
     expect(u.newer).toBe('end');
   });
 
   it('leaves the placeholder when the response is empty', () => {
-    const t = loaded(atPlaceholder(), 'older', [], false);
+    const t = loaded(atPlaceholder(), 'older', [], false, LATEST);
     expect(t.index).toBe(0);
     expect(t.older).toBe('end');
   });
@@ -175,21 +192,21 @@ describe('loaded / failures', () => {
 
 describe('wantsPrefetch', () => {
   it('asks for a read only within 3 pages of a loadable edge, and not while loading', () => {
-    const s = openState(days(1, 20), true, false, 19);
+    const s = openState(days(1, 20), true, false, LATEST, 19);
     expect(wantsPrefetch(s)).toBeNull();
     const near = { ...s, index: 3 };
     expect(wantsPrefetch(near)).toBe('older');
     expect(wantsPrefetch({ ...near, older: 'loading' })).toBeNull();
-    const newerSide = openState(days(1, 20), false, true, 16);
+    const newerSide = openState(days(1, 20), false, true, LATEST, 16);
     expect(wantsPrefetch(newerSide)).toBe('newer');
     expect(wantsPrefetch({ ...newerSide, index: 15 })).toBeNull();
-    expect(wantsPrefetch(openState(days(1, 3), false, false))).toBeNull();
+    expect(wantsPrefetch(openState(days(1, 3), false, false, LATEST))).toBeNull();
   });
 });
 
 describe('likeChanged', () => {
   it('changes only liked and likeCount of the matching item', () => {
-    const s = openState(days(1, 3), false, false);
+    const s = openState(days(1, 3), false, false, LATEST);
     const t = likeChanged(s, '2026-01-02', { liked: true, likeCount: 4 });
     expect(t.items[1]).toEqual({ ...s.items[1], liked: true, likeCount: 4 });
     expect(t.items[0]).toBe(s.items[0]);
@@ -200,45 +217,45 @@ describe('likeChanged', () => {
 
 describe('turnLayers (024: ring-axis page turn)', () => {
   it('draws nothing without a turn', () => {
-    expect(turnLayers(openState(days(1, 3), false, false))).toBeNull();
+    expect(turnLayers(openState(days(1, 3), false, false, LATEST))).toBeNull();
   });
 
   it('next: the leaf is the outgoing diary and nothing is laid under it', () => {
-    const s = flip(openState(days(1, 3), false, false, 0), 'next', false);
+    const s = flip(openState(days(1, 3), false, false, LATEST, 0), 'next', false);
     expect(turnLayers(s)).toEqual({ under: null, leaf: item(1) });
   });
 
   it('prev: the outgoing diary stays under, and the incoming (now shown) diary is the leaf', () => {
-    const s = flip(openState(days(1, 3), false, false), 'prev', false);
+    const s = flip(openState(days(1, 3), false, false, LATEST), 'prev', false);
     expect(turnLayers(s)).toEqual({ under: item(3), leaf: item(2) });
   });
 
   it('prev onto a placeholder page: the leaf is blank', () => {
     // 古い側に続きがあるので、先頭から前へめくると仮のページ(index -1)になる
-    const s = flip(openState(days(1, 3), true, false, 0), 'prev', false);
+    const s = flip(openState(days(1, 3), true, false, LATEST, 0), 'prev', false);
     expect(s.index).toBe(-1);
     expect(turnLayers(s)).toEqual({ under: item(1), leaf: 'blank' });
   });
 
   it('keeps the blank leaf when older diaries arrive mid-turn (FR-018, C29)', () => {
-    const turning = flip(openState(days(8, 10), true, false, 0), 'prev', false);
+    const turning = flip(openState(days(8, 10), true, false, LATEST, 0), 'prev', false);
     expect(turnLayers(turning)).toEqual({ under: item(8), leaf: 'blank' });
-    const arrived = loaded(turning, 'older', days(1, 7), false);
+    const arrived = loaded(turning, 'older', days(1, 7), false, LATEST);
     // 仮のページには日記7が表示されるが、めくり始めに決めたとおり、めくる紙は白紙のまま
     expect(arrived.items[arrived.index]).toEqual(item(7));
     expect(turnLayers(arrived)).toEqual({ under: item(8), leaf: 'blank' });
   });
 
   it('follows the newest turn when flipped again mid-motion', () => {
-    const once = flip(openState(days(1, 3), false, false), 'prev', false);
+    const once = flip(openState(days(1, 3), false, false, LATEST), 'prev', false);
     const twice = flip(once, 'prev', false);
     expect(twice.turn?.seq).toBe(2);
     expect(turnLayers(twice)).toEqual({ under: item(2), leaf: item(1) });
   });
 
   it('draws nothing when motion is reduced, and after the turn ended', () => {
-    expect(turnLayers(flip(openState(days(1, 3), false, false), 'prev', true))).toBeNull();
-    expect(turnLayers(turnEnded(flip(openState(days(1, 3), false, false), 'prev', false)))).toBeNull();
+    expect(turnLayers(flip(openState(days(1, 3), false, false, LATEST), 'prev', true))).toBeNull();
+    expect(turnLayers(turnEnded(flip(openState(days(1, 3), false, false, LATEST), 'prev', false)))).toBeNull();
   });
 });
 
