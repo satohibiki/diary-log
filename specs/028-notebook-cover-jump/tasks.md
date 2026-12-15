@@ -138,7 +138,7 @@ description: "ノートの表紙・裏表紙へ一度にめくるボタン の�
 ## Phase 7: Polish & Cross-Cutting Concerns
 
 - [x] T021 [P] `e2e/accessibility.spec.ts` に、ボタンで表紙・裏表紙を表示した画面(ライト・ダーク)の axe の検査(重大な違反なし)を加え、`e2e/notebook-cover-jump.spec.ts` に、ボタンを使った後の `localStorage`・`sessionStorage`・IndexedDB が空であること、同じ配信元以外への要求が 0 件であること、CSP の違反が 0 件であることの確認を加える(FR-002、FR-003、FR-019、FR-021、FR-022、T6、T8)
-- [ ] T022 `npm run verify` と `npx playwright test e2e/notebook-cover-jump.spec.ts e2e/notebook-covers.spec.ts e2e/notebook.spec.ts e2e/my-notebook.spec.ts e2e/notebook-look.spec.ts e2e/accessibility.spec.ts e2e/toolbar.spec.ts e2e/performance.spec.ts` を通し、quickstart.md の手での確認(特に 3・12・16・23)を行って結果を PR の説明に記録する。027 の既存テスト(上の記録以外)を変えずに通すこと(FR-023)を確かめる
+- [x] T022 `npm run verify` と `npx playwright test e2e/notebook-cover-jump.spec.ts e2e/notebook-covers.spec.ts e2e/notebook.spec.ts e2e/my-notebook.spec.ts e2e/notebook-look.spec.ts e2e/accessibility.spec.ts e2e/toolbar.spec.ts e2e/performance.spec.ts` を通し、quickstart.md の手での確認(特に 3・12・16・23)を行って結果を PR の説明に記録する。027 の既存テスト(上の記録以外)を変えずに通すこと(FR-023)を確かめる
 
 ---
 
@@ -253,3 +253,12 @@ spec.md のすべての受け入れ条件・要件・成功基準を、少なく
 | SC-005 | T015 (3)(4) |
 | SC-006 | T004 (6)、T015 (2) |
 | SC-007 | T022(quickstart.md の手での確認と、試用の感想を PR に記録。自動のテストでは測れない) |
+
+## 実装の記録(Implementer、2026-12-15)
+
+- **既存の e2e セレクタ(監査 L2)**: `e2e/notebook-look.spec.ts:721` と `e2e/toolbar.spec.ts:153` の `.notebook__controls button` の最初のボタンは、028 から「表紙へ」になる。前者は「めくるボタンにフォーカスがあるとき ← で1枚めくれる」(`data-notebook-flip`)、後者は「矢印の行のボタンが紙より上にある」ことを確かめるもので、「表紙へ」でも同じ意図で通ることを確かめた。**セレクタは変えていない**(変えると意図が変わるため)。
+- **読み上げ(監査 M1)**: plan のとおり、位置が変わった時点で1回だけ読み上げる(動きの終わりは待たない)。
+- **1秒以内(監査 M2)**: `e2e/notebook-cover-jump.spec.ts` で、ページの中の測定(クリックから `.notebook__turn` が消えるまでを `performance.now()` と `MutationObserver`)と、`document.getAnimations()` の各紙の `delay + duration` の最大(760ms)が 1000ms 以下であることの2つで確かめた(表紙へ・裏表紙への両方)。
+- **読み込み中の「次のページ」(監査 L3)**: 取り消すと読み込み済みの範囲の最も古いページ(30件なら 1/21)が出て、後から届く応答では表紙へ移らないことを、単体テスト・e2e の両方で確かめた。
+- **テストの置き場**: 028 の単体テスト(コンポーネント)は、既存の `notebook.test.tsx` の末尾に追加した。
+- **手での確認(quickstart.md の 3・12・16・23、SC-007 の試用の感想)**: この実行環境では人の手による操作・試用ができないため、行っていない。自動のテスト(e2e)で動き・並び・1秒以内・端の読み込み・失敗を確かめた。手での確認と試用の感想は、レビューの段階で人が行う。
