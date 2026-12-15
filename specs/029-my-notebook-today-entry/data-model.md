@@ -22,9 +22,11 @@
 
 - 形式・保存先(IndexedDB `diary-drafts`)・消去の時点(保存の成功時・ログアウト時)は変えない。
 - 変えるのは、書く時点だけ(`DiaryForm` の振る舞い。research.md §4、§5)。
-  - 利用者が入力を変えるまで書かない(開いただけ・めくって表示しただけでは書かない)
+  - 利用者が入力を変えるまで書かない(開いただけ・めくって表示しただけでは書かない)。「入力の変更」は、タブ・天気・絵・文章・タグの変更と、記入画面での日付の変更(`changeDate` の成功)
+  - 記入画面で日付を変えたときは、変更後の日付の書きかけをその場で書き、成功してから変更前の日付の書きかけを消す(何も入力せずに日付だけ変えても、書きかけを失わない。research.md §4、監査 H1)
   - 部品が外れるとき、未保存の変更があればその場で書く
   - 保存に成功したあとは書かない
+  - 保存の要求中に部品が外れたときは、外れるときの書き込みを待ってから、保存の成功で消す(古い書きかけを残さない。research.md §5、監査 M1)
 
 ## 3. 画面の状態(`apps/web/src/features/notebook/notebook-state.ts`)
 
@@ -57,7 +59,7 @@
 | `todayMode(s)`(追加) | 今日のページの中身。最後の日記の日付が `todayDate` なら `'edit'`、`todayDate` より後なら `'clock-behind'`(research.md §9)、それ以外(0件を含む)は `'new'`。今日のページがなければ `null` |
 | `backIndex(s)`(追加) | `s.items.length + (hasTodayPage(s) ? 1 : 0)` |
 | `openIndex(location, items, hasNewer, todayDate)`(追加) | 開いたときの位置。下の「開く位置」の表 |
-| `todaySaved(s, item)`(追加) | 保存のあとに読み直した今日の日記を反映する。今日のページがない・`item.date !== todayDate` なら何もしない。最後の日記が今日なら置き換え、そうでなければ最後に加え、`index` を新しい `items.length`(今日のページ)にする。`latestDate` を `item.date` 以上に保つ |
+| `todaySaved(s, item)`(追加) | 保存のあとに読み直した今日の日記を反映する。今日のページがない・`item.date !== todayDate` なら何もしない。最後の日記が今日なら置き換え、そうでなければ最後に加える。`latestDate` を `item.date` 以上に保つ。`index` は下の「保存のあとの位置」のとおり。`turn`・`seq` は変えない |
 | `openState(...)`(変更) | 末尾に `todayDate = null` を加える(既存の呼び出しはそのまま) |
 | `sheetAt(s, index)`(変更) | 上の表のとおり `'today'` を返す。表紙・裏表紙の条件に「今日のページがある」を加える |
 | `positionOf(s)`(変更) | 今日のページは `{ kind: 'today' }` |
@@ -78,6 +80,18 @@
 | `cover=front`・`date=…` | 今と同じ | 今と同じ |
 
 `latest`・`page=today`・`cover=back` の要求はどれも最新から `limit=10` で、`hasNewer` は常に `false` になる(今日のページがある)。
+
+### 保存のあとの位置(`todaySaved`。監査 M1 の (a))
+
+保存の要求中に利用者がめくって別のページへ移っていても、表示中のページを変えない。
+
+| 保存したときの表示 | 新しく書いた(日記が1件加わる) | 編集した(置き換え) |
+|---|---|---|
+| 今日のページ(`index = items.length`) | `index + 1`(新しい今日のページ) | 変えない |
+| 裏表紙(`index = items.length + 1`) | `index + 1`(同じ裏表紙) | 変えない |
+| 日記のページ・表紙(`index < items.length`) | 変えない | 変えない |
+
+URL の `?page=today` の書き込み(research.md §2)と「保存しました」の表示は、保存したときに今日のページを表示している場合だけ行う。今日のページを離れていた場合は、戻ったときに編集の今日のページが表示される(中身は日記の並びから導くため)。
 
 ### めくる紙(`Sheet`)
 
@@ -110,6 +124,8 @@
 | `TodayPage` | `saved: boolean` | 「保存しました」を表示するか |
 | `DiaryForm` | `dirty`(ref) | 利用者が入力を変えたか。書きかけを書く条件 |
 | `DiaryForm` | `savedRef`(ref) | 保存に成功したか。外れるときの書きかけの書き込みを止める |
+| `DiaryForm` | `flushRef`(ref) | 外れるときの書きかけの書き込みの Promise。保存の成功で書きかけを消す前に待つ(監査 M1) |
+| `Notebook` | `saveError` | 今日のページを離れたあとに届いた保存の失敗(ノートの領域に表示する。監査 M1) |
 
 ## 5. URL の値(`apps/web/src/features/notebook/notebook-url.ts`)
 

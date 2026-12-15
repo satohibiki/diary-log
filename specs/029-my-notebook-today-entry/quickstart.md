@@ -15,7 +15,7 @@ npm run dev
 
 ```bash
 npm run verify       # typecheck・lint・test・audit・secrets
-npx playwright test e2e/my-notebook-today.spec.ts e2e/my-notebook.spec.ts e2e/notebook-covers.spec.ts e2e/notebook-cover-jump.spec.ts e2e/notebook.spec.ts e2e/notebook-look.spec.ts e2e/toolbar.spec.ts e2e/diary.spec.ts e2e/diary-styles.spec.ts e2e/diary-tags-search.spec.ts e2e/accessibility.spec.ts
+npx playwright test e2e/my-notebook-today.spec.ts e2e/my-notebook.spec.ts e2e/notebook-covers.spec.ts e2e/notebook-cover-jump.spec.ts e2e/notebook.spec.ts e2e/notebook-look.spec.ts e2e/toolbar.spec.ts e2e/diary.spec.ts e2e/diary-styles.spec.ts e2e/diary-tags-search.spec.ts e2e/list-likes.spec.ts e2e/diary-card-reactions.spec.ts e2e/accessibility.spec.ts
 ```
 
 期待: すべて成功。`npm audit` で既知の脆弱性 0 件。
@@ -52,6 +52,8 @@ npx playwright test e2e/my-notebook-today.spec.ts e2e/my-notebook.spec.ts e2e/no
 5. 開発者ツールでオフラインにして「保存する」→ 接続が必要であることが今日のページに出て、入力が残る。
 6. 1/10 の書きかけ(記入画面で日付を変えて入力)を作っておく → 1/5 の日記がない日の今日のページに「書きかけの絵日記があります」と 1/10 のリンク。
 7. 1/5 の日記がある状態で、今日のページ(編集)を表示したまま何も入力しない → 開発者ツールの IndexedDB `diary-drafts` に `<A>:2026-01-05` が作られない(research.md §4)。
+8. 記入画面で前回の書きかけが戻った状態で、何も入力せずに日付だけ変えて画面を離れる → 開き直すと、変更後の日付の書きかけとして戻る(監査 H1)。
+9. 開発者ツールで通信を遅くし、今日のページで「保存する」を押してすぐ「前のページ」→ 表示は前のページのまま。保存が終わったあと「次のページ」で今日の日記のページ、もう1回で今日のページ(編集)(監査 M1)。
 
 ### 0件(US4)
 
