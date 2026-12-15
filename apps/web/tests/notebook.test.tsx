@@ -1513,6 +1513,35 @@ describe('Notebook jump to the front and back cover (028)', () => {
       expect(urls.filter((u) => u === START)).toHaveLength(1);
     });
 
+    it('keeps the confirmed cover when a prefetch that started earlier fails afterwards (review: a stale failure is dropped like a stale success)', async () => {
+      let fail: (r: { status: number; body: unknown }) => void = () => undefined;
+      const gate = new Promise<{ status: number; body: unknown }>((resolve) => {
+        fail = resolve;
+      });
+      serve({
+        [USERS]: reply({ status: 200, body: author }),
+        [NOTEBOOK]: reply(ok(diaries(21, 30), true)),
+        [START]: reply(ok(diaries(1, 10), false, true)),
+        [BEFORE(21)]: () => gate,
+      });
+      renderUser();
+      await screen.findByText('日記30');
+      // 古い側の端から3ページ以内に入ると、先読み(before=)が始まり、応答はまだ返らない
+      for (let i = 0; i < 7; i++) await userEvent.click(prevButton());
+      expect(screen.getByText('日記23')).toBeTruthy();
+      await userEvent.click(frontJump());
+      await waitFor(() => {
+        expect(front()).not.toBeNull();
+      });
+      await act(async () => {
+        fail(problem500);
+        await gate;
+      });
+      expect(front()).not.toBeNull();
+      expect(document.querySelector('.notebook__placeholder')).toBeNull();
+      expect(screen.queryByRole('button', { name: '再試行' })).toBeNull();
+    });
+
     it('drops a response that arrives after leaving the screen', async () => {
       let release: (r: { status: number; body: unknown }) => void = () => undefined;
       const gate = new Promise<{ status: number; body: unknown }>((resolve) => {
