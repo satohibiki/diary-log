@@ -20,6 +20,14 @@ const next = (page: Page) => page.getByRole('button', { name: '次のページ' 
 // 024: 「前」にめくる間は入ってくる日記の写しがめくる紙にもあるため、動かない層(.notebook__page)で確かめる
 const shows = (page: Page, date: string) => expect(page.locator('.notebook__page').getByText(bodyOf(date), { exact: true })).toBeVisible();
 const EMPTY = 'まだ絵日記がありません。';
+// 029 FR-019 による仕様変更(025 US1-2 の置き換え): 自分のノートは、今日の日記がなければ今日のページで開く。
+// seed の日記は今日(テストを実行する日)の日記ではないため、どの手順でも最初は今日のページになる
+const todayHeading = (page: Page) => page.getByRole('heading', { name: '今日の日記を書く' });
+/** 今日のページで開いたことを確かめ、「前のページ」で最後の日記のページへめくる */
+async function leaveToday(page: Page) {
+  await expect(todayHeading(page)).toBeVisible();
+  await prev(page).click();
+}
 
 /** 日記を1月1日〜1月3日に書いた利用者(非公開)を作り、ログインする */
 async function writer(context: BrowserContext, prefix = 'my', dates = [jan(1), jan(2), jan(3)]): Promise<SeededUser> {
@@ -49,6 +57,8 @@ test.describe('US1: open my notebook from the toolbar', () => {
     await mine(page).click();
     await expect(page).toHaveURL(`/users/${a.handle}`);
     await expect(region(page, a)).toBeVisible();
+    // 029 FR-019 による仕様変更(025 US1-2 の置き換え): 今日のページで開く。ノートの見た目(024)は 1月3日のページで確かめる
+    await leaveToday(page);
     await shows(page, jan(3));
     await expect(page.getByText(bodyOf(jan(2)), { exact: true })).toHaveCount(0);
     await expectNotebookLook(page);
@@ -63,6 +73,7 @@ test.describe('US1: open my notebook from the toolbar', () => {
 
     // 直接 URL を開いても同じ。他人のページでは現在の画面にならない
     await page.goto(`/users/${a.handle}`);
+    await leaveToday(page);
     await shows(page, jan(3));
     await expect(mine(page)).toHaveAttribute('aria-current', 'page');
     await page.goto(`/users/${b.handle}`);
@@ -90,6 +101,8 @@ test.describe('US1: open my notebook from the toolbar', () => {
     await tabTo(page, MINE, 'link');
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`/users/${a.handle}`);
+    // 029 FR-019 による仕様変更: 今日のページで開く。キーボードだけで開けることの確認は残す
+    await leaveToday(page);
     await shows(page, jan(3));
   });
 
@@ -105,7 +118,10 @@ test.describe('US1: open my notebook from the toolbar', () => {
     await expect(page.getByRole('button', { name: '前の月' })).toBeVisible();
     await mine(page).click();
     await expect(page).toHaveURL(`/users/${c.handle}`);
+    // 029 FR-019 による仕様変更: 今日のページで開く。「前のページ」で C の 1月7日
+    await leaveToday(page);
     await shows(page, jan(7));
+    expect(page.url()).toContain(c.handle);
     expect(page.url()).not.toContain(a.handle);
     await expect(page.getByText(bodyOf(jan(3)), { exact: true })).toHaveCount(0);
   });
@@ -136,6 +152,10 @@ test.describe('US2: flip my notebook', () => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.goto('/calendar');
       await mine(page).click();
+      // 029 FR-019・FR-014 による仕様変更: 今日のページで開き、「次のページ」は裏表紙へ使える。「前のページ」で 1月3日になってから、今の手順を続ける
+      await expect(todayHeading(page)).toBeVisible();
+      await expect(next(page)).toBeEnabled();
+      await prev(page).click();
       await shows(page, jan(3));
       // 027 FR-011〜FR-014・FR-024 による仕様変更(025 US2-2・US2-3 の置き換え): 自分のノートでも表紙・裏表紙
       await expect(next(page)).toBeEnabled();
@@ -170,10 +190,11 @@ test.describe('US2: flip my notebook', () => {
   test('shows the turning leaf by default (US2-1)', async ({ page, context }) => {
     const a = await writer(context);
     await page.goto(`/users/${a.handle}`);
-    await shows(page, jan(3));
+    // 029 FR-019 による仕様変更: 今日のページで開く。「前のページ」でめくりの枠が出て 1月3日
+    await expect(todayHeading(page)).toBeVisible();
     await prev(page).click();
     await expect(page.locator('.notebook__turn')).toHaveAttribute('aria-hidden', 'true');
-    await shows(page, jan(2));
+    await shows(page, jan(3));
   });
 
   test('keeps the page on reload and when going back (US2-5)', async ({ page, context }) => {
@@ -181,6 +202,10 @@ test.describe('US2: flip my notebook', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/calendar');
     await mine(page).click();
+    // 029 FR-019 による仕様変更: 今日のページで開く。「前のページ」1回で 1月3日、もう1回で 1月2日
+    await leaveToday(page);
+    await shows(page, jan(3));
+    await expect(page).toHaveURL(`/users/${a.handle}?date=${jan(3)}`);
     await prev(page).click();
     await shows(page, jan(2));
     await expect(page).toHaveURL(`/users/${a.handle}?date=${jan(2)}`);
@@ -197,6 +222,8 @@ test.describe('US2: flip my notebook', () => {
     const a = await writer(context);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(`/users/${a.handle}`);
+    // 029 FR-019 による仕様変更: 今日のページで開く。「前のページ」1回のあと 3→2→1
+    await leaveToday(page);
     for (const day of [3, 2, 1]) {
       await shows(page, jan(day));
       if (day > 1) await prev(page).click();
@@ -207,14 +234,19 @@ test.describe('US2: flip my notebook', () => {
   test('goes front cover, the diary, back cover for a notebook of one diary (Edge Cases)', async ({ page, context }) => {
     const a = await writer(context, 'mo', [jan(5)]);
     await page.goto(`/users/${a.handle}`);
-    await shows(page, jan(5));
+    // 029 FR-014・FR-019 による仕様変更: 1件のノートは 表紙 ⇄ 1月5日 ⇄ 今日のページ ⇄ 裏表紙。開くと今日のページ
+    await expect(todayHeading(page)).toBeVisible();
     await expect(prev(page)).toBeEnabled();
     await expect(next(page)).toBeEnabled();
+    await prev(page).click();
+    await shows(page, jan(5));
     await prev(page).click();
     await expect(page.locator('.notebook__page .cover-board--front')).toBeVisible();
     await expect(prev(page)).toBeDisabled();
     await next(page).click();
     await shows(page, jan(5));
+    await next(page).click();
+    await expect(todayHeading(page)).toBeVisible();
     await next(page).click();
     await expect(page.locator('.notebook__page .cover-board--back')).toBeVisible();
     await expect(next(page)).toBeDisabled();
@@ -250,6 +282,9 @@ test.describe('US3: only my own diaries', () => {
       await page.goto('/calendar');
       await mine(page).click();
       await expect(page).toHaveURL(`/users/${a.handle}`);
+      // 029 FR-019 による仕様変更: 今日のページで開く。「前のページ」で 1月4日(スクリプトの文字列の表示と非実行の確認)
+      await expect(todayHeading(page)).toBeVisible();
+      await prev(page).click();
       await expect(page.locator('.notebook__page').getByText('<script>window.__xss = 1</script>')).toBeVisible();
       expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
       await prev(page).click();
@@ -330,6 +365,8 @@ test.describe('US5: from my page to the view screen', () => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.goto('/calendar');
       await mine(page).click();
+      // 029 FR-019 による仕様変更: 今日のページで開く。1月2日へは「前のページ」2回
+      await leaveToday(page);
       await prev(page).click();
       await shows(page, jan(2));
       // いいねは付けられず、件数が表示される
@@ -347,6 +384,8 @@ test.describe('US5: from my page to the view screen', () => {
       await page.getByRole('button', { name: '削除する' }).click();
       await expect(page.getByRole('button', { name: '削除する' })).toHaveCount(0);
       await mine(page).click();
+      // 削除のあと「自分の日記」→ 今日のページ →「前のページ」で 1月3日 → 1月1日
+      await leaveToday(page);
       await shows(page, jan(3));
       await prev(page).click();
       await shows(page, jan(1));
@@ -389,6 +428,8 @@ test.describe('Polish', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/calendar');
     await mine(page).click();
+    // 029 FR-019 による仕様変更: 今日のページで開く。1月1日へは「前のページ」3回
+    await leaveToday(page);
     await prev(page).click();
     await prev(page).click();
     await shows(page, jan(1));

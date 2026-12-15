@@ -136,14 +136,14 @@ test.describe('US1: bottom toolbar', () => {
     await expectAboveToolbar(page, save);
     await save.click({ trial: true });
 
-    // 027 FR-023(ボタンがページの上へ移る)による仕様変更: 相手のページの末尾の操作は「コメントを見る」のリンクになる。
-    // 「前のページ」はページの上にあり、ツールバーに隠れない
+    // 029 FR-019 による仕様変更: 自分のノートは今日のページで開く。今日のページの「保存する」が、最後までスクロールしてもツールバーに隠れない
     await page.goto(`/users/${user.handle}`);
-    const comments = page.getByRole('link', { name: /^コメントを見る/ });
-    await expect(comments).toBeVisible();
+    await expect(page.getByRole('heading', { name: '今日の日記を書く' })).toBeVisible();
+    const todaySave = page.getByRole('button', { name: '保存する' });
+    await expect(todaySave).toBeEnabled();
     await scrollToEnd(page);
     await expectPinnedToBottom(page);
-    await expectAboveToolbar(page, comments);
+    await expectAboveToolbar(page, todaySave);
     await page.evaluate(() => {
       window.scrollTo(0, 0);
     });
@@ -155,6 +155,19 @@ test.describe('US1: bottom toolbar', () => {
       return Boolean(button && paper && button.bottom <= paper.top + 0.5);
     });
     expect(above).toBe(true);
+    await previous.click();
+
+    // 027 FR-023(ボタンがページの上へ移る)による仕様変更: 相手のページの末尾の操作は「コメントを見る」のリンクになる。
+    // 「前のページ」はページの上にあり、ツールバーに隠れない。029: 「前のページ」で 10月22日の「コメントを見る」も確かめる
+    const comments = page.getByRole('link', { name: /^コメントを見る/ });
+    await expect(comments).toBeVisible();
+    await scrollToEnd(page);
+    await expectPinnedToBottom(page);
+    await expectAboveToolbar(page, comments);
+    // 「前のページ」でもう1枚めくり、10月22日のページにする
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+    });
     await previous.click();
     // 024: 「前」にめくる間は、入ってくる日記の写しがめくる紙にもあるため、動かない層(.notebook__page)で確かめる
     await expect(page.locator('.notebook__page').getByText('22にちめ', { exact: true })).toBeVisible();
