@@ -2,7 +2,7 @@
 // ブラウザの時計の日付を過去の日付(2026-01-05)に固定して「今日」を決める(research.md §14)。タイマー・動きは止めない
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
-import { seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
+import { seedFollow, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 
 // 対象は Chromium と WebKit(025 の my-notebook.spec.ts と同じ)
 test.skip(({ browserName }) => browserName === 'firefox', 'Chromium と WebKit で確かめる');
@@ -454,5 +454,109 @@ test.describe('US4: no diaries yet', () => {
     await expect(writeHeading(page)).toHaveCount(0);
     await expect(frontCover(page)).toHaveCount(0);
     await expect(page.getByText('まだ絵日記がありません')).toHaveCount(0);
+  });
+});
+
+// US5: 他の人のノートに今日のページは出ない(回帰: 025・027・028 の他人のノートの挙動を 029 が変えていないこと)
+test.describe('US5: other notebooks have no today page', () => {
+  const unavailable = (page: Page) => page.getByText('このページは開けません。日記がないか、閲覧できません。');
+
+  // (1)(5) US5-1、US5-2、US5-6
+  test('ends another notebook with the back cover, and opens my own id on the today page (US5-1、US5-2、US5-6)', async ({ browser }) => {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true });
+    try {
+      const a = await seedUser(uniqueHandle('ua'), 'private');
+      const b = await seedUser(uniqueHandle('ub'), 'public');
+      await seedFollow(a, b);
+      await seedTextDiaries(b, [jan(2), jan(3)], bodyOf);
+      await signInAs(context, a);
+      const page = await newPage(context, { reducedMotion: true });
+      await page.goto(`/users/${b.handle}`);
+      await showsDiary(page, jan(3));
+      await next(page).click();
+      await expect(backCover(page)).toBeVisible();
+      await expect(writeHeading(page)).toHaveCount(0);
+      await expect(page.getByLabel('文章')).toHaveCount(0);
+      await page.goto(`/users/${a.handle}`);
+      await expect(writeHeading(page)).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+
+  // (2) US5-3、SC-004、FR-023
+  test("shows nobody's input in another notebook, and only the saved diary after saving (US5-3、SC-004、FR-023)", async ({ browser }) => {
+    const ctxA = await browser.newContext({ ignoreHTTPSErrors: true });
+    const ctxB = await browser.newContext({ ignoreHTTPSErrors: true });
+    try {
+      const a = await seedUser(uniqueHandle('sa'), 'public');
+      const b = await seedUser(uniqueHandle('sb'), 'private');
+      await seedFollow(a, b);
+      await seedFollow(b, a);
+      await seedTextDiaries(a, [jan(1), jan(2)], bodyOf);
+      await signInAs(ctxA, a);
+      await signInAs(ctxB, b);
+      const pa = await newPage(ctxA, { reducedMotion: true });
+      await pa.goto(`/users/${a.handle}`);
+      await expect(writeHeading(pa)).toBeVisible();
+      await fillText(pa, 'ひみつのしたがき');
+      await pa.waitForTimeout(800);
+
+      const pb = await ctxB.newPage();
+      await pb.emulateMedia({ reducedMotion: 'reduce' });
+      const responses: string[] = [];
+      pb.on('response', (res) => {
+        if (/\/api\/v1\/users\/[^/]+\/notebook/.test(res.url())) void res.text().then((text) => responses.push(text));
+      });
+      await pb.goto(`/users/${a.handle}`);
+      await showsDiary(pb, jan(2));
+      await next(pb).click();
+      await expect(backCover(pb)).toBeVisible();
+      await expect(pb.getByText('ひみつのしたがき')).toHaveCount(0);
+      await expect(writeHeading(pb)).toHaveCount(0);
+      expect(responses.join('')).not.toContain('ひみつのしたがき');
+
+      await saveButton(pa).click();
+      await expect(editHeading(pa)).toBeVisible();
+      await pb.goto(`/users/${a.handle}`);
+      await shows(pb, 'ひみつのしたがき');
+      await expect(writeHeading(pb)).toHaveCount(0);
+      await expect(editHeading(pb)).toHaveCount(0);
+      await next(pb).click();
+      await expect(backCover(pb)).toBeVisible();
+    } finally {
+      await ctxA.close();
+      await ctxB.close();
+    }
+  });
+
+  // (3)(4) US5-4、US5-5、SC-005
+  test('cannot open page=today in another notebook, with no request for my diaries (US5-4、US5-5、SC-005)', async ({ browser }) => {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true });
+    try {
+      const a = await seedUser(uniqueHandle('pa'), 'private');
+      const b = await seedUser(uniqueHandle('pb'), 'public');
+      const c = await seedUser(uniqueHandle('pc'), 'public');
+      await seedFollow(a, b);
+      await seedFollow(a, c);
+      await seedTextDiaries(b, [jan(2)], bodyOf);
+      await signInAs(context, a);
+      const page = await newPage(context, { reducedMotion: true });
+      const mineRequests: string[] = [];
+      page.on('request', (req) => {
+        if (/\/api\/v1\/(me\/diaries|users\/[^/]+\/notebook)/.test(req.url())) mineRequests.push(req.url());
+      });
+      await page.goto(`/users/${b.handle}?page=today`);
+      await expect(unavailable(page)).toBeVisible();
+      await expect(page.getByRole('link', { name: '最新のページを開く' })).toBeVisible();
+      await expect(page.getByLabel('文章')).toHaveCount(0);
+      expect(mineRequests.filter((url) => url.includes(`/users/${b.handle}/notebook`) || url.includes('/me/diaries'))).toHaveLength(0);
+      // 見られる日記が0件の人のノートは今までと同じ表示
+      await page.goto(`/users/${c.handle}`);
+      await expect(page.getByText('まだ絵日記がありません。')).toBeVisible();
+      await expect(writeHeading(page)).toHaveCount(0);
+    } finally {
+      await context.close();
+    }
   });
 });

@@ -858,3 +858,51 @@ describe('today page: a notebook with no diaries (029 US4)', () => {
     expect(screen.queryByRole('heading', { name: /今日の日記/ })).toBeNull();
   });
 });
+
+describe("today page: other users' notebooks (029 US5)", () => {
+  const carolItems = [item('2026-01-01', 'きゃろるの1', carol), item('2026-01-02', 'きゃろるの2', carol)];
+  const CAROL_NOTEBOOK = '/api/v1/users/carol/notebook?limit=10';
+
+  // (1) T028 は実装済みで通る回帰のテスト
+  it('cannot open ?page=today in another notebook, with no request and no input (US5-4, FR-018, T1)', async () => {
+    const calls = mockFetch({ ...CAROL, [CAROL_NOTEBOOK]: slice(carolItems) });
+    renderApp('/users/carol?page=today');
+    expect(await screen.findByText('このページは開けません。日記がないか、閲覧できません。')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '最新のページを開く' })).toBeTruthy();
+    expect(calls.filter((c) => c.url.includes('/users/carol/notebook'))).toHaveLength(0);
+    expect(calls.filter((c) => c.url.includes('/me/diaries'))).toHaveLength(0);
+    expect(screen.queryByLabelText('文章')).toBeNull();
+    expect(screen.queryByRole('heading', { name: /今日の日記/ })).toBeNull();
+  });
+
+  // (2)
+  it("ends another user's notebook with the back cover and announces no today page (US5-1, US5-2, FR-020, T7)", async () => {
+    mockFetch({ ...CAROL, [CAROL_NOTEBOOK]: slice(carolItems) });
+    const { container } = renderApp('/users/carol');
+    expect(await screen.findByText('きゃろるの2')).toBeTruthy();
+    await userEvent.click(button('次のページ'));
+    expect(container.querySelector('.cover-board--back')).not.toBeNull();
+    expect(announcement()).toBe('裏表紙。これより後ろのページはありません');
+    expect(announcement()).not.toContain('今日');
+    expect(screen.queryByLabelText('文章')).toBeNull();
+    expect(screen.queryByRole('heading', { name: /今日の日記/ })).toBeNull();
+  });
+
+  // (3)
+  it('shows the same today page for my own id as for the toolbar route (US5-6, FR-001)', async () => {
+    mockFetch({ ...MINE, [MY_NOTEBOOK]: slice(three) });
+    renderApp('/users/alice');
+    expect(await todayHeading()).toBeTruthy();
+  });
+
+  // (4)
+  it('opens ?page=today in my notebook and refuses ?page=TODAY (US5-6, FR-018)', async () => {
+    mockFetch({ ...MINE, [MY_NOTEBOOK]: slice(three), '/api/v1/users/alice/notebook?page=TODAY&limit=10': slice(three) });
+    const first = renderApp('/users/alice?page=today');
+    expect(await todayHeading()).toBeTruthy();
+    first.unmount();
+    renderApp('/users/alice?page=TODAY');
+    expect(await screen.findByText('このページは開けません。日記がないか、閲覧できません。')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /今日の日記/ })).toBeNull();
+  });
+});
