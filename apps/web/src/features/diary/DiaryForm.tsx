@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import {
   graphemeLength,
@@ -19,6 +19,7 @@ import {
   clearDraft,
   clearNewDraft,
   isEmptyDraft,
+  type Draft,
   listNewDraftDates,
   loadDraft,
   loadNewDraft,
@@ -60,7 +61,7 @@ export type DiaryFormProps = {
  * 絵日記の入力・検証・保存・書きかけの部品。記入画面・編集画面・ノートの今日のページが共有する(029 research.md §3)
  * target を変えるときは key で作り直す
  */
-export function DiaryForm({ target, heading, onSaved }: DiaryFormProps) {
+export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError }: DiaryFormProps) {
   const me = useMe();
   const editing = target.kind === 'edit';
   const fixedDate = target.kind === 'new' && target.fixedDate;
@@ -90,6 +91,75 @@ export function DiaryForm({ target, heading, onSaved }: DiaryFormProps) {
   // 新規の書きかけがある日付(003 FR-006)。表示では画面の日付を除く
   const [draftDates, setDraftDates] = useState<string[]>([]);
   const otherDraftDates = draftDates.filter((d) => d !== date);
+
+  // 書きかけは、利用者が入力を変えてから書く。開いただけ・めくって表示しただけでは、読み込んだ日記を端末に書かない(029 research.md §4)
+  const dirtyRef = useRef(false);
+  // 保存に成功したあとは書きかけを書かない
+  const savedRef = useRef(false);
+  const unmountedRef = useRef(false);
+  // 書きかけの書き込みを順番に行うための鎖。末尾は失敗しない。保存の成功で書きかけを消す前に待つ(029 research.md §5)
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
+  // 外れたあとに使う、最新の入力と呼び出し側の関数
+  const latestRef = useRef({ date, style, body, weather, image, tags });
+  const callbacksRef = useRef({ onSaved, onDraftError, onSaveError });
+  useLayoutEffect(() => {
+    latestRef.current = { date, style, body, weather, image, tags };
+    callbacksRef.current = { onSaved, onDraftError, onSaveError };
+  });
+
+  /** 書きかけを書く。書き込みは順番に行い、保存に成功したあとの分は書かない */
+  const writeDraft = useCallback(
+    (values: Draft) => {
+      const run = queueRef.current.then(async () => {
+        if (savedRef.current) return;
+        if (editing) {
+          await saveDraft(me.handle, slot, values);
+          return;
+        }
+        await saveNewDraft(me.handle, values);
+        if (!unmountedRef.current) setDraftDates(await listNewDraftDates(me.handle));
+      });
+      queueRef.current = run.catch(() => undefined);
+      return run;
+    },
+    [editing, me.handle, slot],
+  );
+  const touched = () => {
+    dirtyRef.current = true;
+  };
+  // 入力を変えたことを記録してから反映する(029 research.md §4)
+  const updateStyle = (next: DiaryStyle) => {
+    touched();
+    setStyle(next);
+  };
+  const updateBody = (next: string) => {
+    touched();
+    setBody(next);
+  };
+  const updateWeather = (next: Weather | '') => {
+    touched();
+    setWeather(next);
+  };
+  const updateImage = (next: Blob | null) => {
+    touched();
+    setImage(next);
+  };
+  const updateTags = (next: string[]) => {
+    touched();
+    setTags(next);
+  };
+
+  // 部品が外れるとき、未保存の入力を、0.5秒を待たずに書く。失敗は呼び出し側へ伝える(029 research.md §5)
+  useEffect(() => {
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      if (!dirtyRef.current || savedRef.current) return;
+      writeDraft(latestRef.current).catch((e: unknown) => {
+        callbacksRef.current.onDraftError?.(e);
+      });
+    };
+  }, [writeDraft]);
 
   // 下書き、または編集する絵日記を読み込む。新規では開いた日付の書きかけだけを戻す(003 FR-003)
   useEffect(() => {
@@ -133,24 +203,18 @@ export function DiaryForm({ target, heading, onSaved }: DiaryFormProps) {
     };
   }, [me.handle, slot, editing, initialDate]);
 
-  // 入力の500ms後に下書きを保存する
+  // 入力の500ms後に下書きを保存する(入力があったときだけ)
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || !dirtyRef.current) return;
     const timer = setTimeout(() => {
-      const draft = { date, style, body, weather, image, tags };
-      (editing
-        ? saveDraft(me.handle, slot, draft)
-        : saveNewDraft(me.handle, draft).then(async () => {
-            setDraftDates(await listNewDraftDates(me.handle));
-          })
-      ).catch((e: unknown) => {
+      writeDraft({ date, style, body, weather, image, tags }).catch((e: unknown) => {
         setError(e);
       });
     }, DRAFT_DELAY_MS);
     return () => {
       clearTimeout(timer);
     };
-  }, [loaded, editing, me.handle, slot, date, style, body, weather, image, tags]);
+  }, [loaded, writeDraft, date, style, body, weather, image, tags]);
 
   const preview = useMemo(() => (image ? URL.createObjectURL(image) : null), [image]);
   useEffect(
@@ -208,7 +272,7 @@ export function DiaryForm({ target, heading, onSaved }: DiaryFormProps) {
     const start = el.selectionStart;
     const end = el.selectionEnd;
     const next = el.value.slice(0, start) + text + el.value.slice(end);
-    setBody(next);
+    updateBody(next);
     requestAnimationFrame(() => {
       el.setSelectionRange(start + text.length, start + text.length);
     });
@@ -235,6 +299,9 @@ export function DiaryForm({ target, heading, onSaved }: DiaryFormProps) {
       if (!window.confirm(`${formatJapaneseDate(next)}の書きかけを、いま書いている内容で置き換えますか?`)) return;
     }
     const previous = date;
+    // 変更後の日付へ書きかけを書き、成功してから変更前の日付の書きかけを消す。途中で失敗しても、どちらかに必ず残る(監査 H1)
+    touched();
+    await writeDraft({ ...latestRef.current, date: next });
     setDate(next);
     await clearNewDraft(me.handle, previous);
     setDraftDates(await listNewDraftDates(me.handle));
@@ -293,9 +360,14 @@ export function DiaryForm({ target, heading, onSaved }: DiaryFormProps) {
       await (editing
         ? api(`/me/diaries/${slot}`, { method: 'PUT', form })
         : api('/me/diaries', { method: 'POST', form }));
+      savedRef.current = true;
+      // 外れるときの書きかけの書き込みを待ってから消す(古い書きかけを残さない。監査 M1)
+      await queueRef.current;
       await (editing ? clearDraft(me.handle, slot) : clearNewDraft(me.handle, date));
-      await onSaved(date);
+      await callbacksRef.current.onSaved(date);
     } catch (e) {
+      // 部品が外れたあとの失敗は、表示する場所がないため呼び出し側へ渡す(憲章 VIII)
+      if (unmountedRef.current) callbacksRef.current.onSaveError?.(e);
       // タグの検証エラー(422)は、タグ欄に示す。入力は残す
       const tagCode = e instanceof ApiError ? e.problem.errors?.find((f) => f.field === 'tags')?.code : undefined;
       if (tagCode !== undefined) setTagError(tagErrorText(tagCode));
@@ -329,7 +401,7 @@ export function DiaryForm({ target, heading, onSaved }: DiaryFormProps) {
           </ul>
         </nav>
       )}
-      <StyleTabs value={style} panelId={PANEL_ID} onChange={setStyle} />
+      <StyleTabs value={style} panelId={PANEL_ID} onChange={updateStyle} />
       <div role="tabpanel" id={PANEL_ID} aria-labelledby={styleTabId(style)}>
         <DiaryPage
           heading={<p className="diary-page__year">{date.slice(0, 4)}年</p>}
@@ -355,7 +427,7 @@ export function DiaryForm({ target, heading, onSaved }: DiaryFormProps) {
                       e.target.value = '';
                       return;
                     }
-                    setImage(file);
+                    updateImage(file);
                   }}
                 />
               </div>
@@ -398,7 +470,7 @@ export function DiaryForm({ target, heading, onSaved }: DiaryFormProps) {
                     value=""
                     checked={weather === ''}
                     onChange={() => {
-                      setWeather('');
+                      updateWeather('');
                     }}
                   />
                   なし
@@ -412,7 +484,7 @@ export function DiaryForm({ target, heading, onSaved }: DiaryFormProps) {
                     value={w}
                     checked={weather === w}
                     onChange={() => {
-                      setWeather(w);
+                      updateWeather(w);
                     }}
                   />
                   {WEATHER_LABELS[w]}
@@ -433,7 +505,7 @@ export function DiaryForm({ target, heading, onSaved }: DiaryFormProps) {
                 {...(style === 'line' ? { rows: 1 } : {})}
                 aria-describedby={lineBreakInLine ? 'diary-remaining diary-line-break' : 'diary-remaining'}
                 onChange={(e) => {
-                  setBody(e.target.value);
+                  updateBody(e.target.value);
                 }}
                 onKeyDown={onBodyKeyDown}
                 onPaste={onBodyPaste}
@@ -454,7 +526,7 @@ export function DiaryForm({ target, heading, onSaved }: DiaryFormProps) {
       <TagInput
         value={tags}
         onChange={(next) => {
-          setTags(next);
+          updateTags(next);
           setTagError(null);
         }}
         suggestions={ownTags}

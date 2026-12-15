@@ -1056,7 +1056,8 @@ describe('DiaryForm drafts (029)', () => {
       expect(await screen.findByDisplayValue('もどった')).toBeTruthy();
       failing.newDates.add('2026-11-20');
       fireEvent.change(dateInput(), { target: { value: '2026-11-20' } });
-      expect((await screen.findByRole('alert')).textContent).toContain('書きかけを保存できませんでした');
+      expect(await screen.findByRole('alert')).toBeTruthy();
+      expect(dateInput().value).toBe('2026-11-22');
       expect((await loadNewDraft('alice', '2026-11-22'))?.body).toBe('もどった');
     });
   });
