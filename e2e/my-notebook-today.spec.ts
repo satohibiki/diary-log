@@ -16,6 +16,7 @@ const mine = (page: Page) => toolbar(page).getByRole('link', { name: MINE, exact
 const prev = (page: Page) => page.getByRole('button', { name: '前のページ' });
 const next = (page: Page) => page.getByRole('button', { name: '次のページ' });
 const writeHeading = (page: Page) => page.getByRole('heading', { name: '今日の日記を書く' });
+const backCover = (page: Page) => page.locator('.notebook__page .cover-board--back');
 const editHeading = (page: Page) => page.getByRole('heading', { name: '今日の日記を編集' });
 const backCover = (page: Page) => page.locator('.notebook__page .cover-board--back');
 // 024: 「前」にめくる間は入ってくる日記の写しがめくる紙にもあるため、動かない層(.notebook__page)で確かめる
@@ -388,5 +389,71 @@ test.describe('US3: keep the input', () => {
     const notice = page.getByRole('navigation', { name: '書きかけの絵日記' });
     await expect(notice).toContainText('書きかけの絵日記があります');
     await expect(notice.getByRole('link', { name: '2026年1月4日(日)' })).toHaveAttribute('href', '/diaries/new?date=2026-01-04');
+  });
+});
+
+// US4: 日記が0件でもノートの中で書き始められる
+test.describe('US4: no diaries yet', () => {
+  const frontCover = (page: Page) => page.locator('.notebook__page .cover-board--front');
+  const newcomer = async (context: BrowserContext) => {
+    const user = await seedUser(uniqueHandle('tz'), 'private');
+    await signInAs(context, user);
+    return user;
+  };
+
+  test('opens on the today page with the four buttons and no empty sentence (US4-1)', async ({ context }) => {
+    const c = await newcomer(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${c.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await expect(page.locator('.notebook__controls .notebook__arrow')).toHaveCount(4);
+    await expect(page.getByText('まだ絵日記がありません')).toHaveCount(0);
+  });
+
+  test('has the front cover with the name and no date, then the today page and the back cover (US4-2〜US4-4)', async ({ context }) => {
+    const c = await newcomer(context);
+    const page = await newPage(context);
+    await page.goto(`/users/${c.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await prev(page).click();
+    await expect(page.locator('.notebook__turn')).toHaveAttribute('aria-hidden', 'true');
+    await expect(frontCover(page)).toBeVisible();
+    await expect(frontCover(page)).toContainText(`${c.handle}さんのノート`);
+    await expect(page.locator('.cover-board__latest')).toHaveCount(0);
+    await next(page).click();
+    await expect(writeHeading(page)).toBeVisible();
+    await next(page).click();
+    await expect(backCover(page)).toBeVisible();
+  });
+
+  test('becomes the front cover, the diary, the edit today page and the back cover after saving (US4-5)', async ({ context }) => {
+    const c = await newcomer(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${c.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await fillText(page, 'はじめての にっき');
+    await saveButton(page).click();
+    await expect(editHeading(page)).toBeVisible();
+    await prev(page).click();
+    await shows(page, 'はじめての にっき');
+    await prev(page).click();
+    await expect(frontCover(page)).toBeVisible();
+    await expect(frontCover(page)).toContainText('最新');
+    await next(page).click();
+    await next(page).click();
+    await expect(editHeading(page)).toBeVisible();
+    await next(page).click();
+    await expect(backCover(page)).toBeVisible();
+  });
+
+  test('shows a failure and a way to retry, not an empty notebook, when the notebook cannot be read (US4-6、SC-008)', async ({ context }) => {
+    const c = await newcomer(context);
+    const page = await newPage(context);
+    await page.route('**/users/*/notebook*', (route) => route.abort());
+    await page.goto(`/users/${c.handle}`);
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(writeHeading(page)).toHaveCount(0);
+    await expect(frontCover(page)).toHaveCount(0);
+    await expect(page.getByText('まだ絵日記がありません')).toHaveCount(0);
   });
 });

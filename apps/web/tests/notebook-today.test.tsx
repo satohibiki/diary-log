@@ -772,3 +772,89 @@ describe('today page: keeping the input (029 US3)', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラー');
   });
 });
+
+// 日記が0件でも、ノートの中で書き始められる(029 US4)
+describe('today page: a notebook with no diaries (029 US4)', () => {
+  const EMPTY = 'まだ絵日記がありません';
+  const empty = { ...MINE, [MY_NOTEBOOK]: slice([]) };
+
+  // (1)
+  it('opens on the today page with the four buttons and no empty sentence (US4-1, FR-006a)', async () => {
+    mockFetch(empty);
+    renderApp();
+    expect(await todayHeading()).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'ありすさんのノート' })).toBeTruthy();
+    for (const name of ['表紙へ', '前のページ', '次のページ', '裏表紙へ']) expect(screen.getByRole('button', { name })).toBeTruthy();
+    expect(screen.queryByText(EMPTY, { exact: false })).toBeNull();
+    expect(screen.queryByRole('link', { name: '絵日記を書く' })).toBeNull();
+  });
+
+  // (2)、(3)
+  it('has the front cover before the today page without a date, and the back cover after it (US4-2〜US4-4)', async () => {
+    mockFetch(empty);
+    const { container } = renderApp();
+    await todayHeading();
+    await userEvent.click(button('前のページ'));
+    expect(announcement()).toContain('ありすさんのノートの表紙');
+    expect(announcement()).not.toContain('最新');
+    expect(container.querySelector('.cover-board--front .cover-board__name')?.textContent).toBe('ありすさんのノート');
+    expect(container.querySelector('.cover-board__latest')).toBeNull();
+    await userEvent.click(button('次のページ'));
+    expect(await todayHeading()).toBeTruthy();
+    await userEvent.click(button('次のページ'));
+    expect(announcement()).toBe('裏表紙。これより後ろのページはありません');
+    await userEvent.click(button('前のページ'));
+    await todayHeading();
+    await userEvent.click(button('表紙へ'));
+    expect(container.querySelector('.cover-board--front')).not.toBeNull();
+    await userEvent.click(button('次のページ'));
+    await todayHeading();
+    await userEvent.click(button('裏表紙へ'));
+    expect(container.querySelector('.cover-board--back')).not.toBeNull();
+  });
+
+  // (4)
+  it('becomes front cover, the diary page, the edit today page and the back cover after saving (US4-5, SC-008)', async () => {
+    mockFetch({
+      ...empty,
+      'POST /api/v1/me/diaries': { status: 201, body: diaryOf() },
+      [TODAY_READ]: slice([todayItem()], false, false),
+      [`/api/v1/users/alice/diaries/${TODAY}`]: { status: 200, body: diaryOf() },
+    });
+    const { container } = renderApp();
+    await todayHeading();
+    await fillRequired();
+    await userEvent.click(button('保存する'));
+    expect(await todayHeading('今日の日記を編集')).toBeTruthy();
+    await userEvent.click(button('前のページ'));
+    expect(await screen.findByText('きょうは はれ')).toBeTruthy();
+    expect(announcement()).toBe(`${formatJapaneseDate(TODAY)}のページ`);
+    await userEvent.click(button('前のページ'));
+    expect(container.querySelector('.cover-board--front')).not.toBeNull();
+    expect(announcement()).toContain('最新');
+    await userEvent.click(button('次のページ'));
+    await userEvent.click(button('次のページ'));
+    expect(await todayHeading('今日の日記を編集')).toBeTruthy();
+    await userEvent.click(button('次のページ'));
+    expect(container.querySelector('.cover-board--back')).not.toBeNull();
+  });
+
+  // (5)
+  it('shows the failure, not an empty notebook or the today page, when reading fails (US4-6, SC-008, T9)', async () => {
+    mockFetch({ ...MINE, [MY_NOTEBOOK]: problem(500) });
+    renderApp();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /今日の日記/ })).toBeNull();
+    expect(screen.queryByRole('region', { name: /のノート$/ })).toBeNull();
+    expect(screen.queryByText(EMPTY, { exact: false })).toBeNull();
+  });
+
+  // (6)
+  it("keeps another user's empty notebook as it is (US5-5)", async () => {
+    mockFetch({ ...CAROL, '/api/v1/users/carol/notebook?limit=10': slice([]) });
+    renderApp('/users/carol');
+    expect(await screen.findByText('まだ絵日記がありません。')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '前のページ' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /今日の日記/ })).toBeNull();
+  });
+});
