@@ -24,6 +24,7 @@ description: "ノートの表紙・裏表紙へ一度にめくるボタン の�
 | `apps/web/tests/notebook.test.tsx`「puts the page-flip navigation before the stage with only the previous and next buttons, in that order (US4-1、FR-020)」 | ボタンの名前の並びを `['表紙へ', '前のページ', '次のページ', '裏表紙へ']`、数を 4 にする。nav が stage より前にあることの確認は残す | FR-001 | T004 |
 | `e2e/notebook-covers.spec.ts`「places a single row of arrows between the header and the page, previous at the left and next at the right (US4-1、FR-022、FR-023)」 | 行の左端が「表紙へ」、右端が「裏表紙へ」、「前のページ」は「表紙へ」の右、「次のページ」は「裏表紙へ」の左であることを確かめる。4つが1行で、紙・表紙・裏表紙と交わらないことは残す | FR-001 | T005 |
 | `e2e/notebook-covers.spec.ts`「shows the same arrows, front cover and back cover in my own notebook from the toolbar (US4-5、FR-024)」 | `.notebook__controls .notebook__arrow` の数を 4 にする | FR-001、FR-006 | T005 |
+| `apps/web/tests/notebook-state.test.ts` の `turnLayers` の各テスト | 戻り値の形を `{ under, leaf }` から `{ under, leaves }`(返る順の紙の並び)にし、比較を書き換える。**期待する紙は同じ**(028 で戻り値の形を変えた。緩めていない) | 028 FR-007(続けてめくる動き) | T001 |
 
 ## Format: `[ID] [P?] [Story] Description`
 

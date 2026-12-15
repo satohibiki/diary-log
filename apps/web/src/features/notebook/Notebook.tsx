@@ -217,6 +217,10 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
         })
         .catch((error: unknown) => {
           if (generationRef.current !== mine) return;
+          // 成功のときと同じく、要求した端の日付が今の端と同じときだけ反映する(028: 表紙・裏表紙へ移って範囲が入れ替わったあとの古い失敗で、確定した表紙を失敗の表示に戻さない)
+          const now = stateRef.current;
+          const nowEdge = side === 'older' ? now?.items[0] : now?.items.at(-1);
+          if (nowEdge?.date !== edge.date) return;
           setEdgeErrors((prev) => ({ ...prev, [side]: error }));
           update((s) => loadFailed(s, side, error instanceof ApiError && error.status === 404));
         })
@@ -245,7 +249,8 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
           setOpenedCount((n) => n + 1);
         })
         .catch((error: unknown) => {
-          if (stale()) return;
+          // 取り消された読み込み(jumping が今の側でない)の失敗で、表示する文を上書きしない
+          if (stale() || stateRef.current?.jumping !== side) return;
           setEdgeErrors((prev) => ({ ...prev, [side]: error }));
           update((s) => jumpFailed(s, side, error instanceof ApiError && error.status === 404));
         });
@@ -281,7 +286,8 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
   const jumpTo = useCallback(
     (target: 'front' | 'back') => {
       const current = stateRef.current;
-      if (!current) return;
+      // 開き直しの応答を待つ間は、先読みと同じく何もしない(URL を書いたあと上書きされて画面がちらつくため)
+      if (!current || openingRef.current) return;
       interactedRef.current = true;
       const next = jump(current, target, prefersReducedMotion());
       if (next === current) return;
@@ -300,6 +306,8 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
       const current = stateRef.current;
       if (!direction || !current || !canFlip(current, direction)) return;
       event.preventDefault();
+      // キーで操作したら、前にボタンで押した記録は捨てる(取り消した「表紙へ」のあとで、フォーカスが勝手に移らないように)
+      pressedRef.current = null;
       turn(direction);
     };
     document.addEventListener('keydown', onKeyDown);
@@ -357,7 +365,10 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
     if (!from || from.id !== event.pointerId) return;
     const direction = classifySwipe(event.clientX - from.x, event.clientY - from.y);
     const current = stateRef.current;
-    if (direction && current && canFlip(current, direction)) turn(direction);
+    if (direction && current && canFlip(current, direction)) {
+      pressedRef.current = null;
+      turn(direction);
+    }
   };
 
   const likeFor = useCallback(
