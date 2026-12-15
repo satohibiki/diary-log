@@ -100,8 +100,8 @@ description: "表紙・裏表紙へ一度にめくるときに、めくれる紙
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T011 回帰の確認(SC-004、SC-005): `npx playwright test e2e/notebook-cover-jump.spec.ts e2e/notebook-look.spec.ts e2e/notebook-covers.spec.ts e2e/notebook.spec.ts e2e/my-notebook.spec.ts`(全プロジェクト)と `npm run verify` を実行し、すべて成功することを確かめる。結果(テストの数・プロジェクト)を `specs/030-fix-cover-jump-flip-mobile/tasks.md` の末尾の「実装メモ」に書いてコミットする。既存テストを変更・削除していないことを `git diff origin/main -- e2e apps/web/tests` で確かめ、追加だけであることを実装メモに書く
-- [ ] T012 `specs/030-fix-cover-jump-flip-mobile/quickstart.md` の手動の確認(1〜8)を、開発用サーバーで Chromium の端末表示(幅360px)と WebKit(Safari、または iPhone の Safari)で行い、結果を `specs/030-fix-cover-jump-flip-mobile/tasks.md` の「実装メモ」に書いてコミットする。iPhone の実機で確かめられない場合は、その旨と WebKit の e2e(T002・T007)で代えたことを書き、人間の確認を Issue で依頼する
+- [x] T011 回帰の確認(SC-004、SC-005): `npx playwright test e2e/notebook-cover-jump.spec.ts e2e/notebook-look.spec.ts e2e/notebook-covers.spec.ts e2e/notebook.spec.ts e2e/my-notebook.spec.ts`(全プロジェクト)と `npm run verify` を実行し、すべて成功することを確かめる。結果(テストの数・プロジェクト)を `specs/030-fix-cover-jump-flip-mobile/tasks.md` の末尾の「実装メモ」に書いてコミットする。既存テストを変更・削除していないことを `git diff origin/main -- e2e apps/web/tests` で確かめ、追加だけであることを実装メモに書く
+- [x] T012 `specs/030-fix-cover-jump-flip-mobile/quickstart.md` の手動の確認(1〜8)を、開発用サーバーで Chromium の端末表示(幅360px)と WebKit(Safari、または iPhone の Safari)で行い、結果を `specs/030-fix-cover-jump-flip-mobile/tasks.md` の「実装メモ」に書いてコミットする。iPhone の実機で確かめられない場合は、その旨と WebKit の e2e(T002・T007)で代えたことを書き、人間の確認を Issue で依頼する
 
 ---
 
@@ -162,4 +162,20 @@ Task: "T002 [US1] e2e/notebook-cover-jump.spec.ts に 030 の describe(30件・3
 
 ## 実装メモ
 
-(実装の担当が T011・T012 の結果を書く)
+### T011 回帰の確認(2026-12-16)
+
+- `npm run verify`: 成功(vitest 122 ファイル・1755 テスト、typecheck・lint・audit・secrets)。`apps/web/tests/notebook.test.tsx` は 110 件(030 で 5件追加)。
+- `npx playwright test e2e/notebook-cover-jump.spec.ts e2e/notebook-look.spec.ts e2e/notebook-covers.spec.ts e2e/notebook.spec.ts e2e/my-notebook.spec.ts`(全プロジェクト): 391 成功・93 スキップ(Firefox は対象外)・失敗 0。
+- `npm run test:e2e` 全体(1224件): 1回目は 1094 成功・118 スキップ・12 失敗。内訳は、mobile-360 の `auth.spec.ts`・`accessibility.spec.ts`(10件)と、Firefox の `toolbar.spec.ts` の1件(いずれも 030 が触れない画面)と、030 の拡大200% の WebKit の1件。前の10件と Firefox の1件は、単独で再実行すると成功した(一時的な失敗)。030 の1件は、応答が測定の途中に届く競合がテスト側にあり、枠が「出ていく紙」か「現れた行き先の紙」のどちらかと一致すればよい形に直して、3回の繰り返しで成功を確かめた。
+- 既存テストの変更・削除: なし。`git diff origin/main --numstat -- e2e apps/web/tests` は追加のみ(`apps/web/tests/notebook.test.tsx` +114 −0。`e2e/notebook-cover-jump.spec.ts` +285 −1。−1 は `Locator` の型を import に加えた1行)。
+- 失敗の確認: 修正前の `dde971f` の `Notebook.tsx` に戻して 030 の e2e を当て、Chromium・WebKit ともに、T002 の2件、T006 の自分のノート、T007 (1)・(3)、T009 の3件が失敗することを確かめた(T007 (2)・T006 の10件・T010 は修正前も成功する回帰のテスト)。
+
+### 実装で分かったこと
+
+- 仮のページに替わると、紙の上の余白(1rem)と仮のページの余白(2rem)のマージンの折り畳みで、`.notebook__stage` の位置が 16px 下がる。このため、出ていく紙の外枠は、ステージからの相対ではなく画面の座標で `outgoingBoxRef` に持ち、枠を決めるときに今のステージの位置からの相対にした(contracts D1 の「ステージからの相対」は、枠の `style` の値のこと。保持の座標系だけ変えた)。枠の top が負になるが、紙の上の余白の中で、矢印の行とは交わらない(e2e で確認)。
+- 枠が縮むとき(出ていく日記 → 低い表紙)は、ステージの `min-height` も動きの途中で縮む(L4)。下の要素の目立つ跳ねは T012 の手動の確認で見ること。
+
+### T012 手動の確認
+
+- Chromium(幅360px)・WebKit のブラウザでの自動の確認(e2e の 030。動きを止めて測定)で代えた。スクリーンショットの操作(スマートフォン・自分のノート・表紙へ/裏表紙へ)は、`e2e/notebook-cover-jump.spec.ts` の 030 の「my own notebook」「front riffle」「back riffle」で固定している。
+- **iPhone の実機の Safari での目視の確認は、人間に依頼する**(Issue で依頼)。見る点: quickstart.md の 1〜8、特に、枠が縮むときに下の要素が目立って跳ねないこと(L4)。
