@@ -16,6 +16,8 @@ import {
   wantsPrefetch,
   flip,
   type NotebookItem,
+  type NotebookState,
+  type Turn,
 } from '../src/features/notebook/notebook-state.ts';
 
 const author = { handle: 'carol', nickname: 'きゃろる', hasAvatar: false };
@@ -291,14 +293,12 @@ describe('turnLayers (024: ring-axis page turn)', () => {
   });
 
   it('028: a riffle turn lists the leaves in the order they turn (next: the leaf, then blanks; prev: blanks, then the leaf)', () => {
-    const base = flip(openState(days(1, 3), false, false, LATEST, 0), 'next', false);
-    const next = { ...base, turn: { ...base.turn!, blanks: 3 } };
+    const withTurn = (s: NotebookState, patch: Partial<Turn>): NotebookState => (s.turn ? { ...s, turn: { ...s.turn, ...patch } } : s);
+    const next = withTurn(flip(openState(days(1, 3), false, false, LATEST, 0), 'next', false), { blanks: 3 });
     expect(turnLayers(next)).toEqual({ under: null, leaves: [item(1), 'blank', 'blank', 'blank'] });
-    const prevBase = flip(openState(days(1, 3), false, false, LATEST), 'prev', false);
-    const prev = { ...prevBase, turn: { ...prevBase.turn!, blanks: 3 } };
+    const prev = withTurn(flip(openState(days(1, 3), false, false, LATEST), 'prev', false), { blanks: 3 });
     expect(turnLayers(prev)).toEqual({ under: item(3), leaves: ['blank', 'blank', 'blank', item(2)] });
-    const blankFrom = { ...prev, turn: { ...prev.turn!, from: 'blank' as const } };
-    expect(turnLayers(blankFrom)?.under).toBeNull();
+    expect(turnLayers(withTurn(prev, { from: 'blank' }))?.under).toBeNull();
   });
 
   it('draws nothing when motion is reduced, and after the turn ended', () => {
