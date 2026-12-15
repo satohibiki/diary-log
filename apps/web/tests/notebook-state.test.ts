@@ -615,7 +615,8 @@ describe('today page (029)', () => {
     expect(sheetAt(s, 2)).toEqual(item(3));
     expect(sheetAt(s, 3)).toBe('today');
     expect(sheetAt(s, 4)).toBe('back');
-    expect(sheetAt(s, -1)).toBe(null);
+    expect(sheetAt(s, -1)).toBe('front');
+    expect(sheetAt(s, 5)).toBeNull();
     const empty = mine([], 0);
     expect(sheetAt(empty, -1)).toBe('front');
     expect(sheetAt(empty, 0)).toBe('today');

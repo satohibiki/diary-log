@@ -24,6 +24,7 @@ import {
   likeChanged,
   loaded,
   loadFailed,
+  openIndex,
   openState,
   positionOf,
   retry,
@@ -60,6 +61,7 @@ function openQuery(location: NotebookLocation): string {
   const limit = `limit=${String(FIRST_LIMIT)}`;
   if (location.kind === 'date') return `date=${location.date}&${limit}`;
   if (location.kind === 'front') return `start=oldest&${limit}`;
+  // 最新から読む(最新・裏表紙・今日のページ。029)
   return limit;
 }
 
@@ -156,18 +158,7 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
       .then((slice) => {
         if (generationRef.current !== mine) return;
         const items = toItems(slice);
-        // 表紙は index -1、裏表紙は items.length(その側の端が end なら表紙・裏表紙。そうでなければ仮のページ)
-        const at =
-          location.kind === 'front'
-            ? -1
-            : location.kind === 'back'
-              ? items.length
-              : location.kind === 'date'
-                ? Math.max(
-                    items.findIndex((d) => d.date === location.date),
-                    0,
-                  )
-                : items.length - 1;
+        const at = openIndex(location, items, slice.hasNewer, null);
         const next = openState(items, slice.hasOlder, slice.hasNewer, slice.latestDate, at);
         stateRef.current = next;
         openingRef.current = false;
@@ -405,7 +396,9 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
         ? `${nickname}さんのノートの表紙。${state.latestDate ? `最新 ${formatJapaneseDate(state.latestDate)}。` : ''}これより前のページはありません`
         : sheet === 'back'
           ? '裏表紙。これより後ろのページはありません'
-          : `${formatJapaneseDate(sheet.date)}のページ`;
+          : sheet === 'today'
+            ? '今日のページ'
+            : `${formatJapaneseDate(sheet.date)}のページ`;
 
   return (
     <section role="region" aria-label={`${nickname}さんのノート`} className="notebook" ref={regionRef}>
@@ -467,7 +460,7 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
       </nav>
       <div className="notebook__stage" ref={stageRef} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => (startRef.current = null)}>
         {sheet ? (
-          <div className="notebook__page" key={sheet === 'front' || sheet === 'back' ? sheet : sheet.date}>
+          <div className="notebook__page" key={typeof sheet === 'string' ? sheet : sheet.date}>
             {sheet === 'front' ? (
               state.latestDate ? (
                 <FrontCover owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} />
@@ -476,7 +469,7 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
               )
             ) : sheet === 'back' ? (
               <BackCover />
-            ) : (
+            ) : sheet === 'today' ? null : (
               <DiaryListItem item={sheet} likes onLikeChange={likeFor(sheet.date)} />
             )}
           </div>
@@ -511,7 +504,7 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
             {(state.turn.direction === 'next' ? [...leafEntries].reverse() : leafEntries).map(({ leaf, order }) => (
               <div
                 key={order}
-                className={`notebook__leaf notebook__leaf--${state.turn?.direction ?? 'prev'} notebook__leaf--order-${String(order)}${leaf === 'blank' ? ' notebook__leaf--blank' : ''}`}
+                className={`notebook__leaf notebook__leaf--${state.turn?.direction ?? 'prev'} notebook__leaf--order-${String(order)}${leaf === 'blank' || leaf === 'today' ? ' notebook__leaf--blank' : ''}`}
                 // 028: 最後に返る紙の終わりだけを動きの終わりとする(ほかの紙の終わりでは片付けない)
                 onAnimationEnd={
                   order === layers.leaves.length - 1
@@ -559,7 +552,8 @@ function PlaceholderPage({ edge, error, onRetry }: { edge: string; error: unknow
 
 /** めくりの枠の中の紙の写し。日記・表紙・裏表紙。白紙は何も描かない(枠の CSS が紙の色を付ける) */
 function SheetCopy({ sheet, owner, latestDate, avatarVersion }: { sheet: Sheet; owner: UserSummary; latestDate: string | null; avatarVersion: number }) {
-  if (sheet === 'blank') return null;
+  // 029: 今日のページの写しは白紙(入力欄・入力内容・日付を描かない。research.md §7)
+  if (sheet === 'blank' || sheet === 'today') return null;
   if (sheet === 'back') return <BackCover />;
   if (sheet === 'front') return latestDate ? <FrontCover owner={owner} latestDate={latestDate} avatarVersion={avatarVersion} /> : null;
   return <DiaryCard diary={sheet} avatarVersion={sheet.avatarVersion} />;

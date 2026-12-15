@@ -26,3 +26,16 @@ export function classifySwipe(dx: number, dy: number): Direction | null {
   if (Math.abs(dx) < SWIPE_MIN_DISTANCE || Math.abs(dx) <= Math.abs(dy) * 2) return null;
   return dx > 0 ? 'prev' : 'next';
 }
+
+/** 029: 今日のページの印。この中の操作できる要素の上で始まったタッチは、スワイプにしない */
+export const TODAY_PAGE_ATTRIBUTE = 'data-notebook-today';
+
+/**
+ * 029: タッチの押し始めが、今日のページの中の操作できる要素(入力欄・タブ・ボタン・ラベル・リンク)の上か。
+ * そうなら、文字の選択・入力欄の中の操作のつもりの動きで、ページをめくらない(FR-013)。紙の余白と日記のページは対象外
+ */
+export function startsOnTodayControl(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  const control = target.closest('input, textarea, select, button, label, a, [role="tab"]');
+  return control !== null && control.closest(`[${TODAY_PAGE_ATTRIBUTE}]`) !== null;
+}

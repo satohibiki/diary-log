@@ -1,7 +1,7 @@
 // 023: ノートの画面の状態。保存せず、ノートの部品の state にだけ持つ(FR-015、FR-018)。
 // 状態の移り変わりは、副作用のない関数にして単体で確かめられるようにする(data-model.md「画面の状態」)
 import type { LikeState, ListedDiary } from '@diary/shared';
-import type { Position } from './notebook-url.ts';
+import type { NotebookLocation, Position } from './notebook-url.ts';
 
 /** avatarVersion: その日記を含むまとまりを読み込んだときの番号(021) */
 export type NotebookItem = ListedDiary & { avatarVersion: number };
@@ -11,8 +11,8 @@ export type Edge = 'more' | 'loading' | 'failed' | 'gone' | 'end';
 export type Direction = 'prev' | 'next';
 /** older は古い側(前のページの向き)、newer は新しい側 */
 export type Side = 'older' | 'newer';
-/** 027: めくる紙・下に敷く紙になれるもの。'blank' は仮のページへ「前」にめくるときの白紙 */
-export type Sheet = NotebookItem | 'front' | 'back' | 'blank';
+/** 027: めくる紙・下に敷く紙になれるもの。'blank' は仮のページへ「前」にめくるときの白紙。029: 'today' は今日のページ(めくる間は白紙の紙として描く) */
+export type Sheet = NotebookItem | 'front' | 'back' | 'blank' | 'today';
 /** leaf: めくる紙(024)。めくり始めに決める。「前」で仮のページへ戻るときは、あとで日記が届いても白紙のまま */
 /** 028: blanks は、leaf のほかに続けて返す白紙の数。1枚のめくりは 0、表紙・裏表紙へ一度に移るときは RIFFLE_BLANKS */
 export type Turn = { from: Sheet; direction: Direction; seq: number; leaf: Sheet; blanks: number };
@@ -20,7 +20,10 @@ export type Turn = { from: Sheet; direction: Direction; seq: number; leaf: Sheet
 export type NotebookState = {
   /** 日付の古い順 */
   items: NotebookItem[];
-  /** 表示中の位置。-1 = 古い側の端(表紙。端が確認できていなければ仮のページ)、items.length = 新しい側の端(裏表紙。同じく仮のページ) */
+  /**
+   * 表示中の位置。-1 = 古い側の端(表紙。端が確認できていなければ仮のページ)、
+   * items.length = 新しい側の端(裏表紙。同じく仮のページ)。029: 今日のページがあるときは items.length が今日のページ、items.length + 1 が裏表紙
+   */
   index: number;
   older: Edge;
   newer: Edge;
@@ -32,6 +35,8 @@ export type NotebookState = {
   latestDate: string | null;
   /** 028: 表紙・裏表紙へ移るために、その側の端を読んでいる・読めなかった(再試行で同じ読み方をする)。それ以外は null */
   jumping: Side | null;
+  /** 029: 自分のノートでだけ、開いた時点の端末の今日の日付(`YYYY-MM-DD`)。他人のノートは null。開き直すと改めて決める */
+  todayDate: string | null;
 };
 
 /** 端から、この数のページ以内に入ったら、先に次のまとまりを読む(FR-013) */
@@ -49,16 +54,80 @@ export function openState(
   hasNewer: boolean,
   latestDate: string | null,
   index = items.length - 1,
+  todayDate: string | null = null,
 ): NotebookState {
-  return { items, index, older: edgeOf(hasOlder), newer: edgeOf(hasNewer), turn: null, seq: 0, latestDate, jumping: null };
+  return { items, index, older: edgeOf(hasOlder), newer: edgeOf(hasNewer), turn: null, seq: 0, latestDate, jumping: null, todayDate };
 }
 
-/** 表示中の紙。日記・表紙(古い側が end)・裏表紙(新しい側が end)・null(仮のページ)。日記が0件のときは表紙・裏表紙を持たない(FR-019) */
-export function sheetAt(s: NotebookState, index: number): NotebookItem | 'front' | 'back' | null {
+/** 029: 今日のページがある(自分のノートで、新しい側の端を確認できたとき。読み込み中・失敗を今日のページとして見せない。FR-004) */
+export const hasTodayPage = (s: NotebookState): boolean => s.todayDate !== null && s.newer === 'end';
+
+/**
+ * 029: 今日のページの中身。最後の日記が今日なら edit、今日より後なら clock-behind(端末の日付の遅れ)、
+ * それ以外(0件を含む)は new。今日のページがなければ null
+ */
+export function todayMode(s: NotebookState): 'new' | 'edit' | 'clock-behind' | null {
+  if (!hasTodayPage(s) || s.todayDate === null) return null;
+  const last = s.items.at(-1);
+  if (!last) return 'new';
+  if (last.date === s.todayDate) return 'edit';
+  return last.date > s.todayDate ? 'clock-behind' : 'new';
+}
+
+/** 029: 裏表紙の位置(今日のページがあれば、その次) */
+export const backIndex = (s: NotebookState): number => s.items.length + (hasTodayPage(s) ? 1 : 0);
+
+/**
+ * 029: 開いたときの位置。副作用はない。
+ * - 表紙・日付: 今と同じ。裏表紙: 今日のページの次(今日のページがあるとき)
+ * - 指定なし: 他人のノートは最後の日記。自分のノートは、最後の日記が今日ならそれ、そうでなければ(0件を含む)今日のページ
+ * - 今日のページ(自分のノートだけ): items.length
+ */
+export function openIndex(location: NotebookLocation, items: NotebookItem[], hasNewer: boolean, todayDate: string | null): number {
+  const hasToday = todayDate !== null && !hasNewer;
+  switch (location.kind) {
+    case 'front':
+      return -1;
+    case 'back':
+      return items.length + (hasToday ? 1 : 0);
+    case 'today':
+      return items.length;
+    case 'date':
+      return Math.max(
+        items.findIndex((d) => d.date === location.date),
+        0,
+      );
+    default:
+      return hasToday && items.at(-1)?.date !== todayDate ? items.length : items.length - 1;
+  }
+}
+
+/**
+ * 029: 保存のあとに読み直した今日の日記を反映する。今日のページがない・今日の日記でないときは何もしない。
+ * 最後の日記が今日なら置き換え、そうでなければ最後に加える。表示中のページは変えない(今日のページ・裏表紙は、加わった分だけ後ろへずれる。監査 M1)。
+ * turn・seq は変えない
+ */
+export function todaySaved(s: NotebookState, item: NotebookItem): NotebookState {
+  if (!hasTodayPage(s) || item.date !== s.todayDate) return s;
+  const replace = s.items.at(-1)?.date === item.date;
+  const items = replace ? [...s.items.slice(0, -1), item] : [...s.items, item];
+  const index = !replace && s.index >= s.items.length ? s.index + 1 : s.index;
+  const latestDate = s.latestDate !== null && s.latestDate >= item.date ? s.latestDate : item.date;
+  return { ...s, items, index, latestDate };
+}
+
+/**
+ * 表示中の紙。日記・表紙(古い側が end)・今日のページ・裏表紙(新しい側が end)・null(仮のページ)。
+ * 日記が0件のときは、今日のページがなければ表紙・裏表紙を持たない(FR-019)。029: 今日のページがあれば0件でも表紙・今日のページ・裏表紙を持つ
+ */
+export function sheetAt(s: NotebookState, index: number): NotebookItem | 'front' | 'back' | 'today' | null {
   const diary = s.items[index];
   if (diary) return diary;
-  if (index === -1 && s.older === 'end' && s.items.length > 0) return 'front';
-  if (index === s.items.length && s.newer === 'end' && s.items.length > 0) return 'back';
+  const today = hasTodayPage(s);
+  const populated = s.items.length > 0 || today;
+  if (index === -1 && s.older === 'end' && populated) return 'front';
+  if (today && index === s.items.length) return 'today';
+  if (index === backIndex(s) && s.newer === 'end' && populated) return 'back';
   return null;
 }
 
@@ -71,13 +140,13 @@ export const backCover = (s: NotebookState): boolean => sheetAt(s, s.index) === 
 export function positionOf(s: NotebookState): Position | null {
   const sheet = sheetAt(s, s.index);
   if (sheet === null) return null;
-  if (sheet === 'front' || sheet === 'back') return { kind: sheet };
+  if (sheet === 'front' || sheet === 'back' || sheet === 'today') return { kind: sheet };
   return { kind: 'date', date: sheet.date };
 }
 
 /** その向きにめくれる(表紙・古い側の仮のページから「前」へ、裏表紙・新しい側の仮のページから「次」へは、めくれない) */
 export function canFlip(s: NotebookState, direction: Direction): boolean {
-  return direction === 'prev' ? s.index > -1 : s.index < s.items.length;
+  return direction === 'prev' ? s.index > -1 : s.index < backIndex(s);
 }
 
 /** 1ページめくる。動きを減らす設定のときと、仮のページから出るときは、めくれる紙を作らない */
@@ -124,16 +193,16 @@ export function turnEnded(s: NotebookState, seq?: number): NotebookState {
 export function jump(s: NotebookState, target: 'front' | 'back', reducedMotion: boolean): NotebookState {
   const toFront = target === 'front';
   const side: Side = toFront ? 'older' : 'newer';
-  if (s.items.length === 0 || (toFront ? frontCover(s) : backCover(s))) return s;
+  if ((s.items.length === 0 && !hasTodayPage(s)) || (toFront ? frontCover(s) : backCover(s))) return s;
   if (s.jumping === side && s[side] === 'loading') return s;
-  if (s[side] === 'end' && s.index === (toFront ? 0 : s.items.length - 1)) return flip(s, toFront ? 'prev' : 'next', reducedMotion);
+  if (s[side] === 'end' && s.index === (toFront ? 0 : backIndex(s) - 1)) return flip(s, toFront ? 'prev' : 'next', reducedMotion);
   const from = sheetAt(s, s.index);
   const base = cancelJump(s);
   const seq = base.seq + 1;
   const confirmed = base[side] === 'end';
   const moved: NotebookState = {
     ...base,
-    index: toFront ? -1 : base.items.length,
+    index: toFront ? -1 : backIndex(base),
     seq,
     ...(confirmed ? {} : { [side]: 'loading', jumping: side }),
   };
@@ -154,15 +223,9 @@ export function jumpLoaded(
   latestDate: string | null,
 ): NotebookState {
   if (s.jumping !== side) return s;
-  return {
-    ...s,
-    items,
-    index: side === 'older' ? -1 : items.length,
-    older: edgeOf(hasOlder),
-    newer: edgeOf(hasNewer),
-    latestDate,
-    jumping: null,
-  };
+  const next: NotebookState = { ...s, items, older: edgeOf(hasOlder), newer: edgeOf(hasNewer), latestDate, jumping: null };
+  // 029: 新しい側が end になって今日のページが現れたら、その次の裏表紙へ
+  return { ...next, index: side === 'older' ? -1 : backIndex(next) };
 }
 
 /** 028: 端の読み込みの失敗(404 は閲覧できなくなった)。jumping は残し、再試行で同じ読み方をする */

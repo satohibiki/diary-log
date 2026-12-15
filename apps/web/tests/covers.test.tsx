@@ -72,7 +72,7 @@ describe('FrontCover without latestDate (029)', () => {
     expect(label?.querySelector('.cover-board__name')?.textContent).toBe('ビーさんのノート');
     expect(container.querySelector('.cover-board__latest')).toBeNull();
     expect(container.textContent).not.toContain('最新');
-    expect(container.textContent?.trim()).toBe('ビーさんのノート');
+    expect(container.textContent.trim()).toBe('ビーさんのノート');
   });
 
   it('still shows the latest date when it is given', () => {
