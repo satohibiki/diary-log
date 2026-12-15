@@ -18,7 +18,6 @@ const next = (page: Page) => page.getByRole('button', { name: '次のページ' 
 const writeHeading = (page: Page) => page.getByRole('heading', { name: '今日の日記を書く' });
 const backCover = (page: Page) => page.locator('.notebook__page .cover-board--back');
 const editHeading = (page: Page) => page.getByRole('heading', { name: '今日の日記を編集' });
-const backCover = (page: Page) => page.locator('.notebook__page .cover-board--back');
 // 024: 「前」にめくる間は入ってくる日記の写しがめくる紙にもあるため、動かない層(.notebook__page)で確かめる
 const shows = (page: Page, text: string) => expect(page.locator('.notebook__page').getByText(text, { exact: true })).toBeVisible();
 const showsDiary = (page: Page, date: string) => shows(page, bodyOf(date));

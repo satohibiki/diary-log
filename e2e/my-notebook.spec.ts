@@ -315,23 +315,26 @@ test.describe('US3: only my own diaries', () => {
 });
 
 test.describe('US4: nothing written yet', () => {
-  test('offers to write when there are no diaries, and opens the entry screen with the keyboard (US4-1、US4-2、SC-003)', async ({ page, context }) => {
+  // 029 FR-006a による仕様変更(025 FR-010 の置き換え): 0件の自分のノートは今日のページで開き、4つのボタンがある。「まだ絵日記がありません」「絵日記を書く」はない。
+  // キーボードだけで今日のページの文章欄へ移って入力できる
+  test('opens on the today page with the four buttons and lets me type with the keyboard (US4-1、US4-2、SC-003、029 FR-006a)', async ({ page, context }) => {
     const c = await seedUser(uniqueHandle('mz'), 'private');
     await signInAs(context, c);
     await page.goto('/calendar');
     await expect(page.getByRole('button', { name: '前の月' })).toBeVisible();
     await mine(page).click();
     await expect(page).toHaveURL(`/users/${c.handle}`);
-    await expect(page.getByText(EMPTY)).toBeVisible();
-    await expect(page.getByRole('link', { name: '絵日記を書く' })).toBeVisible();
-    await expect(prev(page)).toHaveCount(0);
-    await expect(next(page)).toHaveCount(0);
-    await tabTo(page, '絵日記を書く', 'link');
-    await page.keyboard.press('Enter');
-    await expect(page).toHaveURL('/diaries/new');
+    await expect(todayHeading(page)).toBeVisible();
+    await expect(page.getByText(EMPTY)).toHaveCount(0);
+    await expect(page.getByRole('link', { name: '絵日記を書く' })).toHaveCount(0);
+    await expect(page.locator('.notebook__controls .notebook__arrow')).toHaveCount(4);
+    await tabTo(page, '文章', 'textbox');
+    await page.keyboard.type('きーぼーど');
+    await expect(page.getByLabel('文章')).toHaveValue('きーぼーど');
   });
 
-  test('shows a failure, not the empty sentence, when the notebook cannot be read (FR-010)', async ({ page, context }) => {
+  // 029 FR-006a・SC-008 による仕様変更: 失敗の表示・空の文がないことは残し、今日のページ・表紙がないことの確認を足す(強める)
+  test('shows a failure, not the empty sentence, the today page or the cover, when the notebook cannot be read (FR-010、029 SC-008)', async ({ page, context }) => {
     const c = await seedUser(uniqueHandle('mf'), 'private');
     await signInAs(context, c);
     // 025: notebook の要求だけを失敗させる。ユーザーの要求まで失敗させると、0件・失敗の分岐を確かめられない
@@ -342,6 +345,8 @@ test.describe('US4: nothing written yet', () => {
     await expect(page.getByRole('alert')).toBeVisible();
     await expect(page.getByText(EMPTY)).toHaveCount(0);
     await expect(page.getByRole('link', { name: '絵日記を書く' })).toHaveCount(0);
+    await expect(todayHeading(page)).toHaveCount(0);
+    await expect(page.locator('.cover-board')).toHaveCount(0);
   });
 });
 
@@ -406,6 +411,11 @@ test.describe('Polish', () => {
       return results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.help}`);
     };
     await page.goto(`/users/${a.handle}`);
+    // 029 FR-019 による仕様変更: 自分のノートは今日のページで開く。今日のページでも axe と横スクロールを確かめる
+    await expect(todayHeading(page)).toBeVisible();
+    expect(await noSideScroll()).toBe(true);
+    expect(await serious()).toEqual([]);
+    await prev(page).click();
     await shows(page, jan(3));
     expect(await noSideScroll()).toBe(true);
     expect(await serious()).toEqual([]);
@@ -413,7 +423,8 @@ test.describe('Polish', () => {
     const c = await seedUser(uniqueHandle('me'), 'private');
     await signInAs(context, c);
     await page.goto(`/users/${c.handle}`);
-    await expect(page.getByText(EMPTY)).toBeVisible();
+    // 029 FR-006a による仕様変更: 空の文の確認を今日のページの確認に置き換える
+    await expect(todayHeading(page)).toBeVisible();
     expect(await noSideScroll()).toBe(true);
     expect(await serious()).toEqual([]);
   });

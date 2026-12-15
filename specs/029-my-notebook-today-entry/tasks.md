@@ -145,8 +145,8 @@ plan.md「既存テストの変更」の E1〜E19・U1〜U3 を、下のタス�
 
 ### Implementation for User Story 4
 
-- [ ] T026 [US4] `apps/web/src/features/notebook/Notebook.tsx` で、`own` のときは0件でも `empty` を返さずにノートを描き、表紙は `latestDate` がなければ日付なしの `FrontCover`(0件のときだけ。日記があるのに `latestDate` がないときは今と同じく失敗の文)にする。`apps/web/src/features/social/UserPage.tsx` の自分のノートの `empty`(「絵日記を書く」のリンク)をなくす。T024・T025 を通す
-- [ ] T027 [US4] `apps/web/tests/notebook.test.tsx` の U1〜U3(plan.md「既存テストの変更」)を置き換える。各テストのコメントに「029 FR-006a による仕様変更(025 FR-010 の置き換え)」と書く。T026 のあとで通ることを確かめる
+- [x] T026 [US4] `apps/web/src/features/notebook/Notebook.tsx` で、`own` のときは0件でも `empty` を返さずにノートを描き、表紙は `latestDate` がなければ日付なしの `FrontCover`(0件のときだけ。日記があるのに `latestDate` がないときは今と同じく失敗の文)にする。`apps/web/src/features/social/UserPage.tsx` の自分のノートの `empty`(「絵日記を書く」のリンク)をなくす。T024・T025 を通す
+- [x] T027 [US4] `apps/web/tests/notebook.test.tsx` の U1〜U3(plan.md「既存テストの変更」)を置き換える。各テストのコメントに「029 FR-006a による仕様変更(025 FR-010 の置き換え)」と書く。T026 のあとで通ることを確かめる
 
 **Checkpoint**: 新規登録の直後からノートの中で書ける
 
@@ -161,7 +161,7 @@ plan.md「既存テストの変更」の E1〜E19・U1〜U3 を、下のタス�
 ### Tests for User Story 5 ⚠️
 
 - [ ] T028 [US5] `apps/web/tests/notebook-today.test.tsx` に、(1) `/users/carol?page=today` で「このページは開けません。日記がないか、閲覧できません。」と「最新のページを開く」が出て、`/api/v1/users/carol/notebook` の要求がなく、入力欄がない、(2) carol のノートの最後の日記の次が裏表紙で、`aria-live` に今日のページの文が出ない、(3) `/users/alice`(自分の ID の相手のページ)を直接開いたときと、ツールバーと同じ経路で開いたときが同じ今日のページ、(4) `/users/alice?page=today` で今日のページ、`?page=TODAY` で開けない、を確かめるテストを追加する。実装済みで通る場合は回帰のテストとして残し、そのことをコミットメッセージに書く(US5-1、US5-2、US5-4、US5-6、FR-001、FR-018、FR-020、T1、T7)
-- [ ] T029 [US4][US5] `e2e/my-notebook.spec.ts` の E10・E11・E13、`e2e/notebook-cover-jump.spec.ts` の E18 を、plan.md「既存テストの変更」のとおり置き換える(E18 は、自分の0件のノートにボタンがあることと、他人の0件のノートにボタンがないことの2つにする)。各テストのコメントに理由を書く
+- [x] T029 [US4][US5] `e2e/my-notebook.spec.ts` の E10・E11・E13、`e2e/notebook-cover-jump.spec.ts` の E18 を、plan.md「既存テストの変更」のとおり置き換える(E18 は、自分の0件のノートにボタンがあることと、他人の0件のノートにボタンがないことの2つにする)。各テストのコメントに理由を書く
 - [ ] T030 [P] [US5] `e2e/my-notebook-today.spec.ts` に US5 の e2e を追加する: A・B が互いに承認済みでフォロー。(1) A が B のノート(みんなの日記の表紙から・直接)を開くと B の最新の日記、最後の日記の次が裏表紙(US5-1、US5-2)、(2) A が今日のページに「ひみつのしたがき」と入力した状態で、B が A のノートを開いて最後までめくっても、その文字列と今日のページの見出しがなく、B が受けた `notebook` の応答にその文字列がない。A が保存したあとは、B には保存済みの日記のページだけ(US5-3、SC-004、FR-023)、(3) A が `/users/<B>?page=today` を開くと開けない表示で、`/me/diaries` への要求がない(US5-4、SC-005)、(4) B の閲覧できる日記が0件のとき A が B のページを開くと今と同じ表示(US5-5)、(5) A が `/users/<A>` を直接開くと今日のページ(US5-6)。失敗を確かめる
 - [ ] T031 [US5] T028・T030 で失敗した点を `apps/web/src/features/notebook/Notebook.tsx`(他人のノートの `page=today` は要求を送らずに開けない表示)などで直し、T028・T030 を通す。失敗がない場合は、確かめた内容をコミットメッセージに書いて空のタスクとして閉じる(コードを変えない)
 

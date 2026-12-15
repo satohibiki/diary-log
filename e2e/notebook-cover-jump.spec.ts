@@ -538,9 +538,29 @@ test.describe('US4: every notebook and every width', () => {
     });
   }
 
-  test('has no buttons in a notebook with no diaries (US4-3、FR-005)', async ({ browser }) => {
+  // 029 FR-006a による仕様変更(028 FR-005 の自分のノートの部分の置き換え): 自分の0件のノートは今日のページで開き、4つのボタンがある
+  test('has the four buttons in my own notebook with no diaries, opened on the today page (US4-3、FR-005、029 FR-006a)', async ({ browser }) => {
     const empty = await seedUser(uniqueHandle('je'), 'public');
     const { context, page } = await readerPage(browser, empty);
+    try {
+      await page.goto(`/users/${empty.handle}`);
+      await expect(todayHeading(page)).toBeVisible();
+      await expect(page.locator('.notebook__controls .notebook__arrow')).toHaveCount(4);
+      await toFront(page).click();
+      await expect(frontCover(page)).toBeVisible();
+      await toBack(page).click();
+      await expect(backCover(page)).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+
+  // 028 FR-005 の他人の部分は変えない: 他人の0件のノートにボタンはない
+  test("has no buttons in another user's notebook with no diaries (US4-3、FR-005)", async ({ browser }) => {
+    const empty = await seedUser(uniqueHandle('jf'), 'public');
+    const viewer = await seedUser(uniqueHandle('jv'), 'private');
+    await seedFollow(viewer, empty);
+    const { context, page } = await readerPage(browser, viewer);
     try {
       await page.goto(`/users/${empty.handle}`);
       await expect(page.getByText('まだ絵日記がありません。')).toBeVisible();
