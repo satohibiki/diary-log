@@ -5,18 +5,20 @@ import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { ArrowLeftIcon, ArrowRightIcon, ArrowToEndIcon, ArrowToStartIcon } from '../../components/icons.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
 import { nextAvatarVersion } from '../../lib/avatar.ts';
-import { formatJapaneseDate } from '../../lib/dates.ts';
+import { formatJapaneseDate, todayLocal } from '../../lib/dates.ts';
 import { UserFacingError } from '../../lib/errors.ts';
 import { DiaryCard } from '../diary/DiaryView.tsx';
 import { DiaryListItem } from '../social/DiaryListItem.tsx';
+import { TodayPage } from './TodayPage.tsx';
 import { BackCover, FrontCover } from './Covers.tsx';
-import { classifySwipe, FLIP_BUTTON_ATTRIBUTE, flipForKey } from './input.ts';
+import { classifySwipe, FLIP_BUTTON_ATTRIBUTE, flipForKey, startsOnTodayControl } from './input.ts';
 import {
   backCover,
   canFlip,
   consumeOwnWrite,
   flip,
   frontCover,
+  hasTodayPage,
   jump,
   jumpFailed,
   jumpLoaded,
@@ -24,10 +26,14 @@ import {
   likeChanged,
   loaded,
   loadFailed,
+  openIndex,
   openState,
   positionOf,
   retry,
   sheetAt,
+  todayMode,
+  todaySaved,
+  todayWritten,
   turnEnded,
   turnLayers,
   wantsPrefetch,
@@ -60,6 +66,7 @@ function openQuery(location: NotebookLocation): string {
   const limit = `limit=${String(FIRST_LIMIT)}`;
   if (location.kind === 'date') return `date=${location.date}&${limit}`;
   if (location.kind === 'front') return `start=oldest&${limit}`;
+  // 最新から読む(最新・裏表紙・今日のページ。029)
   return limit;
 }
 
@@ -86,7 +93,20 @@ function toItems(slice: NotebookSlice): NotebookItem[] {
  * 1人のノート(023)。読み込んだ日記を1ページずつ表示し、ボタン・矢印キー・スワイプでめくる。
  * 持つのはこの部品の state だけで、端末のストレージ・サーバーには書かない(FR-015、FR-018)
  */
-export function Notebook({ handle, owner, notFound, empty }: { handle: string; owner: UserSummary; notFound: string; empty: ReactNode }) {
+export function Notebook({
+  handle,
+  owner,
+  notFound,
+  empty,
+  own,
+}: {
+  handle: string;
+  owner: UserSummary;
+  notFound: string;
+  empty: ReactNode;
+  /** 029: ログイン中の本人のノートか。今日のページを置くのは本人のノートだけ(UserPage がサービスのセッションと比べて決める) */
+  own: boolean;
+}) {
   const nickname = owner.nickname;
   const [state, setState] = useState<NotebookState | null>(null);
   /** owner: 相手のノートを読めない(承認前など) / page: ?date= のページを読めない。理由は区別しない(FR-017) */
@@ -98,6 +118,10 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
   const locationRef = useRef(location);
   locationRef.current = location;
   const urlKey = keyOf(location);
+  /** 他人のノートでは、今日のページを指す URL は開けない(要求も送らない。FR-018) */
+  const todayUnavailable = location.kind === 'today' && !own;
+  const ownRef = useRef(own);
+  ownRef.current = own;
   /** 表紙の画像の番号。開いたときに1つ採る(021) */
   const [coverAvatarVersion] = useState(nextAvatarVersion);
   const [openError, setOpenError] = useState<unknown>(null);
@@ -123,6 +147,14 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
   const jumpTokenRef = useRef(0);
   /** めくる操作をしたか。開いただけのときは URL を書き換えない */
   const interactedRef = useRef(false);
+  /** めくる操作以外(保存のあとなど)で位置を URL に書きたいときに増やす。位置が変わらなくても書き込みをやり直すため */
+  const [urlWriteTick, setUrlWriteTick] = useState(0);
+  /** 029: 保存のあとの今日の日記の読み直しの失敗(今日のページに表示し、「再試行」でやり直す。離れて戻っても残る) */
+  const [todayRefreshFailed, setTodayRefreshFailed] = useState(false);
+  /** 029: 保存の要求が続いている間。今日のページへ戻っても、終わるまで入力させない(監査 L4) */
+  const [todaySaving, setTodaySaving] = useState(false);
+  /** 029: 今日のページを離れたあとの書きかけの保存の失敗・届いた保存の失敗(ノートの領域に表示する。憲章 VIII) */
+  const [awayError, setAwayError] = useState<unknown>(null);
   /** 026: 自分が URL へ書いて、まだ反映されていない位置(`date=…`・`cover=…`。書いた順)。メモリだけに置く。外からの URL の変更と区別するため */
   const ownWritesRef = useRef<string[]>([]);
 
@@ -140,7 +172,7 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
    */
   useEffect(() => {
     const location = locationRef.current;
-    if (location.kind === 'invalid') return;
+    if (location.kind === 'invalid' || (location.kind === 'today' && !ownRef.current)) return;
     const current = stateRef.current;
     // めくりで自分が書いた date の反映なら、開き直さない(先に書いた古い date が後から反映されても、ページが戻らないように)。
     // 書き戻しの処理が、表示中の日付と URL が違えば改めて書く
@@ -156,25 +188,19 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
       .then((slice) => {
         if (generationRef.current !== mine) return;
         const items = toItems(slice);
-        // 表紙は index -1、裏表紙は items.length(その側の端が end なら表紙・裏表紙。そうでなければ仮のページ)
-        const at =
-          location.kind === 'front'
-            ? -1
-            : location.kind === 'back'
-              ? items.length
-              : location.kind === 'date'
-                ? Math.max(
-                    items.findIndex((d) => d.date === location.date),
-                    0,
-                  )
-                : items.length - 1;
-        const next = openState(items, slice.hasOlder, slice.hasNewer, slice.latestDate, at);
+        // 029: 自分のノートでだけ、開いた時点の端末の日付を今日として固定する
+        const todayDate = ownRef.current ? todayLocal() : null;
+        const at = openIndex(location, items, slice.hasNewer, todayDate);
+        const next = openState(items, slice.hasOlder, slice.hasNewer, slice.latestDate, at, todayDate);
         stateRef.current = next;
         openingRef.current = false;
         setState(next);
         setOpenedCount((n) => n + 1);
         setGone(null);
         setOpenError(null);
+        // 開き直したら、前の表示の「更新できませんでした」などを残さない
+        setTodayRefreshFailed(false);
+        setAwayError(null);
         setEdgeErrors({});
       })
       .catch((error: unknown) => {
@@ -272,11 +298,12 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
     if (!ownWritesRef.current.includes(shownKey)) ownWritesRef.current.push(shownKey);
     // shownKey は locationQuery() の書き出し(`date=…`・`cover=…`)
     setSearchParams(new URLSearchParams(shownKey), { replace: true });
-  }, [shownKey, urlKey, setSearchParams]);
+  }, [shownKey, urlKey, setSearchParams, urlWriteTick]);
 
   const turn = useCallback(
     (direction: Direction) => {
       interactedRef.current = true;
+      setAwayError(null);
       update((s) => flip(s, direction, prefersReducedMotion()));
     },
     [update],
@@ -289,6 +316,7 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
       // 開き直しの応答を待つ間は、先読みと同じく何もしない(URL を書いたあと上書きされて画面がちらつくため)
       if (!current || openingRef.current) return;
       interactedRef.current = true;
+      setAwayError(null);
       const next = jump(current, target, prefersReducedMotion());
       if (next === current) return;
       stateRef.current = next;
@@ -334,7 +362,7 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (turnSeqForFrame === undefined || !stage) return;
-    const target = stage.querySelector('.notebook__page .diary-page, .notebook__page .cover-board') ?? stage.querySelector('.notebook__placeholder');
+    const target = stage.querySelector('.notebook__page .diary-page, .notebook__page .cover-board, .notebook__today') ?? stage.querySelector('.notebook__placeholder');
     if (!target) return;
     const box = target.getBoundingClientRect();
     const origin = stage.getBoundingClientRect();
@@ -357,6 +385,11 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
   const startRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const onPointerDown = (event: PointerEvent) => {
     if (event.pointerType === 'mouse') return;
+    // 029: 今日のページの入力の部品の上で始めた動きは、文字の選択やスクロールのためにめくりにしない
+    if (startsOnTodayControl(event.target)) {
+      startRef.current = null;
+      return;
+    }
     startRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
   };
   const onPointerUp = (event: PointerEvent) => {
@@ -371,6 +404,38 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
     }
   };
 
+  /**
+   * 029: 保存に成功したあと、今日の日記を読み直してノートに反映する(件数などはサービスから得る。research.md §6)。
+   * 反映できたら true。表示中が今日のページなら、URL を `?page=today` に書く
+   */
+  const refreshToday = useCallback(
+    async (date: string): Promise<boolean> => {
+      const mine = generationRef.current;
+      try {
+        const slice = await api<NotebookSlice>(`/users/${encodeURIComponent(handle)}/notebook?date=${date}&limit=1`);
+        if (generationRef.current !== mine) return false;
+        const added = toItems(slice).find((d) => d.date === date);
+        if (!added) throw new UserFacingError(LOAD_FAILED);
+        const current = stateRef.current;
+        if (current && sheetAt(current, current.index) === 'today') {
+          interactedRef.current = true;
+          setUrlWriteTick((n) => n + 1);
+        }
+        update((s) => todaySaved(s, added));
+        setTodayRefreshFailed(false);
+        return true;
+      } catch {
+        // 保存は済んでいる。並びは変えず、読み直せなかったことを今日のページに示す(失敗を成功として見せない。憲章 VIII)
+        if (generationRef.current === mine) {
+          update((st) => todayWritten(st));
+          setTodayRefreshFailed(true);
+        }
+        return false;
+      }
+    },
+    [handle, update],
+  );
+
   const likeFor = useCallback(
     (date: string) => (liked: LikeState) => {
       update((s) => likeChanged(s, date, liked));
@@ -378,7 +443,7 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
     [update],
   );
 
-  if (!urlValid || gone === 'page') {
+  if (!urlValid || todayUnavailable || gone === 'page') {
     return (
       <>
         <p>{PAGE_UNAVAILABLE}</p>
@@ -391,7 +456,8 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
   if (gone === 'owner') return <p>{notFound}</p>;
   if (openError) return <ErrorMessage error={openError} />;
   if (!state) return null;
-  if (state.items.length === 0) return <p>{empty}</p>;
+  // 029: 自分のノートは、0件でも表紙・今日のページ・裏表紙のノートにする(FR-006a)。他人のノートは今のまま
+  if (state.items.length === 0 && !hasTodayPage(state)) return <p>{empty}</p>;
 
   const sheet = sheetAt(state, state.index);
   const placeholderSide: Side | null = sheet === null ? (state.index < 0 ? 'older' : 'newer') : null;
@@ -405,7 +471,9 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
         ? `${nickname}さんのノートの表紙。${state.latestDate ? `最新 ${formatJapaneseDate(state.latestDate)}。` : ''}これより前のページはありません`
         : sheet === 'back'
           ? '裏表紙。これより後ろのページはありません'
-          : `${formatJapaneseDate(sheet.date)}のページ`;
+          : sheet === 'today'
+            ? todayAnnouncement(todayMode(state), state.todayDate)
+            : `${formatJapaneseDate(sheet.date)}のページ`;
 
   return (
     <section role="region" aria-label={`${nickname}さんのノート`} className="notebook" ref={regionRef}>
@@ -465,12 +533,30 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
           <ArrowToEndIcon />
         </button>
       </nav>
+      <ErrorMessage error={awayError} />
       <div className="notebook__stage" ref={stageRef} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => (startRef.current = null)}>
-        {sheet ? (
-          <div className="notebook__page" key={sheet === 'front' || sheet === 'back' ? sheet : sheet.date}>
+        {sheet === 'today' ? (
+          state.todayDate !== null && (
+            <TodayPage
+              key="today"
+              mode={todayMode(state) ?? 'new'}
+              date={state.todayDate}
+              onSaved={refreshToday}
+              refreshFailed={todayRefreshFailed}
+              saving={todaySaving}
+              onSavingChange={setTodaySaving}
+              onDraftError={setAwayError}
+              onSaveError={setAwayError}
+            />
+          )
+        ) : sheet ? (
+          <div className="notebook__page" key={typeof sheet === 'string' ? sheet : sheet.date}>
             {sheet === 'front' ? (
               state.latestDate ? (
                 <FrontCover owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} />
+              ) : state.items.length === 0 ? (
+                // 029: 日記が0件の自分のノートは、日付のない表紙(サービスが0件と答えたときだけ。失敗は表示しない)
+                <FrontCover owner={owner} avatarVersion={coverAvatarVersion} />
               ) : (
                 <p className="notebook__placeholder">{LOAD_FAILED}</p>
               )
@@ -505,13 +591,17 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
           >
             {layers.under && (
               <div className="notebook__under">
-                <SheetCopy sheet={layers.under} owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} />
+                {layers.under === 'today' ? (
+                  <div className="notebook__under-blank" />
+                ) : (
+                  <SheetCopy sheet={layers.under} owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} />
+                )}
               </div>
             )}
             {(state.turn.direction === 'next' ? [...leafEntries].reverse() : leafEntries).map(({ leaf, order }) => (
               <div
                 key={order}
-                className={`notebook__leaf notebook__leaf--${state.turn?.direction ?? 'prev'} notebook__leaf--order-${String(order)}${leaf === 'blank' ? ' notebook__leaf--blank' : ''}`}
+                className={`notebook__leaf notebook__leaf--${state.turn?.direction ?? 'prev'} notebook__leaf--order-${String(order)}${leaf === 'blank' || leaf === 'today' ? ' notebook__leaf--blank' : ''}`}
                 // 028: 最後に返る紙の終わりだけを動きの終わりとする(ほかの紙の終わりでは片付けない)
                 onAnimationEnd={
                   order === layers.leaves.length - 1
@@ -533,6 +623,12 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
       </p>
     </section>
   );
+}
+
+/** 今日のページの読み上げ(contracts/ui.md §1) */
+function todayAnnouncement(mode: 'new' | 'edit' | 'clock-behind' | null, todayDate: string | null): string {
+  if (mode === 'clock-behind' || todayDate === null) return '今日のページ。端末の日付を確認してください';
+  return `${mode === 'edit' ? '今日の日記を編集するページ' : '今日の日記を書くページ'}。${formatJapaneseDate(todayDate)}`;
 }
 
 function placeholderMessage(edge: string): string {
@@ -559,8 +655,9 @@ function PlaceholderPage({ edge, error, onRetry }: { edge: string; error: unknow
 
 /** めくりの枠の中の紙の写し。日記・表紙・裏表紙。白紙は何も描かない(枠の CSS が紙の色を付ける) */
 function SheetCopy({ sheet, owner, latestDate, avatarVersion }: { sheet: Sheet; owner: UserSummary; latestDate: string | null; avatarVersion: number }) {
-  if (sheet === 'blank') return null;
+  // 029: 今日のページの写しは白紙(入力欄・入力内容・日付を描かない。research.md §7)
+  if (sheet === 'blank' || sheet === 'today') return null;
   if (sheet === 'back') return <BackCover />;
-  if (sheet === 'front') return latestDate ? <FrontCover owner={owner} latestDate={latestDate} avatarVersion={avatarVersion} /> : null;
+  if (sheet === 'front') return latestDate ? <FrontCover owner={owner} latestDate={latestDate} avatarVersion={avatarVersion} /> : <FrontCover owner={owner} avatarVersion={avatarVersion} />;
   return <DiaryCard diary={sheet} avatarVersion={sheet.avatarVersion} />;
 }

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DiaryEditor, NewDiaryEditor } from '../src/features/diary/DiaryEditor.tsx';
+import { DiaryForm } from '../src/features/diary/DiaryForm.tsx';
 import { DiaryView } from '../src/features/diary/DiaryView.tsx';
 import { formatDiaryDay, todayLocal } from '../src/lib/dates.ts';
 import { clearAllDrafts, listNewDraftDates, loadDraft, loadNewDraft, saveDraft, saveNewDraft } from '../src/lib/draft-store.ts';
@@ -10,7 +11,24 @@ import { me, mockFetch, renderRoutes } from './helpers.ts';
 
 vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
 
+// 029: 書きかけの保存の失敗を再現する。既定では本物の draft-store に任せる
+const failing = vi.hoisted(() => ({ newDates: new Set<string>(), edit: false }));
+vi.mock('../src/lib/draft-store.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/lib/draft-store.ts')>();
+  return {
+    ...actual,
+    saveNewDraft: (user: string, draft: Parameters<typeof actual.saveNewDraft>[1]) =>
+      failing.newDates.has(draft.date)
+        ? Promise.reject(new Error('書きかけを保存できませんでした'))
+        : actual.saveNewDraft(user, draft),
+    saveDraft: (user: string, slot: string, draft: Parameters<typeof actual.saveDraft>[2]) =>
+      failing.edit ? Promise.reject(new Error('書きかけを保存できませんでした')) : actual.saveDraft(user, slot, draft),
+  };
+});
+
 beforeEach(async () => {
+  failing.newDates.clear();
+  failing.edit = false;
   await clearAllDrafts();
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:preview', revokeObjectURL: () => undefined }));
 });
@@ -901,5 +919,206 @@ describe('DiaryEditor tags', () => {
     renderEditor();
     expect(await screen.findByRole('button', { name: 'タグ「家族」を外す' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'タグ「旅行」を外す' })).toBeTruthy();
+  });
+});
+
+// 029 T002: 書きかけは入力があってから書き、部品が外れるときに書き、日付の変更で失わない(FR-007、FR-009、FR-012、FR-022)
+describe('DiaryForm drafts (029)', () => {
+  const EDIT = '/diaries/2026-11-01/edit';
+  const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: '保存する' });
+  const ready = () =>
+    vi.waitFor(() => {
+      expect(saveButton().disabled).toBe(false);
+    });
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const target = { kind: 'new', date: todayLocal(), fixedDate: false } as const;
+  const renderForm = (props: Partial<Parameters<typeof DiaryForm>[0]> = {}) =>
+    render(
+      <MemoryRouter>
+        <DiaryForm target={target} heading={<h2>見出し</h2>} onSaved={() => undefined} {...props} />
+      </MemoryRouter>,
+    );
+
+  // (1) 入力しなければ、読み込んだ日記を端末に書かない(FR-022。編集画面は開いただけで書いていた)
+  it('does not write an edit draft when nothing is entered (1)', async () => {
+    mockFetch({ '/api/v1/users/alice/diaries/2026-11-01': { status: 200, body: diary } });
+    renderEditor(EDIT);
+    await ready();
+    await wait(800);
+    expect(await loadDraft('alice', '2026-11-01')).toBeNull();
+  });
+
+  // (2) 0.5秒以内に外れても入力を失わない(新規・編集)
+  it('writes the new draft when unmounted within 500ms of typing (2)', async () => {
+    const { unmount } = renderEditor();
+    await ready();
+    fireEvent.change(screen.getByLabelText('文章'), { target: { value: 'すぐはずれる' } });
+    unmount();
+    await vi.waitFor(async () => {
+      expect((await loadNewDraft('alice', todayLocal()))?.body).toBe('すぐはずれる');
+    });
+  });
+
+  it('writes the edit draft when unmounted within 500ms of typing (2)', async () => {
+    mockFetch({ '/api/v1/users/alice/diaries/2026-11-01': { status: 200, body: diary } });
+    const { unmount } = renderEditor(EDIT);
+    await ready();
+    fireEvent.change(screen.getByLabelText('文章'), { target: { value: 'なおしてすぐはずれる' } });
+    unmount();
+    await vi.waitFor(async () => {
+      expect((await loadDraft('alice', '2026-11-01'))?.body).toBe('なおしてすぐはずれる');
+    });
+  });
+
+  // (3) 保存のあとは書きかけを書き直さない
+  it('does not write the draft again after saving (3)', async () => {
+    mockFetch({ 'POST /api/v1/me/diaries': { status: 201, body: { ...diary, date: todayLocal() } } });
+    renderEditor();
+    await fillAll();
+    await userEvent.click(saveButton());
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
+    await wait(800);
+    expect(await loadNewDraft('alice', todayLocal())).toBeNull();
+  });
+
+  // (4) 外れたあとの書きかけの失敗は onDraftError に渡す
+  it('reports a draft write failure after unmounting through onDraftError (4)', async () => {
+    const onDraftError = vi.fn();
+    const { unmount } = renderForm({ onDraftError });
+    await ready();
+    failing.newDates.add(todayLocal());
+    fireEvent.change(screen.getByLabelText('文章'), { target: { value: 'しっぱい' } });
+    unmount();
+    await vi.waitFor(() => {
+      expect(onDraftError).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // (5) fixedDate: 日付は変えられないが、ほかの日付の書きかけの案内は出る(US3-7)
+  it('disables the date and still lists drafts of other dates when the date is fixed (5)', async () => {
+    await saveNewDraft('alice', { date: '2026-01-10', body: 'とおかのぶん', weather: '', image: null });
+    renderForm({ target: { kind: 'new', date: '2026-01-05', fixedDate: true } });
+    await ready();
+    expect(screen.getByLabelText<HTMLInputElement>('日付').disabled).toBe(true);
+    const notice = await screen.findByRole('navigation', { name: '書きかけの絵日記' });
+    expect(within(notice).getByRole('link', { name: '2026年1月10日(土)' }).getAttribute('href')).toBe('/diaries/new?date=2026-01-10');
+  });
+
+  // (6) onSaved は書きかけの消去のあとに、保存した日付で呼ばれる
+  it('calls onSaved with the saved date after the draft is cleared (6)', async () => {
+    mockFetch({ 'POST /api/v1/me/diaries': { status: 201, body: { ...diary, date: '2026-01-05' } } });
+    const seen: [string, boolean][] = [];
+    renderForm({
+      target: { kind: 'new', date: '2026-01-05', fixedDate: true },
+      onSaved: async (date) => {
+        seen.push([date, (await loadNewDraft('alice', '2026-01-05')) === null]);
+      },
+    });
+    await fillAll();
+    await vi.waitFor(async () => {
+      expect(await loadNewDraft('alice', '2026-01-05')).not.toBeNull();
+    });
+    await userEvent.click(saveButton());
+    await vi.waitFor(() => {
+      expect(seen).toEqual([['2026-01-05', true]]);
+    });
+  });
+
+  describe('on 2026-11-22', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 10, 22, 9, 0));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const dateInput = () => screen.getByLabelText<HTMLInputElement>('日付');
+
+    // (7) 戻った書きかけを、何も入力せずに別の日付へ移して離れても失わない(監査 H1)
+    it('moves a restored draft to the new date when only the date is changed and the form is unmounted (7)', async () => {
+      await saveNewDraft('alice', { date: '2026-11-22', body: 'もどった', weather: 'sunny', image: null });
+      const { unmount } = renderEditor();
+      expect(await screen.findByDisplayValue('もどった')).toBeTruthy();
+      fireEvent.change(dateInput(), { target: { value: '2026-11-20' } });
+      await vi.waitFor(() => {
+        expect(dateInput().value).toBe('2026-11-20');
+      });
+      unmount();
+      await vi.waitFor(async () => {
+        expect((await loadNewDraft('alice', '2026-11-20'))?.body).toBe('もどった');
+        expect(await loadNewDraft('alice', '2026-11-22')).toBeNull();
+      });
+    });
+
+    it('keeps the draft of the old date and shows the failure when writing the new date fails (7)', async () => {
+      await saveNewDraft('alice', { date: '2026-11-22', body: 'もどった', weather: 'sunny', image: null });
+      renderEditor();
+      expect(await screen.findByDisplayValue('もどった')).toBeTruthy();
+      failing.newDates.add('2026-11-20');
+      fireEvent.change(dateInput(), { target: { value: '2026-11-20' } });
+      expect(await screen.findByRole('alert')).toBeTruthy();
+      expect(dateInput().value).toBe('2026-11-22');
+      expect((await loadNewDraft('alice', '2026-11-22'))?.body).toBe('もどった');
+    });
+  });
+
+  // (8) 保存の要求中に入力して外れても、保存の成功で書きかけが残らず、失敗では残る(監査 M1)
+  describe('when unmounted while saving (8)', () => {
+    let release: (reply: Response) => void;
+    beforeEach(() => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+          if (url === '/api/v1/me/diaries' && init?.method === 'POST') {
+            return new Promise<Response>((resolve) => {
+              release = resolve;
+            });
+          }
+          return Promise.reject(new TypeError(`unexpected fetch ${url}`));
+        }),
+      );
+    });
+    const startSaving = async (props: Partial<Parameters<typeof DiaryForm>[0]>) => {
+      const view = renderForm(props);
+      await fillAll();
+      await userEvent.click(saveButton());
+      await vi.waitFor(() => {
+        expect(release).toBeTypeOf('function');
+      });
+      fireEvent.change(screen.getByLabelText('文章'), { target: { value: 'ほぞんちゅうにたした' } });
+      view.unmount();
+      // 外れるときの書きかけが書かれるのを待つ
+      await vi.waitFor(async () => {
+        expect((await loadNewDraft('alice', todayLocal()))?.body).toBe('ほぞんちゅうにたした');
+      });
+    };
+
+    it('leaves no draft and still calls onSaved when the save succeeds', async () => {
+      const onSaved = vi.fn();
+      await startSaving({ onSaved });
+      release(new Response(JSON.stringify({ ...diary, date: todayLocal() }), { status: 201, headers: { 'content-type': 'application/json' } }));
+      await vi.waitFor(() => {
+        expect(onSaved).toHaveBeenCalledWith(todayLocal());
+      });
+      expect(await loadNewDraft('alice', todayLocal())).toBeNull();
+    });
+
+    it('keeps the draft and calls onSaveError when the save fails', async () => {
+      const onSaveError = vi.fn();
+      const onSaved = vi.fn();
+      await startSaving({ onSaveError, onSaved });
+      release(
+        new Response(JSON.stringify({ type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 }), {
+          status: 500,
+          headers: { 'content-type': 'application/problem+json' },
+        }),
+      );
+      await vi.waitFor(() => {
+        expect(onSaveError).toHaveBeenCalledTimes(1);
+      });
+      expect(onSaved).not.toHaveBeenCalled();
+      expect((await loadNewDraft('alice', todayLocal()))?.body).toBe('ほぞんちゅうにたした');
+    });
   });
 });

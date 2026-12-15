@@ -83,18 +83,22 @@ describe('Notebook first display (023 US1)', () => {
       renderRoutes(
         [
           { path: '/users/:handle', element: signedIn(<UserPage />) },
-          { path: '/diaries/new', element: <p>記入画面</p> },
         ],
         ['/users/alice'],
       );
 
-    it('shows the sentence and a link to write, with no flipping buttons (US4-1, FR-010)', async () => {
-      mockFetch({ ...MINE, [MY_NOTEBOOK]: slice([]) });
+    // 029 FR-006a による仕様変更(025 FR-010 の置き換え): 0件の自分のノートは、ノートの領域・4つのボタン・今日のページを表示し、空の文と「絵日記を書く」は出さない
+    it('shows the notebook region, the four buttons and the today page, with no empty sentence or write link (US4-1, FR-006a)', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 0, 5, 10, 0));
+      mockFetch({ ...MINE, '/api/v1/me/tags': { status: 200, body: { tags: [] } }, [MY_NOTEBOOK]: slice([]) });
       renderMine();
-      expect(await screen.findByText('まだ絵日記がありません。')).toBeTruthy();
-      expect(screen.getByRole('link', { name: '絵日記を書く' }).getAttribute('href')).toBe('/diaries/new');
-      expect(screen.queryByRole('button', { name: '前のページ' })).toBeNull();
-      expect(screen.queryByRole('region', { name: /のノート$/ })).toBeNull();
+      expect(await screen.findByRole('heading', { name: '今日の日記を書く' })).toBeTruthy();
+      expect(screen.getByRole('region', { name: 'ありすさんのノート' })).toBeTruthy();
+      expect(screen.getAllByRole('button', { name: /表紙へ|前のページ|次のページ|裏表紙へ/ })).toHaveLength(4);
+      expect(screen.queryByText('まだ絵日記がありません。')).toBeNull();
+      expect(screen.queryByRole('link', { name: '絵日記を書く' })).toBeNull();
+      vi.useRealTimers();
     });
 
     it('does not offer to write on another user\'s empty notebook (FR-015)', async () => {
@@ -104,19 +108,47 @@ describe('Notebook first display (023 US1)', () => {
       expect(screen.queryByRole('link', { name: '絵日記を書く' })).toBeNull();
     });
 
-    it('shows the error, not the empty sentence or the write link, when reading fails (FR-010、憲章 VIII)', async () => {
+    // 029 FR-006a による仕様変更: 確認は残し、今日のページの見出しがないことを足す(強める)
+    it('shows the error, not the empty sentence, the write link or the today page, when reading fails (FR-010、憲章 VIII)', async () => {
       mockFetch({ ...MINE, [MY_NOTEBOOK]: problem500 });
       renderMine();
       expect(await screen.findByRole('alert')).toBeTruthy();
       expect(screen.queryByText('まだ絵日記がありません。')).toBeNull();
       expect(screen.queryByRole('link', { name: '絵日記を書く' })).toBeNull();
+      expect(screen.queryByRole('heading', { name: /今日の日記/ })).toBeNull();
     });
 
-    it('moves to the entry screen when the link is chosen (US4-2)', async () => {
-      mockFetch({ ...MINE, [MY_NOTEBOOK]: slice([]) });
-      renderMine();
-      await userEvent.click(await screen.findByRole('link', { name: '絵日記を書く' }));
-      expect(await screen.findByText('記入画面')).toBeTruthy();
+    // 029 FR-006a・FR-010 による仕様変更(025 US4-2 の置き換え): リンクはなくなるため、今日のページで保存すると 表紙 → 今日の日記のページ → 今日のページ(編集)→ 裏表紙 になることを確かめる
+    it('becomes the front cover, the diary, the edit today page and the back cover after saving in the today page (US4-5)', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 0, 5, 10, 0));
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('prefers-reduced-motion'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+      const saved = { date: '2026-01-05', style: 'text', body: 'はじめて', weather: 'sunny', imageUrl: null, author: mine, tags: [] };
+      mockFetch({
+        ...MINE,
+        '/api/v1/me/tags': { status: 200, body: { tags: [] } },
+        [MY_NOTEBOOK]: slice([]),
+        'POST /api/v1/me/diaries': { status: 201, body: saved },
+        '/api/v1/users/alice/notebook?date=2026-01-05&limit=1': slice([item('2026-01-05', 'はじめて', { author: mine, canLike: false })]),
+        '/api/v1/users/alice/diaries/2026-01-05': { status: 200, body: saved },
+      });
+      const { container } = renderMine();
+      await screen.findByRole('heading', { name: '今日の日記を書く' });
+      await userEvent.click(screen.getByRole('tab', { name: 'テキスト日記' }));
+      await userEvent.click(screen.getByLabelText('晴れ'));
+      await userEvent.type(screen.getByLabelText('文章'), 'はじめて');
+      await userEvent.click(screen.getByRole('button', { name: '保存する' }));
+      expect(await screen.findByRole('heading', { name: '今日の日記を編集' })).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: '前のページ' }));
+      expect(await screen.findByText('はじめて')).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: '前のページ' }));
+      expect(container.querySelector('.cover-board--front')).not.toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: '次のページ' }));
+      await userEvent.click(screen.getByRole('button', { name: '次のページ' }));
+      expect(await screen.findByRole('heading', { name: '今日の日記を編集' })).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: '次のページ' }));
+      expect(container.querySelector('.cover-board--back')).not.toBeNull();
+      vi.useRealTimers();
     });
   });
 

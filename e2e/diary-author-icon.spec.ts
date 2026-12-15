@@ -194,6 +194,14 @@ test.describe('US2: one’s own icon follows the profile', () => {
       await page.evaluate(() => {
         document.body.dataset['sameDocument'] = 'yes';
       });
+      // 029 FR-019 による仕様変更(E22): 自分のノートは今日の日記がないと今日のページで開くため、
+      // 「前のページ」で seed の日記のページへ移ってから確かめる(view screen の組と確認の内容は変えない)
+      if (screen === 'user page') {
+        await page.getByRole('button', { name: '前のページ' }).click();
+        await expect(page).toHaveURL(new RegExp(`\\?date=${DATE}$`));
+        // めくっている間は写しの紙にも同じ見出しが出るため、動きが終わるのを待つ
+        await expect(page.locator('.notebook__turn')).toHaveCount(0);
+      }
       await expectAvatarOf(heading(page, me), me);
       await expectColor(img, RED);
       const before = await img.getAttribute('src');

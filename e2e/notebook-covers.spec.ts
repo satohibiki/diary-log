@@ -174,6 +174,8 @@ const next = (page: Page) => page.getByRole('button', { name: '次のページ' 
 const shows = (page: Page, date: string) => expect(page.locator('.notebook__page').getByText(bodyOf(date), { exact: true })).toBeVisible();
 const frontCover = (page: Page) => page.locator('.notebook__page .cover-board--front');
 const backCover = (page: Page) => page.locator('.notebook__page .cover-board--back');
+// 029 FR-019 による仕様変更: 自分のノートは、今日の日記がなければ今日のページで開く(seed の日記は今日の日記ではない)
+const todayHeading = (page: Page) => page.getByRole('heading', { name: '今日の日記を書く' });
 const live = (page: Page) => page.locator('[aria-live="polite"]');
 
 /** タッチのスワイプ(Pointer Events)を、ノートのページの領域へ送る */
@@ -374,12 +376,17 @@ test.describe('US2: flip to the front cover', () => {
     try {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.goto(`/users/${w.a.handle}`);
+      // 029 FR-014・FR-019 による仕様変更: 今日のページで開く。「前のページ」で 1月4日、表紙、…。1月4日から「次のページ」で今日のページ、もう1回で裏表紙
+      await expect(todayHeading(page)).toBeVisible();
+      await prev(page).click();
       await shows(page, jan(4));
       await prev(page).click();
       await expect(frontCover(page)).toBeVisible();
       await expect(prev(page)).toBeDisabled();
       await next(page).click();
       await shows(page, jan(4));
+      await next(page).click();
+      await expect(todayHeading(page)).toBeVisible();
       await next(page).click();
       await expect(backCover(page)).toBeVisible();
       await expect(next(page)).toBeDisabled();
@@ -698,12 +705,17 @@ test.describe('US4: arrow buttons above the page', () => {
       await page.goto('/calendar');
       await page.getByRole('link', { name: '自分の日記' }).click();
       await expect(page).toHaveURL(`/users/${w.a.handle}`);
-      await shows(page, jan(4));
+      // 029 FR-014・FR-019 による仕様変更: 今日のページで開く。ボタンが4つであることは残し、表紙・裏表紙の確認は今日のページを通る手順にする
+      await expect(todayHeading(page)).toBeVisible();
       // 028 FR-001 による仕様変更: 矢印の行のボタンは 2つから 4つ(表紙へ・前のページ・次のページ・裏表紙へ)
       await expect(page.locator('.notebook__controls .notebook__arrow')).toHaveCount(4);
       await prev(page).click();
+      await shows(page, jan(4));
+      await prev(page).click();
       await expect(frontCover(page)).toBeVisible();
       await next(page).click();
+      await next(page).click();
+      await expect(todayHeading(page)).toBeVisible();
       await next(page).click();
       await expect(backCover(page)).toBeVisible();
     } finally {

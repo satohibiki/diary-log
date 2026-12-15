@@ -76,7 +76,10 @@ test.describe('US1: like from the list', () => {
       await expect(mark).toBeVisible();
       // 自分のユーザーページを開いても印は消えず、「いいね」のボタンは出ない
       await w.ownerPage.goto(`/users/${w.owner.handle}`);
-      await expect(w.ownerPage.getByText('いちらんで みる にっき')).toBeVisible();
+      // 029 FR-019 による仕様変更(監査 H2): 本人の自分のノートは今日のページで開く。「前のページ」で seed の日付のページにしてから確かめる
+      await expect(w.ownerPage.getByRole('heading', { name: '今日の日記を書く' })).toBeVisible();
+      await w.ownerPage.getByRole('button', { name: '前のページ' }).click();
+      await expect(w.ownerPage.locator('.notebook__page').getByText('いちらんで みる にっき')).toBeVisible();
       await expect(w.ownerPage.getByRole('button', { name: /^いいね/ })).toHaveCount(0);
       await expect(openLink(w.ownerPage, w.owner)).toBeVisible();
       await w.ownerPage.goto('/calendar');
