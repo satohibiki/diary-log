@@ -1,5 +1,5 @@
 // 028: 表紙へ・裏表紙へ一度にめくるボタン(矢印の行の4つのボタン、続けてめくる動き、端の読み込み)
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { tabTo } from './helpers/keyboard.ts';
 import { seedFollow, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
@@ -687,6 +687,31 @@ async function expectBlanksFillFrame(page: Page) {
   }
 }
 
+/**
+ * 端の応答を止めて、押したボタンの紙めくりを確かめる。動きの途中の枠が、出ていく紙の外枠と near、
+ * 応答が届いて行き先の紙が現れたあとは、その外枠と near で、行き先の紙が枠の中に収まる
+ */
+async function expectHeldRiffle(page: Page, button: Locator, held: string, arrival: Locator, arrivalSelector: string) {
+  const before = await paperBox(page);
+  const release = await holdRoute(page, held);
+  await button.click();
+  await expect(turnFrame(page)).toHaveCount(1);
+  await freezeAt(page, 200);
+  near(await boxOf(page, '.notebook__turn'), before);
+  await expectBlanksFillFrame(page);
+  release();
+  await expect(arrival).toBeVisible();
+  await freezeAt(page, 500);
+  const paper = await boxOf(page, arrivalSelector);
+  const frame = await boxOf(page, '.notebook__turn');
+  near(frame, paper);
+  expect(paper.left).toBeGreaterThanOrEqual(frame.left - 1);
+  expect(paper.top).toBeGreaterThanOrEqual(frame.top - 1);
+  expect(paper.right).toBeLessThanOrEqual(frame.right + 1);
+  expect(paper.bottom).toBeLessThanOrEqual(frame.bottom + 1);
+  await expectBlanksFillFrame(page);
+}
+
 test.describe('030: the riffle covers the whole page area', () => {
   const MOBILE = { viewport: { width: 360, height: 740 }, hasTouch: true } as const;
 
@@ -746,4 +771,152 @@ test.describe('030: the riffle covers the whole page area', () => {
       await context.close();
     }
   });
+
+  test('my own notebook opened from the toolbar, 30 diaries, 360px: the front riffle covers the whole page (US1-1、US1-5、FR-001)', async ({ browser }) => {
+    const mine = await seedUser(uniqueHandle('jm'), 'public');
+    await seedTextDiaries(mine, range(1, 30), bodyOf);
+    const { context, page } = await readerPage(browser, mine, MOBILE);
+    try {
+      await page.goto('/calendar');
+      await page.getByRole('link', { name: '自分の日記' }).click();
+      await expect(page).toHaveURL(`/users/${mine.handle}`);
+      await shows(page, jan(30));
+      await expectHeldRiffle(page, toFront(page), '**/notebook?start=oldest*', frontCover(page), '.notebook__page .cover-board--front');
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('10 diaries (no read happens), 360px: the front riffle frame matches the cover (US1-3、FR-004、SC-003)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a, MOBILE);
+    try {
+      await page.goto(`/users/${w.ten.handle}`);
+      await shows(page, jan(10));
+      await toFront(page).click();
+      await expect(turnFrame(page)).toHaveCount(1);
+      for (const ms of [200, 500]) {
+        await freezeAt(page, ms);
+        near(await boxOf(page, '.notebook__turn'), await boxOf(page, '.notebook__page .cover-board--front'));
+        await expectBlanksFillFrame(page);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+
+  // US2: 裏表紙へ。修正の後に書き、修正前のコミット(dde971f)で (1)・(3) が失敗することを確かめた
+  test('360px, 30 diaries: from the front cover the back riffle matches the cover, then the back cover (US2-1、D7)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a, MOBILE);
+    try {
+      await page.goto(`/users/${w.thirty.handle}?cover=front`);
+      await expect(frontCover(page)).toBeVisible();
+      await expectHeldRiffle(page, toBack(page), '**/notebook?limit=10', backCover(page), '.notebook__page .cover-board--back');
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('360px, 10 diaries from 1/3: the back riffle frame matches the back cover, which has another height, with no paper under (US2-2、D3)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a, MOBILE);
+    try {
+      await page.goto(`/users/${w.ten.handle}?date=${jan(3)}`);
+      await shows(page, jan(3));
+      await toBack(page).click();
+      await expect(turnFrame(page)).toHaveCount(1);
+      for (const ms of [200, 500]) {
+        await freezeAt(page, ms);
+        near(await boxOf(page, '.notebook__turn'), await boxOf(page, '.notebook__page .cover-board--back'));
+        await expect(page.locator('.notebook__under')).toHaveCount(0);
+        await expectBlanksFillFrame(page);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('360px, 30 diaries: from the back cover the front riffle matches the back cover, then the front cover (US2-3)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a, MOBILE);
+    try {
+      await page.goto(`/users/${w.thirty.handle}?cover=back`);
+      await expect(backCover(page)).toBeVisible();
+      await expectHeldRiffle(page, toFront(page), '**/notebook?start=oldest*', frontCover(page), '.notebook__page .cover-board--front');
+    } finally {
+      await context.close();
+    }
+  });
+
+  for (const [label, viewport, deviceScaleFactor] of [
+    ['768px', { width: 768, height: 900 }, 1],
+    ['1280px', { width: 1280, height: 900 }, 1],
+    ['200% zoom', { width: 640, height: 480 }, 2],
+  ] as const) {
+    test(`${label}: the front and back riffles match the page area and stay clear of the controls, with no horizontal scroll (US3-1、FR-003、SC-002、D9)`, async ({ browser }) => {
+      const w = await seedWorld();
+      const { context, page } = await readerPage(browser, w.a, { viewport, deviceScaleFactor });
+      try {
+        /** 動きの途中の枠が、行き先の表紙・裏表紙(まだ現れていなければ出ていく紙)の外枠と一致する */
+        const check = async (before: Box, cover: Locator, selector: string) => {
+          await expect(turnFrame(page)).toHaveCount(1);
+          for (const ms of [200, 500]) {
+            await freezeAt(page, ms);
+            const frame = await boxOf(page, '.notebook__turn');
+            near(frame, (await cover.count()) > 0 ? await boxOf(page, selector) : before);
+            expect(intersects(frame, await boxOf(page, '.notebook__controls'))).toBe(false);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+          }
+        };
+        await page.goto(`/users/${w.thirty.handle}`);
+        await shows(page, jan(30));
+        const fromDiary = await paperBox(page);
+        await toFront(page).click();
+        await check(fromDiary, frontCover(page), '.notebook__page .cover-board--front');
+        await settle(page);
+        await expect(frontCover(page)).toBeVisible();
+        const fromCover = await paperBox(page);
+        await toBack(page).click();
+        await check(fromCover, backCover(page), '.notebook__page .cover-board--back');
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
+  // 1枚のめくりは修正の前後で変わらない回帰のテスト(修正前のコミットでも成功する)
+  for (const [label, viewport] of [
+    ['360px', { width: 360, height: 740 }],
+    ['1280px', { width: 1280, height: 900 }],
+  ] as const) {
+    test(`${label}: single-sheet turns keep the frame on the destination paper (US3-2、US3-3、SC-004、D8)`, async ({ browser }) => {
+      const w = await seedWorld();
+      const { context, page } = await readerPage(browser, w.a, { viewport, hasTouch: viewport.width < 600 });
+      try {
+        const expectOnPaper = async (button: Locator) => {
+          await button.click();
+          await expect(turnFrame(page)).toHaveCount(1);
+          await freezeAt(page, 200);
+          near(await boxOf(page, '.notebook__turn'), await paperBox(page));
+          await settle(page);
+        };
+        await page.goto(`/users/${w.ten.handle}`);
+        await shows(page, jan(10));
+        await expectOnPaper(prev(page));
+        await expectOnPaper(next(page));
+        await page.goto(`/users/${w.ten.handle}?date=${jan(1)}`);
+        await shows(page, jan(1));
+        await expectOnPaper(prev(page));
+        await expect(frontCover(page)).toBeVisible();
+        await expectOnPaper(next(page));
+        await page.goto(`/users/${w.ten.handle}`);
+        await shows(page, jan(10));
+        await expectOnPaper(next(page));
+        await expect(backCover(page)).toBeVisible();
+      } finally {
+        await context.close();
+      }
+    });
+  }
 });
