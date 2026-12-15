@@ -36,6 +36,7 @@ export function UserPage() {
             key={user.handle}
             handle={user.handle}
             owner={user}
+            own={user.handle === me.handle}
             empty={
               // 025: 自分のノートが0件のときだけ、書き始める入口を出す(他人のページは文字のまま)
               user.handle === me.handle ? (

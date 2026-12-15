@@ -1244,6 +1244,22 @@ fieldset.visibility legend {
   text-align: center;
   overflow-wrap: anywhere;
 }
+/* 029: 自分のノートの今日のページ。紙は日記のページ(.diary-page)と同じで、外側の余白もそれに合わせる。
+   横幅は紙の内側にだけ収め、狭い画面でも横スクロールを作らない(SC-007) */
+.notebook__today {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.notebook__today > h2,
+.notebook__today form > h2 {
+  margin: 0.5rem 0;
+}
+.notebook__today [role='status'] {
+  margin: 0.5rem 0;
+}
+.notebook__today [role='status']:empty {
+  margin: 0;
+}
 /* リングは、めくる紙(枠)より手前に描く。写しにはリングがないので、リングは綴じ穴を通る針金として紙の上に残る(FR-019) */
 .notebook__stage .diary-page::before,
 .notebook__stage .cover-board::before {
@@ -1265,6 +1281,14 @@ fieldset.visibility legend {
 .notebook__turn .diary-page::before,
 .notebook__turn .cover-board::before {
   content: none;
+}
+/* 029: 今日のページから「前」へめくるときの下の紙。入力欄を写さず、白紙だけを敷く */
+.notebook__under-blank {
+  height: 100%;
+  border: 1px solid var(--page-edge, #767676);
+  border-radius: 0.5rem;
+  background: #e6e6e6;
+  box-sizing: border-box;
 }
 /* 「前」: 出ていく紙を下に敷き、動かさない。下の新しいページを隠すため、枠いっぱいに紙を敷く */
 .notebook__under {
