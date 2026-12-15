@@ -800,7 +800,10 @@ describe('today page: keeping the input (029 US3)', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('文章').matches(':disabled')).toBe(false);
     });
-    expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('やりなおし');
+    // 書きかけの読み込みは非同期のため、負荷が高いときは少し遅れて入る
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('やりなおし');
+    });
     expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラー');
   });
 });
