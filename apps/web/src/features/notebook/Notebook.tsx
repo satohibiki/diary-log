@@ -33,6 +33,7 @@ import {
   sheetAt,
   todayMode,
   todaySaved,
+  todayWritten,
   turnEnded,
   turnLayers,
   wantsPrefetch,
@@ -197,6 +198,9 @@ export function Notebook({
         setOpenedCount((n) => n + 1);
         setGone(null);
         setOpenError(null);
+        // 開き直したら、前の表示の「更新できませんでした」などを残さない
+        setTodayRefreshFailed(false);
+        setAwayError(null);
         setEdgeErrors({});
       })
       .catch((error: unknown) => {
@@ -422,7 +426,10 @@ export function Notebook({
         return true;
       } catch {
         // 保存は済んでいる。並びは変えず、読み直せなかったことを今日のページに示す(失敗を成功として見せない。憲章 VIII)
-        if (generationRef.current === mine) setTodayRefreshFailed(true);
+        if (generationRef.current === mine) {
+          update((st) => todayWritten(st));
+          setTodayRefreshFailed(true);
+        }
         return false;
       }
     },

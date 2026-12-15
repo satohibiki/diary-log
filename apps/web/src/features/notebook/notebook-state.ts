@@ -37,6 +37,8 @@ export type NotebookState = {
   jumping: Side | null;
   /** 029: 自分のノートでだけ、開いた時点の端末の今日の日付(`YYYY-MM-DD`)。他人のノートは null。開き直すと改めて決める */
   todayDate: string | null;
+  /** 029: 今日の日記の保存に成功した(読み直せなかったときも、今日のページを編集にするため。FR-010) */
+  todayWritten?: boolean;
 };
 
 /** 端から、この数のページ以内に入ったら、先に次のまとまりを読む(FR-013) */
@@ -68,6 +70,7 @@ export const hasTodayPage = (s: NotebookState): boolean => s.todayDate !== null 
  */
 export function todayMode(s: NotebookState): 'new' | 'edit' | 'clock-behind' | null {
   if (!hasTodayPage(s) || s.todayDate === null) return null;
+  if (s.todayWritten === true) return 'edit';
   const last = s.items.at(-1);
   if (!last) return 'new';
   if (last.date === s.todayDate) return 'edit';
@@ -100,6 +103,11 @@ export function openIndex(location: NotebookLocation, items: NotebookItem[], has
     default:
       return hasToday && items.at(-1)?.date !== todayDate ? items.length : items.length - 1;
   }
+}
+
+/** 029: 保存に成功したが、今日の日記を読み直せなかったとき。並びは変えず、今日のページだけ編集にする(FR-010、research.md §6) */
+export function todayWritten(s: NotebookState): NotebookState {
+  return hasTodayPage(s) ? { ...s, todayWritten: true } : s;
 }
 
 /**

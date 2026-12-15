@@ -392,6 +392,38 @@ describe('today page: editing today in my notebook (029 US2)', () => {
     expect(await screen.findByText('なおした')).toBeTruthy();
   });
 
+  // レビュー必須: 保存に成功したら、読み直しに失敗しても今日のページを編集にする(FR-010、research.md §6)
+  it('turns the new page into an edit page and saves with PUT even when reading back fails after the save (FR-010)', async () => {
+    const calls = mockFetch({
+      ...MINE,
+      [MY_NOTEBOOK]: slice(three),
+      'POST /api/v1/me/diaries': { status: 201, body: diaryOf() },
+      'PUT /api/v1/me/diaries/2026-01-05': { status: 200, body: diaryOf('つづき') },
+      [TODAY_READ]: problem(500),
+      [`/api/v1/users/alice/diaries/${TODAY}`]: { status: 200, body: diaryOf() },
+    });
+    renderApp();
+    await todayHeading();
+    await fillRequired();
+    await userEvent.click(button('保存する'));
+    expect(await screen.findByText('保存しました。ノートのページを更新できませんでした')).toBeTruthy();
+    expect(await todayHeading('今日の日記を編集')).toBeTruthy();
+    // めくって離れて戻っても「書く」に戻らない
+    await userEvent.click(button('前のページ'));
+    await screen.findByText('みっかめ');
+    await userEvent.click(button('次のページ'));
+    expect(await todayHeading('今日の日記を編集')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('きょうは はれ');
+    });
+    await userEvent.type(screen.getByLabelText('文章'), 'つづき');
+    await userEvent.click(button('保存する'));
+    await waitFor(() => {
+      expect(calls.filter((c) => c.init?.method === 'PUT')).toHaveLength(1);
+    });
+    expect(calls.filter((c) => c.init?.method === 'POST')).toHaveLength(1);
+  });
+
   // (6) 端末の日付が最後の日記より前
   it('has no input and asks to check the date of the device when the last diary is after today (Edge Cases, FR-004)', async () => {
     mockFetch({ ...MINE, [MY_NOTEBOOK]: slice([...three, item('2026-01-06', 'あした')]) });
