@@ -257,3 +257,136 @@ test.describe('US2: edit today in my notebook', () => {
     }
   });
 });
+
+// US3: 入力を失わない
+test.describe('US3: keep the input', () => {
+  test('keeps every field when the page is turned right after typing, without a confirmation (US3-1、SC-003)', async ({ context }) => {
+    const a = await writer(context);
+    const page = await newPage(context, { reducedMotion: true });
+    let dialogs = 0;
+    page.on('dialog', (dialog) => {
+      dialogs += 1;
+      void dialog.dismiss();
+    });
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await page.getByRole('tab', { name: 'テキスト日記' }).click();
+    await page.getByLabel('くもり').check();
+    await page.getByLabel('文章').fill('すぐめくる');
+    await prev(page).click();
+    await showsDiary(page, jan(3));
+    await next(page).click();
+    await expect(writeHeading(page)).toBeVisible();
+    await expect(page.getByLabel('文章')).toHaveValue('すぐめくる');
+    await expect(page.getByLabel('くもり')).toBeChecked();
+    await expect(page.getByRole('tab', { name: 'テキスト日記' })).toHaveAttribute('aria-selected', 'true');
+    expect(dialogs).toBe(0);
+  });
+
+  test('shares the draft with the entry screen in both directions (US3-2)', async ({ context }) => {
+    const a = await writer(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await page.getByLabel('文章').fill('こちらからかく');
+    await prev(page).click();
+    await showsDiary(page, jan(3));
+    await page.goto('/diaries/new');
+    await expect(page.getByLabel('文章')).toHaveValue('こちらからかく');
+    await page.getByLabel('文章').fill('こちらからかく つづき');
+    await page.waitForTimeout(800);
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await expect(page.getByLabel('文章')).toHaveValue('こちらからかく つづき');
+  });
+
+  test('shares the draft with the edit screen when there is a diary of today (US3-3)', async ({ context }) => {
+    const a = await writer(context, 'tf', [jan(1), TODAY]);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await showsDiary(page, TODAY);
+    await next(page).click();
+    await expect(page.getByLabel('文章')).toHaveValue(bodyOf(TODAY));
+    await page.getByLabel('文章').fill('なおしかけ');
+    await prev(page).click();
+    await showsDiary(page, TODAY);
+    // ページ全体の読み込み直しは書き込みを待たないため、書き込みが終わるのを待つ
+    await page.waitForTimeout(300);
+    await page.goto(`/diaries/${TODAY}/edit`);
+    await expect(page.getByLabel('文章')).toHaveValue('なおしかけ');
+    await page.getByLabel('文章').fill('なおしかけ さらに');
+    await page.waitForTimeout(800);
+    await page.goto(`/users/${a.handle}?page=today`);
+    await expect(editHeading(page)).toBeVisible();
+    await expect(page.getByLabel('文章')).toHaveValue('なおしかけ さらに');
+  });
+
+  test('brings the input back after the tab was closed (US3-4)', async ({ context }) => {
+    const a = await writer(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await page.getByLabel('文章').fill('とじても のこる');
+    await page.waitForTimeout(800);
+    await page.close();
+    const again = await newPage(context, { reducedMotion: true });
+    await again.goto(`/users/${a.handle}?page=today`);
+    await expect(writeHeading(again)).toBeVisible();
+    await expect(again.getByLabel('文章')).toHaveValue('とじても のこる');
+  });
+
+  test('says a connection is needed when offline, and keeps the input and the order (US3-5)', async ({ context }) => {
+    const a = await writer(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await fillText(page, 'おふらいん');
+    await context.setOffline(true);
+    await saveButton(page).click();
+    await expect(page.getByRole('alert')).toContainText('接続');
+    await context.setOffline(false);
+    await expect(page.getByLabel('文章')).toHaveValue('おふらいん');
+    await expect(writeHeading(page)).toBeVisible();
+    await prev(page).click();
+    await showsDiary(page, jan(3));
+  });
+
+  test('does not overwrite a diary saved elsewhere meanwhile (US3-6)', async ({ context, browser }) => {
+    const a = await writer(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await fillText(page, 'あとから かく');
+    // 別のコンテキストで同じ利用者が先に保存する
+    const other = await browser.newContext({ ignoreHTTPSErrors: true });
+    try {
+      await signInAs(other, a);
+      const res = await other.request.post('/api/v1/me/diaries', {
+        multipart: { style: 'text', body: 'さきに ほぞん', weather: 'sunny', date: TODAY },
+        headers: { origin: 'https://localhost:5173' },
+      });
+      expect(res.status()).toBe(201);
+    } finally {
+      await other.close();
+    }
+    await saveButton(page).click();
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'その日の絵日記を編集する' })).toBeVisible();
+    await expect(page.getByLabel('文章')).toHaveValue('あとから かく');
+    const saved = await page.request.get(`/api/v1/users/${a.handle}/diaries/${TODAY}`);
+    expect(((await saved.json()) as { body: string }).body).toBe('さきに ほぞん');
+  });
+
+  test('lists a draft of another date with a link to the entry screen (US3-7)', async ({ context }) => {
+    const a = await writer(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto('/diaries/new?date=2026-01-04');
+    await page.getByLabel('文章').fill('よっかのぶん');
+    await page.waitForTimeout(800);
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    const notice = page.getByRole('navigation', { name: '書きかけの絵日記' });
+    await expect(notice).toContainText('書きかけの絵日記があります');
+    await expect(notice.getByRole('link', { name: '2026年1月4日(日)' })).toHaveAttribute('href', '/diaries/new?date=2026-01-04');
+  });
+});

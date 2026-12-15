@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DiaryEditor, NewDiaryEditor } from '../src/features/diary/DiaryEditor.tsx';
 import { UserPage } from '../src/features/social/UserPage.tsx';
 import { formatDiaryDay, formatJapaneseDate } from '../src/lib/dates.ts';
-import { clearAllDrafts, loadDraft, loadNewDraft, saveDraft, saveNewDraft } from '../src/lib/draft-store.ts';
+import { clearAllDrafts, loadDraft, loadNewDraft, saveNewDraft } from '../src/lib/draft-store.ts';
 import { mockFetch, renderRoutes, signedIn } from './helpers.ts';
 
 const TODAY = '2026-01-05';
@@ -270,7 +270,6 @@ describe('today page: editing today in my notebook (029 US2)', () => {
   });
   const todayPageItem = (body = 'きょうの にっき', extra: Record<string, unknown> = {}) =>
     item(TODAY, body, alice, { weather: 'cloudy', tags: ['たぐいち'], likeCount: 2, commentCount: 3, favorite: true, ...extra });
-  const withToday = [...three, todayPageItem()];
   const READ_DIARY = `/api/v1/users/alice/diaries/${TODAY}`;
   const base = (body = 'きょうの にっき') => ({
     ...MINE,
