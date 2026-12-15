@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,4 +31,6 @@
 
 ## Notes
 
-- [NEEDS CLARIFICATION] が3件(Q1: 自分のノートを開いたときのページ、Q2: 日記0件のときの今日のページ、Q3: 今日の日記がすでにあるときの扱い)残っている。プロダクトの方向性に関わるため、PALH-27 で人間に質問中。回答後に spec を更新し、この項目を再確認する。
+- 人間の回答(Q1: B、Q2: B、Q3: B)を spec に反映し、[NEEDS CLARIFICATION] はすべて解消した(2026-12-15)。
+- Q3 B により、025 FR-009(ノートのページに編集・削除を加えない)を、自分のノートの今日のページに限って変更した。差分と憲章との整合は、spec の「025 との差分」に記録した。
+- 全項目合格。`/speckit-plan` に進める。
