@@ -1693,4 +1693,36 @@ describe('Notebook turn frame size (030)', () => {
     expect(document.querySelector('.notebook__turn')).toBeNull();
     expect(stage().style.minHeight).toBe('');
   });
+
+  describe('single-sheet turns keep their frame (US3、D8、FR-005)', () => {
+    it('(a) prev and next onto a diary: the frame is the destination diary box, as before the fix', async () => {
+      const { container } = await openThree();
+      await flipPrev();
+      expect(frameBox()).toEqual(['60px', '12px', '340px', '600px']);
+      endAnimation(container.querySelector('.notebook__leaf') as Element);
+      await flipNext();
+      expect(frameBox()).toEqual(['60px', '12px', '340px', '600px']);
+    });
+
+    it('(b) prev onto a loading placeholder: the frame is the outgoing diary box with one blank leaf (D1 (2))', async () => {
+      let release: (r: { status: number; body: unknown }) => void = () => undefined;
+      const gate = new Promise<{ status: number; body: unknown }>((resolve) => {
+        release = resolve;
+      });
+      const before = `/api/v1/users/carol/notebook?before=${day(8)}&limit=20`;
+      serve({ [USERS]: () => ({ status: 200, body: author }), [NOTEBOOK]: () => ok(diaries(8, 10), true), [before]: () => gate });
+      renderUser();
+      await screen.findByText('日記10');
+      await flipPrev();
+      await flipPrev();
+      await flipPrev();
+      expect(document.querySelector('.notebook__placeholder')).not.toBeNull();
+      expect(frameBox()).toEqual(['60px', '12px', '340px', '600px']);
+      expect(document.querySelectorAll('.notebook__leaf--blank')).toHaveLength(1);
+      await act(async () => {
+        release(ok(diaries(1, 7)));
+        await gate;
+      });
+    });
+  });
 });
