@@ -29,6 +29,7 @@ plan.md「既存テストの変更」の E1〜E19・U1〜U3 を、下のタス�
 | E19 | `e2e/toolbar.spec.ts` | FR-019 | T017 |
 | E20 | `e2e/list-likes.spec.ts` | FR-019(監査 H2) | T017 |
 | E21 | `e2e/diary-card-reactions.spec.ts` | FR-019(監査 H2) | T017 |
+| E22 | `e2e/diary-author-icon.spec.ts`(`user page` の組) | FR-019(実装中に発見) | T038 |
 | E10、E11、E13 | `e2e/my-notebook.spec.ts` | FR-006a、SC-008 | T029 |
 | E18 | `e2e/notebook-cover-jump.spec.ts` | FR-006a(028 FR-005 の自分のノートの部分) | T029 |
 | U1〜U3 | `apps/web/tests/notebook.test.tsx` | FR-006a、FR-010 | T027 |
@@ -192,6 +193,7 @@ plan.md「既存テストの変更」の E1〜E19・U1〜U3 を、下のタス�
 
 - [x] T035 [P] `e2e/my-notebook-today.spec.ts` にプライバシーとセキュリティの確認を加える: (1) 今日のページの表示・入力・保存のあと、`localStorage`・`sessionStorage`・Cache Storage・`history.state` に日記の内容・日付・`page=today` がなく、IndexedDB には保存の成功後に今日の書きかけがない、(2) 今日のページ(編集)を表示しただけでは IndexedDB に `<handle>:<今日>` の書きかけがない(T3)、(3) 同じ配信元以外への要求 0 件、CSP の違反 0 件、コンソールに入力した文字列が出ない(FR-024、FR-025、T12)、(4) 本文・タグに `<script>window.__xss = 1</script>` を入れて保存 → 日記のページに文字として出て、`window.__xss` が未定義(T6)、(5) ログアウトして別の利用者でログインし「自分の日記」→ 今日のページに前の利用者の書きかけがない(Edge Cases、T11)、(6) `e2e/accessibility.spec.ts` 相当の axe の検査(ライト・ダーク、今日のページ(新規・編集)・0件のノート)で重大な違反がない。失敗した点は同じタスクの中で直さず、直すタスクを追加してから進める
 - [x] T036 [P] 025・027・028 の `contracts/ui.md`(`specs/025-my-diary-notebook-view/`・`specs/027-notebook-covers/`・`specs/028-notebook-cover-jump/`)の自分のノートの開く位置・裏表紙の前・0件の表示・`FrontCover` の日付の記述に、「029 で変更(自分のノートの今日のページ)」の注記を加える(本文の決定は書き換えない。文書のみで TDD の対象外)
+- [ ] T038 `e2e/diary-author-icon.spec.ts` の E22(plan.md「既存テストの変更」)を置き換える: `user page` の組だけ、`/users/<自分>` を開いたあと「前のページ」で 2026-11-25 の日記のページへ移り、URL が `?date=2026-11-25` になるのを待ってから今の確認を続ける。`view screen` の組と確認の内容は変えない(緩めない)。テストのコメントとコミットメッセージに「029 FR-019 による仕様変更(E22)」と書く。Chromium・WebKit で通ることを確かめる
 - [ ] T037 `npm run verify` と quickstart.md §1 の Playwright のコマンドを通し、quickstart.md §3・§4 の手での確認を行って結果を PR の説明に記録する。plan.md「既存テストの変更」以外の既存テストを変えずに通したこと(FR-026、SC-004)を確かめる
 
 ---
@@ -332,7 +334,7 @@ Task: "T013 e2e/my-notebook-today.spec.ts に US1 の e2e"
 | SC-001 | T012 (1)、T013 (1) |
 | SC-002 | T013 (5) |
 | SC-003 | T002 (7)(8)、T021 (1)〜(6)(9)(10)、T022 |
-| SC-004 | T030 (2)、T017・T037(023・027・028 の既存テスト) |
+| SC-004 | T030 (2)、T017・T038・T037(023・027・028 の既存テスト) |
 | SC-005 | T028 (1)、T030 (3)、既存の `apps/server/tests/integration/diary-update.test.ts`「returns 404 for a date without a diary and for other users」(監査 L2) |
 | SC-006 | T033 (7) |
 | SC-007 | T033 (5) |

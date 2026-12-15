@@ -220,6 +220,7 @@ spec の申し送りどおり、自分のノートについて(本人が自分�
 | E19 | `e2e/toolbar.spec.ts`「never covers the last controls of a long page (US1-3、FR-005、SC-007)」 | 自分のノートは今日のページで開く。今日のページの「保存する」が最後までスクロールしてツールバーに隠れないことを確かめ、「前のページ」で 10月22日の「コメントを見る」も確かめる | FR-019 |
 | E20 | `e2e/list-likes.spec.ts`「a list like marks new reactions for the owner, and only the view screen clears it (US1-5、FR-006)」(本人が `/users/<owner>` を開く手順) | 本人の自分のノートは今日のページで開く。「前のページ」で seed の日付のページにしてから、`いちらんで みる にっき`・「いいね」のボタンがないこと・「コメントを見る」の確認を続ける。未読の印・閲覧画面での既読化の確認は残す | FR-019(監査 H2) |
 | E21 | `e2e/diary-card-reactions.spec.ts`「shows a non-interactive like count before the link on the user page, favorites and new reactions (US3-1〜5)」(`/users/<owner>` の回) | `/users/<owner>` の回だけ、開いたあと「前のページ」で seed の日付のページにしてから、件数・「コメントを見る 1」・ボタンがないこと・並びの確認を続ける。お気に入り・新しい反応の回は変えない | FR-019(監査 H2) |
+| E22 | `e2e/diary-author-icon.spec.ts`「shows the changed and the deleted avatar on the user page without reloading the document (US2-1〜3)」(`user page` の組。`view screen` の組は変えない) | `/users/<自分>` を開いたあと「前のページ」で seed の日付(`DATE`、2026-11-25)の日記のページへ移り、URL が `?date=2026-11-25` になったことを待ってから、今の確認(見出しのアイコンの色・変更・削除、文書を読み直さないこと)を続ける。プロフィール画面から「戻る」で帰る先は `?date=2026-11-25`(めくりで URL を `replace` で書き換えるため)なので、戻ったあとの手順は変えない | FR-019(実装中に Implementer が発見。Spec Lead の判断で追加) |
 | U1 | `apps/web/tests/notebook.test.tsx`「shows the sentence and a link to write, with no flipping buttons (US4-1, FR-010)」 | 0件の自分のノートは、ノートの領域・4つのボタン・今日のページ(「今日の日記を書く」)を表示し、空の文と「絵日記を書く」がない | FR-006a |
 | U2 | 同「moves to the entry screen when the link is chosen (US4-2)」 | リンクはなくなるため、0件の自分のノートの今日のページで保存すると、表紙・今日の日記のページ・今日のページ(編集)・裏表紙になることを確かめる(US4-5) | FR-006a、FR-010 |
 | U3 | 同「shows the error, not the empty sentence or the write link, when reading fails (FR-010、憲章 VIII)」 | 確認は残し、今日のページの見出しがないことを足す(強める) | FR-006a |
@@ -229,8 +230,9 @@ spec の申し送りどおり、自分のノートについて(本人が自分�
 
 ### 実装中に見つかった、一覧にない既存テストの失敗(Implementer の報告)
 
-- `e2e/diary-author-icon.spec.ts` の「US2: one’s own icon follows the profile」の `user page` の組(行 186、`/users/<自分>` を開いて `.diary-page__heading` のアイコンを確かめる)が失敗する。自分のノートを今日(実行日)の日記がない状態で開くと、029 FR-019 により今日のページで開き、日記のページの見出しがないため。`view screen` の組は通る。
-- 一覧(E1〜E21、U1〜U3)にないため、テストは変えていない。Spec Lead の判断が必要(例: 一覧に E22 として追加し、`/users/<自分>` を開いたあと「前のページ」で 2026-11-25 の日記へ移ってから確かめる、など)。
+- `e2e/diary-author-icon.spec.ts` の「US2: one’s own icon follows the profile」の `user page` の組(行 186)が、029 FR-019(今日の日記がない日は今日のページで開く)により失敗した。E20・E21 と同じ種類の漏れ(本人が自分のページを開き、seed の日記のページを前提にする)。
+- **対応**: 上の一覧に **E22** として加えた(Spec Lead の判断、Solution Architect が追記)。期待値は緩めず、「前のページ」で seed の日付へ移す手順を足すだけにする。一覧は 25件。
+- 洗い出しの見直し: `e2e/` で `/users/<…>` を開く箇所を改めて洗い、本人が自分のページを開くものは E1〜E22 で全部であることを確かめた(ほかは閲覧者として他人のページを開く)。ただし Chromium 以外のプロジェクト(WebKit・Firefox・mobile-360)だけで動くテストは未実行のため、残りの e2e で一覧にない失敗が出た場合は、今回と同じく止めて報告する。
 
 ## Complexity Tracking
 
