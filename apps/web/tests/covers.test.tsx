@@ -62,3 +62,21 @@ describe('BackCover (FR-005)', () => {
     expect(container.querySelector('img, svg, a, button, [tabindex]')).toBeNull();
   });
 });
+
+// 029 contracts/ui.md §5: 日記が0件の自分のノートの表紙は、最新の日付を出さない(FR-006a)
+describe('FrontCover without latestDate (029)', () => {
+  it('shows the profile image and the name only, with no latest date', () => {
+    const { container } = render(<FrontCover owner={owner('ビー')} avatarVersion={1} />);
+    const label = container.querySelector('.cover-board__label');
+    expect(label?.querySelector('svg')).not.toBeNull();
+    expect(label?.querySelector('.cover-board__name')?.textContent).toBe('ビーさんのノート');
+    expect(container.querySelector('.cover-board__latest')).toBeNull();
+    expect(container.textContent).not.toContain('最新');
+    expect(container.textContent?.trim()).toBe('ビーさんのノート');
+  });
+
+  it('still shows the latest date when it is given', () => {
+    const { container } = render(<FrontCover owner={owner('ビー')} latestDate="2026-01-05" avatarVersion={1} />);
+    expect(container.querySelector('.cover-board__latest')?.textContent).toBe(`最新 ${formatJapaneseDate('2026-01-05')}`);
+  });
+});

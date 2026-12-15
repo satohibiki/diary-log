@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   consumeOwnWrite,
   backCover,
+  backIndex,
   canFlip,
+  hasTodayPage,
+  openIndex,
+  todayMode,
+  todaySaved,
   frontCover,
   positionOf,
   sheetAt,
@@ -572,5 +577,248 @@ describe('jump (028: 表紙・裏表紙へ一度に移る)', () => {
 
   it('openState has no jump in progress', () => {
     expect(openState(days(1, 3), false, false, LATEST).jumping).toBeNull();
+  });
+});
+
+// 029 data-model.md §3: 自分のノートの今日のページ(FR-002〜FR-004、FR-006a、FR-014〜FR-016、FR-019)
+describe('today page (029)', () => {
+  const TODAY = '2026-01-05';
+  /** 自分のノート。日記は 1/1〜1/3、今日は 1/5。index を省くと開いたときの位置(今日のページ) */
+  const mine = (items = days(1, 3), index: number = items.length, newer = false, todayDate: string | null = TODAY) =>
+    openState(items, false, newer, items.length > 0 ? LATEST : null, index, todayDate);
+
+  it('(1) hasTodayPage: only with a todayDate and a confirmed newer end', () => {
+    expect(hasTodayPage(mine())).toBe(true);
+    expect(hasTodayPage(mine(days(1, 3), 3, false, null))).toBe(false);
+    for (const newer of ['more', 'loading', 'failed', 'gone'] as const) {
+      expect(hasTodayPage({ ...mine(), newer }), newer).toBe(false);
+    }
+  });
+
+  it('(2) todayMode: edit when the last diary is today, new before it or with no diaries, clock-behind after it, null without the page', () => {
+    expect(todayMode(mine([...days(1, 3), item(5)], 4))).toBe('edit');
+    expect(todayMode(mine())).toBe('new');
+    expect(todayMode(mine([], 0))).toBe('new');
+    expect(todayMode(mine([...days(1, 3), item(6)], 4))).toBe('clock-behind');
+    expect(todayMode(mine(days(1, 3), 3, false, null))).toBeNull();
+    expect(todayMode({ ...mine(), newer: 'more' })).toBeNull();
+  });
+
+  it('(3) backIndex is one more with the today page', () => {
+    expect(backIndex(mine())).toBe(4);
+    expect(backIndex(mine(days(1, 3), 2, false, null))).toBe(3);
+    expect(backIndex({ ...mine(), newer: 'more' })).toBe(3);
+  });
+
+  it('(4) sheetAt: today page after the last diary, back cover after it; with no diaries the cover, today page and back cover', () => {
+    const s = mine();
+    expect(sheetAt(s, 2)).toEqual(item(3));
+    expect(sheetAt(s, 3)).toBe('today');
+    expect(sheetAt(s, 4)).toBe('back');
+    expect(sheetAt(s, -1)).toBe(null);
+    const empty = mine([], 0);
+    expect(sheetAt(empty, -1)).toBe('front');
+    expect(sheetAt(empty, 0)).toBe('today');
+    expect(sheetAt(empty, 1)).toBe('back');
+    // 他人の0件のノートは今と同じく表紙も裏表紙もない
+    const others = openState([], false, false, null);
+    expect(sheetAt(others, -1)).toBeNull();
+    expect(sheetAt(others, 0)).toBeNull();
+  });
+
+  it('(4) a newer side that is not confirmed is a placeholder, not a today page or a back cover', () => {
+    const s = { ...mine(days(1, 3), 3, true), newer: 'loading' as const };
+    expect(sheetAt(s, 3)).toBeNull();
+    expect(sheetAt(s, 4)).toBeNull();
+  });
+
+  it('(5) positionOf: the today page', () => {
+    expect(positionOf(mine())).toEqual({ kind: 'today' });
+    expect(positionOf(flip(mine(), 'next', true))).toEqual({ kind: 'back' });
+  });
+
+  it('(6) canFlip: next from the today page, not from the back cover', () => {
+    expect(canFlip(mine(), 'next')).toBe(true);
+    expect(canFlip(mine(days(1, 3), 4), 'next')).toBe(false);
+    expect(canFlip(mine(days(1, 3), 4), 'prev')).toBe(true);
+    expect(canFlip(mine(), 'prev')).toBe(true);
+  });
+
+  it('(7) flip: the last diary → the today page → the back cover, and back; the leaf is the today page', () => {
+    const last = mine(days(1, 3), 2);
+    const toToday = flip(last, 'next', false);
+    expect(toToday.index).toBe(3);
+    expect(sheetAt(toToday, toToday.index)).toBe('today');
+    expect(toToday.turn).toMatchObject({ from: item(3), leaf: item(3), direction: 'next' });
+    const toBack = flip(toToday, 'next', false);
+    expect(backCover(toBack)).toBe(true);
+    expect(toBack.turn).toMatchObject({ from: 'today', leaf: 'today', direction: 'next' });
+    const backToToday = flip(toBack, 'prev', false);
+    expect(backToToday.index).toBe(3);
+    expect(backToToday.turn).toMatchObject({ from: 'back', leaf: 'today', direction: 'prev' });
+    expect(turnLayers(backToToday)).toEqual({ under: 'back', leaves: ['today'] });
+    const todayToLast = flip(toToday, 'prev', false);
+    expect(todayToLast.turn).toMatchObject({ from: 'today', leaf: item(3), direction: 'prev' });
+    expect(turnLayers(todayToLast)).toEqual({ under: 'today', leaves: [item(3)] });
+  });
+
+  it('(8) openIndex: where the notebook opens', () => {
+    const three = days(1, 3);
+    const withToday = [...three, item(5)];
+    // 自分のノート: 指定なしは、今日の日記がなければ今日のページ、あれば最新の日記
+    expect(openIndex({ kind: 'latest' }, three, false, TODAY)).toBe(3);
+    expect(openIndex({ kind: 'latest' }, withToday, false, TODAY)).toBe(3);
+    expect(openIndex({ kind: 'latest' }, [], false, TODAY)).toBe(0);
+    // 今日のページ・裏表紙(今日のページの次)・表紙・日付
+    expect(openIndex({ kind: 'today' }, three, false, TODAY)).toBe(3);
+    expect(openIndex({ kind: 'today' }, withToday, false, TODAY)).toBe(4);
+    expect(openIndex({ kind: 'back' }, three, false, TODAY)).toBe(4);
+    expect(openIndex({ kind: 'back' }, [], false, TODAY)).toBe(1);
+    expect(openIndex({ kind: 'front' }, three, false, TODAY)).toBe(-1);
+    expect(openIndex({ kind: 'date', date: '2026-01-02' }, three, false, TODAY)).toBe(1);
+    expect(openIndex({ kind: 'date', date: '2026-01-09' }, three, false, TODAY)).toBe(0);
+    // 自分のノートでも、新しい側に続きがあれば今日のページはない(日付で開いたとき)
+    expect(openIndex({ kind: 'date', date: '2026-01-02' }, three, true, TODAY)).toBe(1);
+    expect(openIndex({ kind: 'latest' }, three, true, TODAY)).toBe(2);
+    // 他人のノートは今と同じ
+    expect(openIndex({ kind: 'latest' }, three, false, null)).toBe(2);
+    expect(openIndex({ kind: 'back' }, three, false, null)).toBe(3);
+    expect(openIndex({ kind: 'front' }, three, false, null)).toBe(-1);
+  });
+
+  it('(8) the state opened with openIndex shows the expected sheet', () => {
+    const three = days(1, 3);
+    const s = openState(three, false, false, LATEST, openIndex({ kind: 'latest' }, three, false, TODAY), TODAY);
+    expect(sheetAt(s, s.index)).toBe('today');
+    const edit = [...three, item(5)];
+    const t = openState(edit, false, false, LATEST, openIndex({ kind: 'latest' }, edit, false, TODAY), TODAY);
+    expect(sheetAt(t, t.index)).toEqual(item(5));
+  });
+
+  it('(9) todaySaved: a new diary is added last, the today page stays and becomes an edit page', () => {
+    const s = mine();
+    const saved = todaySaved(s, item(5));
+    expect(dates(saved)).toEqual(['01', '02', '03', '05']);
+    expect(saved.index).toBe(4);
+    expect(sheetAt(saved, saved.index)).toBe('today');
+    expect(todayMode(saved)).toBe('edit');
+    expect(saved.latestDate).toBe(LATEST);
+    expect(saved.turn).toBe(s.turn);
+    expect(saved.seq).toBe(s.seq);
+    // 0件: 最新の日付は保存した日記の日付になる
+    const first = todaySaved(mine([], 0), item(5));
+    expect(first).toMatchObject({ index: 1, latestDate: '2026-01-05' });
+    expect(dates(first)).toEqual(['05']);
+  });
+
+  it('(9) todaySaved: an edit replaces the diary and keeps the index', () => {
+    const s = mine([...days(1, 3), item(5)], 4);
+    const edited = { ...item(5), body: 'なおした' };
+    const saved = todaySaved(s, edited);
+    expect(saved.items).toHaveLength(4);
+    expect(saved.items[3]?.body).toBe('なおした');
+    expect(saved.index).toBe(4);
+  });
+
+  it('(9) todaySaved: ignores a date other than todayDate and a notebook without the today page', () => {
+    const s = mine();
+    expect(todaySaved(s, item(4))).toBe(s);
+    const none = mine(days(1, 3), 2, false, null);
+    expect(todaySaved(none, item(5))).toBe(none);
+    const loading = { ...mine(), newer: 'loading' as const };
+    expect(todaySaved(loading, item(5))).toBe(loading);
+  });
+
+  it('(9) todaySaved keeps the shown page when the user moved away while saving (監査 M1 (a))', () => {
+    // 新規: 裏表紙は1つ後ろへずれて裏表紙のまま。日記のページ・表紙は変えない
+    const atBack = mine(days(1, 3), 4);
+    const savedAtBack = todaySaved(atBack, item(5));
+    expect(savedAtBack.index).toBe(5);
+    expect(backCover(savedAtBack)).toBe(true);
+    const atDiary = todaySaved(mine(days(1, 3), 1), item(5));
+    expect(atDiary.index).toBe(1);
+    expect(atDiary.items[1]).toEqual(item(2));
+    const atFront = todaySaved(mine(days(1, 3), -1), item(5));
+    expect(atFront.index).toBe(-1);
+    expect(frontCover(atFront)).toBe(true);
+    // 編集: どの位置でも index を変えない
+    const editing = [...days(1, 3), item(5)];
+    for (const index of [-1, 0, 3, 4, 5]) {
+      expect(todaySaved(mine(editing, index), { ...item(5), body: 'x' }).index, String(index)).toBe(index);
+    }
+  });
+
+  it('(9) todaySaved keeps latestDate when it is already later', () => {
+    expect(todaySaved(mine(), item(5)).latestDate).toBe(LATEST);
+    expect(todaySaved({ ...mine(), latestDate: null }, item(5)).latestDate).toBe('2026-01-05');
+  });
+
+  it('(10) jump back: from the first or third diary crosses the today page with a riffle; from the today page it is one flip', () => {
+    const s = mine(days(1, 3), 2);
+    const j = jump(s, 'back', false);
+    expect(j.index).toBe(4);
+    expect(backCover(j)).toBe(true);
+    expect(j.turn).toMatchObject({ direction: 'next', from: item(3), leaf: item(3), blanks: 3 });
+    const fromFirst = jump(mine(days(1, 3), 0), 'back', false);
+    expect(fromFirst.index).toBe(4);
+    expect(fromFirst.turn?.blanks).toBe(3);
+    const fromToday = jump(mine(), 'back', false);
+    expect(fromToday.index).toBe(4);
+    expect(fromToday.turn).toMatchObject({ direction: 'next', from: 'today', leaf: 'today', blanks: 0 });
+    expect(fromToday).toEqual(flip(mine(), 'next', false));
+    // 0件でも今日のページから1枚
+    const empty = mine([], 0);
+    expect(jump(empty, 'back', false)).toEqual(flip(empty, 'next', false));
+    expect(jump(empty, 'back', false).turn?.blanks).toBe(0);
+    // 裏表紙にいれば何もしない
+    const atBack = mine(days(1, 3), 4);
+    expect(jump(atBack, 'back', false)).toBe(atBack);
+  });
+
+  it('(10) jump front from the today page of a notebook with no diaries is one flip', () => {
+    const empty = mine([], 0);
+    const j = jump(empty, 'front', false);
+    expect(frontCover(j)).toBe(true);
+    expect(j).toEqual(flip(empty, 'prev', false));
+    expect(j.turn).toMatchObject({ direction: 'prev', from: 'today', leaf: 'front', blanks: 0 });
+    // 日記があれば、今日のページから表紙へは続けてめくる
+    const withDiaries = jump(mine(), 'front', false);
+    expect(withDiaries.index).toBe(-1);
+    expect(withDiaries.turn?.blanks).toBe(3);
+  });
+
+  it('(11) jump back with the newer side not confirmed: after jumpLoaded the index is the back cover after the today page', () => {
+    const s = openState(days(1, 10), false, true, LATEST, 2, TODAY);
+    const j = jump(s, 'back', false);
+    expect(j).toMatchObject({ index: 10, newer: 'loading', jumping: 'newer' });
+    const done = jumpLoaded(j, 'newer', days(21, 30), true, false, '2026-01-31');
+    expect(done.newer).toBe('end');
+    expect(done.index).toBe(11);
+    expect(backCover(done)).toBe(true);
+    expect(sheetAt(done, 10)).toBe('today');
+    expect(done.turn).toBe(j.turn);
+  });
+
+  it('(12) turnLayers returns the today page as a leaf and as the layer under', () => {
+    const toBack = flip(mine(), 'next', false);
+    expect(turnLayers(toBack)).toEqual({ under: null, leaves: ['today'] });
+    const fromBack = flip(mine(days(1, 3), 4), 'prev', false);
+    expect(turnLayers(fromBack)).toEqual({ under: 'back', leaves: ['today'] });
+    const toLast = flip(mine(), 'prev', false);
+    expect(turnLayers(toLast)).toEqual({ under: 'today', leaves: [item(3)] });
+  });
+
+  it('(13) loaded on the newer placeholder with no more diaries makes that position the today page', () => {
+    const s = openState(days(1, 3), false, true, LATEST, 3, TODAY);
+    expect(sheetAt(s, 3)).toBeNull();
+    const done = loaded(s, 'newer', [], false, LATEST);
+    expect(done.index).toBe(3);
+    expect(sheetAt(done, done.index)).toBe('today');
+    expect(sheetAt(done, 4)).toBe('back');
+  });
+
+  it('opens without a todayDate by default', () => {
+    expect(openState(days(1, 3), false, false, LATEST).todayDate).toBeNull();
+    expect(mine().todayDate).toBe(TODAY);
   });
 });

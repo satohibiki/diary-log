@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { classifySwipe, flipForKey } from '../src/features/notebook/input.ts';
+import { classifySwipe, flipForKey, startsOnTodayControl } from '../src/features/notebook/input.ts';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -77,5 +77,46 @@ describe('classifySwipe', () => {
     expect(classifySwipe(50, 24)).toBe('prev');
     expect(classifySwipe(50, 25)).toBeNull();
     expect(classifySwipe(-49, 0)).toBeNull();
+  });
+});
+
+// 029 contracts/ui.md §6: 今日のページの中の操作できる要素の上で始まったタッチは、スワイプにしない(FR-013)
+describe('startsOnTodayControl', () => {
+  function today() {
+    document.body.innerHTML = `
+      <div data-notebook-today>
+        <textarea id="textarea"></textarea>
+        <input id="input" />
+        <label id="label">文章</label>
+        <button id="button">保存する</button>
+        <a id="link" href="/x">link</a>
+        <div role="tab" id="tab"><span id="tabchild">絵日記</span></div>
+        <div id="margin">余白</div>
+      </div>
+      <article><button id="like">いいね</button><a id="outside" href="/y">link</a></article>`;
+    return (id: string) => document.getElementById(id);
+  }
+
+  it('is true on controls inside the today page, including the children of a tab', () => {
+    const get = today();
+    for (const id of ['textarea', 'input', 'label', 'button', 'link', 'tab', 'tabchild']) {
+      expect(startsOnTodayControl(get(id)), id).toBe(true);
+    }
+  });
+
+  it('is false on the margin of the today page', () => {
+    expect(startsOnTodayControl(today()('margin'))).toBe(false);
+  });
+
+  it('is false on buttons and links outside the today page (the like and links of a diary page)', () => {
+    const get = today();
+    expect(startsOnTodayControl(get('like'))).toBe(false);
+    expect(startsOnTodayControl(get('outside'))).toBe(false);
+  });
+
+  it('is false for null and for a target that is not an Element', () => {
+    expect(startsOnTodayControl(null)).toBe(false);
+    expect(startsOnTodayControl(window)).toBe(false);
+    expect(startsOnTodayControl(document)).toBe(false);
   });
 });
