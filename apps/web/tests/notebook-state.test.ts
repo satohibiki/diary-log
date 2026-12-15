@@ -244,6 +244,8 @@ describe('likeChanged', () => {
   });
 });
 
+// 028 FR-001/FR-007 による変更: turnLayers の戻り値を { under, leaf } から { under, leaves }(返る順の紙の並び)に変えた。
+// 戻り値の形だけを変えた。1枚のめくり(blanks: 0)で期待する紙は 027 までと同じ(緩めていない)
 describe('turnLayers (024: ring-axis page turn)', () => {
   it('draws nothing without a turn', () => {
     expect(turnLayers(openState(days(1, 3), false, false, LATEST))).toBeNull();
@@ -251,35 +253,52 @@ describe('turnLayers (024: ring-axis page turn)', () => {
 
   it('next: the leaf is the outgoing diary and nothing is laid under it', () => {
     const s = flip(openState(days(1, 3), false, false, LATEST, 0), 'next', false);
-    expect(turnLayers(s)).toEqual({ under: null, leaf: item(1) });
+    expect(turnLayers(s)).toEqual({ under: null, leaves: [item(1)] });
   });
 
   it('prev: the outgoing diary stays under, and the incoming (now shown) diary is the leaf', () => {
     const s = flip(openState(days(1, 3), false, false, LATEST), 'prev', false);
-    expect(turnLayers(s)).toEqual({ under: item(3), leaf: item(2) });
+    expect(turnLayers(s)).toEqual({ under: item(3), leaves: [item(2)] });
   });
 
   it('prev onto a placeholder page: the leaf is blank', () => {
     // 古い側に続きがあるので、先頭から前へめくると仮のページ(index -1)になる
     const s = flip(openState(days(1, 3), true, false, LATEST, 0), 'prev', false);
     expect(s.index).toBe(-1);
-    expect(turnLayers(s)).toEqual({ under: item(1), leaf: 'blank' });
+    expect(turnLayers(s)).toEqual({ under: item(1), leaves: ['blank'] });
   });
 
   it('keeps the blank leaf when older diaries arrive mid-turn (FR-018, C29)', () => {
     const turning = flip(openState(days(8, 10), true, false, LATEST, 0), 'prev', false);
-    expect(turnLayers(turning)).toEqual({ under: item(8), leaf: 'blank' });
+    expect(turnLayers(turning)).toEqual({ under: item(8), leaves: ['blank'] });
     const arrived = loaded(turning, 'older', days(1, 7), false, LATEST);
     // 仮のページには日記7が表示されるが、めくり始めに決めたとおり、めくる紙は白紙のまま
     expect(arrived.items[arrived.index]).toEqual(item(7));
-    expect(turnLayers(arrived)).toEqual({ under: item(8), leaf: 'blank' });
+    expect(turnLayers(arrived)).toEqual({ under: item(8), leaves: ['blank'] });
   });
 
   it('follows the newest turn when flipped again mid-motion', () => {
     const once = flip(openState(days(1, 3), false, false, LATEST), 'prev', false);
     const twice = flip(once, 'prev', false);
     expect(twice.turn?.seq).toBe(2);
-    expect(turnLayers(twice)).toEqual({ under: item(2), leaf: item(1) });
+    expect(turnLayers(twice)).toEqual({ under: item(2), leaves: [item(1)] });
+  });
+
+  it('028: a normal flip carries blanks: 0 and draws a single leaf', () => {
+    const s = flip(openState(days(1, 3), false, false, LATEST), 'prev', false);
+    expect(s.turn?.blanks).toBe(0);
+    expect(turnLayers(s)?.leaves).toHaveLength(1);
+  });
+
+  it('028: a riffle turn lists the leaves in the order they turn (next: the leaf, then blanks; prev: blanks, then the leaf)', () => {
+    const base = flip(openState(days(1, 3), false, false, LATEST, 0), 'next', false);
+    const next = { ...base, turn: { ...base.turn!, blanks: 3 } };
+    expect(turnLayers(next)).toEqual({ under: null, leaves: [item(1), 'blank', 'blank', 'blank'] });
+    const prevBase = flip(openState(days(1, 3), false, false, LATEST), 'prev', false);
+    const prev = { ...prevBase, turn: { ...prevBase.turn!, blanks: 3 } };
+    expect(turnLayers(prev)).toEqual({ under: item(3), leaves: ['blank', 'blank', 'blank', item(2)] });
+    const blankFrom = { ...prev, turn: { ...prev.turn!, from: 'blank' as const } };
+    expect(turnLayers(blankFrom)?.under).toBeNull();
   });
 
   it('draws nothing when motion is reduced, and after the turn ended', () => {
@@ -350,20 +369,20 @@ describe('front and back cover state (027)', () => {
     const first = openState(days(1, 3), false, false, LATEST, 0);
     const toFront = flip(first, 'prev', false);
     expect(toFront.turn).toMatchObject({ from: item(1), direction: 'prev', leaf: 'front' });
-    expect(turnLayers(toFront)).toEqual({ under: item(1), leaf: 'front' });
+    expect(turnLayers(toFront)).toEqual({ under: item(1), leaves: ['front'] });
     const fromFront = flip(turnEnded(toFront), 'next', false);
     expect(fromFront.index).toBe(0);
     expect(fromFront.turn).toMatchObject({ from: 'front', direction: 'next', leaf: 'front' });
-    expect(turnLayers(fromFront)).toEqual({ under: null, leaf: 'front' });
+    expect(turnLayers(fromFront)).toEqual({ under: null, leaves: ['front'] });
   });
 
   it('turns last page → back cover and back cover → last page', () => {
     const last = openState(days(1, 3), false, false, LATEST);
     const toBack = flip(last, 'next', false);
-    expect(turnLayers(toBack)).toEqual({ under: null, leaf: item(3) });
+    expect(turnLayers(toBack)).toEqual({ under: null, leaves: [item(3)] });
     const fromBack = flip(turnEnded(toBack), 'prev', false);
     expect(fromBack.index).toBe(2);
-    expect(turnLayers(fromBack)).toEqual({ under: 'back', leaf: item(3) });
+    expect(turnLayers(fromBack)).toEqual({ under: 'back', leaves: [item(3)] });
   });
 
   it('makes no turn when motion is reduced, or when leaving a placeholder', () => {
