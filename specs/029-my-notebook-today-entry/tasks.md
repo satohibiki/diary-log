@@ -193,7 +193,7 @@ plan.md「既存テストの変更」の E1〜E19・U1〜U3 を、下のタス�
 
 - [x] T035 [P] `e2e/my-notebook-today.spec.ts` にプライバシーとセキュリティの確認を加える: (1) 今日のページの表示・入力・保存のあと、`localStorage`・`sessionStorage`・Cache Storage・`history.state` に日記の内容・日付・`page=today` がなく、IndexedDB には保存の成功後に今日の書きかけがない、(2) 今日のページ(編集)を表示しただけでは IndexedDB に `<handle>:<今日>` の書きかけがない(T3)、(3) 同じ配信元以外への要求 0 件、CSP の違反 0 件、コンソールに入力した文字列が出ない(FR-024、FR-025、T12)、(4) 本文・タグに `<script>window.__xss = 1</script>` を入れて保存 → 日記のページに文字として出て、`window.__xss` が未定義(T6)、(5) ログアウトして別の利用者でログインし「自分の日記」→ 今日のページに前の利用者の書きかけがない(Edge Cases、T11)、(6) `e2e/accessibility.spec.ts` 相当の axe の検査(ライト・ダーク、今日のページ(新規・編集)・0件のノート)で重大な違反がない。失敗した点は同じタスクの中で直さず、直すタスクを追加してから進める
 - [x] T036 [P] 025・027・028 の `contracts/ui.md`(`specs/025-my-diary-notebook-view/`・`specs/027-notebook-covers/`・`specs/028-notebook-cover-jump/`)の自分のノートの開く位置・裏表紙の前・0件の表示・`FrontCover` の日付の記述に、「029 で変更(自分のノートの今日のページ)」の注記を加える(本文の決定は書き換えない。文書のみで TDD の対象外)
-- [ ] T038 `e2e/diary-author-icon.spec.ts` の E22(plan.md「既存テストの変更」)を置き換える: `user page` の組だけ、`/users/<自分>` を開いたあと「前のページ」で 2026-11-25 の日記のページへ移り、URL が `?date=2026-11-25` になるのを待ってから今の確認を続ける。`view screen` の組と確認の内容は変えない(緩めない)。テストのコメントとコミットメッセージに「029 FR-019 による仕様変更(E22)」と書く。Chromium・WebKit で通ることを確かめる
+- [x] T038 `e2e/diary-author-icon.spec.ts` の E22(plan.md「既存テストの変更」)を置き換える: `user page` の組だけ、`/users/<自分>` を開いたあと「前のページ」で 2026-11-25 の日記のページへ移り、URL が `?date=2026-11-25` になるのを待ってから今の確認を続ける。`view screen` の組と確認の内容は変えない(緩めない)。テストのコメントとコミットメッセージに「029 FR-019 による仕様変更(E22)」と書く。Chromium・WebKit で通ることを確かめる
 - [ ] T037 `npm run verify` と quickstart.md §1 の Playwright のコマンドを通し、quickstart.md §3・§4 の手での確認を行って結果を PR の説明に記録する。plan.md「既存テストの変更」以外の既存テストを変えずに通したこと(FR-026、SC-004)を確かめる
 
 ---
