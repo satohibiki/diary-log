@@ -11,7 +11,7 @@ import { DiaryCard } from '../diary/DiaryView.tsx';
 import { DiaryListItem } from '../social/DiaryListItem.tsx';
 import { TodayPage } from './TodayPage.tsx';
 import { BackCover, FrontCover } from './Covers.tsx';
-import { classifySwipe, FLIP_BUTTON_ATTRIBUTE, flipForKey } from './input.ts';
+import { classifySwipe, FLIP_BUTTON_ATTRIBUTE, flipForKey, startsOnTodayControl } from './input.ts';
 import {
   backCover,
   canFlip,
@@ -358,7 +358,7 @@ export function Notebook({
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (turnSeqForFrame === undefined || !stage) return;
-    const target = stage.querySelector('.notebook__page .diary-page, .notebook__page .cover-board') ?? stage.querySelector('.notebook__placeholder');
+    const target = stage.querySelector('.notebook__page .diary-page, .notebook__page .cover-board, .notebook__today') ?? stage.querySelector('.notebook__placeholder');
     if (!target) return;
     const box = target.getBoundingClientRect();
     const origin = stage.getBoundingClientRect();
@@ -381,6 +381,11 @@ export function Notebook({
   const startRef = useRef<{ id: number; x: number; y: number } | null>(null);
   const onPointerDown = (event: PointerEvent) => {
     if (event.pointerType === 'mouse') return;
+    // 029: 今日のページの入力の部品の上で始めた動きは、文字の選択やスクロールのためにめくりにしない
+    if (startsOnTodayControl(event.target)) {
+      startRef.current = null;
+      return;
+    }
     startRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
   };
   const onPointerUp = (event: PointerEvent) => {

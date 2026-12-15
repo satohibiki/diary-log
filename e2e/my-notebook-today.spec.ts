@@ -560,3 +560,208 @@ test.describe('US5: other notebooks have no today page', () => {
     }
   });
 });
+
+// US6: 今日のページへ・からのめくり、入力の保持、狭い幅、キーボード、スワイプ
+test.describe('US6: turning, narrow widths, keyboard and swipe', () => {
+  const TYPED = 'めくってものこる';
+  const toBack = (page: Page) => page.getByRole('button', { name: '裏表紙へ', exact: true });
+  const toFront = (page: Page) => page.getByRole('button', { name: '表紙へ', exact: true });
+  type Box = { left: number; top: number; right: number; bottom: number; width: number; height: number };
+  const boxOf = (page: Page, selector: string) =>
+    page.locator(selector).first().evaluate((el): Box => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+    });
+  const intersects = (a: Box, b: Box) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+  const swipeOn = (locator: ReturnType<Page['locator']>, from: number, to: number, id: number) =>
+    locator.evaluate(
+      (el, [x0, x1, pointerId]) => {
+        const init = { pointerId, pointerType: 'touch', bubbles: true, cancelable: true, isPrimary: true };
+        el.dispatchEvent(new PointerEvent('pointerdown', { ...init, clientX: x0, clientY: 200 }));
+        el.dispatchEvent(new PointerEvent('pointerup', { ...init, clientX: x1, clientY: 200 }));
+      },
+      [from, to, id] as const,
+    );
+
+  // (1) US6-1
+  test('riffles three blank leaves to the back cover from a diary page, with no input in the frame (US6-1)', async ({ context }) => {
+    const a = await writer(context);
+    const page = await newPage(context);
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await fillText(page, TYPED);
+    await prev(page).click();
+    await showsDiary(page, jan(3));
+    await expect(page.locator('.notebook__turn')).toHaveCount(0);
+    await toBack(page).click();
+    await expect(page.locator('.notebook__turn .notebook__leaf--blank')).toHaveCount(3);
+    const inFrame = await page.locator('.notebook__turn').evaluate((el) => ({ fields: el.querySelectorAll('textarea, input').length, text: el.textContent ?? '' }));
+    expect(inFrame.fields).toBe(0);
+    expect(inFrame.text).not.toContain(TYPED);
+    expect(inFrame.text).not.toContain('今日の日記');
+    await expect(backCover(page)).toBeVisible();
+  });
+
+  // (2) US6-2
+  test('turns one blank leaf from the today page to the back cover (US6-2)', async ({ context }) => {
+    const a = await writer(context);
+    const page = await newPage(context);
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await fillText(page, TYPED);
+    await toBack(page).click();
+    await expect(page.locator('.notebook__turn .notebook__leaf')).toHaveCount(1);
+    await expect(page.locator('.notebook__turn .notebook__leaf--blank')).toHaveCount(1);
+    expect(await page.locator('.notebook__turn').evaluate((el) => (el.textContent ?? '') + String(el.querySelectorAll('textarea, input').length))).toBe('0');
+    await expect(backCover(page)).toBeVisible();
+  });
+
+  // (3) US6-3
+  test('goes to the front cover from the today page and keeps the input when coming back (US6-3)', async ({ context }) => {
+    const a = await writer(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await fillText(page, TYPED);
+    await toFront(page).click();
+    await expect(page.locator('.notebook__page .cover-board--front')).toBeVisible();
+    await toBack(page).click();
+    await prev(page).click();
+    await expect(writeHeading(page)).toBeVisible();
+    await expect(page.getByLabel('文章')).toHaveValue(TYPED);
+  });
+
+  // (4) US6-4
+  test('keeps the today page and the input on reload, back, forward and opening the same URL (US6-4)', async ({ context }) => {
+    const a = await writer(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await fillText(page, TYPED);
+    await prev(page).click();
+    await showsDiary(page, jan(3));
+    await next(page).click();
+    await expect(writeHeading(page)).toBeVisible();
+    await expect(page).toHaveURL(`/users/${a.handle}?page=today`);
+    await page.waitForTimeout(800);
+    await page.reload();
+    await expect(writeHeading(page)).toBeVisible();
+    await expect(page.getByLabel('文章')).toHaveValue(TYPED);
+    await page.goto(`/users/${a.handle}/diaries/${jan(1)}`);
+    await page.goBack();
+    await expect(writeHeading(page)).toBeVisible();
+    await expect(page.getByLabel('文章')).toHaveValue(TYPED);
+    await page.goForward();
+    await expect(page).toHaveURL(`/users/${a.handle}/diaries/${jan(1)}`);
+    await page.goto(`/users/${a.handle}?page=today`);
+    await expect(writeHeading(page)).toBeVisible();
+    await expect(page.getByLabel('文章')).toHaveValue(TYPED);
+  });
+
+  // (5) US6-5、SC-007
+  for (const [label, viewport, deviceScaleFactor] of [
+    ['360px', { width: 360, height: 740 }, 1],
+    ['200% zoom', { width: 640, height: 900 }, 2],
+  ] as const) {
+    test(`keeps the fields, the save button and the arrow row apart with no horizontal scroll at ${label} (US6-5、SC-007)`, async ({ browser }) => {
+      const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport, deviceScaleFactor, hasTouch: true });
+      try {
+        const a = await writer(context);
+        const page = await newPage(context, { reducedMotion: true });
+        await page.goto(`/users/${a.handle}`);
+        await expect(writeHeading(page)).toBeVisible();
+        const boxes: Box[] = [];
+        for (const name of ['表紙へ', '前のページ', '次のページ', '裏表紙へ']) {
+          const box = await page.getByRole('button', { name, exact: true }).evaluate((el): Box => {
+            const r = el.getBoundingClientRect();
+            return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+          });
+          expect(box.width).toBeGreaterThanOrEqual(44);
+          expect(box.height).toBeGreaterThanOrEqual(44);
+          boxes.push(box);
+        }
+        const controls = await boxOf(page, '.notebook__controls');
+        for (const selector of ['.notebook__today textarea', '.notebook__today button[type="submit"]', '.notebook__today input[type="file"]']) {
+          if ((await page.locator(selector).count()) === 0) continue;
+          expect(intersects(await boxOf(page, selector), controls)).toBe(false);
+        }
+        const fields = [await boxOf(page, '.notebook__today textarea'), await boxOf(page, '.notebook__today button[type="submit"]')];
+        expect(intersects(fields[0] as Box, fields[1] as Box)).toBe(false);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
+  // (6) US6-6
+  test('draws no turning leaf to and from the today page when motion is reduced (US6-6)', async ({ context }) => {
+    const a = await writer(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await prev(page).click();
+    await showsDiary(page, jan(3));
+    await expect(page.locator('.notebook__turn')).toHaveCount(0);
+    await next(page).click();
+    await expect(writeHeading(page)).toBeVisible();
+    await expect(page.locator('.notebook__turn')).toHaveCount(0);
+    await toBack(page).click();
+    await expect(backCover(page)).toBeVisible();
+    await expect(page.locator('.notebook__turn')).toHaveCount(0);
+  });
+
+  // (7) SC-006
+  test('writes and saves with the keyboard only, then leaves with the previous button (SC-006)', async ({ context }) => {
+    const a = await writer(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await page.keyboard.press('ArrowLeft');
+    await showsDiary(page, jan(3));
+    await page.keyboard.press('ArrowRight');
+    await expect(writeHeading(page)).toBeVisible();
+    const tabUntil = async (matches: () => Promise<boolean>) => {
+      for (let i = 0; i < 60; i += 1) {
+        if (await matches()) return;
+        await page.keyboard.press('Tab');
+      }
+      throw new Error('フォーカスが届きません');
+    };
+    await page.getByRole('tab', { name: 'テキスト日記' }).focus();
+    await page.keyboard.press('Enter');
+    await tabUntil(() => page.evaluate(() => document.activeElement?.getAttribute('name') === 'weather' || (document.activeElement as HTMLInputElement | null)?.type === 'radio'));
+    await page.keyboard.press('Space');
+    await tabUntil(() => page.evaluate(() => document.activeElement?.tagName === 'TEXTAREA'));
+    await page.keyboard.type(TYPED);
+    await tabUntil(() => page.evaluate(() => document.activeElement?.textContent === '保存する'));
+    await page.keyboard.press('Enter');
+    await expect(editHeading(page)).toBeVisible();
+    await prev(page).focus();
+    await page.keyboard.press('Enter');
+    await shows(page, TYPED);
+  });
+
+  // (8) FR-013
+  test('does not turn for a swipe starting in the text field, and turns for one starting on the margin (FR-013)', async ({ browser }) => {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, hasTouch: true });
+    try {
+      const a = await writer(context);
+      const page = await newPage(context, { reducedMotion: true });
+      await page.goto(`/users/${a.handle}`);
+      await expect(writeHeading(page)).toBeVisible();
+      await swipeOn(page.getByLabel('文章'), 100, 200, 11);
+      await swipeOn(saveButton(page), 100, 200, 12);
+      await expect(writeHeading(page)).toBeVisible();
+      await showsNoDiary(page);
+      await swipeOn(page.locator('.notebook__today'), 100, 200, 13);
+      await showsDiary(page, jan(3));
+    } finally {
+      await context.close();
+    }
+  });
+});
+
+async function showsNoDiary(page: Page) {
+  await expect(page.getByText(bodyOf(jan(3)), { exact: true })).toHaveCount(0);
+}

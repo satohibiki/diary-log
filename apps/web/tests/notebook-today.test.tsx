@@ -1,5 +1,5 @@
 // 029: 自分のノートの今日のページ(spec.md、tasks.md T012〜)。「今日」は 2026-01-05 に固定する
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DiaryEditor, NewDiaryEditor } from '../src/features/diary/DiaryEditor.tsx';
@@ -904,5 +904,157 @@ describe("today page: other users' notebooks (029 US5)", () => {
     renderApp('/users/alice?page=TODAY');
     expect(await screen.findByText('このページは開けません。日記がないか、閲覧できません。')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /今日の日記/ })).toBeNull();
+  });
+});
+
+describe('today page: turning to and from it, swiping and the history (029 US6)', () => {
+  const base = { ...MINE, [MY_NOTEBOOK]: slice(three) };
+  const TYPED = 'かきかけのもじ';
+  const typeToday = async () => {
+    await userEvent.type(await screen.findByLabelText('文章'), TYPED);
+  };
+  const frame = (container: HTMLElement) => container.querySelector('.notebook__turn') as HTMLElement;
+  const swipe = (target: Element, from: number, to: number, id = 1) => {
+    fireEvent.pointerDown(target, { pointerId: id, pointerType: 'touch', clientX: from, clientY: 100 });
+    fireEvent.pointerUp(target, { pointerId: id, pointerType: 'touch', clientX: to, clientY: 100 });
+  };
+
+  // (1) US6-1
+  it('riffles three blank leaves and the outgoing diary to the back cover, with no input in the frame (US6-1, FR-016)', async () => {
+    setReducedMotion(false);
+    mockFetch(base);
+    const { container } = renderApp();
+    await todayHeading();
+    await typeToday();
+    await userEvent.click(button('前のページ'));
+    await screen.findByText('みっかめ');
+    act(() => {
+      for (const leaf of container.querySelectorAll('.notebook__leaf')) fireEvent.animationEnd(leaf);
+    });
+    await userEvent.click(button('裏表紙へ'));
+    const f = frame(container);
+    expect(f.querySelectorAll('.notebook__leaf')).toHaveLength(4);
+    expect(f.querySelectorAll('.notebook__leaf--blank')).toHaveLength(3);
+    expect(f.querySelector('textarea, input')).toBeNull();
+    expect(f.textContent).not.toContain(TYPED);
+    expect(f.textContent).not.toContain('今日の日記');
+    expect(container.querySelector('.cover-board--back')).not.toBeNull();
+  });
+
+  // (2) US6-2
+  it('turns one blank leaf from the today page to the back cover (US6-2, FR-016)', async () => {
+    setReducedMotion(false);
+    mockFetch(base);
+    const { container } = renderApp();
+    await todayHeading();
+    await typeToday();
+    await userEvent.click(button('裏表紙へ'));
+    const f = frame(container);
+    expect(f.querySelectorAll('.notebook__leaf')).toHaveLength(1);
+    expect(f.querySelector('.notebook__leaf--blank')).not.toBeNull();
+    expect(f.querySelector('textarea, input')).toBeNull();
+    expect(f.textContent).not.toContain(TYPED);
+  });
+
+  // (3)
+  it('keeps a blank sheet under the leaf when going back from the today page (US6-1, FR-016)', async () => {
+    setReducedMotion(false);
+    mockFetch(base);
+    const { container } = renderApp();
+    await todayHeading();
+    await typeToday();
+    await userEvent.click(button('前のページ'));
+    const f = frame(container);
+    expect(f.querySelector('textarea, input')).toBeNull();
+    expect(f.textContent).not.toContain(TYPED);
+  });
+
+  // (4) US6-3
+  it('goes to the front cover from the today page and keeps the input when coming back (US6-3, FR-015)', async () => {
+    mockFetch(base);
+    const { container } = renderApp();
+    await todayHeading();
+    await typeToday();
+    await userEvent.click(button('表紙へ'));
+    expect(container.querySelector('.cover-board--front')).not.toBeNull();
+    await userEvent.click(button('裏表紙へ'));
+    await userEvent.click(button('前のページ'));
+    expect(await todayHeading()).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe(TYPED);
+    });
+  });
+
+  // (5)
+  it('does not turn with the arrow keys while the focus is in the text field (FR-013)', async () => {
+    mockFetch(base);
+    renderApp();
+    await todayHeading();
+    const text = screen.getByLabelText<HTMLTextAreaElement>('文章');
+    await userEvent.type(text, 'あ');
+    await userEvent.keyboard('{ArrowLeft}{ArrowRight}');
+    expect(screen.getByRole('heading', { name: '今日の日記を書く' })).toBeTruthy();
+    expect(text.value).toBe('あ');
+  });
+
+  // (6)
+  it('does not turn for a swipe starting on a control, and turns for one starting on the margin (FR-013)', async () => {
+    mockFetch(base);
+    const { container } = renderApp();
+    await todayHeading();
+    swipe(screen.getByLabelText('文章'), 100, 200);
+    swipe(screen.getByRole('tab', { name: 'テキスト日記' }), 100, 200, 2);
+    swipe(button('保存する'), 100, 200, 3);
+    expect(screen.getByRole('heading', { name: '今日の日記を書く' })).toBeTruthy();
+    swipe(container.querySelector('.notebook__today') as Element, 100, 200, 4);
+    expect(await screen.findByText('みっかめ')).toBeTruthy();
+  });
+
+  it('still turns for a swipe starting on a link of a diary page (FR-013)', async () => {
+    mockFetch({ ...base });
+    renderApp();
+    await todayHeading();
+    await userEvent.click(button('前のページ'));
+    await screen.findByText('みっかめ');
+    const link = document.querySelector('.notebook__page a') as Element;
+    swipe(link, 200, 100);
+    expect(await todayHeading()).toBeTruthy();
+  });
+
+  // (7) US6-6
+  it('draws no frame to and from the today page when motion is reduced (US6-6, FR-016)', async () => {
+    mockFetch(base);
+    const { container } = renderApp();
+    await todayHeading();
+    await userEvent.click(button('前のページ'));
+    expect(container.querySelector('.notebook__turn')).toBeNull();
+    await userEvent.click(button('次のページ'));
+    expect(container.querySelector('.notebook__turn')).toBeNull();
+    await userEvent.click(button('裏表紙へ'));
+    expect(container.querySelector('.notebook__turn')).toBeNull();
+  });
+
+  // (8) US6-4
+  it('comes back to the today page with the input after leaving and going back in the history (US6-4, FR-017)', async () => {
+    mockFetch(base);
+    const { router } = renderApp();
+    await todayHeading();
+    await typeToday();
+    await userEvent.click(button('前のページ'));
+    await screen.findByText('みっかめ');
+    await userEvent.click(button('次のページ'));
+    await todayHeading();
+    expect(search(router)).toContain('page=today');
+    await act(async () => {
+      await router.navigate('/users/alice/diaries/2026-01-01');
+    });
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(await todayHeading()).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe(TYPED);
+    });
   });
 });
