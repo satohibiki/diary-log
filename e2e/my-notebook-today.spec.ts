@@ -292,6 +292,8 @@ test.describe('US3: keep the input', () => {
     await page.getByLabel('文章').fill('こちらからかく');
     await prev(page).click();
     await showsDiary(page, jan(3));
+    // めくって離れたときの書きかけの保存が終わるのを待ってから、文書ごと読み直す(遅い端末での競合を避ける)
+    await page.waitForTimeout(300);
     await page.goto('/diaries/new');
     await expect(page.getByLabel('文章')).toHaveValue('こちらからかく');
     await page.getByLabel('文章').fill('こちらからかく つづき');
