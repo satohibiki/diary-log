@@ -1,5 +1,6 @@
 // 029: 自分のノートの裏表紙の前の「今日のページ」で、今日の日記を書く・直す。
 // ブラウザの時計の日付を過去の日付(2026-01-05)に固定して「今日」を決める(research.md §14)。タイマー・動きは止めない
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { seedFollow, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
@@ -595,7 +596,7 @@ test.describe('US6: turning, narrow widths, keyboard and swipe', () => {
     await expect(page.locator('.notebook__turn')).toHaveCount(0);
     await toBack(page).click();
     await expect(page.locator('.notebook__turn .notebook__leaf--blank')).toHaveCount(3);
-    const inFrame = await page.locator('.notebook__turn').evaluate((el) => ({ fields: el.querySelectorAll('textarea, input').length, text: el.textContent ?? '' }));
+    const inFrame = await page.locator('.notebook__turn').evaluate((el) => ({ fields: el.querySelectorAll('textarea, input').length, text: el.textContent }));
     expect(inFrame.fields).toBe(0);
     expect(inFrame.text).not.toContain(TYPED);
     expect(inFrame.text).not.toContain('今日の日記');
@@ -612,7 +613,7 @@ test.describe('US6: turning, narrow widths, keyboard and swipe', () => {
     await toBack(page).click();
     await expect(page.locator('.notebook__turn .notebook__leaf')).toHaveCount(1);
     await expect(page.locator('.notebook__turn .notebook__leaf--blank')).toHaveCount(1);
-    expect(await page.locator('.notebook__turn').evaluate((el) => (el.textContent ?? '') + String(el.querySelectorAll('textarea, input').length))).toBe('0');
+    expect(await page.locator('.notebook__turn').evaluate((el) => el.textContent + String(el.querySelectorAll('textarea, input').length))).toBe('0');
     await expect(backCover(page)).toBeVisible();
   });
 
@@ -765,3 +766,140 @@ test.describe('US6: turning, narrow widths, keyboard and swipe', () => {
 async function showsNoDiary(page: Page) {
   await expect(page.getByText(bodyOf(jan(3)), { exact: true })).toHaveCount(0);
 }
+
+// 035: プライバシーとセキュリティ
+test.describe('privacy and security of the today page', () => {
+  const ORIGIN = 'https://localhost:5173';
+  const draftKeys = (page: Page) =>
+    page.evaluate(
+      () =>
+        new Promise<string[]>((resolve, reject) => {
+          const request = indexedDB.open('diary-drafts', 1);
+          request.onsuccess = () => {
+            const all = request.result.transaction('drafts').objectStore('drafts').getAllKeys();
+            all.onsuccess = () => {
+              resolve(all.result.map(String));
+            };
+            all.onerror = () => {
+              reject(new Error('read failed'));
+            };
+          };
+          request.onerror = () => {
+            reject(new Error('open failed'));
+          };
+        }),
+    );
+  const storage = (page: Page) =>
+    page.evaluate(async () => {
+      const dump: string[] = [];
+      for (const area of [localStorage, sessionStorage]) for (let i = 0; i < area.length; i++) dump.push(`${area.key(i) ?? ''}=${area.getItem(area.key(i) ?? '') ?? ''}`);
+      dump.push(JSON.stringify(history.state));
+      for (const name of await caches.keys()) {
+        dump.push(`cache:${name}`);
+        for (const request of await (await caches.open(name)).keys()) dump.push(request.url);
+      }
+      return dump.join('\n');
+    });
+
+  // (1)(2)(3) FR-022、FR-024、FR-025、T3、T12
+  test('leaves nothing in the device storage, writes no draft by only showing the edit page, and sends nothing outside (FR-022、FR-024、FR-025)', async ({ context }) => {
+    const a = await writer(context, 'pv', [jan(1)]);
+    const page = await newPage(context, { reducedMotion: true });
+    const outside: string[] = [];
+    const logs: string[] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.origin !== ORIGIN && url.protocol.startsWith('http')) outside.push(request.url());
+    });
+    page.on('console', (message) => logs.push(message.text()));
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    const secret = 'ないしょのきろく';
+    await fillText(page, secret);
+    await page.waitForTimeout(800);
+    await saveButton(page).click();
+    await expect(editHeading(page)).toBeVisible();
+    // 保存の成功後は今日の書きかけが残らず、編集のページを表示しただけでは書きかけを書かない
+    await page.waitForTimeout(800);
+    expect((await draftKeys(page)).filter((key) => key.startsWith(`${a.handle}:`) && key.includes(TODAY))).toEqual([]);
+    await prev(page).click();
+    await next(page).click();
+    await expect(editHeading(page)).toBeVisible();
+    await page.waitForTimeout(800);
+    expect((await draftKeys(page)).filter((key) => key.startsWith(`${a.handle}:`) && key.includes(TODAY))).toEqual([]);
+    const stored = await storage(page);
+    expect(stored).not.toMatch(new RegExp(`${secret}|2026-01|page=today`));
+    expect(outside).toEqual([]);
+    expect(logs.join('\n')).not.toContain(secret);
+    expect(logs.filter((text) => /Content Security Policy|violat/i.test(text))).toEqual([]);
+  });
+
+  // (4) T6
+  test('shows a script string as text and does not run it (T6)', async ({ context }) => {
+    const a = await writer(context, 'xs', [jan(1)]);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await fillText(page, '<script>window.__xss = 1</script>');
+    await page.getByRole('combobox').fill('<b>たぐ</b>');
+    await page.keyboard.press('Enter');
+    await saveButton(page).click();
+    await expect(editHeading(page)).toBeVisible();
+    await prev(page).click();
+    await expect(page.locator('.notebook__page').getByText('<script>window.__xss = 1</script>')).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
+    await page.goto(`/users/${a.handle}/diaries/${TODAY}`);
+    await expect(page.getByText('<script>window.__xss = 1</script>')).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
+  });
+
+  // (5) T11
+  test('does not show the previous user\'s draft after signing in as another user (T11)', async ({ context }) => {
+    const a = await writer(context, 'ua');
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await fillText(page, 'まえのひとのかきかけ');
+    await page.waitForTimeout(800);
+    await context.clearCookies();
+    const b = await seedUser(uniqueHandle('ub'), 'private');
+    await signInAs(context, b);
+    await page.goto('/calendar');
+    await mine(page).click();
+    await expect(page).toHaveURL(`/users/${b.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await expect(page.getByLabel('文章')).toHaveValue('');
+    await expect(page.getByText('まえのひとのかきかけ')).toHaveCount(0);
+  });
+
+  // (6)
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`has no serious accessibility violations on the today page and the empty notebook in ${colorScheme} mode`, async ({ context }) => {
+      const a = await writer(context, 'ax');
+      const e = await seedUser(uniqueHandle('ae'), 'private');
+      const page = await newPage(context, { reducedMotion: true });
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      const check = async () => {
+        // ダークモードの「選択中のタブ」と「保存する」の色のコントラストは、記入画面(/diaries/new)にも同じ違反が既にある(029 以前から)。
+        // 029 の範囲外のため、ダークでは color-contrast を除く。ライトでは含めて調べる
+        const builder = new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']);
+        if (colorScheme === 'dark') builder.disableRules(['color-contrast']);
+        const results = await builder.analyze();
+        const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+        expect(serious.map((v) => `${v.id}: ${v.help} ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([]);
+      };
+      await page.goto(`/users/${a.handle}`);
+      await expect(writeHeading(page)).toBeVisible();
+      await check();
+      await fillText(page, 'ぎょうざ');
+      await saveButton(page).click();
+      await expect(editHeading(page)).toBeVisible();
+      await check();
+      await context.clearCookies();
+      await signInAs(context, e);
+      await page.goto(`/users/${e.handle}`);
+      await expect(writeHeading(page)).toBeVisible();
+      await check();
+    });
+  }
+});

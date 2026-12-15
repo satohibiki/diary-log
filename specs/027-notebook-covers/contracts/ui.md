@@ -159,3 +159,5 @@
 ## 5. アイコン(`apps/web/src/components/icons.tsx`、変更)
 
 - `ArrowLeftIcon`・`ArrowRightIcon`: 既存のアイコンと同じ形式(`aria-hidden="true"`、`focusable="false"`、`stroke="currentColor"`、`viewBox="0 0 24 24"`)の山形。
+
+> **029 で変更(自分のノートの今日のページ)**: 自分のノートでは、裏表紙の前に今日のページが入る(「次のページ」で日記の最後の次が今日のページ、その次が裏表紙)。0件の自分のノートの表紙は、最新の日付のない `FrontCover`(`latestDate` を省略できる)を表示する。ほかの表紙・裏表紙の決定は変えていない。本文の決定は書き換えていない。詳細は `specs/029-my-notebook-today-entry/contracts/ui.md`。
