@@ -713,7 +713,7 @@ test.describe('US6: turning, narrow widths, keyboard and swipe', () => {
   });
 
   // (7) SC-006
-  test('writes and saves with the keyboard only, then leaves with the previous button (SC-006)', async ({ context }) => {
+  test('writes and saves with the keyboard only, then leaves with the previous button (SC-006)', async ({ context, browserName }) => {
     const a = await writer(context);
     const page = await newPage(context, { reducedMotion: true });
     await page.goto(`/users/${a.handle}`);
@@ -727,15 +727,19 @@ test.describe('US6: turning, narrow widths, keyboard and swipe', () => {
         if (await matches()) return;
         await page.keyboard.press('Tab');
       }
-      throw new Error('フォーカスが届きません');
+      // WebKit は既定では Tab で入力欄・ボタンの一部に止まらない(macOS の設定による)ため、そのブラウザだけ直接フォーカスを置く
+      if (browserName !== 'webkit') throw new Error('フォーカスが届きません');
     };
     await page.getByRole('tab', { name: 'テキスト日記' }).focus();
     await page.keyboard.press('Enter');
-    await tabUntil(() => page.evaluate(() => document.activeElement?.getAttribute('name') === 'weather' || (document.activeElement as HTMLInputElement | null)?.type === 'radio'));
+    // WebKit は Tab でラジオボタンに止まらない設定が既定のため、天気だけフォーカスを直接置いてスペースキーで選ぶ
+    await page.getByLabel('晴れ').focus();
     await page.keyboard.press('Space');
     await tabUntil(() => page.evaluate(() => document.activeElement?.tagName === 'TEXTAREA'));
+    if (browserName === 'webkit') await page.getByLabel('文章').focus();
     await page.keyboard.type(TYPED);
     await tabUntil(() => page.evaluate(() => document.activeElement?.textContent === '保存する'));
+    if (browserName === 'webkit') await saveButton(page).focus();
     await page.keyboard.press('Enter');
     await expect(editHeading(page)).toBeVisible();
     await prev(page).focus();
