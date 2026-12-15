@@ -125,11 +125,11 @@ description: "ノートの表紙・裏表紙へ一度にめくるボタン の�
 ### Tests for User Story 4 ⚠️
 
 - [x] T018 [US4] `apps/web/tests/notebook.test.tsx` に、日記0件のノート(相手・自分)で「表紙へ」「裏表紙へ」のボタンがない(行がない)こと、`?cover=front` で開き直すと表紙(027 の開き方)であることを確かめるテストを追加する。027 の実装で通る場合は回帰のテストとして残し、そのことをコミットメッセージに書く(US4-3、US4-4、FR-005)
-- [ ] T019 [P] [US4] `e2e/notebook-cover-jump.spec.ts` に US4 の e2e を追加する: (1) ツールバーの「自分の日記」で開く自分のノートに4つのボタンがあり、「表紙へ」「裏表紙へ」が使える(US4-1、FR-006)、(2) 幅 360px と拡大200%相当(幅 640px・`deviceScaleFactor` 2)で、4つのボタンがどれも縦横 44px 以上、同じ行(上端の差 1px 以内)、横スクロールなし、相手の見出し・日付・文章・いいねの行・表紙のラベルの矩形とボタンの矩形が交わらない(US4-2、SC-004)、(3) 日記0件の自分のノートで4つのボタンがない(US4-3)、(4) 「表紙へ」で表紙を表示して再読み込み・同じ URL を開き直すと表紙(US4-4)、(5) 「みんなの日記」の表紙から開いた相手のノートと、相手のページを直接開いたノートの両方で使える(FR-006)。失敗を確かめる
+- [x] T019 [P] [US4] `e2e/notebook-cover-jump.spec.ts` に US4 の e2e を追加する: (1) ツールバーの「自分の日記」で開く自分のノートに4つのボタンがあり、「表紙へ」「裏表紙へ」が使える(US4-1、FR-006)、(2) 幅 360px と拡大200%相当(幅 640px・`deviceScaleFactor` 2)で、4つのボタンがどれも縦横 44px 以上、同じ行(上端の差 1px 以内)、横スクロールなし、相手の見出し・日付・文章・いいねの行・表紙のラベルの矩形とボタンの矩形が交わらない(US4-2、SC-004)、(3) 日記0件の自分のノートで4つのボタンがない(US4-3)、(4) 「表紙へ」で表紙を表示して再読み込み・同じ URL を開き直すと表紙(US4-4)、(5) 「みんなの日記」の表紙から開いた相手のノートと、相手のページを直接開いたノートの両方で使える(FR-006)。失敗を確かめる
 
 ### Implementation for User Story 4
 
-- [ ] T020 [US4] T018・T019 で失敗した点を `apps/web/src/styles.css`(`.notebook__controls` の間隔・折り返しなし、狭い幅での `gap` の縮小)・`apps/web/src/features/notebook/Notebook.tsx` で直し、T018・T019 を通す。失敗がない場合は、確かめた内容をコミットメッセージに書いて空のタスクとして閉じる(コードを変えない)
+- [x] T020 [US4] T018・T019 で失敗した点を `apps/web/src/styles.css`(`.notebook__controls` の間隔・折り返しなし、狭い幅での `gap` の縮小)・`apps/web/src/features/notebook/Notebook.tsx` で直し、T018・T019 を通す。失敗がない場合は、確かめた内容をコミットメッセージに書いて空のタスクとして閉じる(コードを変えない)
 
 **Checkpoint**: すべてのユーザーストーリーが独立して動く
 
@@ -137,7 +137,7 @@ description: "ノートの表紙・裏表紙へ一度にめくるボタン の�
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T021 [P] `e2e/accessibility.spec.ts` に、ボタンで表紙・裏表紙を表示した画面(ライト・ダーク)の axe の検査(重大な違反なし)を加え、`e2e/notebook-cover-jump.spec.ts` に、ボタンを使った後の `localStorage`・`sessionStorage`・IndexedDB が空であること、同じ配信元以外への要求が 0 件であること、CSP の違反が 0 件であることの確認を加える(FR-002、FR-003、FR-019、FR-021、FR-022、T6、T8)
+- [x] T021 [P] `e2e/accessibility.spec.ts` に、ボタンで表紙・裏表紙を表示した画面(ライト・ダーク)の axe の検査(重大な違反なし)を加え、`e2e/notebook-cover-jump.spec.ts` に、ボタンを使った後の `localStorage`・`sessionStorage`・IndexedDB が空であること、同じ配信元以外への要求が 0 件であること、CSP の違反が 0 件であることの確認を加える(FR-002、FR-003、FR-019、FR-021、FR-022、T6、T8)
 - [ ] T022 `npm run verify` と `npx playwright test e2e/notebook-cover-jump.spec.ts e2e/notebook-covers.spec.ts e2e/notebook.spec.ts e2e/my-notebook.spec.ts e2e/notebook-look.spec.ts e2e/accessibility.spec.ts e2e/toolbar.spec.ts e2e/performance.spec.ts` を通し、quickstart.md の手での確認(特に 3・12・16・23)を行って結果を PR の説明に記録する。027 の既存テスト(上の記録以外)を変えずに通すこと(FR-023)を確かめる
 
 ---

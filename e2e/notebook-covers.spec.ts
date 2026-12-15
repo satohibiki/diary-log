@@ -540,7 +540,10 @@ const boxOf = (page: Page, selector: string, nth = 0) =>
 const intersects = (a: Box, b: Box) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
 
 test.describe('US4: arrow buttons above the page', () => {
-  test('places a single row of arrows between the header and the page, previous at the left and next at the right (US4-1、FR-022、FR-023)', async ({ browser }) => {
+  // 028 FR-001 による仕様変更(027 US4-1・FR-022・FR-023 の置き換え): 矢印の行は2つのボタンから、
+  // 「表紙へ」「前のページ」……「次のページ」「裏表紙へ」の4つになった。行の左端は「表紙へ」、右端は「裏表紙へ」。
+  // 4つが1行で、紙・表紙・裏表紙と交わらないことは変えていない
+  test('places a single row of four arrows between the header and the page, the cover button at the left end and the back cover button at the right end (US4-1、FR-022、FR-023、028 FR-001)', async ({ browser }) => {
     const w = await seedWorld();
     const { context, page } = await readerPage(browser, w.a, { viewport: { width: 1280, height: 900 } });
     try {
@@ -549,27 +552,32 @@ test.describe('US4: arrow buttons above the page', () => {
       await shows(page, jan(3));
       const header = await boxOf(page, 'header.user-header');
       const nav = await boxOf(page, '.notebook__controls');
+      const frontButton = await boxOf(page, '.notebook__arrow--front');
       const prevBox = await boxOf(page, '.notebook__arrow--prev');
       const nextBox = await boxOf(page, '.notebook__arrow--next');
+      const backButton = await boxOf(page, '.notebook__arrow--back');
       const paper = await boxOf(page, '.notebook__page .diary-page');
       expect(nav.top).toBeGreaterThanOrEqual(header.bottom - 0.5);
       expect(nav.bottom).toBeLessThanOrEqual(paper.top + 0.5);
-      // 1行: 2つのボタンの縦の位置が同じ。前が左端、次が右端
-      expect(Math.abs(prevBox.top - nextBox.top)).toBeLessThanOrEqual(1);
+      // 1行: 4つのボタンの縦の位置が同じ。左端から「表紙へ」「前のページ」、右端から「裏表紙へ」「次のページ」
+      const row = [frontButton, prevBox, nextBox, backButton];
+      for (const box of row) expect(Math.abs(box.top - frontButton.top)).toBeLessThanOrEqual(1);
+      expect(frontButton.left).toBeLessThan(prevBox.left);
       expect(prevBox.left).toBeLessThan(nextBox.left);
-      expect(Math.abs(prevBox.left - nav.left)).toBeLessThanOrEqual(1);
-      expect(Math.abs(nextBox.right - nav.right)).toBeLessThanOrEqual(1);
-      for (const box of [prevBox, nextBox]) expect(intersects(box, paper)).toBe(false);
+      expect(nextBox.left).toBeLessThan(backButton.left);
+      expect(Math.abs(frontButton.left - nav.left)).toBeLessThanOrEqual(1);
+      expect(Math.abs(backButton.right - nav.right)).toBeLessThanOrEqual(1);
+      for (const box of row) expect(intersects(box, paper)).toBe(false);
       // 表紙・裏表紙とも交わらない
       await next(page).click();
       const back = await boxOf(page, '.notebook__page .cover-board--back');
-      for (const box of [prevBox, nextBox]) expect(intersects(box, back)).toBe(false);
+      for (const box of row) expect(intersects(box, back)).toBe(false);
       await prev(page).click();
       await prev(page).click();
       await prev(page).click();
       await prev(page).click();
       const frontBox = await boxOf(page, '.notebook__page .cover-board--front');
-      for (const box of [prevBox, nextBox]) expect(intersects(box, frontBox)).toBe(false);
+      for (const box of row) expect(intersects(box, frontBox)).toBe(false);
     } finally {
       await context.close();
     }
@@ -691,7 +699,8 @@ test.describe('US4: arrow buttons above the page', () => {
       await page.getByRole('link', { name: '自分の日記' }).click();
       await expect(page).toHaveURL(`/users/${w.a.handle}`);
       await shows(page, jan(4));
-      await expect(page.locator('.notebook__controls .notebook__arrow')).toHaveCount(2);
+      // 028 FR-001 による仕様変更: 矢印の行のボタンは 2つから 4つ(表紙へ・前のページ・次のページ・裏表紙へ)
+      await expect(page.locator('.notebook__controls .notebook__arrow')).toHaveCount(4);
       await prev(page).click();
       await expect(frontCover(page)).toBeVisible();
       await next(page).click();
