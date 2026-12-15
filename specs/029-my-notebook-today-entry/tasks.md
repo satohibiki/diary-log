@@ -87,8 +87,8 @@ plan.md「既存テストの変更」の E1〜E19・U1〜U3 を、下のタス�
 
 - [x] T014 [US1] `apps/web/src/features/notebook/TodayPage.tsx`(新規)を作る: 見出し(`h2`。新規「今日の日記を書く」・編集「今日の日記を編集」)、`DiaryForm`(新規は `{ kind: 'new', date: todayDate, fixedDate: true }`、編集は `{ kind: 'edit', date: todayDate }`、`key` を mode にして作り直す)、「保存しました」の `role="status"`、作り直したあとのフォーカスの戻し(保存のときに「保存する」にフォーカスがあった場合だけ)。ルートの要素に `className="notebook__page notebook__today"` と `data-notebook-today`。`apps/web/src/styles.css` に `.notebook__today` の余白・並びを加える(contracts/ui.md §1、§7)。この段階ではまだ `Notebook` から使わない(型と描画だけ。T012 の一部が通ることは T015 で確かめる)
 - [x] T015 [US1] `apps/web/src/features/social/UserPage.tsx` から `own`(`user.handle === me.handle`)を `Notebook` に渡し、`apps/web/src/features/notebook/Notebook.tsx` に、開くときの `todayDate`(`own` のときだけ `todayLocal()`)と `openIndex()`、今日のページの描画(`TodayPage`)、読み上げの文(contracts/ui.md §1)、保存のあとの読み直し(`?date=<今日>&limit=1` → `toItems()` → `todaySaved()`。`generationRef` と読み直しの通し番号が一致するときだけ反映)、保存のあとの `interactedRef = true`(URL を `?page=today` に)を加える。T012 を通す
-- [ ] T016 [US1] `e2e/my-notebook.spec.ts` の E1〜E9・E12・E14(plan.md「既存テストの変更」)を、今日のページで開く形に置き換える。各テストのコメントに「029 FR-019(FR-014)による仕様変更」と書く。T013 とあわせて通す
-- [ ] T017 [US1] `e2e/notebook-covers.spec.ts` の E15・E16、`e2e/notebook-cover-jump.spec.ts` の E17、`e2e/toolbar.spec.ts` の E19、`e2e/list-likes.spec.ts` の E20、`e2e/diary-card-reactions.spec.ts` の E21(監査 H2)を、plan.md「既存テストの変更」のとおり置き換える。各テストのコメントに理由を書く。これらのファイルの他人のノートのテストは変えずに通ることを確かめる
+- [x] T016 [US1] `e2e/my-notebook.spec.ts` の E1〜E9・E12・E14(plan.md「既存テストの変更」)を、今日のページで開く形に置き換える。各テストのコメントに「029 FR-019(FR-014)による仕様変更」と書く。T013 とあわせて通す
+- [x] T017 [US1] `e2e/notebook-covers.spec.ts` の E15・E16、`e2e/notebook-cover-jump.spec.ts` の E17、`e2e/toolbar.spec.ts` の E19、`e2e/list-likes.spec.ts` の E20、`e2e/diary-card-reactions.spec.ts` の E21(監査 H2)を、plan.md「既存テストの変更」のとおり置き換える。各テストのコメントに理由を書く。これらのファイルの他人のノートのテストは変えずに通ることを確かめる
 
 **Checkpoint**: 自分のノートで今日の日記を書いて保存できる(MVP)。T012〜T017 をまとめて push する
 

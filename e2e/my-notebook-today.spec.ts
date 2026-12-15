@@ -1,0 +1,207 @@
+// 029: 自分のノートの裏表紙の前の「今日のページ」で、今日の日記を書く・直す。
+// ブラウザの時計の日付を過去の日付(2026-01-05)に固定して「今日」を決める(research.md §14)。タイマー・動きは止めない
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { uniqueHandle } from './helpers/auth.ts';
+import { seedFollow, seedStyledDiary, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
+
+// 対象は Chromium と WebKit(025 の my-notebook.spec.ts と同じ)
+test.skip(({ browserName }) => browserName === 'firefox', 'Chromium と WebKit で確かめる');
+
+const TODAY = '2026-01-05';
+const jan = (n: number) => `2026-01-${String(n).padStart(2, '0')}`;
+const bodyOf = (date: string) => `ぺーじ ${date}`;
+const MINE = '自分の日記';
+const toolbar = (page: Page) => page.getByRole('navigation', { name: 'ツールバー' });
+const mine = (page: Page) => toolbar(page).getByRole('link', { name: MINE, exact: true });
+const prev = (page: Page) => page.getByRole('button', { name: '前のページ' });
+const next = (page: Page) => page.getByRole('button', { name: '次のページ' });
+const toFront = (page: Page) => page.getByRole('button', { name: '表紙へ', exact: true });
+const toBack = (page: Page) => page.getByRole('button', { name: '裏表紙へ', exact: true });
+const writeHeading = (page: Page) => page.getByRole('heading', { name: '今日の日記を書く' });
+const editHeading = (page: Page) => page.getByRole('heading', { name: '今日の日記を編集' });
+const frontCover = (page: Page) => page.locator('.notebook__page .cover-board--front');
+const backCover = (page: Page) => page.locator('.notebook__page .cover-board--back');
+// 024: 「前」にめくる間は入ってくる日記の写しがめくる紙にもあるため、動かない層(.notebook__page)で確かめる
+const shows = (page: Page, text: string) => expect(page.locator('.notebook__page').getByText(text, { exact: true })).toBeVisible();
+const showsDiary = (page: Page, date: string) => shows(page, bodyOf(date));
+const saveButton = (page: Page) => page.getByRole('button', { name: '保存する' });
+
+/** 時計を固定したページを作る */
+async function newPage(context: BrowserContext, options: { reducedMotion?: boolean } = {}): Promise<Page> {
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date(`${TODAY}T10:00:00`));
+  if (options.reducedMotion) await page.emulateMedia({ reducedMotion: 'reduce' });
+  return page;
+}
+
+/** 日記を 1月1日〜1月3日に書いた利用者(非公開)を作り、ログインする */
+async function writer(context: BrowserContext, prefix = 'td', dates = [jan(1), jan(2), jan(3)]): Promise<SeededUser> {
+  const user = await seedUser(uniqueHandle(prefix), 'private');
+  if (dates.length > 0) await seedTextDiaries(user, dates, bodyOf);
+  await signInAs(context, user);
+  return user;
+}
+
+/** テキスト日記の必須の項目(天気・文章)を入れる */
+async function fillText(page: Page, text: string) {
+  await page.getByRole('tab', { name: 'テキスト日記' }).click();
+  await page.getByLabel('晴れ').check();
+  await page.getByLabel('文章').fill(text);
+}
+
+/** ノートの見た目(024)。縁の丸みとリングの背景画像がある */
+async function expectNotebookLook(page: Page) {
+  const article = page.locator('.notebook__page article.diary-page').first();
+  await expect(article).toBeVisible();
+  await expect(article).toHaveCSS('border-top-left-radius', '8px');
+  const ring = await article.evaluate((el) => getComputedStyle(el, '::before').backgroundImage);
+  expect(ring).toMatch(/\.svg"\)$/);
+}
+
+const swipe = (page: Page, from: number, to: number, id: number) =>
+  page.locator('.notebook__stage').evaluate(
+    (stage, [x0, x1, pointerId]) => {
+      const init = { pointerId, pointerType: 'touch', bubbles: true, cancelable: true, isPrimary: true };
+      stage.dispatchEvent(new PointerEvent('pointerdown', { ...init, clientX: x0, clientY: 200 }));
+      stage.dispatchEvent(new PointerEvent('pointerup', { ...init, clientX: x1, clientY: 200 }));
+    },
+    [from, to, id] as const,
+  );
+
+test.describe('US1: write today in my notebook', () => {
+  // (1) US1-1: 今日のページで開く
+  test('opens on the today page with the paper look, today and the input fields (US1-1、SC-001)', async ({ context }) => {
+    const a = await writer(context);
+    const page = await newPage(context);
+    await page.goto('/calendar');
+    await expect(page.getByRole('button', { name: '前の月' })).toBeVisible();
+    await mine(page).click();
+    await expect(page).toHaveURL(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await expectNotebookLook(page);
+    await expect(page.locator('.notebook__today .diary-page__day')).toContainText('1月 5日');
+    for (const name of ['絵日記', 'テキスト日記', '1行日記']) await expect(page.getByRole('tab', { name })).toBeVisible();
+    await expect(page.getByLabel('絵(画像)')).toBeVisible();
+    await expect(page.getByLabel('文章')).toBeVisible();
+    await expect(page.getByLabel('日付')).toBeDisabled();
+    await expect(saveButton(page)).toBeEnabled();
+    await expect(page.getByRole('button', { name: /削除/ })).toHaveCount(0);
+    await expect(page.getByText(bodyOf(jan(3)), { exact: true })).toHaveCount(0);
+  });
+
+  // (2) US1-2、US1-3: ←・右へのスワイプで 1/3、→ で今日のページ
+  test('goes to January 3 with ← and a right swipe, and back to the today page with →  (US1-2、US1-3)', async ({ browser }) => {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, hasTouch: true });
+    try {
+      const a = await writer(context);
+      const page = await newPage(context, { reducedMotion: true });
+      await page.goto(`/users/${a.handle}`);
+      await expect(writeHeading(page)).toBeVisible();
+      await page.keyboard.press('ArrowLeft');
+      await showsDiary(page, jan(3));
+      await page.keyboard.press('ArrowRight');
+      await expect(writeHeading(page)).toBeVisible();
+      await swipe(page, 100, 200, 7);
+      await showsDiary(page, jan(3));
+      await swipe(page, 200, 100, 8);
+      await expect(writeHeading(page)).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+
+  // (3) US1-4、US1-5: 今日のページ ⇄ 裏表紙
+  test('turns to the back cover with the turning leaf and back to the today page (US1-4、US1-5)', async ({ context }) => {
+    const a = await writer(context);
+    const page = await newPage(context);
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await next(page).click();
+    await expect(page.locator('.notebook__turn')).toHaveAttribute('aria-hidden', 'true');
+    await expect(backCover(page)).toBeVisible();
+    await expect(next(page)).toBeDisabled();
+    await prev(page).click();
+    await expect(writeHeading(page)).toBeVisible();
+  });
+
+  // (4) US1-7: 保存して、ノートに加える
+  test('saves today, adds the page before the today page and turns it into an edit page (US1-7)', async ({ context }) => {
+    const a = await writer(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await fillText(page, 'きょうの にっき');
+    await saveButton(page).click();
+    await expect(page.getByRole('status')).toHaveText('保存しました');
+    await expect(editHeading(page)).toBeVisible();
+    await expect(page).toHaveURL(`/users/${a.handle}?page=today`);
+    await expect(page.getByLabel('文章')).toHaveValue('きょうの にっき');
+    await prev(page).click();
+    await shows(page, 'きょうの にっき');
+    await prev(page).click();
+    await showsDiary(page, jan(3));
+    // 保存した日記は、記入画面から保存した日記と区別がない: 閲覧画面で同じ内容
+    await page.goto(`/users/${a.handle}/diaries/${TODAY}`);
+    await expect(page.getByText('きょうの にっき')).toBeVisible();
+  });
+
+  // (5) US1-8、SC-002: 閲覧画面・編集画面で同じ内容
+  test('shows the saved content on the view screen and the edit screen (US1-8、SC-002)', async ({ context }) => {
+    const a = await writer(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await fillText(page, 'どこからでも おなじ');
+    await saveButton(page).click();
+    await expect(editHeading(page)).toBeVisible();
+    await page.goto('/calendar');
+    await expect(page.getByRole('button', { name: '前の月' })).toBeVisible();
+    await page.goto(`/diaries/${TODAY}/edit`);
+    await expect(page.getByLabel('文章')).toHaveValue('どこからでも おなじ');
+    const api = await page.request.get(`/api/v1/users/${a.handle}/diaries/${TODAY}`);
+    expect(api.status()).toBe(200);
+    expect(((await api.json()) as { body: string }).body).toBe('どこからでも おなじ');
+  });
+
+  // (6) US1-9: 検証は記入画面と同じ
+  test('shows the same sentences as the entry screen for too many characters and a wrong image (US1-9)', async ({ context }) => {
+    const a = await writer(context);
+    const page = await newPage(context, { reducedMotion: true });
+    const alertAfter = async (setup: () => Promise<void>) => {
+      await setup();
+      await saveButton(page).click();
+      return (await page.getByRole('alert').first().textContent()) ?? '';
+    };
+    const tooLong = async () => {
+      await page.getByRole('tab', { name: 'テキスト日記' }).click();
+      await page.getByLabel('晴れ').check();
+      await page.getByLabel('文章').fill('あ'.repeat(500));
+    };
+    const wrongImage = async () => {
+      await page.getByLabel('晴れ').check();
+      await page.getByLabel('文章').fill('えが ちがう');
+      await page.getByLabel('絵(画像)').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('これは画像ではありません') });
+    };
+    await page.goto(`/diaries/new?date=${TODAY}`);
+    await expect(saveButton(page)).toBeEnabled();
+    const entryTooLong = await alertAfter(tooLong);
+    await page.goto(`/diaries/new?date=${TODAY}`);
+    await expect(saveButton(page)).toBeEnabled();
+    const entryWrongImage = await alertAfter(wrongImage);
+    expect(entryTooLong).toContain('文字多い');
+
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    expect(await alertAfter(tooLong)).toBe(entryTooLong);
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    expect(await alertAfter(wrongImage)).toBe(entryWrongImage);
+    // どちらも保存されていない
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+  });
+});
+
+// 後続のタスクで使う
+void [AxeBuilder, seedFollow, seedStyledDiary, toFront, toBack, frontCover, expectNotebookLook];
