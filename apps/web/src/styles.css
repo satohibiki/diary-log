@@ -1312,6 +1312,31 @@ fieldset.visibility legend {
   animation-timing-function: ease-in-out;
   animation-fill-mode: forwards;
 }
+/* 028: 続けてめくる紙(order-0 が最初に返る)。間隔 120ms。待ち時間の間も始めの形にする(前: 真横で見えない / 次: 重なって見える) */
+.notebook__turn--riffle .notebook__leaf,
+.notebook__turn--riffle .notebook__leaf .diary-page,
+.notebook__turn--riffle .notebook__leaf .cover-board {
+  animation-fill-mode: both;
+}
+.notebook__leaf--order-1,
+.notebook__leaf--order-1 .diary-page,
+.notebook__leaf--order-1 .cover-board {
+  animation-delay: 120ms;
+}
+.notebook__leaf--order-2,
+.notebook__leaf--order-2 .diary-page,
+.notebook__leaf--order-2 .cover-board {
+  animation-delay: 240ms;
+}
+.notebook__leaf--order-3,
+.notebook__leaf--order-3 .diary-page,
+.notebook__leaf--order-3 .cover-board {
+  animation-delay: 360ms;
+}
+/* 「次」の向きの白紙(裏表紙へ)は、左へ返す */
+.notebook__leaf--next.notebook__leaf--blank {
+  animation-name: notebook-turn-next;
+}
 /* 遠近は変形の関数 perspective() で付ける。変形の基準点(軸)が視点の基準にもなる */
 @keyframes notebook-turn-next {
   from {
@@ -1332,9 +1357,12 @@ fieldset.visibility legend {
 .notebook__controls {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 0.5rem;
   margin: 1rem 0;
+}
+/* 028: 左に「表紙へ」「前のページ」、右に「次のページ」「裏表紙へ」。左の2つと右の2つの間を空ける */
+.notebook__arrow--prev {
+  margin-inline-end: auto;
 }
 /* 027: 矢印のボタン。縦横 44px 以上。使えない状態は、色だけに頼らず、点線の枠と薄さで示す */
 .notebook__arrow {

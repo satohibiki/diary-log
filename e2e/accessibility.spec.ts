@@ -223,6 +223,15 @@ for (const colorScheme of ['dark', 'light'] as const) {
       await page.locator(`.notebook__page .cover-board--${side}`).waitFor();
       await expectNoSeriousViolations(page);
     }
+    // 028: 「表紙へ」「裏表紙へ」のボタンで表示した表紙・裏表紙
+    await page.goto(`/users/${owner.handle}`);
+    await page.getByText('いろの たしかめ').waitFor();
+    await page.getByRole('button', { name: '表紙へ', exact: true }).click();
+    await page.locator('.notebook__page .cover-board--front').waitFor();
+    await expectNoSeriousViolations(page);
+    await page.getByRole('button', { name: '裏表紙へ', exact: true }).click();
+    await page.locator('.notebook__page .cover-board--back').waitFor();
+    await expectNoSeriousViolations(page);
   });
 }
 

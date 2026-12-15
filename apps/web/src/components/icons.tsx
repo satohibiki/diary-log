@@ -123,3 +123,19 @@ export const ArrowRightIcon = () => (
     <path d="M9 5l7 7-7 7" />
   </Icon>
 );
+
+/** 028: 表紙へ(縦線 + 左向きの山形)。飾りとして扱い、名前はボタンの aria-label で伝える */
+export const ArrowToStartIcon = () => (
+  <Icon>
+    <path d="M6 5v14" />
+    <path d="M18 5l-7 7 7 7" />
+  </Icon>
+);
+
+/** 028: 裏表紙へ(右向きの山形 + 縦線) */
+export const ArrowToEndIcon = () => (
+  <Icon>
+    <path d="M18 5v14" />
+    <path d="M6 5l7 7-7 7" />
+  </Icon>
+);

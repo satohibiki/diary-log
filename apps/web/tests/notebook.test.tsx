@@ -1103,7 +1103,9 @@ describe('Notebook arrow buttons (027 US4)', () => {
     stubReducedMotion(true);
   });
 
-  it('puts the page-flip navigation before the stage with only the previous and next buttons, in that order (US4-1、FR-020)', async () => {
+  // 028 FR-001 による仕様変更(027 US4-1・FR-020 の置き換え): 矢印の行のボタンは「前のページ」「次のページ」の2つから、
+  // 「表紙へ」「前のページ」「次のページ」「裏表紙へ」の4つになった。nav が stage より前にあることの確認は変えていない
+  it('puts the page-flip navigation before the stage with the cover, previous, next and back cover buttons, in that order (US4-1、FR-020、028 FR-001)', async () => {
     const { container } = await openThree();
     const nav = screen.getByRole('navigation', { name: 'ページをめくる' });
     const stage = container.querySelector('.notebook__stage');
@@ -1111,8 +1113,8 @@ describe('Notebook arrow buttons (027 US4)', () => {
     // nav が stage より前(DOM の順で先)にある
     expect(nav.compareDocumentPosition(stage as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const buttons = within(nav).getAllByRole('button');
-    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['前のページ', '次のページ']);
-    expect(within(nav).getAllByRole('button')).toHaveLength(2);
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['表紙へ', '前のページ', '次のページ', '裏表紙へ']);
+    expect(within(nav).getAllByRole('button')).toHaveLength(4);
   });
 
   it('names the buttons by aria-label, with decorative svg icons and no visible text (US4-3)', async () => {
@@ -1154,3 +1156,459 @@ describe('Notebook arrow buttons (027 US4)', () => {
 });
 
 const withDateUrl = (date: string) => `/api/v1/users/carol/notebook?date=${date}&limit=10`;
+
+// ---- 028: 表紙・裏表紙へ一度に移るボタン ----
+
+describe('Notebook jump to the front and back cover (028)', () => {
+  const USERS = '/api/v1/users/carol';
+  const START = '/api/v1/users/carol/notebook?start=oldest&limit=10';
+  const frontJump = () => screen.getByRole<HTMLButtonElement>('button', { name: '表紙へ' });
+  const backJump = () => screen.getByRole<HTMLButtonElement>('button', { name: '裏表紙へ' });
+  const front = () => document.querySelector('.cover-board--front');
+  const back = () => document.querySelector('.cover-board--back');
+  const live = () => document.querySelector('[aria-live="polite"]')?.textContent ?? '';
+  const frame = () => document.querySelector('.notebook__turn');
+  const routes = [{ path: '/users/:handle', element: signedIn(<UserPage />) }];
+  const search = (router: { state: { location: { search: string } } }) => router.state.location.search;
+  const reply = (r: { status: number; body?: unknown }) => () => r;
+
+  /** 10件(1/1〜1/10)がすべて読み込み済みのノートを、1/10 で開く */
+  async function openTen() {
+    const urls = serve({ [USERS]: reply({ status: 200, body: author }), [NOTEBOOK]: reply(ok(diaries(1, 10))) });
+    const view = renderUser();
+    await screen.findByText('日記10');
+    return { ...view, urls };
+  }
+
+  describe('buttons (US1-1、FR-001〜FR-004)', () => {
+    beforeEach(() => {
+      stubReducedMotion(true);
+    });
+
+    it('has the cover and back cover jump buttons marked as flip buttons, named by aria-label with decorative icons (FR-002、FR-003)', async () => {
+      await openTen();
+      for (const name of ['表紙へ', '裏表紙へ']) {
+        const button = screen.getByRole('button', { name });
+        expect(button.hasAttribute('data-notebook-flip')).toBe(true);
+        expect(button.getAttribute('aria-label')).toBe(name);
+        expect(button.textContent).toBe('');
+        const svg = button.querySelector('svg');
+        expect(svg?.getAttribute('aria-hidden')).toBe('true');
+        expect(svg?.getAttribute('focusable')).toBe('false');
+      }
+    });
+
+    it('jumps to the front cover from 1/10: ?cover=front with replace, the 027 sentence and no new request (FR-013、FR-016)', async () => {
+      const urls = serve({ [USERS]: reply({ status: 200, body: author }), [NOTEBOOK]: reply(ok(diaries(1, 10))) });
+      const { router } = renderRoutes(routes, ['/other-before', '/users/carol']);
+      await screen.findByText('日記10');
+      const before = urls.length;
+      await userEvent.click(frontJump());
+      expect(front()).not.toBeNull();
+      expect(search(router)).toBe('?cover=front');
+      expect(live()).toBe(`きゃろるさんのノートの表紙。最新 ${formatJapaneseDate(day(10))}。これより前のページはありません`);
+      expect(urls).toHaveLength(before);
+    });
+
+    it('disables the cover button on the front cover and the back cover button on the back cover; they work from everywhere else (FR-004)', async () => {
+      await openTen();
+      expect(frontJump().disabled).toBe(false);
+      expect(backJump().disabled).toBe(false);
+      await userEvent.click(frontJump());
+      expect(frontJump().disabled).toBe(true);
+      expect(prevButton().hasAttribute('disabled')).toBe(true);
+      expect(backJump().disabled).toBe(false);
+      await userEvent.click(backJump());
+      expect(back()).not.toBeNull();
+      expect(backJump().disabled).toBe(true);
+      expect(nextButton().hasAttribute('disabled')).toBe(true);
+      expect(frontJump().disabled).toBe(false);
+      expect(live()).toBe('裏表紙。これより後ろのページはありません');
+    });
+
+    it('moves the focus to the next button when the cover button is pressed with the keyboard and becomes unavailable (FR-017、SC-003)', async () => {
+      await openTen();
+      frontJump().focus();
+      await userEvent.keyboard('{Enter}');
+      expect(front()).not.toBeNull();
+      expect(document.activeElement).toBe(nextButton());
+      await userEvent.click(nextButton());
+      expect(screen.getByText('日記1')).toBeTruthy();
+    });
+
+    it('moves the focus to the previous button when the back cover button is pressed with the keyboard (FR-017)', async () => {
+      await openThree();
+      backJump().focus();
+      await userEvent.keyboard(' ');
+      expect(back()).not.toBeNull();
+      expect(document.activeElement).toBe(prevButton());
+      await userEvent.click(prevButton());
+      expect(screen.getByText('日記3')).toBeTruthy();
+    });
+
+    it('goes cover → back cover → cover, and back cover → previous page = 1/10 (US2-4、US2-5、FR-018)', async () => {
+      await openTen();
+      await userEvent.click(frontJump());
+      await userEvent.click(backJump());
+      expect(back()).not.toBeNull();
+      await userEvent.click(prevButton());
+      expect(screen.getByText('日記10')).toBeTruthy();
+      await userEvent.click(backJump());
+      await userEvent.click(frontJump());
+      expect(front()).not.toBeNull();
+      await userEvent.click(nextButton());
+      expect(screen.getByText('日記1')).toBeTruthy();
+    });
+
+    it('flips one page with the arrow keys while the cover button has focus (Edge Cases)', async () => {
+      await openTen();
+      frontJump().focus();
+      await userEvent.keyboard('{ArrowLeft}');
+      expect(screen.getByText('日記9')).toBeTruthy();
+    });
+
+    it('has no cover buttons for a notebook with no diaries, own or other, and a ?cover=front URL shows the empty sentence (FR-005)', async () => {
+      serve({ [USERS]: reply({ status: 200, body: author }), [NOTEBOOK]: reply(ok([])), [START]: reply(ok([])) });
+      const { unmount } = renderUser();
+      expect(await screen.findByText('まだ絵日記がありません。')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: '表紙へ' })).toBeNull();
+      expect(screen.queryByRole('button', { name: '裏表紙へ' })).toBeNull();
+      unmount();
+      renderUser('/users/carol?cover=front');
+      expect(await screen.findByText('まだ絵日記がありません。')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: '表紙へ' })).toBeNull();
+    });
+  });
+
+  describe('the riffle of leaves (US1-2、US1-4、US1-7、US1-8、US2-1、US2-6、FR-007〜FR-009)', () => {
+    beforeEach(() => {
+      stubReducedMotion(false);
+    });
+
+    it('front: three blank leaves then the front cover copy, nothing readable or focusable, ended only by the last leaf (FR-009、T7)', async () => {
+      const { container } = await openTen();
+      await userEvent.click(frontJump());
+      const turn = frame() as HTMLElement;
+      expect(turn.getAttribute('aria-hidden')).toBe('true');
+      expect(turn.hasAttribute('inert')).toBe(true);
+      const leaves = Array.from(turn.querySelectorAll('.notebook__leaf'));
+      expect(leaves).toHaveLength(4);
+      expect(leaves.map((l) => l.classList.contains('notebook__leaf--blank'))).toEqual([true, true, true, false]);
+      expect(leaves.map((l) => l.classList.contains('notebook__leaf--prev'))).toEqual([true, true, true, true]);
+      for (const [i, leaf] of leaves.entries()) expect(leaf.classList.contains(`notebook__leaf--order-${String(i)}`)).toBe(true);
+      for (const blank of leaves.slice(0, 3)) {
+        expect(blank.textContent).toBe('');
+        expect(blank.querySelector('article, time, button, a')).toBeNull();
+      }
+      expect(leaves[3]?.querySelector('.cover-board--front')).not.toBeNull();
+      // 下に敷く紙は、出ていく 1/10
+      expect(turn.querySelector('.notebook__under')?.textContent).toContain('日記10');
+      // 日記の日付・文章・タグ・いいねの文字が、白紙にない(1/10 以外の日記の内容がどこにもない)
+      for (let n = 1; n <= 9; n++) expect(turn.textContent).not.toMatch(new RegExp(`日記${String(n)}(?!\\d)`));
+      expect(turn.querySelectorAll('button, input, select, textarea, [tabindex], a')).toHaveLength(0);
+      expect(turn.querySelector('.card-reactions')).toBeNull();
+      // 最後の紙以外の終わりでは片付けない
+      endAnimation(leaves[0] as Element);
+      endAnimation(leaves[2] as Element);
+      expect(container.querySelector('.notebook__turn')).not.toBeNull();
+      endAnimation(leaves[3] as Element);
+      expect(container.querySelector('.notebook__turn')).toBeNull();
+    });
+
+    it('front from 1/1 is a single leaf, the same as the previous button (US1-8、FR-008)', async () => {
+      await openTen();
+      for (let i = 0; i < 9; i++) {
+        await userEvent.click(prevButton());
+        endAnimation(document.querySelector('.notebook__leaf') as Element);
+      }
+      expect(screen.getByText('日記1')).toBeTruthy();
+      await userEvent.click(frontJump());
+      expect(document.querySelectorAll('.notebook__turn .notebook__leaf')).toHaveLength(1);
+      expect(front()).not.toBeNull();
+    });
+
+    it('back from 1/2: the 1/2 copy on top, then three blank leaves, all turning next (US2-1)', async () => {
+      await openThree();
+      await userEvent.click(prevButton());
+      endAnimation(document.querySelector('.notebook__leaf') as Element);
+      await userEvent.click(backJump());
+      const leaves = Array.from((frame() as HTMLElement).querySelectorAll('.notebook__leaf'));
+      expect(leaves).toHaveLength(4);
+      expect(leaves.map((l) => l.classList.contains('notebook__leaf--blank'))).toEqual([true, true, true, false]);
+      expect(leaves.every((l) => l.classList.contains('notebook__leaf--next'))).toBe(true);
+      // DOM の順は返る順の逆(最初に返る 1/2 が一番上 = 最後)
+      expect(leaves.map((l) => l.className.match(/order-(\d)/)?.[1])).toEqual(['3', '2', '1', '0']);
+      expect(leaves[3]?.textContent).toContain('日記2');
+      expect(back()).not.toBeNull();
+      // 動きの終わりは、最後に返る紙(order-3 = 先頭の白紙)
+      endAnimation(leaves[3] as Element);
+      expect(frame()).not.toBeNull();
+      endAnimation(leaves[0] as Element);
+      expect(frame()).toBeNull();
+    });
+
+    it('back from the front cover: the front cover copy is the top leaf (US2-2)', async () => {
+      await openThree();
+      for (let i = 0; i < 3; i++) {
+        await userEvent.click(prevButton());
+        endAnimation(document.querySelector('.notebook__leaf') as Element);
+      }
+      expect(front()).not.toBeNull();
+      await userEvent.click(backJump());
+      const leaves = Array.from((frame() as HTMLElement).querySelectorAll('.notebook__leaf'));
+      expect(leaves).toHaveLength(4);
+      expect(leaves[3]?.querySelector('.cover-board--front')).not.toBeNull();
+      expect(back()).not.toBeNull();
+    });
+
+    it('back from 1/10 is a single leaf (US2-6)', async () => {
+      await openTen();
+      await userEvent.click(backJump());
+      expect(document.querySelectorAll('.notebook__turn .notebook__leaf')).toHaveLength(1);
+    });
+  });
+
+  describe('reading the end, failing, cancelling and reduced motion (US3、FR-011、FR-014、FR-015)', () => {
+    beforeEach(() => {
+      stubReducedMotion(true);
+    });
+    const BEFORE = (n: number) => `/api/v1/users/carol/notebook?before=${day(n)}&limit=20`;
+
+    /** 30件のうち最新の 10件(1/21〜1/30)で開く。古い側の端は未確認 */
+    function openThirty(start: () => Reply) {
+      const urls = serve({ [USERS]: reply({ status: 200, body: author }), [NOTEBOOK]: reply(ok(diaries(21, 30), true)), [START]: start });
+      return urls;
+    }
+
+    it('reads only the oldest end once, with no before= request, then shows the front cover (US3-2、FR-014、SC-006、T2)', async () => {
+      const urls = openThirty(reply(ok(diaries(1, 10), false, true)));
+      renderUser();
+      await screen.findByText('日記30');
+      await userEvent.click(frontJump());
+      await waitFor(() => {
+        expect(front()).not.toBeNull();
+      });
+      expect(urls.filter((u) => u === START)).toHaveLength(1);
+      expect(urls.some((u) => u.includes('before='))).toBe(false);
+      expect(frontJump().disabled).toBe(true);
+      // 古い側の端が確認でき、新しい側にはまだ続きがある
+      await userEvent.click(nextButton());
+      expect(screen.getByText('日記1')).toBeTruthy();
+      // 28 の紙に、読み込み中に戻っていない(置き換えられた範囲にだけ日記1〜10がある)
+      expect(screen.queryByText('日記30')).toBeNull();
+    });
+
+    it('shows the loading placeholder, not the cover, while reading, and ignores repeated presses (FR-014、FR-015)', async () => {
+      let release: (r: { status: number; body: unknown }) => void = () => undefined;
+      const gate = new Promise<{ status: number; body: unknown }>((resolve) => {
+        release = resolve;
+      });
+      const urls = openThirty(() => gate);
+      renderUser();
+      await screen.findByText('日記30');
+      await userEvent.click(frontJump());
+      await userEvent.click(frontJump());
+      await userEvent.click(frontJump());
+      expect(front()).toBeNull();
+      expect(document.querySelector('.notebook__placeholder')?.textContent).toBe('ページを読み込んでいます');
+      expect(live()).toBe('ページを読み込んでいます');
+      expect(urls.filter((u) => u === START)).toHaveLength(1);
+      await act(async () => {
+        release(ok(diaries(1, 10), false, true));
+        await gate;
+      });
+      await waitFor(() => {
+        expect(front()).not.toBeNull();
+      });
+    });
+
+    it('does not show the cover when the read fails: shows the failure and a retry that repeats the same request, then the cover (US3-3、SC-005)', async () => {
+      let answer: { status: number; body?: unknown } = problem500;
+      const urls = openThirty(() => answer);
+      renderUser();
+      await screen.findByText('日記30');
+      await userEvent.click(frontJump());
+      expect(await screen.findByRole('button', { name: '再試行' })).toBeTruthy();
+      expect(front()).toBeNull();
+      expect(screen.getByRole('alert')).toBeTruthy();
+      expect(live()).toBe('ページを読み込めませんでした');
+      answer = ok(diaries(1, 10), false, true);
+      await userEvent.click(screen.getByRole('button', { name: '再試行' }));
+      await waitFor(() => {
+        expect(front()).not.toBeNull();
+      });
+      expect(urls.filter((u) => u === START)).toHaveLength(2);
+      expect(urls.some((u) => u.includes('before='))).toBe(false);
+    });
+
+    it('says the notebook may no longer be viewable on 404 (FR-015)', async () => {
+      openThirty(reply(problem404));
+      renderUser();
+      await screen.findByText('日記30');
+      await userEvent.click(frontJump());
+      await waitFor(() => {
+        expect(document.querySelector('.notebook__placeholder')?.textContent).toBe('この先のページは読み込めません。閲覧できなくなった可能性があります。');
+      });
+      expect(front()).toBeNull();
+    });
+
+    it('back cover: opened at ?cover=front, the newest end is read with limit=10; a failure shows no back cover (US3-4、SC-005)', async () => {
+      let answer: { status: number; body?: unknown } = problem500;
+      const urls = serve({
+        [USERS]: reply({ status: 200, body: author }),
+        [START]: reply(ok(diaries(1, 10), false, true)),
+        [NOTEBOOK]: () => answer,
+      });
+      renderUser('/users/carol?cover=front');
+      await screen.findByRole('button', { name: '裏表紙へ' });
+      expect(front()).not.toBeNull();
+      await userEvent.click(backJump());
+      expect(await screen.findByRole('button', { name: '再試行' })).toBeTruthy();
+      expect(back()).toBeNull();
+      expect(urls.filter((u) => u === NOTEBOOK)).toHaveLength(1);
+      answer = ok(diaries(21, 30), true, false);
+      await userEvent.click(screen.getByRole('button', { name: '再試行' }));
+      await waitFor(() => {
+        expect(back()).not.toBeNull();
+      });
+      expect(urls.filter((u) => u === NOTEBOOK)).toHaveLength(2);
+      expect(backJump().disabled).toBe(true);
+    });
+
+    it('a response that still has older diaries does not become the cover (T3)', async () => {
+      const urls = openThirty(reply(ok(diaries(11, 20), true, true)));
+      renderUser();
+      await screen.findByText('日記30');
+      await userEvent.click(frontJump());
+      // 表紙にならず、続きの先読みで隣の日記が出る(古い側の仮のページは、先読みの結果で日記に変わる)
+      await waitFor(() => {
+        expect(urls.some((u) => u.includes('before='))).toBe(true);
+      });
+      expect(front()).toBeNull();
+      expect(frontJump().disabled).toBe(false);
+    });
+
+    it('cancels the read when the next button is pressed: the oldest loaded page (1/21) is shown and a late response does not move to the cover (L3、FR-015)', async () => {
+      let release: (r: { status: number; body: unknown }) => void = () => undefined;
+      const gate = new Promise<{ status: number; body: unknown }>((resolve) => {
+        release = resolve;
+      });
+      const urls = serve({
+        [USERS]: reply({ status: 200, body: author }),
+        [NOTEBOOK]: reply(ok(diaries(21, 30), true)),
+        [START]: () => gate,
+        [BEFORE(21)]: reply(ok(diaries(1, 20))),
+      });
+      renderUser();
+      await screen.findByText('日記30');
+      await userEvent.click(frontJump());
+      await userEvent.click(nextButton());
+      expect(screen.getByText('日記21')).toBeTruthy();
+      await act(async () => {
+        release(ok(diaries(1, 10), false, true));
+        await gate;
+      });
+      expect(screen.getByText('日記21')).toBeTruthy();
+      expect(front()).toBeNull();
+      expect(urls.filter((u) => u === START)).toHaveLength(1);
+    });
+
+    it('keeps the confirmed cover when a prefetch that started earlier fails afterwards (review: a stale failure is dropped like a stale success)', async () => {
+      let fail: (r: { status: number; body: unknown }) => void = () => undefined;
+      const gate = new Promise<{ status: number; body: unknown }>((resolve) => {
+        fail = resolve;
+      });
+      serve({
+        [USERS]: reply({ status: 200, body: author }),
+        [NOTEBOOK]: reply(ok(diaries(21, 30), true)),
+        [START]: reply(ok(diaries(1, 10), false, true)),
+        [BEFORE(21)]: () => gate,
+      });
+      renderUser();
+      await screen.findByText('日記30');
+      // 古い側の端から3ページ以内に入ると、先読み(before=)が始まり、応答はまだ返らない
+      for (let i = 0; i < 7; i++) await userEvent.click(prevButton());
+      expect(screen.getByText('日記23')).toBeTruthy();
+      await userEvent.click(frontJump());
+      await waitFor(() => {
+        expect(front()).not.toBeNull();
+      });
+      await act(async () => {
+        fail(problem500);
+        await gate;
+      });
+      expect(front()).not.toBeNull();
+      expect(document.querySelector('.notebook__placeholder')).toBeNull();
+      expect(screen.queryByRole('button', { name: '再試行' })).toBeNull();
+    });
+
+    it('drops a response that arrives after leaving the screen', async () => {
+      let release: (r: { status: number; body: unknown }) => void = () => undefined;
+      const gate = new Promise<{ status: number; body: unknown }>((resolve) => {
+        release = resolve;
+      });
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      openThirty(() => gate);
+      const { unmount } = renderUser();
+      await screen.findByText('日記30');
+      await userEvent.click(frontJump());
+      unmount();
+      await act(async () => {
+        release(ok(diaries(1, 10), false, true));
+        await gate;
+      });
+      expect(error).not.toHaveBeenCalled();
+    });
+
+    it('moves the focus to the next button once the cover is shown after a read (FR-017)', async () => {
+      openThirty(reply(ok(diaries(1, 10), false, true)));
+      renderUser();
+      await screen.findByText('日記30');
+      frontJump().focus();
+      await userEvent.keyboard('{Enter}');
+      await waitFor(() => {
+        expect(front()).not.toBeNull();
+      });
+      expect(document.activeElement).toBe(nextButton());
+    });
+
+    it('makes no frame with reduced motion and goes straight to the cover and the back cover (US3-1、FR-012)', async () => {
+      await openTen();
+      await userEvent.click(frontJump());
+      expect(frame()).toBeNull();
+      expect(front()).not.toBeNull();
+      await userEvent.click(backJump());
+      expect(frame()).toBeNull();
+      expect(back()).not.toBeNull();
+    });
+  });
+
+  describe('flipping during the riffle (US3-5、FR-011)', () => {
+    beforeEach(() => {
+      stubReducedMotion(false);
+    });
+
+    it.each([
+      ['the next button', () => userEvent.click(nextButton())],
+      ['ArrowRight', () => userEvent.keyboard('{ArrowRight}')],
+      [
+        'a left swipe',
+        () => {
+          const stage = document.querySelector('.notebook__stage') as Element;
+          fireEvent.pointerDown(stage, { pointerId: 1, pointerType: 'touch', clientX: 180, clientY: 100 });
+          fireEvent.pointerUp(stage, { pointerId: 1, pointerType: 'touch', clientX: 100, clientY: 100 });
+          return Promise.resolve();
+        },
+      ],
+    ])('shows 1/1 (the page after the cover) when %s is used mid-riffle', async (_name, act1) => {
+      await openTen();
+      await userEvent.click(frontJump());
+      expect(frame()).not.toBeNull();
+      await act1();
+      // めくりの枠の写しではなく、ページに表紙がない
+      expect(document.querySelector('.notebook__page .cover-board--front')).toBeNull();
+      expect(screen.getByText('日記1', { selector: '.notebook__page *' })).toBeTruthy();
+      expect(document.querySelectorAll('.notebook__turn')).toHaveLength(1);
+    });
+  });
+});

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { Link, useSearchParams } from 'react-router';
 import { diaryDateSchema, type LikeState, type NotebookSlice, type UserSummary } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
-import { ArrowLeftIcon, ArrowRightIcon } from '../../components/icons.tsx';
+import { ArrowLeftIcon, ArrowRightIcon, ArrowToEndIcon, ArrowToStartIcon } from '../../components/icons.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
 import { nextAvatarVersion } from '../../lib/avatar.ts';
 import { formatJapaneseDate } from '../../lib/dates.ts';
@@ -12,9 +12,15 @@ import { DiaryListItem } from '../social/DiaryListItem.tsx';
 import { BackCover, FrontCover } from './Covers.tsx';
 import { classifySwipe, FLIP_BUTTON_ATTRIBUTE, flipForKey } from './input.ts';
 import {
+  backCover,
   canFlip,
   consumeOwnWrite,
   flip,
+  frontCover,
+  jump,
+  jumpFailed,
+  jumpLoaded,
+  jumpRetry,
   likeChanged,
   loaded,
   loadFailed,
@@ -111,8 +117,10 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
   const openingRef = useRef(false);
   /** 開き直しが終わったとき、先読みをやり直すための印 */
   const [openedCount, setOpenedCount] = useState(0);
-  /** 直前にボタンで押した向き。その向きが端になったら、反対側のボタンへフォーカスを移す */
-  const pressedRef = useRef<Direction | null>(null);
+  /** 直前にボタンで押した操作。そのボタンが使えなくなったら、反対側のボタンへフォーカスを移す(028: 表紙へ・裏表紙へを含む) */
+  const pressedRef = useRef<'prev' | 'next' | 'front' | 'back' | null>(null);
+  /** 028: 表紙・裏表紙へ移る読み込みの通し番号。今のものと同じ応答だけを反映する(取り消した読み込みの応答を捨てる) */
+  const jumpTokenRef = useRef(0);
   /** めくる操作をしたか。開いただけのときは URL を書き換えない */
   const interactedRef = useRef(false);
   /** 026: 自分が URL へ書いて、まだ反映されていない位置(`date=…`・`cover=…`。書いた順)。メモリだけに置く。外からの URL の変更と区別するため */
@@ -209,11 +217,42 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
         })
         .catch((error: unknown) => {
           if (generationRef.current !== mine) return;
+          // 成功のときと同じく、要求した端の日付が今の端と同じときだけ反映する(028: 表紙・裏表紙へ移って範囲が入れ替わったあとの古い失敗で、確定した表紙を失敗の表示に戻さない)
+          const now = stateRef.current;
+          const nowEdge = side === 'older' ? now?.items[0] : now?.items.at(-1);
+          if (nowEdge?.date !== edge.date) return;
           setEdgeErrors((prev) => ({ ...prev, [side]: error }));
           update((s) => loadFailed(s, side, error instanceof ApiError && error.status === 404));
         })
         .finally(() => {
           if (generationRef.current === mine) inflightRef.current[side] = false;
+        });
+    },
+    [handle, update],
+  );
+
+  /**
+   * 028: 表紙・裏表紙へ移るために、その側の端のまとまりだけを読む(開くときと同じ要求。途中の日記は読まない)。
+   * 成功で読み込んだ範囲を置き換え、失敗で印を付ける。取り消された読み込み・画面を離れたあとの応答は捨てる
+   */
+  const jumpRead = useCallback(
+    (side: Side) => {
+      const mine = generationRef.current;
+      const token = ++jumpTokenRef.current;
+      setEdgeErrors((prev) => ({ ...prev, [side]: undefined }));
+      const stale = () => generationRef.current !== mine || jumpTokenRef.current !== token;
+      api<NotebookSlice>(`/users/${encodeURIComponent(handle)}/notebook?${openQuery({ kind: side === 'older' ? 'front' : 'back' })}`)
+        .then((slice) => {
+          if (stale()) return;
+          const items = toItems(slice);
+          update((s) => jumpLoaded(s, side, items, slice.hasOlder, slice.hasNewer, slice.latestDate));
+          setOpenedCount((n) => n + 1);
+        })
+        .catch((error: unknown) => {
+          // 取り消された読み込み(jumping が今の側でない)の失敗で、表示する文を上書きしない
+          if (stale() || stateRef.current?.jumping !== side) return;
+          setEdgeErrors((prev) => ({ ...prev, [side]: error }));
+          update((s) => jumpFailed(s, side, error instanceof ApiError && error.status === 404));
         });
     },
     [handle, update],
@@ -243,6 +282,23 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
     [update],
   );
 
+  /** 028: 表紙・裏表紙へ一度に移る。端が未確認で、新しく読み込みが始まるときだけ、端のまとまりを読む */
+  const jumpTo = useCallback(
+    (target: 'front' | 'back') => {
+      const current = stateRef.current;
+      // 開き直しの応答を待つ間は、先読みと同じく何もしない(URL を書いたあと上書きされて画面がちらつくため)
+      if (!current || openingRef.current) return;
+      interactedRef.current = true;
+      const next = jump(current, target, prefersReducedMotion());
+      if (next === current) return;
+      stateRef.current = next;
+      setState(next);
+      const side: Side = target === 'front' ? 'older' : 'newer';
+      if (next.jumping === side && next[side] === 'loading') jumpRead(side);
+    },
+    [jumpRead],
+  );
+
   // キーボード(←/→)。フォーカスが body・ノートの領域・めくるボタンにあるときだけ
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -250,6 +306,8 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
       const current = stateRef.current;
       if (!direction || !current || !canFlip(current, direction)) return;
       event.preventDefault();
+      // キーで操作したら、前にボタンで押した記録は捨てる(取り消した「表紙へ」のあとで、フォーカスが勝手に移らないように)
+      pressedRef.current = null;
       turn(direction);
     };
     document.addEventListener('keydown', onKeyDown);
@@ -260,10 +318,13 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
 
   // 直前にボタンで押した向きが端になったら、反対側のボタンへフォーカスを移す(フォーカスを body に落とさない)
   useEffect(() => {
-    const direction = pressedRef.current;
-    if (!state || !direction || canFlip(state, direction)) return;
+    const pressed = pressedRef.current;
+    if (!state || !pressed) return;
+    const unavailable = pressed === 'front' ? frontCover(state) : pressed === 'back' ? backCover(state) : !canFlip(state, pressed);
+    if (!unavailable) return;
     pressedRef.current = null;
-    const other = direction === 'prev' ? nextRef.current : prevRef.current;
+    // 表紙へ・前のページ → 次のページへ。裏表紙へ・次のページ → 前のページへ
+    const other = pressed === 'prev' || pressed === 'front' ? nextRef.current : prevRef.current;
     if (other && !other.disabled) other.focus();
   }, [state]);
 
@@ -304,7 +365,10 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
     if (!from || from.id !== event.pointerId) return;
     const direction = classifySwipe(event.clientX - from.x, event.clientY - from.y);
     const current = stateRef.current;
-    if (direction && current && canFlip(current, direction)) turn(direction);
+    if (direction && current && canFlip(current, direction)) {
+      pressedRef.current = null;
+      turn(direction);
+    }
   };
 
   const likeFor = useCallback(
@@ -332,6 +396,8 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
   const sheet = sheetAt(state, state.index);
   const placeholderSide: Side | null = sheet === null ? (state.index < 0 ? 'older' : 'newer') : null;
   const layers = turnLayers(state);
+  /** 028: めくりの枠の紙。order は返る順(0 が最初) */
+  const leafEntries = layers ? layers.leaves.map((leaf, order) => ({ leaf, order })) : [];
   const announcement =
     sheet === null
       ? placeholderMessage(placeholderSide ? state[placeholderSide] : 'loading')
@@ -344,6 +410,19 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
   return (
     <section role="region" aria-label={`${nickname}さんのノート`} className="notebook" ref={regionRef}>
       <nav aria-label="ページをめくる" className="notebook__controls">
+        <button
+          type="button"
+          className="notebook__arrow notebook__arrow--front"
+          aria-label="表紙へ"
+          {...{ [FLIP_BUTTON_ATTRIBUTE]: '' }}
+          disabled={frontCover(state)}
+          onClick={() => {
+            pressedRef.current = 'front';
+            jumpTo('front');
+          }}
+        >
+          <ArrowToStartIcon />
+        </button>
         <button
           type="button"
           ref={prevRef}
@@ -372,6 +451,19 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
         >
           <ArrowRightIcon />
         </button>
+        <button
+          type="button"
+          className="notebook__arrow notebook__arrow--back"
+          aria-label="裏表紙へ"
+          {...{ [FLIP_BUTTON_ATTRIBUTE]: '' }}
+          disabled={backCover(state)}
+          onClick={() => {
+            pressedRef.current = 'back';
+            jumpTo('back');
+          }}
+        >
+          <ArrowToEndIcon />
+        </button>
       </nav>
       <div className="notebook__stage" ref={stageRef} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => (startRef.current = null)}>
         {sheet ? (
@@ -394,14 +486,18 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
               edge={state[placeholderSide]}
               error={edgeErrors[placeholderSide]}
               onRetry={() => {
-                read(placeholderSide);
+                // 028: 表紙・裏表紙へ移る読み込みの失敗は、同じ端の読み込みをやり直す(先読みではない)
+                if (state.jumping === placeholderSide) {
+                  update((s) => jumpRetry(s, placeholderSide));
+                  jumpRead(placeholderSide);
+                } else read(placeholderSide);
               }}
             />
           )
         )}
         {state.turn && layers && (
           <div
-            className={`notebook__turn notebook__turn--${state.turn.direction}`}
+            className={`notebook__turn notebook__turn--${state.turn.direction}${state.turn.blanks > 0 ? ' notebook__turn--riffle' : ''}`}
             key={`turn-${String(state.turn.seq)}`}
             style={frame?.seq === state.turn.seq ? frame.style : { top: 0, left: 0, width: 0, height: 0 }}
             aria-hidden="true"
@@ -412,15 +508,23 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
                 <SheetCopy sheet={layers.under} owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} />
               </div>
             )}
-            <div
-              className={`notebook__leaf notebook__leaf--${state.turn.direction}${layers.leaf === 'blank' ? ' notebook__leaf--blank' : ''}`}
-              onAnimationEnd={() => {
-                const seq = state.turn?.seq;
-                update((s) => turnEnded(s, seq));
-              }}
-            >
-              <SheetCopy sheet={layers.leaf} owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} />
-            </div>
+            {(state.turn.direction === 'next' ? [...leafEntries].reverse() : leafEntries).map(({ leaf, order }) => (
+              <div
+                key={order}
+                className={`notebook__leaf notebook__leaf--${state.turn?.direction ?? 'prev'} notebook__leaf--order-${String(order)}${leaf === 'blank' ? ' notebook__leaf--blank' : ''}`}
+                // 028: 最後に返る紙の終わりだけを動きの終わりとする(ほかの紙の終わりでは片付けない)
+                onAnimationEnd={
+                  order === layers.leaves.length - 1
+                    ? () => {
+                        const seq = state.turn?.seq;
+                        update((s) => turnEnded(s, seq));
+                      }
+                    : undefined
+                }
+              >
+                <SheetCopy sheet={leaf} owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} />
+              </div>
+            ))}
           </div>
         )}
       </div>
