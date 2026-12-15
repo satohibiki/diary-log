@@ -30,6 +30,8 @@ export type NotebookState = {
   seq: number;
   /** 027: 最後に受け取った応答の latestDate(閲覧できる最新の日付。表紙のラベル用) */
   latestDate: string | null;
+  /** 028: 表紙・裏表紙へ移るために、その側の端を読んでいる・読めなかった(再試行で同じ読み方をする)。それ以外は null */
+  jumping: Side | null;
 };
 
 /** 端から、この数のページ以内に入ったら、先に次のまとまりを読む(FR-013) */
@@ -48,7 +50,7 @@ export function openState(
   latestDate: string | null,
   index = items.length - 1,
 ): NotebookState {
-  return { items, index, older: edgeOf(hasOlder), newer: edgeOf(hasNewer), turn: null, seq: 0, latestDate };
+  return { items, index, older: edgeOf(hasOlder), newer: edgeOf(hasNewer), turn: null, seq: 0, latestDate, jumping: null };
 }
 
 /** 表示中の紙。日記・表紙(古い側が end)・裏表紙(新しい側が end)・null(仮のページ)。日記が0件のときは表紙・裏表紙を持たない(FR-019) */
@@ -81,6 +83,17 @@ export function canFlip(s: NotebookState, direction: Direction): boolean {
 /** 1ページめくる。動きを減らす設定のときと、仮のページから出るときは、めくれる紙を作らない */
 export function flip(s: NotebookState, direction: Direction, reducedMotion: boolean): NotebookState {
   if (!canFlip(s, direction)) return s;
+  return flipFrom(cancelJump(s), direction, reducedMotion);
+}
+
+/** 028: めくる操作が、表紙・裏表紙へ移る読み込みを取り消す。その側が読み込み中なら more に戻し、先読みが改めて読めるようにする(failed・gone はそのまま) */
+function cancelJump(s: NotebookState): NotebookState {
+  const side = s.jumping;
+  if (!side) return s;
+  return { ...s, jumping: null, [side]: s[side] === 'loading' ? 'more' : s[side] };
+}
+
+function flipFrom(s: NotebookState, direction: Direction, reducedMotion: boolean): NotebookState {
   const outgoing = sheetAt(s, s.index);
   const seq = s.seq + 1;
   const index = s.index + (direction === 'prev' ? -1 : 1);
@@ -100,8 +113,74 @@ export function turnEnded(s: NotebookState, seq?: number): NotebookState {
   return { ...s, turn: null };
 }
 
+/**
+ * 028: 表紙(front)・裏表紙(back)へ一度に移る。副作用はない。
+ * - 日記が0件、またはすでにその表紙・裏表紙: 何もしない
+ * - 同じ側を読み込み中: 何もしない(読み込みを重ねない)
+ * - その端が end で、隣がその表紙・裏表紙: 1枚のめくりと同じ(FR-008)
+ * - その端が end: 一度に端へ移り、続けてめくる(白紙 RIFFLE_BLANKS 枚。件数によらない)
+ * - それ以外: 端の仮のページへ移り、その側を読み込み中にする(jumping)。読み込みは呼び出し側が行う
+ */
+export function jump(s: NotebookState, target: 'front' | 'back', reducedMotion: boolean): NotebookState {
+  const toFront = target === 'front';
+  const side: Side = toFront ? 'older' : 'newer';
+  if (s.items.length === 0 || (toFront ? frontCover(s) : backCover(s))) return s;
+  if (s.jumping === side && s[side] === 'loading') return s;
+  if (s[side] === 'end' && s.index === (toFront ? 0 : s.items.length - 1)) return flip(s, toFront ? 'prev' : 'next', reducedMotion);
+  const from = sheetAt(s, s.index);
+  const base = cancelJump(s);
+  const seq = base.seq + 1;
+  const confirmed = base[side] === 'end';
+  const moved: NotebookState = {
+    ...base,
+    index: toFront ? -1 : base.items.length,
+    seq,
+    ...(confirmed ? {} : { [side]: 'loading', jumping: side }),
+  };
+  // めくる紙は、動き出す前の位置で決める。仮のページ(from が null)・動きを減らす設定では作らない
+  const leaf: Sheet | null = toFront ? (confirmed ? 'front' : 'blank') : from;
+  const turn: Turn | null =
+    from && leaf && !reducedMotion ? { from, direction: toFront ? 'prev' : 'next', seq, leaf, blanks: RIFFLE_BLANKS } : null;
+  return { ...moved, turn };
+}
+
+/** 028: 端の読み込みの成功。取り消された読み込みの応答は捨てる。動きの途中に届いても、動き(turn・seq)は変えない */
+export function jumpLoaded(
+  s: NotebookState,
+  side: Side,
+  items: NotebookItem[],
+  hasOlder: boolean,
+  hasNewer: boolean,
+  latestDate: string | null,
+): NotebookState {
+  if (s.jumping !== side) return s;
+  return {
+    ...s,
+    items,
+    index: side === 'older' ? -1 : items.length,
+    older: edgeOf(hasOlder),
+    newer: edgeOf(hasNewer),
+    latestDate,
+    jumping: null,
+  };
+}
+
+/** 028: 端の読み込みの失敗(404 は閲覧できなくなった)。jumping は残し、再試行で同じ読み方をする */
+export function jumpFailed(s: NotebookState, side: Side, notFound: boolean): NotebookState {
+  if (s.jumping !== side) return s;
+  return { ...s, [side]: notFound ? 'gone' : 'failed' };
+}
+
+/** 028: 端の読み込みをやり直す */
+export function jumpRetry(s: NotebookState, side: Side): NotebookState {
+  if (s.jumping !== side) return s;
+  return { ...s, [side]: 'loading' };
+}
+
 /** 読み込みの成功。仮のページにいたときは、隣の日記を表示する */
 export function loaded(s: NotebookState, side: Side, added: NotebookItem[], hasMore: boolean, latestDate: string | null): NotebookState {
+  // 028: 表紙・裏表紙へ移る読み込みの側は、先読みの応答で隣の日記へ移らない
+  if (s.jumping === side) return s;
   if (side === 'older') {
     // 仮のページにいて0件なら、-1 のまま(端が確認されれば表紙になる。027 FR-015)
     const index = s.index === -1 ? added.length - 1 : s.index + added.length;
@@ -113,6 +192,7 @@ export function loaded(s: NotebookState, side: Side, added: NotebookItem[], hasM
 
 /** 読み込みの失敗(404 は閲覧できなくなった)。日記と表示中のページは変えない */
 export function loadFailed(s: NotebookState, side: Side, notFound: boolean): NotebookState {
+  if (s.jumping === side) return s;
   return { ...s, [side]: notFound ? 'gone' : 'failed' };
 }
 
