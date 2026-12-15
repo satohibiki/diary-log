@@ -227,6 +227,11 @@ spec の申し送りどおり、自分のノートについて(本人が自分�
 - `apps/web/tests/diary-editor.test.tsx` の既存のテストは、`DiaryForm` への移動のあとも**変えずに**通ることを確かめる。入力前に書きかけを書かない変更で既存の期待値が変わるテストが見つかった場合は、実装を止めて plan に追記してから進める(緩めない)。
 - `notebook-state.test.ts`・`notebook-url.test.ts`・`covers.test.tsx`・`notebook-covers.test.tsx`・`social.test.tsx` の既存のテストは、他人のノート・引数を省いた呼び出しのため変わらない。
 
+### 実装中に見つかった、一覧にない既存テストの失敗(Implementer の報告)
+
+- `e2e/diary-author-icon.spec.ts` の「US2: one’s own icon follows the profile」の `user page` の組(行 186、`/users/<自分>` を開いて `.diary-page__heading` のアイコンを確かめる)が失敗する。自分のノートを今日(実行日)の日記がない状態で開くと、029 FR-019 により今日のページで開き、日記のページの見出しがないため。`view screen` の組は通る。
+- 一覧(E1〜E21、U1〜U3)にないため、テストは変えていない。Spec Lead の判断が必要(例: 一覧に E22 として追加し、`/users/<自分>` を開いたあと「前のページ」で 2026-11-25 の日記へ移ってから確かめる、など)。
+
 ## Complexity Tracking
 
 違反なし。
