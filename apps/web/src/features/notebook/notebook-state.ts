@@ -14,7 +14,8 @@ export type Side = 'older' | 'newer';
 /** 027: めくる紙・下に敷く紙になれるもの。'blank' は仮のページへ「前」にめくるときの白紙 */
 export type Sheet = NotebookItem | 'front' | 'back' | 'blank';
 /** leaf: めくる紙(024)。めくり始めに決める。「前」で仮のページへ戻るときは、あとで日記が届いても白紙のまま */
-export type Turn = { from: Sheet; direction: Direction; seq: number; leaf: Sheet };
+/** 028: blanks は、leaf のほかに続けて返す白紙の数。1枚のめくりは 0、表紙・裏表紙へ一度に移るときは RIFFLE_BLANKS */
+export type Turn = { from: Sheet; direction: Direction; seq: number; leaf: Sheet; blanks: number };
 
 export type NotebookState = {
   /** 日付の古い順 */
@@ -33,6 +34,9 @@ export type NotebookState = {
 
 /** 端から、この数のページ以内に入ったら、先に次のまとまりを読む(FR-013) */
 export const PREFETCH_DISTANCE = 3;
+
+/** 028: 表紙・裏表紙へ一度に移るとき、続けて返す白紙の数(日記の件数によらない。FR-009) */
+export const RIFFLE_BLANKS = 3;
 
 const edgeOf = (hasMore: boolean): Edge => (hasMore ? 'more' : 'end');
 
@@ -85,7 +89,7 @@ export function flip(s: NotebookState, direction: Direction, reducedMotion: bool
   return {
     ...s,
     index,
-    turn: outgoing && leaf && !reducedMotion ? { from: outgoing, direction, seq, leaf } : null,
+    turn: outgoing && leaf && !reducedMotion ? { from: outgoing, direction, seq, leaf, blanks: 0 } : null,
     seq,
   };
 }
@@ -130,15 +134,17 @@ export function likeChanged(s: NotebookState, date: string, state: LikeState): N
 }
 
 /**
- * 024: ページをめくる間に描く紙。リングを軸に回す紙(leaf)と、「前」のときだけ下に敷く紙(under)
+ * 024: ページをめくる間に描く紙。リングを軸に回す紙(leaves。返る順。028: 続けてめくるときは白紙を含む)と、「前」のときだけ下に敷く紙(under)
  * - 次: 出ていく日記を回す(下には動かない層の次のページが見える)
  * - 前: 出ていく日記を下に敷き、入ってくる日記(今のページ。仮のページなら白紙)を回して上に重ねる
  */
-export function turnLayers(s: NotebookState): { under: Exclude<Sheet, 'blank'> | null; leaf: Sheet } | null {
+export function turnLayers(s: NotebookState): { under: Exclude<Sheet, 'blank'> | null; leaves: Sheet[] } | null {
   const turn = s.turn;
   if (!turn) return null;
-  if (turn.direction === 'next') return { under: null, leaf: turn.leaf };
-  return { under: turn.from === 'blank' ? null : turn.from, leaf: turn.leaf };
+  const blanks = Array.from({ length: turn.blanks }, (): Sheet => 'blank');
+  // 028: leaves は返る順。「次」は今の紙が先に返り、そのあと白紙。「前」は白紙が先に返り、最後に入ってくる紙
+  if (turn.direction === 'next') return { under: null, leaves: [turn.leaf, ...blanks] };
+  return { under: turn.from === 'blank' ? null : turn.from, leaves: [...blanks, turn.leaf] };
 }
 
 /**

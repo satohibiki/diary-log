@@ -46,8 +46,8 @@ description: "ノートの表紙・裏表紙へ一度にめくるボタン の�
 
 **⚠️ CRITICAL**: US1〜US4 はこの Phase の後に始める
 
-- [ ] T001 `apps/web/tests/notebook-state.test.ts` に、`flip()` の `turn` が `blanks: 0` を持つこと、`turnLayers()` が `{ under, leaves }` を返し、`blanks: 0` の「次」で `leaves = [leaf]`・`under: null`、「前」で `leaves = [leaf]`・`under = from`(`from` が `'blank'` なら `null`)になること、`blanks: 3` の「次」で `leaves = [leaf, 'blank', 'blank', 'blank']`、「前」で `leaves = ['blank', 'blank', 'blank', leaf]` になることを確かめるテストを追加する。既存の `turnLayers()` のテストの `leaf` の比較は `leaves` の比較に書き換える(戻り値の形の変更で、期待する紙は同じ。緩めない)。失敗を確かめる(data-model.md §2)
-- [ ] T002 `apps/web/src/features/notebook/notebook-state.ts` の `Turn` に `blanks`、`RIFFLE_BLANKS = 3` を加え、`flip()` で `blanks: 0` を入れ、`turnLayers()` の戻り値を `{ under, leaves }` にする。`apps/web/src/features/notebook/Notebook.tsx` のめくりの枠を `leaves` の並びで描く形に直す(返る順のクラス `notebook__leaf--order-N` を付け、「次」は DOM の順を逆にし、`onAnimationEnd` は最後に返る紙だけに付ける。contracts/ui.md §2)。1枚のめくり(`blanks: 0`)の DOM と見た目は今と同じ。T001 を通し、既存の `notebook.test.tsx`・`notebook-look` 系のテストが変わらず通ることを確かめる
+- [x] T001 `apps/web/tests/notebook-state.test.ts` に、`flip()` の `turn` が `blanks: 0` を持つこと、`turnLayers()` が `{ under, leaves }` を返し、`blanks: 0` の「次」で `leaves = [leaf]`・`under: null`、「前」で `leaves = [leaf]`・`under = from`(`from` が `'blank'` なら `null`)になること、`blanks: 3` の「次」で `leaves = [leaf, 'blank', 'blank', 'blank']`、「前」で `leaves = ['blank', 'blank', 'blank', leaf]` になることを確かめるテストを追加する。既存の `turnLayers()` のテストの `leaf` の比較は `leaves` の比較に書き換える(戻り値の形の変更で、期待する紙は同じ。緩めない)。失敗を確かめる(data-model.md §2)
+- [x] T002 `apps/web/src/features/notebook/notebook-state.ts` の `Turn` に `blanks`、`RIFFLE_BLANKS = 3` を加え、`flip()` で `blanks: 0` を入れ、`turnLayers()` の戻り値を `{ under, leaves }` にする。`apps/web/src/features/notebook/Notebook.tsx` のめくりの枠を `leaves` の並びで描く形に直す(返る順のクラス `notebook__leaf--order-N` を付け、「次」は DOM の順を逆にし、`onAnimationEnd` は最後に返る紙だけに付ける。contracts/ui.md §2)。1枚のめくり(`blanks: 0`)の DOM と見た目は今と同じ。T001 を通し、既存の `notebook.test.tsx`・`notebook-look` 系のテストが変わらず通ることを確かめる
 
 **Checkpoint**: 1枚のめくりの振る舞いは 027 のまま。めくりの枠が複数の紙を描ける
 

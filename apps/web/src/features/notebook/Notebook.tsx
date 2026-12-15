@@ -332,6 +332,8 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
   const sheet = sheetAt(state, state.index);
   const placeholderSide: Side | null = sheet === null ? (state.index < 0 ? 'older' : 'newer') : null;
   const layers = turnLayers(state);
+  /** 028: めくりの枠の紙。order は返る順(0 が最初) */
+  const leafEntries = layers ? layers.leaves.map((leaf, order) => ({ leaf, order })) : [];
   const announcement =
     sheet === null
       ? placeholderMessage(placeholderSide ? state[placeholderSide] : 'loading')
@@ -401,7 +403,7 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
         )}
         {state.turn && layers && (
           <div
-            className={`notebook__turn notebook__turn--${state.turn.direction}`}
+            className={`notebook__turn notebook__turn--${state.turn.direction}${state.turn.blanks > 0 ? ' notebook__turn--riffle' : ''}`}
             key={`turn-${String(state.turn.seq)}`}
             style={frame?.seq === state.turn.seq ? frame.style : { top: 0, left: 0, width: 0, height: 0 }}
             aria-hidden="true"
@@ -412,15 +414,23 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
                 <SheetCopy sheet={layers.under} owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} />
               </div>
             )}
-            <div
-              className={`notebook__leaf notebook__leaf--${state.turn.direction}${layers.leaf === 'blank' ? ' notebook__leaf--blank' : ''}`}
-              onAnimationEnd={() => {
-                const seq = state.turn?.seq;
-                update((s) => turnEnded(s, seq));
-              }}
-            >
-              <SheetCopy sheet={layers.leaf} owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} />
-            </div>
+            {(state.turn.direction === 'next' ? [...leafEntries].reverse() : leafEntries).map(({ leaf, order }) => (
+              <div
+                key={order}
+                className={`notebook__leaf notebook__leaf--${state.turn?.direction ?? 'prev'} notebook__leaf--order-${String(order)}${leaf === 'blank' ? ' notebook__leaf--blank' : ''}`}
+                // 028: 最後に返る紙の終わりだけを動きの終わりとする(ほかの紙の終わりでは片付けない)
+                onAnimationEnd={
+                  order === layers.leaves.length - 1
+                    ? () => {
+                        const seq = state.turn?.seq;
+                        update((s) => turnEnded(s, seq));
+                      }
+                    : undefined
+                }
+              >
+                <SheetCopy sheet={leaf} owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} />
+              </div>
+            ))}
           </div>
         )}
       </div>
