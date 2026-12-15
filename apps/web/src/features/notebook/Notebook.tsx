@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { diaryDateSchema, type LikeState, type NotebookSlice, type UserSummary } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
@@ -63,6 +63,25 @@ function openQuery(location: NotebookLocation): string {
   return limit;
 }
 
+/** 030: 矩形(めくりの枠の位置と大きさ。枠に入れるときはステージからの相対) */
+type Box = { top: number; left: number; width: number; height: number };
+
+const PAPER_SELECTOR = '.notebook__page .diary-page, .notebook__page .cover-board';
+
+/** 030: 動かない層の紙(日記・表紙・裏表紙)の外枠(画面の座標)。紙がなければ null */
+function paperRect(stage: HTMLElement | null): Box | null {
+  const paper = stage?.querySelector(PAPER_SELECTOR);
+  if (!paper) return null;
+  const { top, left, width, height } = paper.getBoundingClientRect();
+  return { top, left, width, height };
+}
+
+/** 030: 画面の座標の矩形を、ステージからの相対にする。矩形の測り方はここだけで決める */
+function relativeTo(stage: Element, box: Box): Box {
+  const origin = stage.getBoundingClientRect();
+  return { ...box, top: box.top - origin.top, left: box.left - origin.left };
+}
+
 /** 動きを減らす設定か。めくる瞬間に調べ、設定の変更にも追従する */
 function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -105,8 +124,10 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
   const stateRef = useRef<NotebookState | null>(null);
   const regionRef = useRef<HTMLElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  /** 024: めくりの枠の位置と大きさ(今の紙の外枠。.notebook__stage からの相対)。めくり始めに1回だけ測る */
-  const [frame, setFrame] = useState<{ seq: number; style: CSSProperties } | null>(null);
+  /** 024: めくりの枠の位置と大きさ(.notebook__stage からの相対)。めくり始めと、動きの途中で動かない層の紙が変わったときに測る */
+  const [frame, setFrame] = useState<{ seq: number; box: Box } | null>(null);
+  /** 030: めくる操作の直前の紙の外枠(出ていく紙。画面の座標。仮のページに替わるとステージの位置も動くため、相対にしない)。操作のたびに上書きし、紙がないときは null。前の動きの矩形を残さない */
+  const outgoingBoxRef = useRef<Box | null>(null);
   const prevRef = useRef<HTMLButtonElement | null>(null);
   const nextRef = useRef<HTMLButtonElement | null>(null);
   /** 古い応答を捨てるための世代(画面を離れたときも進める) */
@@ -277,6 +298,7 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
   const turn = useCallback(
     (direction: Direction) => {
       interactedRef.current = true;
+      outgoingBoxRef.current = paperRect(stageRef.current);
       update((s) => flip(s, direction, prefersReducedMotion()));
     },
     [update],
@@ -289,6 +311,7 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
       // 開き直しの応答を待つ間は、先読みと同じく何もしない(URL を書いたあと上書きされて画面がちらつくため)
       if (!current || openingRef.current) return;
       interactedRef.current = true;
+      outgoingBoxRef.current = paperRect(stageRef.current);
       const next = jump(current, target, prefersReducedMotion());
       if (next === current) return;
       stateRef.current = next;
@@ -328,18 +351,19 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
     if (other && !other.disabled) other.focus();
   }, [state]);
 
-  // 024: めくり始めに、今の紙(隣が仮のページのときは仮のページ)の外枠を測り、めくりの枠を同じ位置・大きさにする。
-  // 描く前に測るため、位置のずれた枠は見えない
+  // 024・030: めくり始めに、枠を紙の外枠と同じ位置・大きさにする。描く前に測るため、位置のずれた枠は見えない。
+  // 動かない層に紙があればその外枠、仮のページなら出ていく紙の外枠(なければ仮のページの外枠)。
+  // 動きの途中で動かない層の紙が変わったとき(仮のページ → 表紙・裏表紙・日記)も、同じ規則で測り直す(枠の要素は作り直さない)
   const turnSeqForFrame = state?.turn?.seq;
+  const stillKey = state ? sheetKey(sheetAt(state, state.index)) : null;
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (turnSeqForFrame === undefined || !stage) return;
-    const target = stage.querySelector('.notebook__page .diary-page, .notebook__page .cover-board') ?? stage.querySelector('.notebook__placeholder');
-    if (!target) return;
-    const box = target.getBoundingClientRect();
-    const origin = stage.getBoundingClientRect();
-    setFrame({ seq: turnSeqForFrame, style: { top: box.top - origin.top, left: box.left - origin.left, width: box.width, height: box.height } });
-  }, [turnSeqForFrame]);
+    const placeholder = stage.querySelector('.notebook__placeholder')?.getBoundingClientRect();
+    const rect = paperRect(stage) ?? outgoingBoxRef.current ?? placeholder;
+    if (!rect) return;
+    setFrame({ seq: turnSeqForFrame, box: relativeTo(stage, { top: rect.top, left: rect.left, width: rect.width, height: rect.height }) });
+  }, [turnSeqForFrame, stillKey]);
 
   // animationend が来ないとき(動きを無効にしたブラウザなど)も、紙が残って次のページを隠さないよう、時間で片付ける
   const turnSeq = state?.turn?.seq;
@@ -396,6 +420,8 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
   const sheet = sheetAt(state, state.index);
   const placeholderSide: Side | null = sheet === null ? (state.index < 0 ? 'older' : 'newer') : null;
   const layers = turnLayers(state);
+  /** 030: 動きの間は、枠が収まる高さまでステージを確保する(枠が下の要素にかぶらないように) */
+  const frameBox = state.turn && frame?.seq === state.turn.seq ? frame.box : null;
   /** 028: めくりの枠の紙。order は返る順(0 が最初) */
   const leafEntries = layers ? layers.leaves.map((leaf, order) => ({ leaf, order })) : [];
   const announcement =
@@ -465,9 +491,9 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
           <ArrowToEndIcon />
         </button>
       </nav>
-      <div className="notebook__stage" ref={stageRef} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => (startRef.current = null)}>
+      <div className="notebook__stage" ref={stageRef} style={frameBox ? { minHeight: frameBox.top + frameBox.height } : undefined} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => (startRef.current = null)}>
         {sheet ? (
-          <div className="notebook__page" key={sheet === 'front' || sheet === 'back' ? sheet : sheet.date}>
+          <div className="notebook__page" key={sheetKey(sheet)}>
             {sheet === 'front' ? (
               state.latestDate ? (
                 <FrontCover owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} />
@@ -499,7 +525,7 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
           <div
             className={`notebook__turn notebook__turn--${state.turn.direction}${state.turn.blanks > 0 ? ' notebook__turn--riffle' : ''}`}
             key={`turn-${String(state.turn.seq)}`}
-            style={frame?.seq === state.turn.seq ? frame.style : { top: 0, left: 0, width: 0, height: 0 }}
+            style={frameBox ?? { top: 0, left: 0, width: 0, height: 0 }}
             aria-hidden="true"
             inert
           >
@@ -533,6 +559,11 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
       </p>
     </section>
   );
+}
+
+/** 030: 動かない層の紙の識別子(`.notebook__page` の key と同じ値。仮のページは 'placeholder') */
+function sheetKey(sheet: NotebookItem | 'front' | 'back' | null): string {
+  return sheet === null ? 'placeholder' : sheet === 'front' || sheet === 'back' ? sheet : sheet.date;
 }
 
 function placeholderMessage(edge: string): string {
