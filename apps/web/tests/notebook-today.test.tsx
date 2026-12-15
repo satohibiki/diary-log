@@ -1,14 +1,25 @@
 // 029: 自分のノートの今日のページ(spec.md、tasks.md T012〜)。「今日」は 2026-01-05 に固定する
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DiaryEditor, NewDiaryEditor } from '../src/features/diary/DiaryEditor.tsx';
 import { UserPage } from '../src/features/social/UserPage.tsx';
 import { formatDiaryDay, formatJapaneseDate } from '../src/lib/dates.ts';
-import { clearAllDrafts, loadDraft } from '../src/lib/draft-store.ts';
+import { clearAllDrafts, loadDraft, loadNewDraft, saveDraft, saveNewDraft } from '../src/lib/draft-store.ts';
 import { mockFetch, renderRoutes, signedIn } from './helpers.ts';
 
 const TODAY = '2026-01-05';
+
+// 書きかけの保存の失敗を再現する。既定では本物の draft-store に任せる
+const failing = vi.hoisted(() => ({ newDates: new Set<string>() }));
+vi.mock('../src/lib/draft-store.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/lib/draft-store.ts')>();
+  return {
+    ...actual,
+    saveNewDraft: (user: string, draft: Parameters<typeof actual.saveNewDraft>[1]) =>
+      failing.newDates.has(draft.date) ? Promise.reject(new Error('書きかけを保存できませんでした')) : actual.saveNewDraft(user, draft),
+  };
+});
 
 /** 動きを減らす設定にする(既定)。めくりの枠が日記の写しを重ねないため、文字の確認が1つに決まる。枠の確認は false にする */
 function setReducedMotion(reduce: boolean) {
@@ -21,6 +32,7 @@ function setReducedMotion(reduce: boolean) {
 }
 
 beforeEach(async () => {
+  failing.newDates.clear();
   await clearAllDrafts();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 0, 5, 10, 0));
@@ -410,5 +422,354 @@ describe('today page: editing today in my notebook (029 US2)', () => {
     await userEvent.click(button('前のページ'));
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(await loadDraft('alice', TODAY)).toBeNull();
+  });
+});
+
+// 入力を失わない(029 US3)
+describe('today page: keeping the input (029 US3)', () => {
+  const READ_DIARY = `/api/v1/users/alice/diaries/${TODAY}`;
+  const created = { status: 201, body: diaryOf('きょうは はれ') };
+  const savedText = (body = 'きょうは はれ') => ({ date: TODAY, style: 'text', body, weather: 'sunny', imageUrl: null, author: alice, tags: [] });
+  const tagField = () => screen.getByRole('combobox', { name: /タグ/ });
+  const base = { ...MINE, [MY_NOTEBOOK]: slice(three) };
+  const openToday = async () => {
+    const view = renderApp();
+    await todayHeading();
+    await waitFor(() => {
+      expect(button('保存する').disabled).toBe(false);
+    });
+    return view;
+  };
+  /** テキスト日記の必須の項目(天気・文章)を入れる */
+  const fillText = async (text = 'きょうは はれ') => {
+    await userEvent.click(screen.getByRole('tab', { name: 'テキスト日記' }));
+    await userEvent.click(screen.getByLabelText('晴れ'));
+    await userEvent.type(screen.getByLabelText('文章'), text);
+  };
+  /** POST /me/diaries の応答を止め、あとで返す。ほかの要求は mockFetch に任せる */
+  const deferPost = (routes: Parameters<typeof mockFetch>[0]) => {
+    const calls = mockFetch(routes);
+    const real = globalThis.fetch;
+    let respond: ((reply: Response) => void) | null = null;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        if (url === '/api/v1/me/diaries' && init?.method === 'POST') {
+          return new Promise<Response>((resolve) => {
+            respond = resolve;
+          });
+        }
+        return real(input, init);
+      }),
+    );
+    return {
+      calls,
+      pending: () => respond !== null,
+      release: (status: number, body: unknown) => {
+        respond?.(new Response(JSON.stringify(body), { status, headers: { 'content-type': status >= 400 ? 'application/problem+json' : 'application/json' } }));
+        respond = null;
+      },
+    };
+  };
+
+  // (1) すぐ離れても入力が残る(確認なし)
+  it('keeps everything typed when the page is turned within 500ms, without a confirmation (US3-1, FR-012, SC-003)', async () => {
+    const confirm = vi.spyOn(window, 'confirm');
+    mockFetch(base);
+    await openToday();
+    await userEvent.click(screen.getByRole('tab', { name: 'テキスト日記' }));
+    await userEvent.click(screen.getByLabelText('くもり'));
+    await userEvent.type(screen.getByLabelText('文章'), 'すぐめくる');
+    await userEvent.type(tagField(), 'あしたぐ{Enter}');
+    await userEvent.click(button('前のページ'));
+    expect(await screen.findByText('みっかめ')).toBeTruthy();
+    await userEvent.click(button('次のページ'));
+    await todayHeading();
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('すぐめくる');
+    });
+    expect(screen.getByRole('tab', { name: 'テキスト日記' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByLabelText<HTMLInputElement>('くもり').checked).toBe(true);
+    expect(screen.getByRole('button', { name: 'タグ「あしたぐ」を外す' })).toBeTruthy();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  // (2) 今日の日記がない日は、記入画面と書きかけを共有する
+  it('shares the draft of a new diary with the entry screen in both directions (US3-2, FR-009)', async () => {
+    mockFetch(base);
+    const { router } = await openToday();
+    await userEvent.type(screen.getByLabelText('文章'), 'ここからかく');
+    await act(async () => {
+      await router.navigate('/diaries/new');
+    });
+    expect(await screen.findByDisplayValue('ここからかく')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('日付').value).toBe(TODAY);
+    // 記入画面で入れた今日の書きかけが、今日のページで戻る
+    await userEvent.type(screen.getByLabelText('文章'), 'つづき');
+    await act(async () => {
+      await router.navigate(`/users/alice`);
+    });
+    await todayHeading();
+    expect(await screen.findByDisplayValue('ここからかくつづき')).toBeTruthy();
+  });
+
+  // (3) 今日の日記がある日は、編集画面と書きかけを共有する
+  it('shares the draft of an edit with the edit screen in both directions (US3-3, FR-009)', async () => {
+    mockFetch({
+      ...MINE,
+      [MY_NOTEBOOK]: slice([...three, item(TODAY, 'ほぞんずみ')]),
+      [READ_DIARY]: { status: 200, body: savedText('ほぞんずみ') },
+    });
+    const { router } = renderApp();
+    await screen.findByText('ほぞんずみ');
+    await userEvent.click(button('次のページ'));
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('ほぞんずみ');
+    });
+    await userEvent.type(screen.getByLabelText('文章'), 'なおす');
+    await act(async () => {
+      await router.navigate(`/diaries/${TODAY}/edit`);
+    });
+    expect(await screen.findByDisplayValue('ほぞんずみなおす')).toBeTruthy();
+    // 編集画面で入れた書きかけが、今日のページで戻る
+    await userEvent.type(screen.getByLabelText('文章'), 'さらに');
+    await act(async () => {
+      await router.navigate('/users/alice?page=today');
+    });
+    expect(await screen.findByDisplayValue('ほぞんずみなおすさらに')).toBeTruthy();
+    expect(await loadDraft('alice', TODAY)).not.toBeNull();
+  });
+
+  // (4) 保存の失敗(500・接続なし・401)
+  it.each([
+    ['500', problem(500), 'サーバーでエラー'],
+    ['401', problem(401, 'unauthorized', 'ログインが必要です'), 'ログインが必要です'],
+  ])('shows the sentence of the entry screen for a %s failure and keeps the input and the order (US3-5, FR-011)', async (_name, reply, sentence) => {
+    mockFetch({ ...base, 'POST /api/v1/me/diaries': reply });
+    await openToday();
+    await fillText('のこる');
+    await userEvent.click(button('保存する'));
+    expect((await screen.findByRole('alert')).textContent).toContain(sentence);
+    expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('のこる');
+    expect(screen.getByRole('heading', { name: '今日の日記を書く' })).toBeTruthy();
+    await userEvent.click(button('前のページ'));
+    expect(await screen.findByText('みっかめ')).toBeTruthy();
+    expect(announcement()).toBe('2026年1月3日(土)のページ');
+  });
+
+  it('tells that a connection is required when offline and keeps the input (US3-5)', async () => {
+    mockFetch(base);
+    const real = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+        init?.method === 'POST' ? Promise.reject(new TypeError('Failed to fetch')) : real(input, init),
+      ),
+    );
+    await openToday();
+    await fillText('おふらいん');
+    await userEvent.click(button('保存する'));
+    expect((await screen.findByRole('alert')).textContent).toContain('接続');
+    expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('おふらいん');
+  });
+
+  // (5) 別の端末で先に保存されていた
+  it('guides to the edit screen and keeps the input when the diary of today already exists (US3-6, T5)', async () => {
+    const calls = mockFetch({ ...base, 'POST /api/v1/me/diaries': problem(409, 'diary-exists', 'その日の絵日記はすでにあります') });
+    await openToday();
+    await fillText('うわがきしない');
+    await userEvent.click(button('保存する'));
+    expect((await screen.findByRole('alert')).textContent).toContain('その日の絵日記はすでにあります');
+    expect((await screen.findByRole('link', { name: 'その日の絵日記を編集する' })).getAttribute('href')).toBe(`/diaries/${TODAY}/edit`);
+    expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('うわがきしない');
+    expect(calls.filter((c) => c.init?.method === 'PUT')).toHaveLength(0);
+  });
+
+  // (6) 編集の保存が 404(別の端末で消された)
+  it('shows the sentence of the edit screen when the diary was deleted elsewhere and keeps the input (US3-6)', async () => {
+    mockFetch({
+      ...MINE,
+      [MY_NOTEBOOK]: slice([...three, item(TODAY, 'ほぞんずみ')]),
+      [READ_DIARY]: { status: 200, body: savedText('ほぞんずみ') },
+      'PUT /api/v1/me/diaries/2026-01-05': problem(404, 'not-found', '見つかりません'),
+    });
+    renderApp();
+    await screen.findByText('ほぞんずみ');
+    await userEvent.click(button('次のページ'));
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('ほぞんずみ');
+    });
+    await userEvent.type(screen.getByLabelText('文章'), 'へんこう');
+    await userEvent.click(button('保存する'));
+    expect((await screen.findByRole('alert')).textContent).toContain('見つかりません');
+    expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('ほぞんずみへんこう');
+  });
+
+  // (7) ほかの日付の書きかけの案内
+  it('lists the drafts of other dates on the new today page with a link to the entry screen (US3-7, FR-009)', async () => {
+    await saveNewDraft('alice', { date: '2026-01-10', body: 'とおかのぶん', weather: '', image: null });
+    mockFetch(base);
+    await openToday();
+    const notice = await screen.findByRole('navigation', { name: '書きかけの絵日記' });
+    expect(notice.textContent).toContain('書きかけの絵日記があります');
+    expect(within(notice).getByRole('link', { name: '2026年1月10日(土)' }).getAttribute('href')).toBe('/diaries/new?date=2026-01-10');
+  });
+
+  // (8) 離れたあとの書きかけの保存の失敗
+  it('shows a failure in the notebook when the draft cannot be written after leaving the page (T4, 憲章 VIII)', async () => {
+    mockFetch(base);
+    await openToday();
+    failing.newDates.add(TODAY);
+    await userEvent.type(screen.getByLabelText('文章'), 'かけない');
+    await userEvent.click(button('前のページ'));
+    const alert = await screen.findByRole('alert');
+    expect(within(screen.getByRole('region', { name: 'ありすさんのノート' })).getByRole('alert')).toBe(alert);
+    expect(announcement()).toBe('2026年1月3日(土)のページ');
+  });
+
+  // (9) 保存中に離れる(監査 M1 の (a))
+  it('keeps showing the page the user moved to when the save succeeds after leaving (監査 M1)', async () => {
+    const d = deferPost({ ...base, [TODAY_READ]: slice([three[2], todayItem()], true, false), [READ_DIARY]: { status: 200, body: savedText() } });
+    const { router } = renderApp();
+    await todayHeading();
+    await fillText();
+    await userEvent.click(button('保存する'));
+    await waitFor(() => {
+      expect(d.pending()).toBe(true);
+    });
+    await userEvent.click(button('前のページ'));
+    expect(await screen.findByText('みっかめ')).toBeTruthy();
+    d.release(201, savedText());
+    await waitFor(() => {
+      expect(d.calls.map((c) => c.url)).toContain(TODAY_READ);
+    });
+    await waitFor(() => {
+      expect(announcement()).toBe('2026年1月3日(土)のページ');
+    });
+    // 「保存しました」は出さず、URL は今日のページを指さない
+    expect(screen.queryByText('保存しました')).toBeNull();
+    expect(router.state.location.search).not.toContain('page=today');
+    await userEvent.click(button('次のページ'));
+    expect(await screen.findByText('きょうは はれ')).toBeTruthy();
+    expect(announcement()).toBe(`${formatJapaneseDate(TODAY)}のページ`);
+    await userEvent.click(button('次のページ'));
+    expect(await todayHeading('今日の日記を編集')).toBeTruthy();
+  });
+
+  it('keeps the back cover when the save succeeds after moving to it (監査 M1)', async () => {
+    const d = deferPost({ ...base, [TODAY_READ]: slice([three[2], todayItem()], true, false), [READ_DIARY]: { status: 200, body: savedText() } });
+    renderApp();
+    await todayHeading();
+    await fillText();
+    await userEvent.click(button('保存する'));
+    await waitFor(() => {
+      expect(d.pending()).toBe(true);
+    });
+    await userEvent.click(button('次のページ'));
+    expect(announcement()).toBe('裏表紙。これより後ろのページはありません');
+    d.release(201, savedText());
+    await waitFor(() => {
+      expect(d.calls.map((c) => c.url)).toContain(TODAY_READ);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(announcement()).toBe('裏表紙。これより後ろのページはありません');
+    expect(button('次のページ').disabled).toBe(true);
+    await userEvent.click(button('前のページ'));
+    expect(await todayHeading('今日の日記を編集')).toBeTruthy();
+  });
+
+  // (10) 保存中に離れて、保存が失敗する
+  it('shows the failure in the notebook, keeps the order and restores the input when the save fails after leaving (監査 M1)', async () => {
+    const d = deferPost(base);
+    renderApp();
+    await todayHeading();
+    await fillText('もどる');
+    await userEvent.click(button('保存する'));
+    await waitFor(() => {
+      expect(d.pending()).toBe(true);
+    });
+    await userEvent.click(button('前のページ'));
+    expect(await screen.findByText('みっかめ')).toBeTruthy();
+    d.release(500, { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('サーバーでエラー');
+    expect(within(screen.getByRole('region', { name: 'ありすさんのノート' })).getByRole('alert')).toBe(alert);
+    expect(announcement()).toBe('2026年1月3日(土)のページ');
+    await userEvent.click(button('次のページ'));
+    await todayHeading();
+    expect(await screen.findByDisplayValue('もどる')).toBeTruthy();
+  });
+
+  // (11) 表示中に日付が変わっても、今日のページの日付は変わらない
+  it('saves with the date the page was opened with even when the date of the device moves on (Edge Cases, 監査 L3)', async () => {
+    const calls = mockFetch({
+      ...base,
+      'POST /api/v1/me/diaries': created,
+      [TODAY_READ]: slice([three[2], todayItem()], true, false),
+      [READ_DIARY]: { status: 200, body: savedText() },
+    });
+    await openToday();
+    await fillText();
+    vi.setSystemTime(new Date(2026, 0, 6, 0, 5));
+    await userEvent.click(button('保存する'));
+    await screen.findByRole('heading', { name: '今日の日記を編集' });
+    const post = calls.find((c) => c.init?.method === 'POST');
+    expect((post?.init?.body as FormData).get('date')).toBe(TODAY);
+    expect(calls.map((c) => c.url)).toContain(TODAY_READ);
+    expect(screen.getByLabelText<HTMLInputElement>('日付').value).toBe(TODAY);
+  });
+
+  // (12) 保存中に離れて戻る(監査 L4)
+  it('does not accept input while the save of today is still running, and leaves no stale draft after it succeeds (監査 L4)', async () => {
+    const d = deferPost({ ...base, [TODAY_READ]: slice([three[2], todayItem()], true, false), [READ_DIARY]: { status: 200, body: savedText() } });
+    renderApp();
+    await todayHeading();
+    await fillText();
+    await userEvent.click(button('保存する'));
+    await waitFor(() => {
+      expect(d.pending()).toBe(true);
+    });
+    await userEvent.click(button('前のページ'));
+    expect(await screen.findByText('みっかめ')).toBeTruthy();
+    // 保存が終わる前に戻る: 書きかけは戻るが、保存が終わるまで入力できない
+    await userEvent.click(button('次のページ'));
+    await todayHeading();
+    expect(await screen.findByDisplayValue('きょうは はれ')).toBeTruthy();
+    expect(screen.getByLabelText('文章').matches(':disabled')).toBe(true);
+    expect(button('保存する').matches(':disabled')).toBe(true);
+    // 保存が成功すると、保存済みの内容の編集のページになり、古い新規の書きかけは残らない
+    d.release(201, savedText());
+    expect(await todayHeading('今日の日記を編集')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('きょうは はれ');
+      expect(screen.getByLabelText('文章').matches(':disabled')).toBe(false);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(await loadNewDraft('alice', TODAY)).toBeNull();
+    expect(await loadDraft('alice', TODAY)).toBeNull();
+  });
+
+  // (12b) 保存中に離れて戻り、保存が失敗する: 入力は戻っていて、また入力できる
+  it('lets the user type again after the save that was running while the page was left fails (監査 L4)', async () => {
+    const d = deferPost(base);
+    renderApp();
+    await todayHeading();
+    await fillText('やりなおし');
+    await userEvent.click(button('保存する'));
+    await waitFor(() => {
+      expect(d.pending()).toBe(true);
+    });
+    await userEvent.click(button('前のページ'));
+    await screen.findByText('みっかめ');
+    await userEvent.click(button('次のページ'));
+    await todayHeading();
+    expect(screen.getByLabelText('文章').matches(':disabled')).toBe(true);
+    d.release(500, { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 });
+    await waitFor(() => {
+      expect(screen.getByLabelText('文章').matches(':disabled')).toBe(false);
+    });
+    expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('やりなおし');
+    expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラー');
   });
 });

@@ -36,6 +36,12 @@ import { StyleTabs, styleTabId } from './StyleTabs.tsx';
 import { TagInput, tagErrorText, type TagInputHandle } from './TagInput.tsx';
 
 const DRAFT_DELAY_MS = 500;
+
+/**
+ * 部品が外れるときの書きかけの書き込み。次に開く部品は、書きかけを読む前にこれを待つ。
+ * めくって離れた直後に記入画面・編集画面・今日のページを開いても、書いた内容を読めるようにする(FR-009、FR-012)
+ */
+let pendingFlush: Promise<unknown> = Promise.resolve();
 const PANEL_ID = 'diary-style-panel';
 const TAGS_NOTICE_ID = 'diary-tags-notice';
 
@@ -55,6 +61,8 @@ export type DiaryFormProps = {
   onDraftError?: (error: unknown) => void;
   /** 部品が外れたあとに届いた保存の失敗(外れる前の失敗は部品の中に表示する) */
   onSaveError?: (error: unknown) => void;
+  /** 保存の要求を始めた・終えたとき(ノートが、保存中は今日のページへ戻っても入力させないために使う。029 監査 L4) */
+  onSavingChange?: (saving: boolean) => void;
   /** 利用者が入力を変えたとき(ノートの「保存しました」を消すために使う) */
   onEdit?: () => void;
   /** 読み込みが終わったとき、「保存する」ボタンへフォーカスを移す(作り直したあとにフォーカスを失わないため) */
@@ -65,7 +73,7 @@ export type DiaryFormProps = {
  * 絵日記の入力・検証・保存・書きかけの部品。記入画面・編集画面・ノートの今日のページが共有する(029 research.md §3)
  * target を変えるときは key で作り直す
  */
-export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError, onEdit, focusSaveWhenReady = false }: DiaryFormProps) {
+export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError, onEdit, onSavingChange, focusSaveWhenReady = false }: DiaryFormProps) {
   const me = useMe();
   const editing = target.kind === 'edit';
   const fixedDate = target.kind === 'new' && target.fixedDate;
@@ -106,10 +114,10 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
   const queueRef = useRef<Promise<void>>(Promise.resolve());
   // 外れたあとに使う、最新の入力と呼び出し側の関数
   const latestRef = useRef({ date, style, body, weather, image, tags });
-  const callbacksRef = useRef({ onSaved, onDraftError, onSaveError, onEdit });
+  const callbacksRef = useRef({ onSaved, onDraftError, onSaveError, onEdit, onSavingChange });
   useLayoutEffect(() => {
     latestRef.current = { date, style, body, weather, image, tags };
-    callbacksRef.current = { onSaved, onDraftError, onSaveError, onEdit };
+    callbacksRef.current = { onSaved, onDraftError, onSaveError, onEdit, onSavingChange };
   });
 
   /** 書きかけを書く。書き込みは順番に行い、保存に成功したあとの分は書かない */
@@ -163,9 +171,10 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
     return () => {
       unmountedRef.current = true;
       if (!dirtyRef.current || savedRef.current) return;
-      writeDraft(latestRef.current).catch((e: unknown) => {
+      const flushed = writeDraft(latestRef.current).catch((e: unknown) => {
         callbacksRef.current.onDraftError?.(e);
       });
+      pendingFlush = Promise.allSettled([pendingFlush, flushed]);
     };
   }, [writeDraft]);
 
@@ -173,6 +182,7 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
   useEffect(() => {
     const state = { active: true };
     (async () => {
+      await pendingFlush;
       if (!editing) await migrateLegacyNewDraft(me.handle);
       const draft = editing ? await loadDraft(me.handle, slot) : await loadNewDraft(me.handle, initialDate);
       if (!editing) {
@@ -368,6 +378,7 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
     // 編集では、すべて外したことを伝えるため、0 個でも送る。省略すると保存済みのタグが残る(contracts/api.md)
     if (editing || savedTags.length > 0) form.set('tags', JSON.stringify(savedTags));
     setSaving(true);
+    callbacksRef.current.onSavingChange?.(true);
     setError(null);
     try {
       await (editing
@@ -388,6 +399,7 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
       setError(e);
     } finally {
       setSaving(false);
+      callbacksRef.current.onSavingChange?.(false);
     }
   };
 

@@ -149,6 +149,10 @@ export function Notebook({
   const [urlWriteTick, setUrlWriteTick] = useState(0);
   /** 029: 保存のあとの今日の日記の読み直しの失敗(今日のページに表示し、「再試行」でやり直す。離れて戻っても残る) */
   const [todayRefreshFailed, setTodayRefreshFailed] = useState(false);
+  /** 029: 保存の要求が続いている間。今日のページへ戻っても、終わるまで入力させない(監査 L4) */
+  const [todaySaving, setTodaySaving] = useState(false);
+  /** 029: 今日のページを離れたあとの書きかけの保存の失敗・届いた保存の失敗(ノートの領域に表示する。憲章 VIII) */
+  const [awayError, setAwayError] = useState<unknown>(null);
   /** 026: 自分が URL へ書いて、まだ反映されていない位置(`date=…`・`cover=…`。書いた順)。メモリだけに置く。外からの URL の変更と区別するため */
   const ownWritesRef = useRef<string[]>([]);
 
@@ -294,6 +298,7 @@ export function Notebook({
   const turn = useCallback(
     (direction: Direction) => {
       interactedRef.current = true;
+      setAwayError(null);
       update((s) => flip(s, direction, prefersReducedMotion()));
     },
     [update],
@@ -306,6 +311,7 @@ export function Notebook({
       // 開き直しの応答を待つ間は、先読みと同じく何もしない(URL を書いたあと上書きされて画面がちらつくため)
       if (!current || openingRef.current) return;
       interactedRef.current = true;
+      setAwayError(null);
       const next = jump(current, target, prefersReducedMotion());
       if (next === current) return;
       stateRef.current = next;
@@ -513,6 +519,7 @@ export function Notebook({
           <ArrowToEndIcon />
         </button>
       </nav>
+      <ErrorMessage error={awayError} />
       <div className="notebook__stage" ref={stageRef} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => (startRef.current = null)}>
         {sheet === 'today' ? (
           state.todayDate !== null && (
@@ -522,8 +529,10 @@ export function Notebook({
               date={state.todayDate}
               onSaved={refreshToday}
               refreshFailed={todayRefreshFailed}
-              onDraftError={() => undefined}
-              onSaveError={() => undefined}
+              saving={todaySaving}
+              onSavingChange={setTodaySaving}
+              onDraftError={setAwayError}
+              onSaveError={setAwayError}
             />
           )
         ) : sheet ? (
