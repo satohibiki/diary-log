@@ -147,6 +147,8 @@ export function Notebook({
   const interactedRef = useRef(false);
   /** めくる操作以外(保存のあとなど)で位置を URL に書きたいときに増やす。位置が変わらなくても書き込みをやり直すため */
   const [urlWriteTick, setUrlWriteTick] = useState(0);
+  /** 029: 保存のあとの今日の日記の読み直しの失敗(今日のページに表示し、「再試行」でやり直す。離れて戻っても残る) */
+  const [todayRefreshFailed, setTodayRefreshFailed] = useState(false);
   /** 026: 自分が URL へ書いて、まだ反映されていない位置(`date=…`・`cover=…`。書いた順)。メモリだけに置く。外からの URL の変更と区別するため */
   const ownWritesRef = useRef<string[]>([]);
 
@@ -393,17 +395,24 @@ export function Notebook({
   const refreshToday = useCallback(
     async (date: string): Promise<boolean> => {
       const mine = generationRef.current;
-      const slice = await api<NotebookSlice>(`/users/${encodeURIComponent(handle)}/notebook?date=${date}&limit=1`);
-      if (generationRef.current !== mine) return false;
-      const added = toItems(slice).find((d) => d.date === date);
-      if (!added) throw new UserFacingError(LOAD_FAILED);
-      const current = stateRef.current;
-      if (current && sheetAt(current, current.index) === 'today') {
-        interactedRef.current = true;
-        setUrlWriteTick((n) => n + 1);
+      try {
+        const slice = await api<NotebookSlice>(`/users/${encodeURIComponent(handle)}/notebook?date=${date}&limit=1`);
+        if (generationRef.current !== mine) return false;
+        const added = toItems(slice).find((d) => d.date === date);
+        if (!added) throw new UserFacingError(LOAD_FAILED);
+        const current = stateRef.current;
+        if (current && sheetAt(current, current.index) === 'today') {
+          interactedRef.current = true;
+          setUrlWriteTick((n) => n + 1);
+        }
+        update((s) => todaySaved(s, added));
+        setTodayRefreshFailed(false);
+        return true;
+      } catch {
+        // 保存は済んでいる。並びは変えず、読み直せなかったことを今日のページに示す(失敗を成功として見せない。憲章 VIII)
+        if (generationRef.current === mine) setTodayRefreshFailed(true);
+        return false;
       }
-      update((s) => todaySaved(s, added));
-      return true;
     },
     [handle, update],
   );
@@ -509,9 +518,10 @@ export function Notebook({
           state.todayDate !== null && (
             <TodayPage
               key="today"
-              mode={todayMode(state) === 'edit' ? 'edit' : 'new'}
+              mode={todayMode(state) ?? 'new'}
               date={state.todayDate}
               onSaved={refreshToday}
+              refreshFailed={todayRefreshFailed}
               onDraftError={() => undefined}
               onSaveError={() => undefined}
             />
