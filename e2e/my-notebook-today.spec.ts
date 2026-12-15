@@ -1,9 +1,8 @@
 // 029: 自分のノートの裏表紙の前の「今日のページ」で、今日の日記を書く・直す。
 // ブラウザの時計の日付を過去の日付(2026-01-05)に固定して「今日」を決める(research.md §14)。タイマー・動きは止めない
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
-import { seedFollow, seedStyledDiary, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
+import { seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 
 // 対象は Chromium と WebKit(025 の my-notebook.spec.ts と同じ)
 test.skip(({ browserName }) => browserName === 'firefox', 'Chromium と WebKit で確かめる');
@@ -16,11 +15,8 @@ const toolbar = (page: Page) => page.getByRole('navigation', { name: 'ツール�
 const mine = (page: Page) => toolbar(page).getByRole('link', { name: MINE, exact: true });
 const prev = (page: Page) => page.getByRole('button', { name: '前のページ' });
 const next = (page: Page) => page.getByRole('button', { name: '次のページ' });
-const toFront = (page: Page) => page.getByRole('button', { name: '表紙へ', exact: true });
-const toBack = (page: Page) => page.getByRole('button', { name: '裏表紙へ', exact: true });
 const writeHeading = (page: Page) => page.getByRole('heading', { name: '今日の日記を書く' });
 const editHeading = (page: Page) => page.getByRole('heading', { name: '今日の日記を編集' });
-const frontCover = (page: Page) => page.locator('.notebook__page .cover-board--front');
 const backCover = (page: Page) => page.locator('.notebook__page .cover-board--back');
 // 024: 「前」にめくる間は入ってくる日記の写しがめくる紙にもあるため、動かない層(.notebook__page)で確かめる
 const shows = (page: Page, text: string) => expect(page.locator('.notebook__page').getByText(text, { exact: true })).toBeVisible();
@@ -203,5 +199,61 @@ test.describe('US1: write today in my notebook', () => {
   });
 });
 
-// 後続のタスクで使う
-void [AxeBuilder, seedFollow, seedStyledDiary, toFront, toBack, frontCover, expectNotebookLook];
+// US2: 1/5 の日記がある日は、今日の日記のページの次の今日のページで直す
+test.describe('US2: edit today in my notebook', () => {
+  /** 1/1〜1/3 と、今日(1/5)の日記がある利用者 */
+  const withToday = (context: BrowserContext) => writer(context, 'te', [jan(1), jan(2), jan(3), TODAY]);
+
+  test('opens on the diary page of today, and the next page is the today page with the saved content (US2-1、US2-2、US2-4)', async ({ context }) => {
+    const a = await withToday(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await showsDiary(page, TODAY);
+    await expect(page.getByRole('heading', { name: /今日の日記/ })).toHaveCount(0);
+    await next(page).click();
+    await expect(editHeading(page)).toBeVisible();
+    await expect(page.getByLabel('文章')).toHaveValue(bodyOf(TODAY));
+    await expect(page.getByRole('tab', { name: 'テキスト日記' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByLabel('日付')).toBeDisabled();
+    await expect(page.getByRole('button', { name: /削除/ })).toHaveCount(0);
+    await next(page).click();
+    await expect(backCover(page)).toBeVisible();
+  });
+
+  test('saves the edit, stays on the today page and shows the new content on the diary page (US2-3)', async ({ context }) => {
+    const a = await withToday(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await showsDiary(page, TODAY);
+    await next(page).click();
+    await expect(page.getByLabel('文章')).toHaveValue(bodyOf(TODAY));
+    await page.getByLabel('文章').fill('なおした にっき');
+    await saveButton(page).click();
+    await expect(page.getByRole('status')).toHaveText('保存しました');
+    await expect(editHeading(page)).toBeVisible();
+    await expect(page.getByLabel('文章')).toHaveValue('なおした にっき');
+    await prev(page).click();
+    await shows(page, 'なおした にっき');
+    await expect(page.getByText(bodyOf(TODAY), { exact: true })).toHaveCount(0);
+  });
+
+  test('keeps the counts, the link and the star of the diary page, and has no edit or delete there (US2-5、US2-6)', async ({ context }) => {
+    const a = await withToday(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await showsDiary(page, TODAY);
+    await expect(page.locator('.notebook__page .card-reactions')).toContainText('0');
+    const comments = page.getByRole('link', { name: /^コメントを見る 0件/ });
+    await expect(comments).toHaveAttribute('href', `/users/${a.handle}/diaries/${TODAY}`);
+    for (const name of ['編集する', '削除する']) {
+      await expect(page.getByRole('button', { name })).toHaveCount(0);
+      await expect(page.getByRole('link', { name })).toHaveCount(0);
+    }
+    await prev(page).click();
+    await showsDiary(page, jan(3));
+    for (const name of ['編集する', '削除する']) {
+      await expect(page.getByRole('button', { name })).toHaveCount(0);
+      await expect(page.getByRole('link', { name })).toHaveCount(0);
+    }
+  });
+});
