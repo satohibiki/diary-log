@@ -15,6 +15,11 @@ import {
   turnLayers,
   wantsPrefetch,
   flip,
+  jump,
+  jumpFailed,
+  jumpLoaded,
+  jumpRetry,
+  RIFFLE_BLANKS,
   type NotebookItem,
   type NotebookState,
   type Turn,
@@ -390,5 +395,182 @@ describe('front and back cover state (027)', () => {
     expect(flip(first, 'prev', true).turn).toBeNull();
     const placeholder = flip(openState(days(1, 3), true, false, LATEST, 0), 'prev', false);
     expect(flip(placeholder, 'next', false).turn).toBeNull();
+  });
+});
+
+describe('jump (028: 表紙・裏表紙へ一度に移る)', () => {
+  const ten = (index: number) => openState(days(1, 10), false, false, LATEST, index);
+
+  it('does nothing when already on the cover or the back cover, or when there are no diaries (# 1)', () => {
+    const atFront = flip(ten(0), 'prev', true);
+    expect(jump(atFront, 'front', false)).toBe(atFront);
+    const atBack = flip(ten(9), 'next', true);
+    expect(jump(atBack, 'back', false)).toBe(atBack);
+    const empty = openState([], false, false, null);
+    expect(jump(empty, 'front', false)).toBe(empty);
+    expect(jump(empty, 'back', false)).toBe(empty);
+  });
+
+  it('front: from the first diary it is the same as flipping prev (# 3, FR-008)', () => {
+    const s = ten(0);
+    expect(jump(s, 'front', false)).toEqual(flip(s, 'prev', false));
+    expect(jump(s, 'front', false).turn?.blanks).toBe(0);
+  });
+
+  it('front: from a later diary goes to the cover at once with a riffle of blanks and one more seq (# 4)', () => {
+    const s = ten(9);
+    const j = jump(s, 'front', false);
+    expect(j.index).toBe(-1);
+    expect(frontCover(j)).toBe(true);
+    expect(j.seq).toBe(s.seq + 1);
+    expect(j.turn).toEqual({ direction: 'prev', from: item(10), leaf: 'front', blanks: RIFFLE_BLANKS, seq: s.seq + 1 });
+    expect(j.jumping).toBeNull();
+    expect(positionOf(j)).toEqual({ kind: 'front' });
+    expect(turnLayers(j)).toEqual({ under: item(10), leaves: ['blank', 'blank', 'blank', 'front'] });
+  });
+
+  it('front: from the back cover turns the back cover copy under the riffle', () => {
+    const atBack = flip(ten(9), 'next', true);
+    const j = jump(atBack, 'front', false);
+    expect(j.index).toBe(-1);
+    expect(j.turn).toMatchObject({ direction: 'prev', from: 'back', leaf: 'front', blanks: 3 });
+  });
+
+  it('the number of blanks does not depend on the number of diaries (FR-009, T1)', () => {
+    for (const n of [3, 10, 30]) {
+      const s = openState(days(1, n), false, false, LATEST);
+      expect(jump(s, 'front', false).turn?.blanks).toBe(3);
+      expect(jump(flip(s, 'next', true), 'front', false).turn?.blanks).toBe(3);
+      expect(jump(openState(days(1, n), false, false, LATEST, 0), 'back', false).turn?.blanks).toBe(n === 1 ? 0 : 3);
+    }
+  });
+
+  it('makes no turn when motion is reduced (FR-012)', () => {
+    expect(jump(ten(9), 'front', true)).toMatchObject({ index: -1, turn: null });
+    expect(jump(ten(0), 'back', true)).toMatchObject({ index: 10, turn: null });
+  });
+
+  it('back: from the last diary it is the same as flipping next (# 3)', () => {
+    const s = ten(9);
+    expect(jump(s, 'back', false)).toEqual(flip(s, 'next', false));
+  });
+
+  it('back: from an earlier diary goes to the back cover at once; the leaf is the current sheet (# 4)', () => {
+    const s = ten(2);
+    const j = jump(s, 'back', false);
+    expect(j.index).toBe(10);
+    expect(backCover(j)).toBe(true);
+    expect(j.turn).toEqual({ direction: 'next', from: item(3), leaf: item(3), blanks: 3, seq: s.seq + 1 });
+    expect(turnLayers(j)).toEqual({ under: null, leaves: [item(3), 'blank', 'blank', 'blank'] });
+    expect(positionOf(j)).toEqual({ kind: 'back' });
+  });
+
+  it('back: from the front cover the leaf is the front cover', () => {
+    const atFront = flip(ten(0), 'prev', true);
+    const j = jump(atFront, 'back', false);
+    expect(j.index).toBe(10);
+    expect(j.turn).toMatchObject({ direction: 'next', from: 'front', leaf: 'front', blanks: 3 });
+  });
+
+  it('a one-diary notebook: from the diary both jumps are single flips; from the cover the back jump riffles', () => {
+    const one = openState(days(1, 1), false, false, LATEST);
+    expect(jump(one, 'front', false).turn?.blanks).toBe(0);
+    expect(jump(one, 'back', false).turn?.blanks).toBe(0);
+    expect(jump(flip(one, 'prev', true), 'back', false).turn?.blanks).toBe(3);
+  });
+
+  it('front with the edge not confirmed: moves to the older placeholder, loading, with a blank last leaf (# 5)', () => {
+    for (const older of ['more', 'failed', 'gone'] as const) {
+      const s = { ...openState(days(21, 30), true, false, LATEST), older };
+      const j = jump(s, 'front', false);
+      expect(j).toMatchObject({ index: -1, older: 'loading', jumping: 'older' });
+      expect(frontCover(j)).toBe(false);
+      expect(j.turn).toMatchObject({ direction: 'prev', from: item(30), leaf: 'blank', blanks: 3 });
+    }
+  });
+
+  it('pressing again while the same jump is loading does nothing (# 2)', () => {
+    const j = jump(openState(days(21, 30), true, false, LATEST), 'front', false);
+    expect(jump(j, 'front', false)).toBe(j);
+  });
+
+  it('back with the edge not confirmed: moves to the newer placeholder, loading (# 5)', () => {
+    const s = openState(days(1, 10), false, true, LATEST, -1);
+    const j = jump(s, 'back', false);
+    expect(j).toMatchObject({ index: 10, newer: 'loading', jumping: 'newer' });
+    expect(j.turn).toMatchObject({ direction: 'next', from: 'front', leaf: 'front', blanks: 3 });
+  });
+
+  it('jumpLoaded replaces the items, puts the index on the edge and decides the edges from the response (T3)', () => {
+    const j = jump(openState(days(21, 30), true, false, LATEST), 'front', false);
+    const done = jumpLoaded(j, 'older', days(1, 10), false, true, LATEST);
+    expect(dates(done)).toEqual(days(1, 10).map((i) => i.date.slice(-2)));
+    expect(done).toMatchObject({ index: -1, older: 'end', newer: 'more', jumping: null });
+    expect(frontCover(done)).toBe(true);
+    expect(done.turn).toBe(j.turn);
+    expect(done.seq).toBe(j.seq);
+    // 応答が hasOlder: true なら表紙にしない
+    const notEnd = jumpLoaded(j, 'older', days(1, 10), true, true, LATEST);
+    expect(frontCover(notEnd)).toBe(false);
+    expect(notEnd.older).toBe('more');
+    // 新しい側
+    const back = jump(openState(days(1, 10), false, true, LATEST, -1), 'back', false);
+    const backDone = jumpLoaded(back, 'newer', days(21, 30), true, false, '2026-01-31');
+    expect(backDone).toMatchObject({ index: 10, newer: 'end', older: 'more', jumping: null, latestDate: '2026-01-31' });
+    expect(backCover(backDone)).toBe(true);
+  });
+
+  it('jumpLoaded / jumpFailed / jumpRetry leave the state alone when that side is not being jumped to', () => {
+    const s = openState(days(21, 30), true, false, LATEST);
+    expect(jumpLoaded(s, 'older', days(1, 10), false, true, LATEST)).toBe(s);
+    expect(jumpFailed(s, 'older', false)).toBe(s);
+    expect(jumpRetry(s, 'older')).toBe(s);
+    const j = jump(s, 'front', false);
+    expect(jumpLoaded(j, 'newer', days(1, 10), false, true, LATEST)).toBe(j);
+    expect(jumpFailed(j, 'newer', false)).toBe(j);
+  });
+
+  it('jumpFailed marks failed / gone and keeps jumping; jumpRetry goes back to loading', () => {
+    const j = jump(openState(days(21, 30), true, false, LATEST), 'front', false);
+    const failed = jumpFailed(j, 'older', false);
+    expect(failed).toMatchObject({ older: 'failed', jumping: 'older', index: -1 });
+    expect(frontCover(failed)).toBe(false);
+    expect(jumpFailed(j, 'older', true).older).toBe('gone');
+    expect(jumpRetry(failed, 'older')).toMatchObject({ older: 'loading', jumping: 'older' });
+    // 失敗した後にもう一度押すと、同じ読み込みをやり直す
+    expect(jump(failed, 'front', false)).toMatchObject({ older: 'loading', jumping: 'older', index: -1 });
+  });
+
+  it('a flip while loading cancels the jump: the oldest loaded page is shown (30 items: 1/21) and older goes back to more (L3, FR-015)', () => {
+    const j = jump(openState(days(21, 30), true, false, LATEST), 'front', false);
+    const f = flip(j, 'next', false);
+    expect(f).toMatchObject({ index: 0, jumping: null, older: 'more' });
+    expect(sheetAt(f, f.index)).toEqual(item(21));
+    // 後から届いた応答は捨てる
+    expect(jumpLoaded(f, 'older', days(1, 10), false, true, LATEST)).toBe(f);
+    expect(jumpFailed(f, 'older', false)).toBe(f);
+  });
+
+  it('flip does not cancel the jump when it cannot move (the placeholder cannot go prev)', () => {
+    const j = jump(openState(days(21, 30), true, false, LATEST), 'front', false);
+    expect(flip(j, 'prev', false)).toBe(j);
+  });
+
+  it('the opposite jump while loading cancels the first and starts the other side', () => {
+    const j = jump(openState(days(21, 30), true, true, LATEST), 'front', false);
+    const b = jump(j, 'back', false);
+    expect(b).toMatchObject({ index: 10, older: 'more', newer: 'loading', jumping: 'newer' });
+  });
+
+  it('loaded / loadFailed on the jumping side are dropped; the other side keeps the 027 behaviour', () => {
+    const j = jump(openState(days(21, 30), true, true, LATEST), 'front', false);
+    expect(loaded(j, 'older', days(11, 20), true, LATEST)).toBe(j);
+    expect(loadFailed(j, 'older', false)).toBe(j);
+    expect(loaded(j, 'newer', days(31, 31), false, LATEST).newer).toBe('end');
+    expect(loadFailed(j, 'newer', false).newer).toBe('failed');
+  });
+
+  it('openState has no jump in progress', () => {
+    expect(openState(days(1, 3), false, false, LATEST).jumping).toBeNull();
   });
 });
