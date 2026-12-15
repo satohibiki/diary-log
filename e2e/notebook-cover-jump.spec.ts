@@ -864,7 +864,10 @@ test.describe('030: the riffle covers the whole page area', () => {
           for (const ms of [200, 500]) {
             await freezeAt(page, ms);
             const frame = await boxOf(page, '.notebook__turn');
-            near(frame, (await cover.count()) > 0 ? await boxOf(page, selector) : before);
+            // 応答はいつ届くか決まらない。枠は出ていく紙か、現れた行き先の紙の外枠のどちらかと一致する
+            const arrived = (await cover.count()) > 0 ? await boxOf(page, selector) : null;
+            const matches = (box: Box) => (['left', 'top', 'right', 'bottom'] as const).every((edge) => Math.abs(frame[edge] - box[edge]) <= 1);
+            expect(matches(before) || (arrived !== null && matches(arrived))).toBe(true);
             expect(intersects(frame, await boxOf(page, '.notebook__controls'))).toBe(false);
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
           }
