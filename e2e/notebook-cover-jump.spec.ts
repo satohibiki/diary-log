@@ -636,3 +636,114 @@ test.describe('privacy of the jump buttons', () => {
     }
   });
 });
+
+// ---- 030: めくる紙がノートのページの領域全体の大きさで描かれる ----
+
+/** 紙(日記・表紙・裏表紙)の外枠 */
+const paperBox = (page: Page) => boxOf(page, '.notebook__page .diary-page, .notebook__page .cover-board');
+
+type LeafBox = { offsetLeft: number; offsetTop: number; offsetWidth: number; offsetHeight: number; frameWidth: number; frameHeight: number; blank: boolean };
+/** めくりの枠の紙ごとの位置・大きさと、枠の clientWidth・clientHeight(回転の影響を受けない値) */
+const leafBoxes = (page: Page) =>
+  page.locator('.notebook__turn').evaluate((frame): LeafBox[] =>
+    Array.from(frame.querySelectorAll<HTMLElement>('.notebook__leaf')).map((leaf) => ({
+      offsetLeft: leaf.offsetLeft,
+      offsetTop: leaf.offsetTop,
+      offsetWidth: leaf.offsetWidth,
+      offsetHeight: leaf.offsetHeight,
+      frameWidth: frame.clientWidth,
+      frameHeight: frame.clientHeight,
+      blank: leaf.classList.contains('notebook__leaf--blank'),
+    })),
+  );
+
+/** 上下左右の端の差がすべて 1px 以内 */
+function near(actual: Box, expected: Box) {
+  for (const edge of ['left', 'top', 'right', 'bottom'] as const) expect(Math.abs(actual[edge] - expected[edge])).toBeLessThanOrEqual(1);
+}
+
+/** 端の応答を止める。release() を呼ぶまで route.continue() しない */
+async function holdRoute(page: Page, pattern: string) {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(pattern, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  return release;
+}
+
+/** 白紙が枠いっぱい(offset 0、枠の clientWidth・clientHeight と同じ。D3) */
+async function expectBlanksFillFrame(page: Page) {
+  const blanks = (await leafBoxes(page)).filter((leaf) => leaf.blank);
+  expect(blanks.length).toBeGreaterThan(0);
+  for (const leaf of blanks) {
+    expect(leaf.offsetLeft).toBe(0);
+    expect(leaf.offsetTop).toBe(0);
+    expect(Math.abs(leaf.offsetWidth - leaf.frameWidth)).toBeLessThanOrEqual(1);
+    expect(Math.abs(leaf.offsetHeight - leaf.frameHeight)).toBeLessThanOrEqual(1);
+  }
+}
+
+test.describe('030: the riffle covers the whole page area', () => {
+  const MOBILE = { viewport: { width: 360, height: 740 }, hasTouch: true } as const;
+
+  test('360px, 30 diaries: the front riffle matches the outgoing paper, then the cover, when the response arrives mid-turn (D3、D5、D6、SC-001、SC-003)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a, MOBILE);
+    try {
+      await page.goto(`/users/${w.thirty.handle}`);
+      await shows(page, jan(30));
+      const before = await paperBox(page);
+      const release = await holdRoute(page, '**/notebook?start=oldest*');
+      await toFront(page).click();
+      await expect(turnFrame(page)).toHaveCount(1);
+      await freezeAt(page, 200);
+      near(await boxOf(page, '.notebook__turn'), before);
+      await expectBlanksFillFrame(page);
+      release();
+      await expect(frontCover(page)).toBeVisible();
+      await freezeAt(page, 500);
+      const cover = await boxOf(page, '.notebook__page .cover-board--front');
+      const frame = await boxOf(page, '.notebook__turn');
+      near(frame, cover);
+      // 表紙の外枠が枠の中に収まる(覆われずに見える部分がない)
+      expect(cover.left).toBeGreaterThanOrEqual(frame.left - 1);
+      expect(cover.top).toBeGreaterThanOrEqual(frame.top - 1);
+      expect(cover.right).toBeLessThanOrEqual(frame.right + 1);
+      expect(cover.bottom).toBeLessThanOrEqual(frame.bottom + 1);
+      await expectBlanksFillFrame(page);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('360px, 30 diaries: the frame stays on the outgoing paper while the response is held, inside the stage and clear of the controls (D4、D9)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a, MOBILE);
+    try {
+      await page.goto(`/users/${w.thirty.handle}`);
+      await shows(page, jan(30));
+      const before = await paperBox(page);
+      const release = await holdRoute(page, '**/notebook?start=oldest*');
+      await toFront(page).click();
+      await expect(turnFrame(page)).toHaveCount(1);
+      for (const ms of [200, 500]) {
+        await freezeAt(page, ms);
+        const frame = await boxOf(page, '.notebook__turn');
+        near(frame, before);
+        await expectBlanksFillFrame(page);
+        expect(frame.bottom).toBeLessThanOrEqual((await boxOf(page, '.notebook__stage')).bottom + 1);
+        expect(intersects(frame, await boxOf(page, '.notebook__controls'))).toBe(false);
+      }
+      release();
+      await settle(page);
+      await expect(frontCover(page)).toBeVisible();
+      await expect(page).toHaveURL(/\?cover=front$/);
+    } finally {
+      await context.close();
+    }
+  });
+});
