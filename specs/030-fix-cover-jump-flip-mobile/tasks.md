@@ -62,7 +62,7 @@ description: "表紙・裏表紙へ一度にめくるときに、めくれる紙
 - [x] T003 [US1] `apps/web/src/features/notebook/Notebook.tsx` に紙の外枠の測定関数(ステージからの相対の `{ top, left, width, height }`。対象は `.notebook__page .diary-page, .notebook__page .cover-board`、なければ `null`)を置き、今の `useLayoutEffect` の測定をこの関数に置き換える。`turn()`・`jumpTo()` で状態を変える直前に、この関数の結果を `outgoingBoxRef`(`useRef`)に入れる。枠は「動かない層の紙 → `outgoingBoxRef.current` → `.notebook__placeholder` の外枠」の順で決める(contracts D1、data-model.md「矩形の測り方」は1箇所で定義する。憲章 VII)。T001 (a) と T002 (2) の枠の大きさが通ること
 - [x] T004 [US1] `apps/web/src/features/notebook/Notebook.tsx` の枠の `useLayoutEffect` の依存に、動かない層の紙の識別子(`.notebook__page` の `key` と同じ値。仮のページは `'placeholder'`)を加え、`turn` がある間に紙が変わったら同じ規則で測り直す。`frame.seq` と枠の `key`(`turn-${seq}`)は変えない(D2)。T001 (b) と T002 (1) が通ること
 - [x] T005 [US1] `apps/web/src/features/notebook/Notebook.tsx` の `.notebook__stage` に、`state.turn` があり `frame.seq === state.turn.seq` のときだけ `style={{ minHeight: frame.top + frame.height }}` を付ける(D4)。T001 (c) と T002 (2) の「枠の下端 ≤ ステージの下端」が通ること。`npm run verify` と、`e2e/notebook-cover-jump.spec.ts` 全体(Chromium・WebKit・mobile-360)が通ることを確かめてから、T001〜T005 をまとめて push する
-- [ ] T006 [US1] `e2e/notebook-cover-jump.spec.ts` の 030 の `describe` に、自分のノート(下部ツールバーから開く、025。`w.a` に 30件を追加で用意する)と、相手のノート(みんなの日記の表紙から開く)で、幅360px の「表紙へ」が T002 (1) と同じ条件を満たすテストを追加する(US1-1、US1-5)。読み込みが起きない場合(日記 10件の `w.ten`)も同じく枠が表紙の外枠と `near` であること(US1-3 の対、FR-004、SC-003)
+- [x] T006 [US1] `e2e/notebook-cover-jump.spec.ts` の 030 の `describe` に、自分のノート(下部ツールバーから開く、025。`w.a` に 30件を追加で用意する)と、相手のノート(みんなの日記の表紙から開く)で、幅360px の「表紙へ」が T002 (1) と同じ条件を満たすテストを追加する(US1-1、US1-5)。読み込みが起きない場合(日記 10件の `w.ten`)も同じく枠が表紙の外枠と `near` であること(US1-3 の対、FR-004、SC-003)
 
 **Checkpoint**: スクリーンショットの操作(スマートフォン・自分のノート・表紙へ)で不具合が直っている(MVP)。
 
@@ -76,7 +76,7 @@ description: "表紙・裏表紙へ一度にめくるときに、めくれる紙
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T007 [US2] `e2e/notebook-cover-jump.spec.ts` の 030 の `describe` に、幅360px の次のテストを追加する(US2-1〜US2-3、D7)。(1) 日記 30件を `?cover=front` で開き(新しい側は未確認)、`**/notebook?limit=10` の応答を止めて「裏表紙へ」を押す。`freezeAt` 200ms で枠が表紙の外枠と `near`、応答を流して `.cover-board--back` が現れたら枠が裏表紙の外枠と `near` で、裏表紙が枠の中に収まる。(2) 日記 10件の `w.ten` を `?date=2026-01-03` で開き「裏表紙へ」を押す(端は確認済み、1月3日の紙と裏表紙の高さが違う)。枠が裏表紙の外枠と `near` で、`.notebook__under` がないこと・白紙が枠いっぱいであること。(3) 裏表紙から「表紙へ」(30件、古い側は未確認)で T002 (1) と同じ条件。このテストは US1 の実装(T003〜T005)の後に書くため、`git worktree add` で修正前のコミット(`dde971f`)を別に取り出してこのテストを当て、(1)・(3) が失敗することを確かめ、その結果をコミットメッセージに書く(憲章 V)
+- [x] T007 [US2] `e2e/notebook-cover-jump.spec.ts` の 030 の `describe` に、幅360px の次のテストを追加する(US2-1〜US2-3、D7)。(1) 日記 30件を `?cover=front` で開き(新しい側は未確認)、`**/notebook?limit=10` の応答を止めて「裏表紙へ」を押す。`freezeAt` 200ms で枠が表紙の外枠と `near`、応答を流して `.cover-board--back` が現れたら枠が裏表紙の外枠と `near` で、裏表紙が枠の中に収まる。(2) 日記 10件の `w.ten` を `?date=2026-01-03` で開き「裏表紙へ」を押す(端は確認済み、1月3日の紙と裏表紙の高さが違う)。枠が裏表紙の外枠と `near` で、`.notebook__under` がないこと・白紙が枠いっぱいであること。(3) 裏表紙から「表紙へ」(30件、古い側は未確認)で T002 (1) と同じ条件。このテストは US1 の実装(T003〜T005)の後に書くため、`git worktree add` で修正前のコミット(`dde971f`)を別に取り出してこのテストを当て、(1)・(3) が失敗することを確かめ、その結果をコミットメッセージに書く(憲章 V)
 
 **Checkpoint**: 報告された2つの操作(表紙へ・裏表紙へ)がどちらも直っている。
 
@@ -90,9 +90,9 @@ description: "表紙・裏表紙へ一度にめくるときに、めくれる紙
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T008 [P] [US3] `apps/web/tests/notebook.test.tsx` の 030 の `describe` に、1枚のめくりのテストを追加する。(a) 行き先が日記のページの「前」「次」で、枠の `style` が行き先の紙の外枠(差し替えた `.diary-page` の矩形)であること(D8、SC-004。今と同じ)。(b) 024 C29 と同じ「前」で読み込み中の仮のページへ入るとき、枠の `style` が出ていく日記の外枠で、白紙(`.notebook__leaf--blank`)が1枚であること(D1 (2)、FR-005)
-- [ ] T009 [P] [US3] `e2e/notebook-cover-jump.spec.ts` の 030 の `describe` に、幅768px・1280px・640px(`deviceScaleFactor: 2`、既存の 028 US4-2 の拡大200% と同じ作り方)で、日記 30件のノートの「表紙へ」(応答を止めない)と、表紙からの「裏表紙へ」の各 `freezeAt` 200・500ms で、枠がノートのページの領域(表紙・裏表紙が現れていればその外枠、なければ出ていく紙の外枠)と `near` で、`.notebook__controls`・相手の見出し・いいね・コメントの行・下部ツールバーと交わらず、横スクロールがない(`document.documentElement.scrollWidth <= clientWidth`)ことを確かめるテストを追加する(US3-1、FR-003、SC-002、D9)
-- [ ] T010 [P] [US3] `e2e/notebook-cover-jump.spec.ts` の 030 の `describe` に、幅360px・1280px で、日記 10件のノートの1枚のめくり(1月10日 → 1月9日 → 1月10日、1月1日 → 表紙、表紙 → 1月1日、1月10日 → 裏表紙)の `freezeAt` 200ms で、枠が行き先の紙の外枠と `near` であるテストを追加する(US3-2、US3-3、SC-004、D8)。修正前のコミットでも成功する回帰のテストであることをコミットメッセージに書く
+- [x] T008 [P] [US3] `apps/web/tests/notebook.test.tsx` の 030 の `describe` に、1枚のめくりのテストを追加する。(a) 行き先が日記のページの「前」「次」で、枠の `style` が行き先の紙の外枠(差し替えた `.diary-page` の矩形)であること(D8、SC-004。今と同じ)。(b) 024 C29 と同じ「前」で読み込み中の仮のページへ入るとき、枠の `style` が出ていく日記の外枠で、白紙(`.notebook__leaf--blank`)が1枚であること(D1 (2)、FR-005)
+- [x] T009 [P] [US3] `e2e/notebook-cover-jump.spec.ts` の 030 の `describe` に、幅768px・1280px・640px(`deviceScaleFactor: 2`、既存の 028 US4-2 の拡大200% と同じ作り方)で、日記 30件のノートの「表紙へ」(応答を止めない)と、表紙からの「裏表紙へ」の各 `freezeAt` 200・500ms で、枠がノートのページの領域(表紙・裏表紙が現れていればその外枠、なければ出ていく紙の外枠)と `near` で、`.notebook__controls`・相手の見出し・いいね・コメントの行・下部ツールバーと交わらず、横スクロールがない(`document.documentElement.scrollWidth <= clientWidth`)ことを確かめるテストを追加する(US3-1、FR-003、SC-002、D9)
+- [x] T010 [P] [US3] `e2e/notebook-cover-jump.spec.ts` の 030 の `describe` に、幅360px・1280px で、日記 10件のノートの1枚のめくり(1月10日 → 1月9日 → 1月10日、1月1日 → 表紙、表紙 → 1月1日、1月10日 → 裏表紙)の `freezeAt` 200ms で、枠が行き先の紙の外枠と `near` であるテストを追加する(US3-2、US3-3、SC-004、D8)。修正前のコミットでも成功する回帰のテストであることをコミットメッセージに書く
 
 **Checkpoint**: すべてのストーリーの受け入れ条件がテストで固定されている。
 
