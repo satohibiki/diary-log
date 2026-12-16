@@ -1,4 +1,4 @@
-// 029: 自分のノートの裏表紙の前の「今日のページ」で、今日の日記を書く・直す。
+// 029: 自分のノートの裏表紙の前の「今日のページ」で、今日の日記を書く。031: 今日の日記があれば今日のページ(編集)は置かない。
 // ブラウザの時計の日付を過去の日付(2026-01-05)に固定して「今日」を決める(research.md §14)。タイマー・動きは止めない
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
@@ -123,7 +123,8 @@ test.describe('US1: write today in my notebook', () => {
   });
 
   // (4) US1-7: 保存して、ノートに加える
-  test('saves today, adds the page before the today page and turns it into an edit page (US1-7)', async ({ context }) => {
+  // 031 FR-004 による仕様変更(029 Q3 を A に改めた): 保存すると同じ位置が今日の日記のページになり、次は裏表紙(編集のページにはならない)
+  test('saves today and the today page becomes the diary page of today, followed by the back cover (031 US2-2、US2-3)', async ({ context }) => {
     const a = await writer(context);
     const page = await newPage(context, { reducedMotion: true });
     await page.goto(`/users/${a.handle}`);
@@ -131,9 +132,13 @@ test.describe('US1: write today in my notebook', () => {
     await fillText(page, 'きょうの にっき');
     await saveButton(page).click();
     await expect(page.getByRole('status')).toHaveText('保存しました');
-    await expect(editHeading(page)).toBeVisible();
-    await expect(page).toHaveURL(`/users/${a.handle}?page=today`);
-    await expect(page.getByLabel('文章')).toHaveValue('きょうの にっき');
+    await shows(page, 'きょうの にっき');
+    await expect(editHeading(page)).toHaveCount(0);
+    await expect(page.locator('textarea')).toHaveCount(0);
+    await expect(page).toHaveURL(`/users/${a.handle}?date=${TODAY}`);
+    await expect(next(page)).toBeFocused();
+    await next(page).click();
+    await expect(backCover(page)).toBeVisible();
     await prev(page).click();
     await shows(page, 'きょうの にっき');
     await prev(page).click();
@@ -151,7 +156,7 @@ test.describe('US1: write today in my notebook', () => {
     await expect(writeHeading(page)).toBeVisible();
     await fillText(page, 'どこからでも おなじ');
     await saveButton(page).click();
-    await expect(editHeading(page)).toBeVisible();
+    await shows(page, 'どこからでも おなじ');
     await page.goto('/calendar');
     await expect(page.getByRole('button', { name: '前の月' })).toBeVisible();
     await page.goto(`/diaries/${TODAY}/edit`);
@@ -200,45 +205,97 @@ test.describe('US1: write today in my notebook', () => {
   });
 });
 
-// US2: 1/5 の日記がある日は、今日の日記のページの次の今日のページで直す
-test.describe('US2: edit today in my notebook', () => {
+// US1(031): 1/5 の日記がある日は、今日の日記のページの次が裏表紙で、今日のページ(編集)は置かない
+// 031 FR-001〜FR-003、FR-007、FR-008、FR-010 による仕様変更(029 Q3 を A に改めた)
+test.describe('US1 (031): today is already written', () => {
   /** 1/1〜1/3 と、今日(1/5)の日記がある利用者 */
   const withToday = (context: BrowserContext) => writer(context, 'te', [jan(1), jan(2), jan(3), TODAY]);
 
-  test('opens on the diary page of today, and the next page is the today page with the saved content (US2-1、US2-2、US2-4)', async ({ context }) => {
+  test('opens on the diary page of today, and the next page is the back cover with no edit page (031 US1-1〜US1-3)', async ({ context }) => {
     const a = await withToday(context);
     const page = await newPage(context, { reducedMotion: true });
     await page.goto(`/users/${a.handle}`);
     await showsDiary(page, TODAY);
     await expect(page.getByRole('heading', { name: /今日の日記/ })).toHaveCount(0);
     await next(page).click();
-    await expect(editHeading(page)).toBeVisible();
-    await expect(page.getByLabel('文章')).toHaveValue(bodyOf(TODAY));
-    await expect(page.getByRole('tab', { name: 'テキスト日記' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByLabel('日付')).toBeDisabled();
-    await expect(page.getByRole('button', { name: /削除/ })).toHaveCount(0);
-    await next(page).click();
+    await expect(backCover(page)).toBeVisible();
+    await expect(editHeading(page)).toHaveCount(0);
+    await expect(page.locator('textarea')).toHaveCount(0);
+    await expect(next(page)).toBeDisabled();
+    await page.keyboard.press('ArrowLeft');
+    await showsDiary(page, TODAY);
+    await page.keyboard.press('ArrowRight');
     await expect(backCover(page)).toBeVisible();
   });
 
-  test('saves the edit, stays on the today page and shows the new content on the diary page (US2-3)', async ({ context }) => {
+  test('goes to the back cover over the diary page of today, and from it with one flip (031 US1-4、US1-5)', async ({ context }) => {
     const a = await withToday(context);
     const page = await newPage(context, { reducedMotion: true });
     await page.goto(`/users/${a.handle}`);
     await showsDiary(page, TODAY);
-    await next(page).click();
-    await expect(page.getByLabel('文章')).toHaveValue(bodyOf(TODAY));
-    await page.getByLabel('文章').fill('なおした にっき');
-    await saveButton(page).click();
-    await expect(page.getByRole('status')).toHaveText('保存しました');
-    await expect(editHeading(page)).toBeVisible();
-    await expect(page.getByLabel('文章')).toHaveValue('なおした にっき');
     await prev(page).click();
-    await shows(page, 'なおした にっき');
-    await expect(page.getByText(bodyOf(TODAY), { exact: true })).toHaveCount(0);
+    await showsDiary(page, jan(3));
+    await page.getByRole('button', { name: '裏表紙へ' }).click();
+    await expect(backCover(page)).toBeVisible();
+    await prev(page).click();
+    await showsDiary(page, TODAY);
+    await page.getByRole('button', { name: '裏表紙へ' }).click();
+    await expect(backCover(page)).toBeVisible();
   });
 
-  test('keeps the counts, the link and the star of the diary page, and has no edit or delete there (US2-5、US2-6)', async ({ context }) => {
+  test('shows no edit page or input from the front cover to the back cover, and writes no draft (031 US1-7、SC-001、FR-010)', async ({ context }) => {
+    const a = await withToday(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await showsDiary(page, TODAY);
+    await page.getByRole('button', { name: '表紙へ', exact: true }).click();
+    for (let i = 0; i < 5; i += 1) {
+      await expect(editHeading(page)).toHaveCount(0);
+      await expect(page.locator('textarea')).toHaveCount(0);
+      if (await next(page).isDisabled()) break;
+      await next(page).click();
+    }
+    await expect(backCover(page)).toBeVisible();
+    await page.waitForTimeout(800);
+    const drafts = await page.evaluate(
+      () =>
+        new Promise<string[]>((resolve) => {
+          const open = indexedDB.open('diary-drafts');
+          open.onsuccess = () => {
+            const db = open.result;
+            if (!db.objectStoreNames.contains('drafts')) return resolve([]);
+            const req = db.transaction('drafts').objectStore('drafts').getAllKeys();
+            req.onsuccess = () => {
+              resolve(req.result.map(String));
+            };
+          };
+          open.onerror = () => {
+            resolve([]);
+          };
+        }),
+    );
+    expect(drafts.filter((key) => key.includes(TODAY))).toEqual([]);
+  });
+
+  // 031 FR-007 による仕様変更(029 Q3 を A に改めた): 今日の日記は、閲覧画面 → 編集画面で直す(ノートの中では直さない)
+  test('edits today from the view screen and the edit screen, and the notebook shows the new content (031 US3-1、US3-2、SC-006)', async ({ context }) => {
+    const a = await withToday(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await showsDiary(page, TODAY);
+    await page.goto(`/users/${a.handle}/diaries/${TODAY}`);
+    await page.getByRole('link', { name: '編集する' }).click();
+    await expect(page.locator('textarea')).toHaveValue(bodyOf(TODAY));
+    await page.locator('textarea').fill('なおした にっき');
+    await saveButton(page).click();
+    await mine(page).click();
+    await shows(page, 'なおした にっき');
+    await expect(page.getByText(bodyOf(TODAY), { exact: true })).toHaveCount(0);
+    await next(page).click();
+    await expect(backCover(page)).toBeVisible();
+  });
+
+  test('keeps the counts, the link and the star of the diary page, and has no edit or delete there (US1-8)', async ({ context }) => {
     const a = await withToday(context);
     const page = await newPage(context, { reducedMotion: true });
     await page.goto(`/users/${a.handle}`);
@@ -256,6 +313,20 @@ test.describe('US2: edit today in my notebook', () => {
       await expect(page.getByRole('button', { name })).toHaveCount(0);
       await expect(page.getByRole('link', { name })).toHaveCount(0);
     }
+  });
+
+  test('shows the diary page of today after a reload following the save (031 US2-4)', async ({ context }) => {
+    const a = await writer(context, 'tr');
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}`);
+    await expect(writeHeading(page)).toBeVisible();
+    await fillText(page, 'もういちど');
+    await saveButton(page).click();
+    await shows(page, 'もういちど');
+    await page.reload();
+    await shows(page, 'もういちど');
+    await next(page).click();
+    await expect(backCover(page)).toBeVisible();
   });
 });
 
@@ -303,25 +374,23 @@ test.describe('US3: keep the input', () => {
     await expect(page.getByLabel('文章')).toHaveValue('こちらからかく つづき');
   });
 
-  test('shares the draft with the edit screen when there is a diary of today (US3-3)', async ({ context }) => {
+  // 031 FR-008 による仕様変更(029 Q3 を A に改めた): 今日の日記があれば、ノートに入力欄は出ない。編集画面の書きかけは編集画面で戻る
+  test('shows no input in the notebook for the draft of an edit, and the edit screen gets it back (031 US3-3)', async ({ context }) => {
     const a = await writer(context, 'tf', [jan(1), TODAY]);
     const page = await newPage(context, { reducedMotion: true });
-    await page.goto(`/users/${a.handle}`);
-    await showsDiary(page, TODAY);
-    await next(page).click();
+    await page.goto(`/diaries/${TODAY}/edit`);
     await expect(page.getByLabel('文章')).toHaveValue(bodyOf(TODAY));
     await page.getByLabel('文章').fill('なおしかけ');
-    await prev(page).click();
+    await page.waitForTimeout(800);
+    await page.goto(`/users/${a.handle}`);
     await showsDiary(page, TODAY);
-    // ページ全体の読み込み直しは書き込みを待たないため、書き込みが終わるのを待つ
+    await expect(page.locator('textarea')).toHaveCount(0);
+    await next(page).click();
+    await expect(backCover(page)).toBeVisible();
+    await expect(page.locator('textarea')).toHaveCount(0);
     await page.waitForTimeout(300);
     await page.goto(`/diaries/${TODAY}/edit`);
     await expect(page.getByLabel('文章')).toHaveValue('なおしかけ');
-    await page.getByLabel('文章').fill('なおしかけ さらに');
-    await page.waitForTimeout(800);
-    await page.goto(`/users/${a.handle}?page=today`);
-    await expect(editHeading(page)).toBeVisible();
-    await expect(page.getByLabel('文章')).toHaveValue('なおしかけ さらに');
   });
 
   test('brings the input back after the tab was closed (US3-4)', async ({ context }) => {
@@ -428,22 +497,21 @@ test.describe('US4: no diaries yet', () => {
     await expect(backCover(page)).toBeVisible();
   });
 
-  test('becomes the front cover, the diary, the edit today page and the back cover after saving (US4-5)', async ({ context }) => {
+  // 031 FR-004 による仕様変更(029 Q3 を A に改めた): 表紙 → 今日の日記のページ → 裏表紙(編集のページはない)
+  test('becomes the front cover, the diary and the back cover after saving, with no edit page (US4-5)', async ({ context }) => {
     const c = await newcomer(context);
     const page = await newPage(context, { reducedMotion: true });
     await page.goto(`/users/${c.handle}`);
     await expect(writeHeading(page)).toBeVisible();
     await fillText(page, 'はじめての にっき');
     await saveButton(page).click();
-    await expect(editHeading(page)).toBeVisible();
-    await prev(page).click();
     await shows(page, 'はじめての にっき');
+    await expect(editHeading(page)).toHaveCount(0);
     await prev(page).click();
     await expect(frontCover(page)).toBeVisible();
     await expect(frontCover(page)).toContainText('最新');
     await next(page).click();
-    await next(page).click();
-    await expect(editHeading(page)).toBeVisible();
+    await shows(page, 'はじめての にっき');
     await next(page).click();
     await expect(backCover(page)).toBeVisible();
   });
@@ -479,7 +547,7 @@ test.describe('US5: other notebooks have no today page', () => {
       await next(page).click();
       await expect(backCover(page)).toBeVisible();
       await expect(writeHeading(page)).toHaveCount(0);
-      await expect(page.getByLabel('文章')).toHaveCount(0);
+      await expect(page.locator('textarea')).toHaveCount(0);
       await page.goto(`/users/${a.handle}`);
       await expect(writeHeading(page)).toBeVisible();
     } finally {
@@ -520,7 +588,7 @@ test.describe('US5: other notebooks have no today page', () => {
       expect(responses.join('')).not.toContain('ひみつのしたがき');
 
       await saveButton(pa).click();
-      await expect(editHeading(pa)).toBeVisible();
+      await shows(pa, 'ひみつのしたがき');
       await pb.goto(`/users/${a.handle}`);
       await shows(pb, 'ひみつのしたがき');
       await expect(writeHeading(pb)).toHaveCount(0);
@@ -552,7 +620,7 @@ test.describe('US5: other notebooks have no today page', () => {
       await page.goto(`/users/${b.handle}?page=today`);
       await expect(unavailable(page)).toBeVisible();
       await expect(page.getByRole('link', { name: '最新のページを開く' })).toBeVisible();
-      await expect(page.getByLabel('文章')).toHaveCount(0);
+      await expect(page.locator('textarea')).toHaveCount(0);
       expect(mineRequests.filter((url) => url.includes(`/users/${b.handle}/notebook`) || url.includes('/me/diaries'))).toHaveLength(0);
       // 見られる日記が0件の人のノートは今までと同じ表示
       await page.goto(`/users/${c.handle}`);
@@ -661,6 +729,23 @@ test.describe('US6: turning, narrow widths, keyboard and swipe', () => {
     await expect(page.getByLabel('文章')).toHaveValue(TYPED);
   });
 
+  // 031 US4-1: `?page=today` を、今日の日記を保存したあとに開くと、今日の日記のページになり URL が日付になる
+  test('shows the diary page of today for page=today after saving elsewhere, and does not return to page=today with back (031 US4-1)', async ({ context }) => {
+    const a = await writer(context);
+    const page = await newPage(context, { reducedMotion: true });
+    await page.goto(`/users/${a.handle}?page=today`);
+    await expect(writeHeading(page)).toBeVisible();
+    await page.goto('/diaries/new');
+    await fillText(page, 'べつのばしょで');
+    await saveButton(page).click();
+    await expect(page).toHaveURL(new RegExp(`/diaries/${TODAY}$`));
+    await page.goto(`/users/${a.handle}?page=today`);
+    await shows(page, 'べつのばしょで');
+    await expect(page).toHaveURL(`/users/${a.handle}?date=${TODAY}`);
+    await page.goBack();
+    await expect(page).not.toHaveURL(/page=today/);
+  });
+
   // (5) US6-5、SC-007
   for (const [label, viewport, deviceScaleFactor] of [
     ['360px', { width: 360, height: 740 }, 1],
@@ -743,10 +828,12 @@ test.describe('US6: turning, narrow widths, keyboard and swipe', () => {
     await tabUntil(() => page.evaluate(() => document.activeElement?.textContent === '保存する'));
     if (browserName === 'webkit') await saveButton(page).focus();
     await page.keyboard.press('Enter');
-    await expect(editHeading(page)).toBeVisible();
+    await shows(page, TYPED);
+    // 031: 保存で「保存する」が消えるので、フォーカスは「次のページ」へ移る。そこから「前のページ」へキーボードで移れる
+    await expect(next(page)).toBeFocused();
     await prev(page).focus();
     await page.keyboard.press('Enter');
-    await shows(page, TYPED);
+    await showsDiary(page, jan(3));
   });
 
   // (8) FR-013
@@ -808,7 +895,7 @@ test.describe('privacy and security of the today page', () => {
     });
 
   // (1)(2)(3) FR-022、FR-024、FR-025、T3、T12
-  test('leaves nothing in the device storage, writes no draft by only showing the edit page, and sends nothing outside (FR-022、FR-024、FR-025)', async ({ context }) => {
+  test('leaves nothing in the device storage, writes no draft by only turning the notebook, and sends nothing outside (FR-022、FR-024、FR-025)', async ({ context }) => {
     const a = await writer(context, 'pv', [jan(1)]);
     const page = await newPage(context, { reducedMotion: true });
     const outside: string[] = [];
@@ -824,13 +911,13 @@ test.describe('privacy and security of the today page', () => {
     await fillText(page, secret);
     await page.waitForTimeout(800);
     await saveButton(page).click();
-    await expect(editHeading(page)).toBeVisible();
-    // 保存の成功後は今日の書きかけが残らず、編集のページを表示しただけでは書きかけを書かない
+    await shows(page, secret);
+    // 保存の成功後は今日の書きかけが残らず、今日の日記があるノートをめくっても書きかけを書かない(031 FR-010)
     await page.waitForTimeout(800);
     expect((await draftKeys(page)).filter((key) => key.startsWith(`${a.handle}:`) && key.includes(TODAY))).toEqual([]);
     await prev(page).click();
     await next(page).click();
-    await expect(editHeading(page)).toBeVisible();
+    await expect(editHeading(page)).toHaveCount(0);
     await page.waitForTimeout(800);
     expect((await draftKeys(page)).filter((key) => key.startsWith(`${a.handle}:`) && key.includes(TODAY))).toEqual([]);
     const stored = await storage(page);
@@ -850,8 +937,7 @@ test.describe('privacy and security of the today page', () => {
     await page.getByRole('combobox').fill('<b>たぐ</b>');
     await page.keyboard.press('Enter');
     await saveButton(page).click();
-    await expect(editHeading(page)).toBeVisible();
-    await prev(page).click();
+    await expect(editHeading(page)).toHaveCount(0);
     await expect(page.locator('.notebook__page').getByText('<script>window.__xss = 1</script>')).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
     await page.goto(`/users/${a.handle}/diaries/${TODAY}`);
@@ -899,7 +985,7 @@ test.describe('privacy and security of the today page', () => {
       await check();
       await fillText(page, 'ぎょうざ');
       await saveButton(page).click();
-      await expect(editHeading(page)).toBeVisible();
+      await expect(page.locator('.notebook__page').getByText('ぎょうざ')).toBeVisible();
       await check();
       await context.clearCookies();
       await signInAs(context, e);
