@@ -118,8 +118,8 @@ describe('Notebook first display (023 US1)', () => {
       expect(screen.queryByRole('heading', { name: /今日の日記/ })).toBeNull();
     });
 
-    // 029 FR-006a・FR-010 による仕様変更(025 US4-2 の置き換え): リンクはなくなるため、今日のページで保存すると 表紙 → 今日の日記のページ → 今日のページ(編集)→ 裏表紙 になることを確かめる
-    it('becomes the front cover, the diary, the edit today page and the back cover after saving in the today page (US4-5)', async () => {
+    // 029 FR-006a・FR-010 による仕様変更(025 US4-2 の置き換え)を、031 FR-004 による仕様変更(029 Q3 を A に改めた)で更新: 今日のページで保存すると 表紙 → 今日の日記のページ → 裏表紙 になる(編集のページはない)
+    it('becomes the front cover, the diary and the back cover after saving in the today page, with no edit today page (US4-5)', async () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       vi.setSystemTime(new Date(2026, 0, 5, 10, 0));
       vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('prefers-reduced-motion'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
@@ -138,14 +138,13 @@ describe('Notebook first display (023 US1)', () => {
       await userEvent.click(screen.getByLabelText('晴れ'));
       await userEvent.type(screen.getByLabelText('文章'), 'はじめて');
       await userEvent.click(screen.getByRole('button', { name: '保存する' }));
-      expect(await screen.findByRole('heading', { name: '今日の日記を編集' })).toBeTruthy();
-      await userEvent.click(screen.getByRole('button', { name: '前のページ' }));
       expect(await screen.findByText('はじめて')).toBeTruthy();
+      expect(screen.queryByRole('heading', { name: '今日の日記を編集' })).toBeNull();
       await userEvent.click(screen.getByRole('button', { name: '前のページ' }));
       expect(container.querySelector('.cover-board--front')).not.toBeNull();
       await userEvent.click(screen.getByRole('button', { name: '次のページ' }));
-      await userEvent.click(screen.getByRole('button', { name: '次のページ' }));
-      expect(await screen.findByRole('heading', { name: '今日の日記を編集' })).toBeTruthy();
+      expect(await screen.findByText('はじめて')).toBeTruthy();
+      expect(screen.queryByRole('heading', { name: '今日の日記を編集' })).toBeNull();
       await userEvent.click(screen.getByRole('button', { name: '次のページ' }));
       expect(container.querySelector('.cover-board--back')).not.toBeNull();
       vi.useRealTimers();
