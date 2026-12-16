@@ -337,8 +337,10 @@ input[type='file'] {
 
 /* 024 で外側の見た目(リング綴じ・縁・重なった紙)を加えた。002 FR-013 の「枠の見た目」の置き換え。
    ページの配色はダークモードでも変えない(紙の色を保つ。FR-014) */
-/* 027: リングノートの装飾の値は、ページ(.diary-page)と表紙・裏表紙(.cover-board)で同じにする。定義の場所はここ1箇所(憲章 VII) */
+/* 027: リングノートの装飾の値は、ページ(.diary-page)と表紙・裏表紙(.cover-board)で同じにする。定義の場所はここ1箇所(憲章 VII)。
+   032: 操作の列(.diary-actions)は、ページの左端にそろえるために --ring-overhang と --page-max を読む */
 .cover-board,
+.diary-actions,
 .diary-page {
   --page-paper: #e6e6e6;
   /* 024: リングノートの装飾の値(data-model.md)。ここが唯一の定義場所 */
@@ -398,6 +400,7 @@ input[type='file'] {
 /* 024: 狭い画面(幅 30rem 以下)では、リングの間隔を小さくして、文章欄の幅を保つ(research.md §3、§6) */
 @media (max-width: 30rem) {
   .cover-board,
+  .diary-actions,
   .diary-page {
     --ring-pitch: 1.5rem;
   }
@@ -693,24 +696,38 @@ label.weather-option {
   line-height: 1;
 }
 
-.favorite-toggle {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  align-items: center;
-  margin: 0.5rem 0;
+/* 032: 閲覧画面の操作の列。星・編集・削除・共有を文字なしのアイコンで左寄せに1行で並べ、注記と失敗は列の下に出す。
+   左端は日記のページ(.diary-page)の左端にそろえる(FR-005) */
+.diary-actions {
+  margin: 0.5rem 0 0.5rem max(var(--ring-overhang), (100% - var(--page-max)) / 2);
 }
 
-.favorite-toggle__note {
-  flex-basis: 100%;
+.diary-actions__row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.diary-actions__note {
   margin: 0;
   font-size: 0.875rem;
 }
 
-.diary-actions {
-  display: flex;
-  gap: 1rem;
-  align-items: center;
+/* ボタンのアイコンは、既存の button の余白・枠・角丸・背景を打ち消し、リンクのアイコンと同じ見た目にする */
+button.icon-link {
+  padding: 0;
+  border-inline: 0;
+  border-radius: 0;
+  background: none;
+}
+
+/* 強制カラーでは、無効のアイコンを不透明度ではなく色で区別する */
+@media (forced-colors: active) {
+  .icon-link:disabled {
+    color: GrayText;
+  }
 }
 
 /* ---------- カレンダー ---------- */

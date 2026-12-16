@@ -2,14 +2,14 @@
 // 飾りとして扱い、名前はリンクの文字で伝える。色は文字色に従う(style 属性は使わない)
 import type { ReactNode } from 'react';
 
-function Icon({ children }: { children: ReactNode }) {
+function Icon({ children, filled = false }: { children: ReactNode; filled?: boolean }) {
   return (
     <svg
       className="icon"
       viewBox="0 0 24 24"
       width="24"
       height="24"
-      fill="none"
+      fill={filled ? 'currentColor' : 'none'}
       stroke="currentColor"
       strokeWidth={2}
       strokeLinecap="round"
@@ -38,9 +38,9 @@ export const CalendarIcon = () => (
   </Icon>
 );
 
-/** お気に入り(閲覧画面の ★ と同じ五角の星) */
-export const StarIcon = () => (
-  <Icon>
+/** お気に入り(閲覧画面の ★ と同じ五角の星)。032: filled で塗りつぶし(登録済み)と線だけ(未登録)を形で区別する */
+export const StarIcon = ({ filled = false }: { filled?: boolean }) => (
+  <Icon filled={filled}>
     <path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1.1 5.9-5.3-2.9-5.3 2.9 1.1-5.9-4.3-4.1 5.9-.8L12 3.5Z" />
   </Icon>
 );
@@ -137,5 +137,24 @@ export const ArrowToEndIcon = () => (
   <Icon>
     <path d="M18 5v14" />
     <path d="M6 5l7 7-7 7" />
+  </Icon>
+);
+
+/** 032: 削除(ごみ箱。ふた・取っ手・本体・縦線2本) */
+export const TrashIcon = () => (
+  <Icon>
+    <path d="M4 7h16" />
+    <path d="M9 7V4.5h6V7" />
+    <path d="M6 7l1 13h10l1-13" />
+    <path d="M10 11v6M14 11v6" />
+  </Icon>
+);
+
+/** 032: 共有(上が開いた箱 + 上向きの矢印) */
+export const ShareIcon = () => (
+  <Icon>
+    <path d="M12 15V4" />
+    <path d="M8 8l4-4 4 4" />
+    <path d="M5 12v7h14v-7" />
   </Icon>
 );

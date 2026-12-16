@@ -73,8 +73,9 @@ test.describe('US1: register and unregister', () => {
     await expect(page.getByRole('region', { name: '反応' }).getByRole('heading', { name: 'いいね' })).toBeVisible();
     await context.setOffline(true);
     await page.getByRole('button', { name: 'お気に入り', exact: true }).click();
-    // お気に入りのボタンの通知だけを確かめる(反応の欄の通知と取り違えない)
-    await expect(page.locator('.favorite-toggle').getByRole('alert')).toHaveText(
+    // お気に入りのボタンの通知だけを確かめる(反応の欄の通知と取り違えない)。
+    // 032 FR-012 による仕様変更: 操作の列の入れ物が .favorite-toggle から .diary-actions に変わった(通知の文言と対象は同じ)
+    await expect(page.locator('.diary-actions').getByRole('alert')).toHaveText(
       'インターネットに接続できません。接続を確認してから、もう一度お試しください',
     );
     await expect(page.getByRole('button', { name: 'お気に入り', exact: true })).toHaveAttribute('aria-pressed', 'false');

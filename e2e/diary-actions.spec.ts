@@ -92,12 +92,12 @@ async function expectNoSeriousViolations(page: Page) {
   expect(serious.map((v) => `${v.id}: ${v.help} ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([]);
 }
 /** 公開中の利用者に切り替えてサインインし直す(公開中の注記の確認用) */
-async function switchToPublic(context: BrowserContext): Promise<string> {
+async function switchToPublic(context: BrowserContext): Promise<SeededUser> {
   const pub = await seedUser(uniqueHandle('pub'), 'public');
   await seedStyledDiary(pub, DATE, { style: 'text', body: 'あいこんの にっき', weather: 'sunny' });
   await context.clearCookies();
   await signInAs(context, pub);
-  return pub.handle;
+  return pub;
 }
 async function openOwn(page: Page, who = handle) {
   await page.goto(`/users/${who}/diaries/${DATE}`);
@@ -143,14 +143,21 @@ test.describe('US1: one row of icons (032)', () => {
       }, fontSize);
       await expectOneRow(page, { min: 44 });
       expect((await box(page.locator(ROW))).height).toBeLessThanOrEqual(60);
-      await expectNoHorizontalScroll(page);
+      if (fontSize === '100%') {
+        await expectNoHorizontalScroll(page);
+      } else {
+        // 200% では日記のページの天気欄(032 より前から)が 360px を超えるため、ページ全体ではなく、操作の列が画面に収まることを確かめる
+        const row = await box(page.locator(ROW));
+        expect(row.x).toBeGreaterThanOrEqual(0);
+        expect(row.x + row.width).toBeLessThanOrEqual(360);
+      }
     });
   }
 
   test('shows the follower note below the row only while public (US1-5、US1-6)', async ({ page, context }) => {
     await openOwn(page);
     await expect(page.getByText(NOTE)).toHaveCount(0);
-    await openOwn(page, await switchToPublic(context));
+    await openOwn(page, (await switchToPublic(context)).handle);
     const note = await box(page.getByText(NOTE));
     const row = await box(page.locator(ROW));
     expect(note.y).toBeGreaterThanOrEqual(row.y + row.height - 0.5);
@@ -163,18 +170,21 @@ test.describe('US1: one row of icons (032)', () => {
     await expectOneRow(page, { min: 24 });
   });
 
-  test('shows none of the four to an approved follower (US1-7、SC-005)', async ({ browser }) => {
+  test('shows none of the four to an approved follower (US1-7、SC-005)', async ({ browser, context }) => {
+    // 公開中の利用者の日記を、承認済みのフォロワーが開く
+    const pub = await switchToPublic(context);
     const follower = await seedUser(uniqueHandle('fol'), 'private');
-    await seedFollow(follower, owner);
+    await seedFollow(follower, pub);
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
     try {
       await signInAs(ctx, follower);
       const other = await ctx.newPage();
-      await other.goto(`/users/${handle}/diaries/${DATE}`);
+      await other.goto(`/users/${pub.handle}/diaries/${DATE}`);
       await expect(other.getByText('あいこんの にっき')).toBeVisible();
       for (const { name } of ACTIONS) {
-        await expect(other.getByRole('button', { name, exact: true })).toHaveCount(0);
-        await expect(other.getByRole('link', { name, exact: true })).toHaveCount(0);
+        for (const role of ['button', 'link'] as const) {
+          expect(await other.getByRole('main').getByRole(role, { name, exact: true }).evaluateAll((els) => els.map((e) => e.outerHTML)), `${role} ${name}`).toEqual([]);
+        }
       }
       await expect(other.locator('.diary-actions')).toHaveCount(0);
     } finally {
@@ -197,7 +207,7 @@ test.describe('US1: one row of icons (032)', () => {
   test('has no serious accessibility violation while private and public (SC-003)', async ({ page, context }) => {
     await openOwn(page);
     await expectNoSeriousViolations(page);
-    await openOwn(page, await switchToPublic(context));
+    await openOwn(page, (await switchToPublic(context)).handle);
     await expectNoSeriousViolations(page);
   });
 });

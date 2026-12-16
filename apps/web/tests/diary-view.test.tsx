@@ -178,7 +178,7 @@ describe('DiaryView share button', () => {
   });
 });
 
-// 010: お気に入り(contracts/ui.md の FavoriteToggle・FavoriteStar)
+// 010: お気に入り(contracts/ui.md の DiaryActions・FavoriteStar。032 で FavoriteToggle から置き換え)
 describe('DiaryView favorite', () => {
   function renderView(handle: string) {
     return renderRoutes([{ path: '/users/:handle/diaries/:date', element: <DiaryView /> }], [`/users/${handle}/diaries/2026-11-08`]);
@@ -635,7 +635,7 @@ describe('DiaryView actions row (032 US1)', () => {
     await screen.findByRole('button', { name: '共有する' });
     const row = container.querySelector<HTMLElement>('.diary-actions__row');
     expect(row).not.toBeNull();
-    const items = within(row as HTMLElement).getAllByRole(/^(button|link)$/);
+    const items = [...(row as HTMLElement).querySelectorAll('button, a')];
     expect(items.map((el) => [el.getAttribute('href') === null ? 'button' : 'link', el.textContent])).toEqual([
       ['button', 'お気に入り'],
       ['link', '編集する'],
@@ -675,7 +675,7 @@ describe('DiaryView actions row (032 US1)', () => {
     const { container } = renderView('alice');
     await screen.findByRole('button', { name: '共有する' });
     const row = container.querySelector<HTMLElement>('.diary-actions__row');
-    expect(within(row as HTMLElement).getAllByRole(/^(button|link)$/)).toHaveLength(4);
+    expect(row?.querySelectorAll('button, a')).toHaveLength(4);
   });
 
   it('shows none of the actions on another user’s diary (US1-7、FR-013、SC-005)', async () => {

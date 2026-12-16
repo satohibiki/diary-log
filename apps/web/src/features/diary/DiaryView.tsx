@@ -11,10 +11,11 @@ import { useAction } from '../../lib/use-action.ts';
 import { FriendsDiaries } from '../social/FriendsDiaries.tsx';
 import { ReactionsPanel } from '../reactions/ReactionsPanel.tsx';
 import { ShareDialog } from '../share/ShareDialog.tsx';
+import { PenIcon, ShareIcon, TrashIcon } from '../../components/icons.tsx';
 import { AuthorIcon } from './AuthorIcon.tsx';
+import { DiaryActions } from './DiaryActions.tsx';
 import { FavoriteStar } from './FavoriteStar.tsx';
 import { DiaryTags } from './DiaryTags.tsx';
-import { FavoriteToggle } from './FavoriteToggle.tsx';
 import { WEATHER_ICONS, WEATHER_LABELS } from '../../lib/weather.ts';
 
 /** avatarVersion: 日記を読み込んだときに採った番号。書き手のアイコンの URL に付ける(021) */
@@ -107,32 +108,35 @@ export function DiaryView() {
       )}
       {diary && <DiaryCard diary={diary} avatarVersion={avatarVersion} />}
       {diary?.author.handle === me.handle && (
-        <FavoriteToggle
+        <DiaryActions
           date={date}
           favorite={diary.favorite}
           visibility={me.visibility}
-          onChange={(favorite) => {
+          onFavoriteChange={(favorite) => {
             setDiary({ ...diary, favorite });
           }}
-        />
-      )}
-      {diary?.author.handle === me.handle && (
-        <p className="diary-actions">
-          <Link to={`/diaries/${date}/edit`}>編集する</Link>{' '}
-          <button type="button" disabled={remove.pending} onClick={() => void remove.run()}>
-            削除する
-          </button>{' '}
+        >
+          <Link to={`/diaries/${date}/edit`} className="icon-link">
+            <PenIcon />
+            <span className="icon-link__name">編集する</span>
+          </Link>
+          <button type="button" className="icon-link" disabled={remove.pending} onClick={() => void remove.run()}>
+            <TrashIcon />
+            <span className="icon-link__name">削除する</span>
+          </button>
           {/* 006: 共有は自分の日記だけ(FR-002、FR-003)。008: スタイルにかかわらず共有できる(FR-018) */}
           <button
             ref={shareButtonRef}
             type="button"
+            className="icon-link"
             onClick={() => {
               setSharing(true);
             }}
           >
-            共有する
+            <ShareIcon />
+            <span className="icon-link__name">共有する</span>
           </button>
-        </p>
+        </DiaryActions>
       )}
       {sharing && diary?.author.handle === me.handle && (
         <ShareDialog
