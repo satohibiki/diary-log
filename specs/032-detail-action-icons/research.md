@@ -75,7 +75,7 @@ spec に [NEEDS CLARIFICATION] はない。以下は、既存の実装(`apps/web
   - 各操作は `.icon-link` の 44px × 44px(014 と同じ)。アイコンは 24px。
   - 列は `display: flex; flex-wrap: nowrap; gap: 0.5rem; justify-content: flex-start`(左寄せ)。間隔 0.5rem で、隣の押せる範囲と重ならない(FR-006)。
   - 幅は 44px × 4 + 0.5rem × 3。360px 幅(本文の幅 328px)で 200px、ルートの文字の大きさ 200%(E2E の 014 と同じ測り方)でも 224px で、1行に収まる(FR-007)。
-  - 吹き出しは、閲覧画面では**左端にそろえる**(`.diary-actions .icon-link__name { inset-inline-start: 0; inset-inline-end: auto; }`)。ヘッダーは右端に寄っているため右端そろえだったが、閲覧画面の列は左端に寄っているため、右端そろえでは先頭の「お気に入り」の吹き出しが画面の左へはみ出す。左端そろえで、最も右の「共有する」の吹き出しも 200% で 360px 幅の内側に収まる(Edge Cases)。
+  - 吹き出しは、閲覧画面では**左端にそろえる**(`inset-inline-start: 0; inset-inline-end: auto`。最後のアイコンを除く。下記)。ヘッダーは右端に寄っているため右端そろえだったが、閲覧画面の列は左端に寄っているため、右端そろえでは先頭の「お気に入り」の吹き出しが画面の左へはみ出す。ただし、全部を左端そろえにすると、最も右の「共有する」の吹き出しは、200%・360px 幅で右へ 6px はみ出すことが実測で分かった(実装中の E2E。当初の「左端そろえで共有も収まる」は誤り)。そのため、**最後のアイコン(共有)だけは既存の右端そろえのまま**にし、最後以外を左端そろえにする(`.diary-actions .icon-link:not(:last-child):is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name`。詳細度は表示の規則より高くする)。共有の吹き出しは右端そろえで左へ伸び、360px 幅の内側に収まる(Edge Cases)。
   - ボタン(`button.icon-link`)は、既存の `button` の枠・余白・背景を打ち消す(`padding: 0; border-inline: 0; border-radius: 0; background: none`)。`.icon-link` の上下の透明な線(現在の画面の下線の分)は残し、4つの高さをそろえる。
   - 色はヘッダーと同じ `var(--muted)`。お気に入りの登録済みは形(塗りつぶし)で示し、色は変えない(FR-011)。
   - 送信中(`:disabled`)は既存の `button:disabled`(`opacity: 0.6`、`cursor: not-allowed`)で見て分かる。強制カラーのモードでは `color: GrayText` にする(Edge Cases)。

@@ -89,7 +89,7 @@ export function useDismissibleNames(): {
 | `.diary-actions` | 列・注記・失敗を縦に積む入れ物。上下の余白は今の `.favorite-toggle` と同じ程度(`margin: 0.5rem 0`) |
 | `.diary-actions__row` | `display: flex; flex-wrap: nowrap; gap: 0.5rem; align-items: center; justify-content: flex-start` |
 | `button.icon-link` | 既存の `button` の `padding`・`border-inline`・`border-radius`・`background` を打ち消す(`.icon-link` の上下の透明な線は残す) |
-| `.diary-actions .icon-link__name` | 吹き出しを左端にそろえる(`inset-inline-start: 0; inset-inline-end: auto`)。表示・非表示の規則は既存の `.icon-link__name` を使う |
+| `.diary-actions .icon-link:not(:last-child):is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name` | 最後(共有)以外の吹き出しを左端にそろえる(`inset-inline-start: 0; inset-inline-end: auto`)。最後のアイコンは既存の右端そろえのまま(左端そろえだと、文字 200%・360px 幅で右へ 6px はみ出すため。research.md §4)。表示の規則(`.icon-link:is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name`、詳細度 (0,4,0))より高い詳細度にして確実に上書きする |
 | `.diary-actions__note` | 今の `.favorite-toggle__note` と同じ(`font-size: 0.875rem; margin: 0`) |
 | `@media (forced-colors: active)` の `.icon-link:disabled` | `color: GrayText` |
 | `.favorite-toggle`・`.favorite-toggle__note`・旧 `.diary-actions`(`gap: 1rem`) | 削除(使われなくなる) |
