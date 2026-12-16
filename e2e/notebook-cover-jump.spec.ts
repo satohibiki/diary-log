@@ -1,5 +1,5 @@
 // 028: 表紙へ・裏表紙へ一度にめくるボタン(矢印の行の4つのボタン、続けてめくる動き、端の読み込み)
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { tabTo } from './helpers/keyboard.ts';
 import { seedFollow, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
@@ -658,4 +658,329 @@ test.describe('privacy of the jump buttons', () => {
       await context.close();
     }
   });
+});
+
+// ---- 030: めくる紙がノートのページの領域全体の大きさで描かれる ----
+
+/** 紙(日記・表紙・裏表紙)の外枠 */
+const paperBox = (page: Page) => boxOf(page, '.notebook__page .diary-page, .notebook__page .cover-board, .notebook__today');
+
+type LeafBox = { offsetLeft: number; offsetTop: number; offsetWidth: number; offsetHeight: number; frameWidth: number; frameHeight: number; blank: boolean };
+/** めくりの枠の紙ごとの位置・大きさと、枠の clientWidth・clientHeight(回転の影響を受けない値) */
+const leafBoxes = (page: Page) =>
+  page.locator('.notebook__turn').evaluate((frame): LeafBox[] =>
+    Array.from(frame.querySelectorAll<HTMLElement>('.notebook__leaf')).map((leaf) => ({
+      offsetLeft: leaf.offsetLeft,
+      offsetTop: leaf.offsetTop,
+      offsetWidth: leaf.offsetWidth,
+      offsetHeight: leaf.offsetHeight,
+      frameWidth: frame.clientWidth,
+      frameHeight: frame.clientHeight,
+      blank: leaf.classList.contains('notebook__leaf--blank'),
+    })),
+  );
+
+/** 上下左右の端の差がすべて 1px 以内 */
+function near(actual: Box, expected: Box) {
+  for (const edge of ['left', 'top', 'right', 'bottom'] as const) expect(Math.abs(actual[edge] - expected[edge])).toBeLessThanOrEqual(1);
+}
+
+/** 端の応答を止める。release() を呼ぶまで route.continue() しない */
+async function holdRoute(page: Page, pattern: string) {
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(pattern, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  return release;
+}
+
+/** 白紙が枠いっぱい(offset 0、枠の clientWidth・clientHeight と同じ。D3) */
+async function expectBlanksFillFrame(page: Page) {
+  const blanks = (await leafBoxes(page)).filter((leaf) => leaf.blank);
+  expect(blanks.length).toBeGreaterThan(0);
+  for (const leaf of blanks) {
+    expect(leaf.offsetLeft).toBe(0);
+    expect(leaf.offsetTop).toBe(0);
+    expect(Math.abs(leaf.offsetWidth - leaf.frameWidth)).toBeLessThanOrEqual(1);
+    expect(Math.abs(leaf.offsetHeight - leaf.frameHeight)).toBeLessThanOrEqual(1);
+  }
+}
+
+/**
+ * 端の応答を止めて、押したボタンの紙めくりを確かめる。動きの途中の枠が、出ていく紙の外枠と near、
+ * 応答が届いて行き先の紙が現れたあとは、その外枠と near で、行き先の紙が枠の中に収まる
+ */
+async function expectHeldRiffle(page: Page, button: Locator, held: string, arrival: Locator, arrivalSelector: string) {
+  const before = await paperBox(page);
+  const release = await holdRoute(page, held);
+  await button.click();
+  await expect(turnFrame(page)).toHaveCount(1);
+  await freezeAt(page, 200);
+  near(await boxOf(page, '.notebook__turn'), before);
+  await expectBlanksFillFrame(page);
+  release();
+  await expect(arrival).toBeVisible();
+  await freezeAt(page, 500);
+  const paper = await boxOf(page, arrivalSelector);
+  const frame = await boxOf(page, '.notebook__turn');
+  near(frame, paper);
+  expect(paper.left).toBeGreaterThanOrEqual(frame.left - 1);
+  expect(paper.top).toBeGreaterThanOrEqual(frame.top - 1);
+  expect(paper.right).toBeLessThanOrEqual(frame.right + 1);
+  expect(paper.bottom).toBeLessThanOrEqual(frame.bottom + 1);
+  await expectBlanksFillFrame(page);
+}
+
+test.describe('030: the riffle covers the whole page area', () => {
+  const MOBILE = { viewport: { width: 360, height: 740 }, hasTouch: true } as const;
+
+  test('360px, 30 diaries: the front riffle matches the outgoing paper, then the cover, when the response arrives mid-turn (D3、D5、D6、SC-001、SC-003)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a, MOBILE);
+    try {
+      // 片付けのタイマー(1000ms)を止め、遅い環境でも測る前に枠が消えないようにする
+      await page.clock.install();
+      await page.goto(`/users/${w.thirty.handle}`);
+      await shows(page, jan(30));
+      const before = await paperBox(page);
+      const release = await holdRoute(page, '**/notebook?start=oldest*');
+      await toFront(page).click();
+      await expect(turnFrame(page)).toHaveCount(1);
+      await freezeAt(page, 200);
+      near(await boxOf(page, '.notebook__turn'), before);
+      await expectBlanksFillFrame(page);
+      release();
+      await expect(frontCover(page)).toBeVisible();
+      await freezeAt(page, 500);
+      const cover = await boxOf(page, '.notebook__page .cover-board--front');
+      const frame = await boxOf(page, '.notebook__turn');
+      near(frame, cover);
+      // 表紙の外枠が枠の中に収まる(覆われずに見える部分がない)
+      expect(cover.left).toBeGreaterThanOrEqual(frame.left - 1);
+      expect(cover.top).toBeGreaterThanOrEqual(frame.top - 1);
+      expect(cover.right).toBeLessThanOrEqual(frame.right + 1);
+      expect(cover.bottom).toBeLessThanOrEqual(frame.bottom + 1);
+      await expectBlanksFillFrame(page);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('360px, 30 diaries: the frame stays on the outgoing paper while the response is held, inside the stage and clear of the controls (D4、D9)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a, MOBILE);
+    try {
+      // 片付けのタイマー(1000ms)を止め、遅い環境でも測る前に枠が消えないようにする
+      await page.clock.install();
+      await page.goto(`/users/${w.thirty.handle}`);
+      await shows(page, jan(30));
+      const before = await paperBox(page);
+      const release = await holdRoute(page, '**/notebook?start=oldest*');
+      await toFront(page).click();
+      await expect(turnFrame(page)).toHaveCount(1);
+      for (const ms of [200, 500]) {
+        await freezeAt(page, ms);
+        const frame = await boxOf(page, '.notebook__turn');
+        near(frame, before);
+        await expectBlanksFillFrame(page);
+        expect(frame.bottom).toBeLessThanOrEqual((await boxOf(page, '.notebook__stage')).bottom + 1);
+        expect(intersects(frame, await boxOf(page, '.notebook__controls'))).toBe(false);
+      }
+      release();
+      await settle(page);
+      await expect(frontCover(page)).toBeVisible();
+      await expect(page).toHaveURL(/\?cover=front$/);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('my own notebook opened from the toolbar, 30 diaries, 360px: the front riffle covers the whole page (US1-1、US1-5、FR-001)', async ({ browser }) => {
+    const mine = await seedUser(uniqueHandle('jm'), 'public');
+    await seedTextDiaries(mine, range(1, 30), bodyOf);
+    const { context, page } = await readerPage(browser, mine, MOBILE);
+    try {
+      // 片付けのタイマー(1000ms)を止め、遅い環境でも測る前に枠が消えないようにする
+      await page.clock.install();
+      await page.goto('/calendar');
+      await page.getByRole('link', { name: '自分の日記' }).click();
+      await expect(page).toHaveURL(`/users/${mine.handle}`);
+      // 029: 自分のノートは今日のページで開く。今日のページ(出ていく紙)から「表紙へ」を押す
+      await expect(todayHeading(page)).toBeVisible();
+      await expectHeldRiffle(page, toFront(page), '**/notebook?start=oldest*', frontCover(page), '.notebook__page .cover-board--front');
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('10 diaries (no read happens), 360px: the front riffle frame matches the cover (US1-3、FR-004、SC-003)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a, MOBILE);
+    try {
+      await page.goto(`/users/${w.ten.handle}`);
+      await shows(page, jan(10));
+      await toFront(page).click();
+      await expect(turnFrame(page)).toHaveCount(1);
+      for (const ms of [200, 500]) {
+        await freezeAt(page, ms);
+        near(await boxOf(page, '.notebook__turn'), await boxOf(page, '.notebook__page .cover-board--front'));
+        await expectBlanksFillFrame(page);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+
+  // US2: 裏表紙へ。修正の後に書き、修正前のコミット(dde971f)で (1)・(3) が失敗することを確かめた
+  test('360px, 30 diaries: from the front cover the back riffle matches the cover, then the back cover (US2-1、D7)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a, MOBILE);
+    try {
+      // 片付けのタイマー(1000ms)を止め、遅い環境でも測る前に枠が消えないようにする
+      await page.clock.install();
+      await page.goto(`/users/${w.thirty.handle}?cover=front`);
+      await expect(frontCover(page)).toBeVisible();
+      await expectHeldRiffle(page, toBack(page), '**/notebook?limit=10', backCover(page), '.notebook__page .cover-board--back');
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('360px, 10 diaries from 1/3: the back riffle frame matches the back cover, which has another height, with no paper under (US2-2、D3)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a, MOBILE);
+    try {
+      await page.goto(`/users/${w.ten.handle}?date=${jan(3)}`);
+      await shows(page, jan(3));
+      await toBack(page).click();
+      await expect(turnFrame(page)).toHaveCount(1);
+      for (const ms of [200, 500]) {
+        await freezeAt(page, ms);
+        near(await boxOf(page, '.notebook__turn'), await boxOf(page, '.notebook__page .cover-board--back'));
+        await expect(page.locator('.notebook__under')).toHaveCount(0);
+        await expectBlanksFillFrame(page);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('360px, 30 diaries: from the back cover the front riffle matches the back cover, then the front cover (US2-3)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a, MOBILE);
+    try {
+      await page.goto(`/users/${w.thirty.handle}?cover=back`);
+      await expect(backCover(page)).toBeVisible();
+      await expectHeldRiffle(page, toFront(page), '**/notebook?start=oldest*', frontCover(page), '.notebook__page .cover-board--front');
+    } finally {
+      await context.close();
+    }
+  });
+
+  for (const [label, viewport, deviceScaleFactor] of [
+    ['768px', { width: 768, height: 900 }, 1],
+    ['1280px', { width: 1280, height: 900 }, 1],
+    ['200% zoom', { width: 640, height: 480 }, 2],
+  ] as const) {
+    test(`${label}: the front and back riffles match the page area and stay clear of the controls, with no horizontal scroll (US3-1、FR-003、SC-002、D9)`, async ({ browser }) => {
+      const w = await seedWorld();
+      const { context, page } = await readerPage(browser, w.a, { viewport, deviceScaleFactor });
+      try {
+        // 片付けのタイマー(1000ms)を止め、遅い環境でも測る前に枠が消えないようにする
+        await page.clock.install();
+        const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+        // 応答を止めて、枠が出ていく紙と一致し、応答が届くと行き先の紙に測り直されることを毎回同じ順で確かめる
+        await page.goto(`/users/${w.thirty.handle}`);
+        await shows(page, jan(30));
+        await expectHeldRiffle(page, toFront(page), '**/notebook?start=oldest*', frontCover(page), '.notebook__page .cover-board--front');
+        expect(intersects(await boxOf(page, '.notebook__turn'), await boxOf(page, '.notebook__controls'))).toBe(false);
+        expect(await noOverflow()).toBe(true);
+        await page.unroute('**/notebook?start=oldest*');
+        await page.goto(`/users/${w.thirty.handle}?cover=front`);
+        await expect(frontCover(page)).toBeVisible();
+        await expectHeldRiffle(page, toBack(page), '**/notebook?limit=10', backCover(page), '.notebook__page .cover-board--back');
+        expect(intersects(await boxOf(page, '.notebook__turn'), await boxOf(page, '.notebook__controls'))).toBe(false);
+        expect(await noOverflow()).toBe(true);
+      } finally {
+        await context.close();
+      }
+    });
+  }
+
+  test('360px, scrolled down: the frame stays on the outgoing paper while the page shrinks to the placeholder (D1、D4、D9)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a, MOBILE);
+    try {
+      await page.clock.install();
+      await page.goto(`/users/${w.thirty.handle}`);
+      await shows(page, jan(30));
+      // 文書の一番下までスクロールする(仮のページに替わって文書が縮むと、ブラウザがスクロール位置を戻す)
+      await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight);
+      });
+      const scrolled = await page.evaluate(() => window.scrollY);
+      expect(scrolled).toBeGreaterThan(0);
+      const before = await paperBox(page);
+      const release = await holdRoute(page, '**/notebook?start=oldest*');
+      // スクロールを動かさないよう、ボタンを画面の外のまま DOM から押す
+      await toFront(page).evaluate((button: HTMLElement) => {
+        button.click();
+      });
+      await expect(turnFrame(page)).toHaveCount(1);
+      await expect(page.locator('.notebook__placeholder')).toBeVisible();
+      await freezeAt(page, 200);
+      // 文書が縮んで、スクロール位置が戻っている
+      const now = await page.evaluate(() => window.scrollY);
+      expect(now).toBeLessThan(scrolled);
+      const frame = await boxOf(page, '.notebook__turn');
+      const stage = await boxOf(page, '.notebook__stage');
+      // 枠は、スクロールが戻ったあとも、出ていく紙の文書の位置にある
+      expect(Math.abs(frame.top + now - (before.top + scrolled))).toBeLessThanOrEqual(1);
+      expect(Math.abs(frame.left - before.left)).toBeLessThanOrEqual(1);
+      expect(frame.bottom).toBeLessThanOrEqual(stage.bottom + 1);
+      release();
+      await expect(frontCover(page)).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
+
+  // 1枚のめくりは修正の前後で変わらない回帰のテスト(修正前のコミットでも成功する)
+  for (const [label, viewport] of [
+    ['360px', { width: 360, height: 740 }],
+    ['1280px', { width: 1280, height: 900 }],
+  ] as const) {
+    test(`${label}: single-sheet turns keep the frame on the destination paper (US3-2、US3-3、SC-004、D8)`, async ({ browser }) => {
+      const w = await seedWorld();
+      const { context, page } = await readerPage(browser, w.a, { viewport, hasTouch: viewport.width < 600 });
+      try {
+        const expectOnPaper = async (button: Locator) => {
+          await button.click();
+          await expect(turnFrame(page)).toHaveCount(1);
+          await freezeAt(page, 200);
+          near(await boxOf(page, '.notebook__turn'), await paperBox(page));
+          await settle(page);
+        };
+        await page.goto(`/users/${w.ten.handle}`);
+        await shows(page, jan(10));
+        await expectOnPaper(prev(page));
+        await expectOnPaper(next(page));
+        await page.goto(`/users/${w.ten.handle}?date=${jan(1)}`);
+        await shows(page, jan(1));
+        await expectOnPaper(prev(page));
+        await expect(frontCover(page)).toBeVisible();
+        await expectOnPaper(next(page));
+        await page.goto(`/users/${w.ten.handle}`);
+        await shows(page, jan(10));
+        await expectOnPaper(next(page));
+        await expect(backCover(page)).toBeVisible();
+      } finally {
+        await context.close();
+      }
+    });
+  }
 });

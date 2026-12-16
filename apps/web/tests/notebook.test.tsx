@@ -1644,3 +1644,117 @@ describe('Notebook jump to the front and back cover (028)', () => {
     });
   });
 });
+
+// ---- 030: 表紙・裏表紙へ一度にめくるときの枠の大きさ ----
+
+describe('Notebook turn frame size (030)', () => {
+  const USERS = '/api/v1/users/carol';
+  const START = '/api/v1/users/carol/notebook?start=oldest&limit=10';
+  const rect = (top: number, left: number, width: number, height: number) =>
+    ({ top, left, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+
+  /** jsdom は寸法を持たないため、ノートの要素ごとに矩形を差し替える(出ていく日記 600px、表紙 453px、仮のページ 96px) */
+  function stubBoxes() {
+    const empty = rect(0, 0, 0, 0);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.classList.contains('notebook__stage')) return rect(0, 0, 360, 2000);
+      if (this.classList.contains('notebook__placeholder')) return rect(32, 0, 360, 96);
+      if (this.classList.contains('cover-board')) return rect(60, 12, 340, 453);
+      if (this.classList.contains('diary-page')) return rect(60, 12, 340, 600);
+      return empty;
+    });
+  }
+
+  const frameBox = () => {
+    const style = (document.querySelector('.notebook__turn') as HTMLElement).style;
+    return [style.top, style.left, style.width, style.height];
+  };
+  const stage = () => document.querySelector('.notebook__stage') as HTMLElement;
+
+  beforeEach(() => {
+    stubReducedMotion(false);
+    stubBoxes();
+  });
+
+  /** 日記 30件のうち最新 10件で開き、古い側の端は未確認。start=oldest の応答は release で流す */
+  async function openAndPressFront() {
+    let release: (r: { status: number; body: unknown }) => void = () => undefined;
+    const gate = new Promise<{ status: number; body: unknown }>((resolve) => {
+      release = resolve;
+    });
+    serve({
+      [USERS]: () => ({ status: 200, body: author }),
+      [NOTEBOOK]: () => ok(diaries(21, 30), true),
+      [START]: () => gate,
+    });
+    renderUser();
+    await screen.findByText('日記30');
+    await userEvent.click(screen.getByRole('button', { name: '表紙へ' }));
+    return { release: () => act(async () => { release(ok(diaries(1, 10), false, true)); await gate; }) };
+  }
+
+  it('(a) uses the outgoing diary box while the still layer is the loading placeholder (D1)', async () => {
+    await openAndPressFront();
+    expect(document.querySelector('.notebook__placeholder')).not.toBeNull();
+    expect(frameBox()).toEqual(['60px', '12px', '340px', '600px']);
+  });
+
+  it('(b) re-measures to the cover box when the cover appears, keeping the same frame and leaf elements (D2)', async () => {
+    const { release } = await openAndPressFront();
+    const turn = document.querySelector('.notebook__turn');
+    const leaf = document.querySelector('.notebook__leaf');
+    await release();
+    await waitFor(() => {
+      expect(document.querySelector('.cover-board--front')).not.toBeNull();
+    });
+    expect(document.querySelector('.notebook__turn')).toBe(turn);
+    expect(document.querySelector('.notebook__leaf')).toBe(leaf);
+    expect(frameBox()).toEqual(['60px', '12px', '340px', '453px']);
+  });
+
+  it('(c) keeps the stage tall enough for the frame during the turn and drops it after the last leaf ends (D4)', async () => {
+    const { release } = await openAndPressFront();
+    expect(stage().style.minHeight).toBe('660px');
+    await release();
+    await waitFor(() => {
+      expect(document.querySelector('.cover-board--front')).not.toBeNull();
+    });
+    expect(stage().style.minHeight).toBe('513px');
+    const leaves = document.querySelectorAll('.notebook__leaf');
+    endAnimation(leaves[leaves.length - 1] as Element);
+    expect(document.querySelector('.notebook__turn')).toBeNull();
+    expect(stage().style.minHeight).toBe('');
+  });
+
+  describe('single-sheet turns keep their frame (US3、D8、FR-005)', () => {
+    it('(a) prev and next onto a diary: the frame is the destination diary box, as before the fix', async () => {
+      const { container } = await openThree();
+      await flipPrev();
+      expect(frameBox()).toEqual(['60px', '12px', '340px', '600px']);
+      endAnimation(container.querySelector('.notebook__leaf') as Element);
+      await flipNext();
+      expect(frameBox()).toEqual(['60px', '12px', '340px', '600px']);
+    });
+
+    it('(b) prev onto a loading placeholder: the frame is the outgoing diary box with one blank leaf (D1 (2))', async () => {
+      let release: (r: { status: number; body: unknown }) => void = () => undefined;
+      const gate = new Promise<{ status: number; body: unknown }>((resolve) => {
+        release = resolve;
+      });
+      const before = `/api/v1/users/carol/notebook?before=${day(8)}&limit=20`;
+      serve({ [USERS]: () => ({ status: 200, body: author }), [NOTEBOOK]: () => ok(diaries(8, 10), true), [before]: () => gate });
+      renderUser();
+      await screen.findByText('日記10');
+      await flipPrev();
+      await flipPrev();
+      await flipPrev();
+      expect(document.querySelector('.notebook__placeholder')).not.toBeNull();
+      expect(frameBox()).toEqual(['60px', '12px', '340px', '600px']);
+      expect(document.querySelectorAll('.notebook__leaf--blank')).toHaveLength(1);
+      await act(async () => {
+        release(ok(diaries(1, 7)));
+        await gate;
+      });
+    });
+  });
+});
