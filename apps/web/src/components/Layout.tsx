@@ -1,6 +1,7 @@
-import { useEffect, useRef, type FocusEvent, type MouseEvent } from 'react';
+import { useEffect, type FocusEvent } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { useMe } from './RequireAuth.tsx';
+import { useDismissibleNames } from './use-dismissible-names.ts';
 import { revealFieldAboveToolbar } from '../lib/keep-field-visible.ts';
 import { UnreadBadge, UnreadProvider } from '../features/reactions/unread.tsx';
 import { BellIcon, BookIcon, CalendarIcon, NotebookIcon, PenIcon, PeopleIcon, PersonIcon, SearchIcon, StarIcon } from './icons.tsx';
@@ -24,42 +25,6 @@ const TOOLBAR = [
   { to: '/connections', label: 'フォロー', Icon: PeopleIcon, badge: null, exact: false },
   { to: '/reactions', label: '新しい反応', Icon: BellIcon, badge: <UnreadBadge />, exact: false },
 ];
-
-const DISMISSED = 'data-name-dismissed';
-
-/**
- * アイコンの名前の吹き出しを Esc で消せるようにする(WCAG 1.4.13。research.md §8)。
- * マウスを重ねただけのときはフォーカスがヘッダーにないため、キー入力は画面全体で受ける
- */
-function useDismissibleNames() {
-  const hoveredRef = useRef<Element | null>(null);
-
-  useEffect(() => {
-    const dismiss = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      for (const element of [hoveredRef.current, document.activeElement]) {
-        if (element?.classList.contains('icon-link')) element.setAttribute(DISMISSED, '');
-      }
-    };
-    document.addEventListener('keydown', dismiss);
-    return () => {
-      document.removeEventListener('keydown', dismiss);
-    };
-  }, []);
-
-  return {
-    onMouseEnter: (event: MouseEvent) => {
-      hoveredRef.current = event.currentTarget;
-    },
-    onMouseLeave: (event: MouseEvent) => {
-      hoveredRef.current = null;
-      event.currentTarget.removeAttribute(DISMISSED);
-    },
-    onBlur: (event: FocusEvent) => {
-      event.currentTarget.removeAttribute(DISMISSED);
-    },
-  };
-}
 
 /** 026: 本文の 1 行の入力欄にフォーカスしたとき、ツールバーの裏に隠れていれば、見える位置へ動かす(WebKit。FR-010) */
 function useKeepFieldAboveToolbar() {
@@ -88,10 +53,10 @@ export function Layout() {
             絵日記
           </NavLink>
           <nav aria-label="メイン">
-            <ul>
+            <ul {...nameHandlers}>
               {HEADER.map(({ to, name, Icon }) => (
                 <li key={to}>
-                  <NavLink to={to} className="icon-link" {...nameHandlers}>
+                  <NavLink to={to} className="icon-link">
                     <Icon />
                     <span className="icon-link__name">{name}</span>
                   </NavLink>

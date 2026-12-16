@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -504,5 +504,116 @@ describe('DiaryView author icon after the avatar changed (021)', () => {
     const second = container.querySelector('.diary-page__author img')?.getAttribute('src');
     expect(second).toBeTruthy();
     expect(second).not.toBe(first);
+  });
+});
+
+// 032 US3: 操作をアイコンにしても、編集・削除・共有・お気に入りの振る舞いは変わらない。
+// 032 の変更の前に振る舞いを固定する回帰テスト(今のコードで通る。名前と役割で探す)
+describe('DiaryView actions behavior (032 US3)', () => {
+  const DAY_PATH = '/api/v1/users/alice/diaries/2026-11-08';
+  const base = {
+    [DAY_PATH]: { status: 200, body: diary },
+    '/api/v1/feed?date=2026-11-08': { status: 200, body: { items: [], nextCursor: null } },
+  };
+  function renderView() {
+    return renderRoutes(
+      [
+        { path: '/users/:handle/diaries/:date', element: <DiaryView /> },
+        { path: '/calendar', element: <p>カレンダーの画面</p> },
+      ],
+      ['/users/alice/diaries/2026-11-08'],
+    );
+  }
+
+  it('links 編集する to the edit screen (US3-5)', async () => {
+    mockFetch(base);
+    renderView();
+    const edit = await screen.findByRole('link', { name: '編集する' });
+    expect(edit.getAttribute('href')).toBe('/diaries/2026-11-08/edit');
+  });
+
+  it('asks before deleting and sends nothing when refused (US3-6)', async () => {
+    const calls = mockFetch(base);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    renderView();
+    await userEvent.click(await screen.findByRole('button', { name: '削除する' }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(String(confirm.mock.calls[0]?.[0])).toContain('削除すると元に戻せません');
+    expect(calls.some((c) => c.init?.method === 'DELETE')).toBe(false);
+    confirm.mockRestore();
+  });
+
+  it('deletes after confirmation, is disabled while sending and moves to the calendar (US3-6)', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const calls = mockFetch({
+      ...base,
+      'DELETE /api/v1/me/diaries/2026-11-08': () => ({ status: 204 }),
+    });
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'DELETE') await gate;
+      return inner(input, init);
+    });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderView();
+    await userEvent.click(await screen.findByRole('button', { name: '削除する' }));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '削除する' }).disabled).toBe(true);
+    release();
+    expect(await screen.findByText('カレンダーの画面')).toBeTruthy();
+    expect(calls.filter((c) => c.init?.method === 'DELETE')).toHaveLength(1);
+    vi.restoreAllMocks();
+  });
+
+  it('stays on the screen and shows an alert when deleting fails (US3-6)', async () => {
+    mockFetch({
+      ...base,
+      'DELETE /api/v1/me/diaries/2026-11-08': { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } },
+    });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderView();
+    await userEvent.click(await screen.findByRole('button', { name: '削除する' }));
+    // 反応の欄(未定義の取得)の通知も出るため、削除の失敗の通知があることだけを確かめる
+    await waitFor(() => {
+      expect(screen.getAllByRole('alert').some((a) => a.textContent.includes('サーバーでエラーが発生しました'))).toBe(true);
+    });
+    expect(screen.getByRole('button', { name: '削除する' })).toBeTruthy();
+    vi.restoreAllMocks();
+  });
+
+  it('returns the focus to 共有する when the dialog is closed (US3-7)', async () => {
+    mockFetch(base);
+    renderView();
+    const share = await screen.findByRole('button', { name: '共有する' });
+    await userEvent.click(share);
+    const dialog = screen.getByRole('dialog', { name: '絵日記を共有する' });
+    await userEvent.click(within(dialog).getByRole('button', { name: /^(やめる|閉じる)$/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '共有する' }));
+  });
+
+  it('disables only the favorite button while sending, then restores the focus (US3-1、US3-3)', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockFetch({ ...base, 'PUT /api/v1/me/diaries/2026-11-08/favorite': { status: 200, body: { favorite: true } } });
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') await gate;
+      return inner(input, init);
+    });
+    renderView();
+    await userEvent.click(await screen.findByRole('button', { name: 'お気に入り' }));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'お気に入り' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '削除する' }).disabled).toBe(false);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '共有する' }).disabled).toBe(false);
+    release();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'お気に入り' }).getAttribute('aria-pressed')).toBe('true');
+    });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'お気に入り' }));
   });
 });
