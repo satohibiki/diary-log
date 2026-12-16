@@ -770,6 +770,98 @@ describe('today page: keeping the input (029 US3)', () => {
   });
 });
 
+// 031 レビュー指摘: 「再試行」の連打と、保存中に別の場所を操作したときのフォーカス
+describe('today page: retry and focus after saving (031 review)', () => {
+  const READ_DIARY = `/api/v1/users/alice/diaries/${TODAY}`;
+  const savedText = { date: TODAY, style: 'text', body: 'きょうは はれ', weather: 'sunny', imageUrl: null, author: alice, tags: [] };
+  const fillText = async () => {
+    await userEvent.click(screen.getByRole('tab', { name: 'テキスト日記' }));
+    await userEvent.click(screen.getByLabelText('晴れ'));
+    await userEvent.type(screen.getByLabelText('文章'), 'きょうは はれ');
+  };
+
+  it('does not overlap reads when 再試行 is pressed twice, and leaves no failure after it succeeds (憲章 VIII)', async () => {
+    let reads = 0;
+    const calls = mockFetch({
+      ...MINE,
+      [MY_NOTEBOOK]: slice(three),
+      'POST /api/v1/me/diaries': { status: 201, body: savedText },
+      [TODAY_READ]: () => {
+        reads += 1;
+        if (reads === 1) return problem(500);
+        // 2回目以降は、1回目の再試行が成功する。重なった要求があれば3回目として数えられる
+        return slice([three[2], todayItem()], true, false);
+      },
+      [READ_DIARY]: { status: 200, body: savedText },
+    });
+    renderApp();
+    await todayHeading();
+    await fillText();
+    await userEvent.click(button('保存する'));
+    const retry = await screen.findByRole('button', { name: '再試行' });
+    await userEvent.dblClick(retry);
+    expect(await screen.findByText('きょうは はれ')).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(calls.filter((c) => c.url === TODAY_READ)).toHaveLength(2);
+    expect(screen.queryByText('保存しました。ノートのページを更新できませんでした')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('moves the focus to the next-page button when the save finishes with the focus where it was sent from', async () => {
+    mockFetch({
+      ...MINE,
+      [MY_NOTEBOOK]: slice(three),
+      'POST /api/v1/me/diaries': { status: 201, body: savedText },
+      [TODAY_READ]: slice([three[2], todayItem()], true, false),
+      [READ_DIARY]: { status: 200, body: savedText },
+    });
+    renderApp();
+    await todayHeading();
+    await fillText();
+    await userEvent.click(button('保存する'));
+    await screen.findByText('保存しました');
+    await waitFor(() => {
+      expect(document.activeElement).toBe(button('次のページ'));
+    });
+  });
+
+  it('does not move the focus when the user clicked outside the today page while saving (Web プラットフォーム要件)', async () => {
+    const calls = mockFetch({
+      ...MINE,
+      [MY_NOTEBOOK]: slice(three),
+      [TODAY_READ]: slice([three[2], todayItem()], true, false),
+      [READ_DIARY]: { status: 200, body: savedText },
+    });
+    const real = globalThis.fetch;
+    let respond: ((reply: Response) => void) | null = null;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        if (url === '/api/v1/me/diaries' && init?.method === 'POST') {
+          return new Promise<Response>((resolve) => {
+            respond = resolve;
+          });
+        }
+        return real(input, init);
+      }),
+    );
+    renderApp();
+    await todayHeading();
+    await fillText();
+    await userEvent.click(button('保存する'));
+    await waitFor(() => {
+      expect(respond).not.toBeNull();
+    });
+    // 保存中に、フォーカスできない場所(ページの外の文字)をクリックする
+    await userEvent.click(document.querySelector('[aria-live="polite"].visually-hidden') ?? document.body);
+    (respond as unknown as (reply: Response) => void)(new Response(JSON.stringify(savedText), { status: 201, headers: { 'content-type': 'application/json' } }));
+    await screen.findByText('保存しました');
+    expect(calls.map((c) => c.url)).toContain(TODAY_READ);
+    expect(document.activeElement).not.toBe(button('次のページ'));
+  });
+});
+
 // 日記が0件でも、ノートの中で書き始められる(029 US4)
 describe('today page: a notebook with no diaries (029 US4)', () => {
   const EMPTY = 'まだ絵日記がありません';

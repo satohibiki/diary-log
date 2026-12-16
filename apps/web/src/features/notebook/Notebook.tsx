@@ -182,6 +182,10 @@ export function Notebook({
   const [todayNotice, setTodayNotice] = useState(false);
   /** 031: 保存で今日のページが外れたあと、反映が済んだら「次のページ」へフォーカスを移す印(フォーカスを body に落とさない) */
   const focusNextRef = useRef(false);
+  /** 031: 保存を送信した時点で、フォーカスが今日のページの中にあった。保存中に別の場所を操作したら false に戻す(Web プラットフォーム要件) */
+  const focusInTodayRef = useRef(false);
+  /** 031: 今日の日記の読み直しの実行中。「再試行」の連打で要求を重ねない(憲章 VIII) */
+  const refreshingRef = useRef(false);
   /** 029: 保存の要求が続いている間。今日のページへ戻っても、終わるまで入力させない(監査 L4) */
   const [todaySaving, setTodaySaving] = useState(false);
   /** 029: 今日のページを離れたあとの書きかけの保存の失敗・届いた保存の失敗(ノートの領域に表示する。憲章 VIII) */
@@ -461,6 +465,8 @@ export function Notebook({
    */
   const refreshToday = useCallback(
     async (date: string): Promise<boolean> => {
+      if (refreshingRef.current) return false;
+      refreshingRef.current = true;
       const mine = generationRef.current;
       try {
         const slice = await api<NotebookSlice>(`/users/${encodeURIComponent(handle)}/notebook?date=${date}&limit=1`);
@@ -473,9 +479,8 @@ export function Notebook({
           interactedRef.current = true;
           setUrlWriteTick((n) => n + 1);
           setTodayNotice(true);
-          // フォーカスが今日のページの中・body にあったときは、ページが外れたあと「次のページ」へ移す(Web プラットフォーム要件)
-          const active = document.activeElement;
-          focusNextRef.current = active === null || active === document.body || (active instanceof Element && active.closest(`[${TODAY_PAGE_ATTRIBUTE}]`) !== null);
+          // 送信した時点(・「再試行」を操作した時点)で今日のページの中を操作していて、その後に外を操作していないときだけ移す
+          focusNextRef.current = focusInTodayRef.current;
         }
         update((s) => todaySaved(s, added));
         setTodayRefreshFailed(false);
@@ -487,10 +492,16 @@ export function Notebook({
           setTodayRefreshFailed(true);
         }
         return false;
+      } finally {
+        refreshingRef.current = false;
+        focusInTodayRef.current = false;
       }
     },
     [handle, update],
   );
+
+  /** 031: フォーカスが今日のページの中にあるか(送信・操作の記録用) */
+  const inTodayPage = (target: EventTarget | null) => target instanceof Element && target.closest(`[${TODAY_PAGE_ATTRIBUTE}]`) !== null;
 
   const likeFor = useCallback(
     (date: string) => (liked: LikeState) => {
@@ -534,7 +545,22 @@ export function Notebook({
             : `${formatJapaneseDate(sheet.date)}のページ`;
 
   return (
-    <section role="region" aria-label={`${nickname}さんのノート`} className="notebook" ref={regionRef}>
+    <section
+      role="region"
+      aria-label={`${nickname}さんのノート`}
+      className="notebook"
+      ref={regionRef}
+      // 031: 保存を送信した時点のフォーカスの位置を記録し、保存中に今日のページの外を操作したら取り消す(保存の完了で「次のページ」へフォーカスを飛ばさないため)
+      onSubmitCapture={(event) => {
+        focusInTodayRef.current = inTodayPage(event.target);
+      }}
+      onPointerDownCapture={(event) => {
+        focusInTodayRef.current = inTodayPage(event.target);
+      }}
+      onFocusCapture={(event) => {
+        focusInTodayRef.current = inTodayPage(event.target);
+      }}
+    >
       <nav aria-label="ページをめくる" className="notebook__controls">
         <button
           type="button"

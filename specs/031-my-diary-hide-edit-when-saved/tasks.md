@@ -46,6 +46,7 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 
 - T001〜T011 の途中、T013〜T014 の途中では push しない(コミットは各タスクで行う)。
 - push 1 の前に、上の一覧にない既存テストが落ちた場合は、止めて plan.md に追記してから進める。
+- **実際の push(記録)**: T013〜T015 の実装を最初の実装コミットにまとめたため、push は2回に分けず、T017 のあとに1回(`e6d8aba`)行った。レビューの修正(再試行の連打・フォーカスの記録)は、そのあとの別コミットで push する。
 
 ## Format: `[ID] [P?] [Story] Description`
 
