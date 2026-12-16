@@ -1,7 +1,7 @@
 // 010: 切り替えボタンと星マーク。032: FavoriteToggle を DiaryActions(星 + children の操作を1列に並べる部品)に置き換えた。
 // 032 FR-001・FR-008・FR-011・FR-012 による仕様変更: 文字の ☆ / ★ をやめて svg アイコンにし、操作の列と注記・失敗の表示を分けた。
 // 名前・役割・aria-pressed・注記の結び付き・送信中・失敗の確認は残している(削除・緩和はしない)
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -195,5 +195,60 @@ describe('FavoriteStar', () => {
   it('renders nothing when it is not a favorite', () => {
     const { container } = render(<FavoriteStar favorite={false} />);
     expect(container.innerHTML).toBe('');
+  });
+});
+
+// 032 US2: 名前の吹き出しを Esc で消せる(WCAG 1.4.13。app-shell.test.tsx の 014 の Esc の2件と同じ書き方)
+describe('DiaryActions names (032 US2)', () => {
+  const renderRow = () =>
+    renderToggle({
+      children: (
+        <>
+          <button type="button" className="icon-link">
+            <span className="icon-link__name">削除する</span>
+          </button>
+          <button type="button" className="icon-link">
+            <span className="icon-link__name">共有する</span>
+          </button>
+        </>
+      ),
+    });
+  const dismissed = (el: HTMLElement) => el.hasAttribute('data-name-dismissed');
+
+  it.each(['削除する', 'お気に入り'])('hides the name of %s with Escape while focused, keeping the focus, until the focus leaves (FR-009)', async (name) => {
+    renderRow();
+    const button = screen.getByRole('button', { name });
+    act(() => {
+      button.focus();
+    });
+    expect(dismissed(button)).toBe(false);
+    await userEvent.keyboard('{Escape}');
+    expect(dismissed(button)).toBe(true);
+    expect(document.activeElement).toBe(button);
+    act(() => {
+      button.blur();
+    });
+    expect(dismissed(button)).toBe(false);
+  });
+
+  it('hides the name of 共有する with Escape while hovered, until the pointer leaves (FR-009)', async () => {
+    renderRow();
+    const share = screen.getByRole('button', { name: '共有する' });
+    await userEvent.hover(screen.getByText('共有する'));
+    await userEvent.keyboard('{Escape}');
+    expect(dismissed(share)).toBe(true);
+    await userEvent.unhover(screen.getByText('共有する'));
+    expect(dismissed(share)).toBe(false);
+  });
+
+  it('moves the focus from the star to the children in order with Tab (FR-010)', async () => {
+    renderRow();
+    const user = userEvent.setup();
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'お気に入り' }));
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '削除する' }));
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '共有する' }));
   });
 });

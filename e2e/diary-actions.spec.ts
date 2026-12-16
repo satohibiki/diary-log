@@ -211,3 +211,82 @@ test.describe('US1: one row of icons (032)', () => {
     await expectNoSeriousViolations(page);
   });
 });
+
+const nameOf = (page: Page, name: (typeof ACTIONS)[number]['name']) => action(page, name).locator('.icon-link__name');
+const expectNameHidden = (page: Page, name: (typeof ACTIONS)[number]['name']) =>
+  expect.poll(async () => (await box(nameOf(page, name))).width).toBeLessThanOrEqual(1);
+const expectNameShown = (page: Page, name: (typeof ACTIONS)[number]['name']) =>
+  expect.poll(async () => (await box(nameOf(page, name))).width).toBeGreaterThan(10);
+/** 吹き出しの文字が切れていない: 内容の幅・高さが表示の幅・高さに収まっている(clip-path・overflow で欠けていない。032 M1) */
+async function expectNameNotClipped(page: Page, name: (typeof ACTIONS)[number]['name']) {
+  const clipped = await nameOf(page, name).evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { clipPath: style.clipPath, overflowFits: el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight };
+  });
+  expect(clipped.clipPath).toBe('none');
+  expect(clipped.overflowFits).toBe(true);
+}
+
+test.describe('US2: names of the icons (032)', () => {
+  for (const { name } of ACTIONS) {
+    test(`shows the name of ${name} on hover, keeps it over the bubble and hides it with Escape (US2-1、US2-3)`, async ({ page }) => {
+      await openOwn(page);
+      await expectNameHidden(page, name);
+      await action(page, name).hover();
+      await expectNameShown(page, name);
+      await expectNameNotClipped(page, name);
+      await expect(nameOf(page, name)).toHaveText(name);
+      await nameOf(page, name).hover();
+      await expectNameShown(page, name);
+      await page.keyboard.press('Escape');
+      await expectNameHidden(page, name);
+    });
+  }
+
+  test('shows the name on keyboard focus in the order star, pen, trash, share and hides it with Escape (US2-2、US2-3)', async ({ page }) => {
+    await openOwn(page);
+    for (const { name, role } of ACTIONS) {
+      await tabTo(page, name, role);
+      await expectNameShown(page, name);
+      await expectNameNotClipped(page, name);
+      await page.keyboard.press('Escape');
+      await expectNameHidden(page, name);
+      expect(await action(page, name).evaluate((el) => el === document.activeElement)).toBe(true);
+    }
+  });
+
+  for (const fontSize of ['100%', '200%']) {
+    test(`keeps the bubbles of the first and last icons inside a 360px screen with the text at ${fontSize} (Edge Cases)`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 800 });
+      await openOwn(page);
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size;
+      }, fontSize);
+      for (const name of ['お気に入り', '共有する'] as const) {
+        await action(page, name).hover();
+        await expectNameShown(page, name);
+        await expectNameNotClipped(page, name);
+        const bubble = await box(nameOf(page, name));
+        expect(bubble.x).toBeGreaterThanOrEqual(0);
+        expect(bubble.x + bubble.width).toBeLessThanOrEqual(360);
+        if (fontSize === '100%') await expectNoHorizontalScroll(page);
+      }
+    });
+  }
+
+  test('lets the neighbouring icon be clicked while a bubble is shown (Edge Cases)', async ({ page }) => {
+    await openOwn(page);
+    await action(page, 'お気に入り').hover();
+    await expectNameShown(page, 'お気に入り');
+    await action(page, '編集する').click();
+    await expect(page).toHaveURL(`/diaries/${DATE}/edit`);
+  });
+
+  test('keeps the roles and the follower note tied to the star (US2-4、US2-5)', async ({ page, context }) => {
+    await openOwn(page, (await switchToPublic(context)).handle);
+    for (const { name, role } of ACTIONS) await expect(page.getByRole(role, { name, exact: true })).toHaveCount(1);
+    const describedBy = await action(page, 'お気に入り').getAttribute('aria-describedby');
+    expect(describedBy).not.toBeNull();
+    await expect(page.locator(`[id="${describedBy ?? ''}"]`)).toHaveText(NOTE);
+  });
+});
