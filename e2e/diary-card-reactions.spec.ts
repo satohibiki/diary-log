@@ -232,6 +232,11 @@ test.describe('US3: your own diary cards', () => {
 
       for (const path of [`/users/${w.owner.handle}`, '/favorites', '/reactions']) {
         await w.ownerPage.goto(path);
+        // 029 FR-019 による仕様変更(監査 H2): `/users/<owner>` の回だけ、自分のノートは今日のページで開く。「前のページ」で seed の日付のページにしてから確かめる
+        if (path.startsWith('/users/')) {
+          await expect(w.ownerPage.getByRole('heading', { name: '今日の日記を書く' })).toBeVisible();
+          await w.ownerPage.getByRole('button', { name: '前のページ' }).click();
+        }
         const row = w.ownerPage.locator('.card-reactions');
         const count = row.locator('.like-count');
         const link = commentLink(w.ownerPage, w.owner);

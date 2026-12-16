@@ -63,3 +63,22 @@ describe('locationQuery', () => {
     }
   });
 });
+
+// 029 data-model.md §5: 自分のノートの今日のページ(FR-017、FR-018、T7)
+describe('page=today (029)', () => {
+  it('reads page=today, ignoring other keys', () => {
+    expect(parse('page=today')).toEqual({ kind: 'today' });
+    expect(parse('page=today&utm=1')).toEqual({ kind: 'today' });
+  });
+
+  it('treats other page values, repeated page and a mix with date or cover as invalid', () => {
+    for (const q of ['page=TODAY', 'page=', 'page=yesterday', 'page=today&page=today', 'page=today&date=2026-01-02', 'page=today&cover=back', 'page']) {
+      expect(parse(q), q).toEqual({ kind: 'invalid' });
+    }
+  });
+
+  it('writes and round-trips the today page', () => {
+    expect(locationQuery({ kind: 'today' })).toEqual({ page: 'today' });
+    expect(parseNotebookLocation(new URLSearchParams({ page: 'today' }))).toEqual({ kind: 'today' });
+  });
+});

@@ -4,14 +4,22 @@ import type { UserSummary } from '@diary/shared';
 import { AuthorIcon } from '../diary/AuthorIcon.tsx';
 import { formatJapaneseDate } from '../../lib/dates.ts';
 
-/** 表紙。ラベルにプロフィール画像・「〇〇さんのノート」・最新の日付だけを出す(FR-003、FR-004)。ニックネームは React の文字列として描く(FR-027) */
-export function FrontCover({ owner, latestDate, avatarVersion }: { owner: UserSummary; latestDate: string; avatarVersion: number }) {
+/**
+ * 表紙。ラベルにプロフィール画像・「〇〇さんのノート」・最新の日付だけを出す(FR-003、FR-004)。ニックネームは React の文字列として描く(FR-027)。
+ * 029: 日記が0件の自分のノートだけ latestDate を省き、日付を出さない
+ */
+export function FrontCover({ owner, latestDate, avatarVersion }: { owner: UserSummary; latestDate?: string; avatarVersion: number }) {
   return (
     <div className="cover-board cover-board--front">
       <div className="cover-board__label">
         <AuthorIcon author={owner} version={avatarVersion} />
-        <span className="cover-board__name">{owner.nickname}さんのノート</span>{' '}
-        <span className="cover-board__latest">最新 {formatJapaneseDate(latestDate)}</span>
+        <span className="cover-board__name">{owner.nickname}さんのノート</span>
+        {latestDate !== undefined && (
+          <>
+            {' '}
+            <span className="cover-board__latest">最新 {formatJapaneseDate(latestDate)}</span>
+          </>
+        )}
       </div>
     </div>
   );
