@@ -715,6 +715,14 @@ label.weather-option {
   font-size: 0.875rem;
 }
 
+/* 名前の吹き出しは左端にそろえ、1つ目のアイコンでも画面の左へはみ出さないようにする(ヘッダーは右端にそろえる。research.md §4)。
+   表示の規則(.icon-link:is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name)より詳細度を高くして確実に上書きする。
+   最後のアイコンは右端にそろえたままにする(左端にそろえると、文字を大きくした 360px 幅で右へはみ出すため) */
+.diary-actions .icon-link:not(:last-child):is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name {
+  inset-inline-start: 0;
+  inset-inline-end: auto;
+}
+
 /* ボタンのアイコンは、既存の button の余白・枠・角丸・背景を打ち消し、リンクのアイコンと同じ見た目にする */
 button.icon-link {
   padding: 0;

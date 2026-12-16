@@ -98,7 +98,7 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 
 ### Implementation for User Story 2
 
-- [ ] T013 [US2] `apps/web/src/features/diary/DiaryActions.tsx` で `useDismissibleNames()`(T002)を呼び、返るハンドラーを `.diary-actions__row` に付ける。`apps/web/src/styles.css` に `.diary-actions .icon-link__name { inset-inline-start: 0; inset-inline-end: auto; }`(吹き出しを左端にそろえる。research.md §4)を加える(表示・非表示の規則は既存の `.icon-link__name` を使い、重複させない)。T011・T012 と、`app-shell.test.tsx`・`e2e/toolbar.spec.ts` のヘッダーの吹き出しのテストが通ることを確かめる(FR-009)
+- [x] T013 [US2] `apps/web/src/features/diary/DiaryActions.tsx` で `useDismissibleNames()`(T002)を呼び、返るハンドラーを `.diary-actions__row` に付ける。`apps/web/src/styles.css` に `.diary-actions .icon-link__name { inset-inline-start: 0; inset-inline-end: auto; }`(吹き出しを左端にそろえる。research.md §4)を加える(表示・非表示の規則は既存の `.icon-link__name` を使い、重複させない)。T011・T012 と、`app-shell.test.tsx`・`e2e/toolbar.spec.ts` のヘッダーの吹き出しのテストが通ることを確かめる(FR-009)
 
 **Checkpoint**: push 3。
 
