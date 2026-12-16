@@ -1,10 +1,10 @@
-// 029: 自分のノートの「今日のページ」。裏表紙の直前に置き、今日の日記を書く・直す(contracts/ui.md §1)。
-// 入力・検証・保存・書きかけは、記入画面・編集画面と同じ部品(DiaryForm)に任せる(憲章 VII)
-import { useRef, useState } from 'react';
+// 029: 自分のノートの「今日のページ」。裏表紙の直前に置き、今日の日記を書く(contracts/ui.md §1)。
+// 031: 今日の日記があるときは置かない。保存に成功すると、このページは今日の日記のページに置き換わる(編集の入力欄には変わらない)。
+// 入力・検証・保存・書きかけは、記入画面と同じ部品(DiaryForm)に任せる(憲章 VII)
 import { DiaryForm } from '../diary/DiaryForm.tsx';
 import { TODAY_PAGE_ATTRIBUTE } from './input.ts';
 
-export type TodayMode = 'new' | 'edit' | 'clock-behind';
+export type TodayMode = 'new' | 'saved' | 'clock-behind';
 
 type Props = {
   mode: TodayMode;
@@ -24,23 +24,6 @@ type Props = {
 };
 
 export function TodayPage({ mode, date, onSaved, refreshFailed, saving, onSavingChange, onDraftError, onSaveError }: Props) {
-  const rootRef = useRef<HTMLDivElement>(null);
-  /** 保存の操作のとき「保存する」にフォーカスがあったか。作り直したあとにフォーカスを戻すため */
-  const saveHadFocusRef = useRef(false);
-  const [saved, setSaved] = useState(false);
-  /** 保存のたびに作り直し、保存済みの内容を読み直す。「保存する」にフォーカスがあったときは戻す */
-  const [version, setVersion] = useState({ n: 0, focusSave: false });
-
-  /** 保存のあと(と、読み直しの再試行)。ノートに今日の日記を読み直させ、読み直せたら保存済みの内容で作り直す */
-  const handleSaved = async (savedDate: string) => {
-    const focusSave = saveHadFocusRef.current;
-    const ok = await onSaved(savedDate);
-    // 保存は成功している。読み直せなかったときは、ノートが今日のページを編集にしていて(再試行で並びを直す)、「保存しました」は出さない
-    if (!ok) return;
-    setSaved(true);
-    setVersion((v) => ({ n: v.n + 1, focusSave }));
-  };
-
   // 端末の日付が最後の日記より前: 入力欄を置かず、理由を示す(research.md §9、憲章 VIII)
   if (mode === 'clock-behind') {
     return (
@@ -51,46 +34,44 @@ export function TodayPage({ mode, date, onSaved, refreshFailed, saving, onSaving
     );
   }
 
+  // 031 FR-004: 保存はできたが読み直せなかった。入力欄は出さず(編集の入力欄に変えない)、失敗と「再試行」を示す(憲章 VIII)
+  if (mode === 'saved') {
+    return (
+      <div className="notebook__page notebook__today" {...{ [TODAY_PAGE_ATTRIBUTE]: '' }}>
+        <h2>今日のページ</h2>
+        {refreshFailed && (
+          <div role="alert" className="error">
+            <p>保存しました。ノートのページを更新できませんでした</p>
+            <button
+              type="button"
+              onClick={() => {
+                void onSaved(date);
+              }}
+            >
+              再試行
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div
-      ref={rootRef}
-      className="notebook__page notebook__today"
-      {...{ [TODAY_PAGE_ATTRIBUTE]: '' }}
-      onSubmitCapture={() => {
-        const active = document.activeElement;
-        saveHadFocusRef.current = active instanceof HTMLButtonElement && active.type === 'submit' && rootRef.current?.contains(active) === true;
-      }}
-    >
+    <div className="notebook__page notebook__today" {...{ [TODAY_PAGE_ATTRIBUTE]: '' }}>
       {/* 保存中は、入力欄とボタンをまとめて押せなくする */}
       <fieldset className="notebook__today-fields" disabled={saving}>
         <DiaryForm
-          key={`${mode}-${String(version.n)}`}
-          target={mode === 'edit' ? { kind: 'edit', date } : { kind: 'new', date, fixedDate: true }}
-          heading={<h2>{mode === 'edit' ? '今日の日記を編集' : '今日の日記を書く'}</h2>}
-          onSaved={handleSaved}
+          target={{ kind: 'new', date, fixedDate: true }}
+          heading={<h2>今日の日記を書く</h2>}
+          onSaved={async (savedDate) => {
+            // 保存は成功している。読み直せなかったときは、ノートが今日のページを「保存済み」にして失敗を示す
+            await onSaved(savedDate);
+          }}
           onDraftError={onDraftError}
           onSaveError={onSaveError}
-          onEdit={() => {
-            setSaved(false);
-          }}
           onSavingChange={onSavingChange}
-          focusSaveWhenReady={version.focusSave}
         />
       </fieldset>
-      <p role="status">{saved ? '保存しました' : ''}</p>
-      {refreshFailed && (
-        <div role="alert" className="error">
-          <p>保存しました。ノートのページを更新できませんでした</p>
-          <button
-            type="button"
-            onClick={() => {
-              void handleSaved(date);
-            }}
-          >
-            再試行
-          </button>
-        </div>
-      )}
     </div>
   );
 }

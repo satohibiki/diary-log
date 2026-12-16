@@ -11,7 +11,7 @@ import { DiaryCard } from '../diary/DiaryView.tsx';
 import { DiaryListItem } from '../social/DiaryListItem.tsx';
 import { TodayPage } from './TodayPage.tsx';
 import { BackCover, FrontCover } from './Covers.tsx';
-import { classifySwipe, FLIP_BUTTON_ATTRIBUTE, flipForKey, startsOnTodayControl } from './input.ts';
+import { classifySwipe, FLIP_BUTTON_ATTRIBUTE, flipForKey, startsOnTodayControl, TODAY_PAGE_ATTRIBUTE } from './input.ts';
 import {
   backCover,
   canFlip,
@@ -178,6 +178,10 @@ export function Notebook({
   const [urlWriteTick, setUrlWriteTick] = useState(0);
   /** 029: 保存のあとの今日の日記の読み直しの失敗(今日のページに表示し、「再試行」でやり直す。離れて戻っても残る) */
   const [todayRefreshFailed, setTodayRefreshFailed] = useState(false);
+  /** 031: 今日のページで保存して今日の日記のページに変わったときの「保存しました」(矢印の行の下。めくる・表紙へ・裏表紙へ・開き直すときに消す。FR-004) */
+  const [todayNotice, setTodayNotice] = useState(false);
+  /** 031: 保存で今日のページが外れたあと、反映が済んだら「次のページ」へフォーカスを移す印(フォーカスを body に落とさない) */
+  const focusNextRef = useRef(false);
   /** 029: 保存の要求が続いている間。今日のページへ戻っても、終わるまで入力させない(監査 L4) */
   const [todaySaving, setTodaySaving] = useState(false);
   /** 029: 今日のページを離れたあとの書きかけの保存の失敗・届いた保存の失敗(ノートの領域に表示する。憲章 VIII) */
@@ -219,6 +223,8 @@ export function Notebook({
         const todayDate = ownRef.current ? todayLocal() : null;
         const at = openIndex(location, items, slice.hasNewer, todayDate);
         const next = openState(items, slice.hasOlder, slice.hasNewer, slice.latestDate, at, todayDate);
+        // 031 FR-005: `?page=today` を、今日の日記を保存したあとに開いたら、今日の日記のページを表示し、URL をその日付に置き換える(履歴は増やさない)
+        if (location.kind === 'today' && sheetAt(next, next.index) !== 'today') interactedRef.current = true;
         stateRef.current = next;
         openingRef.current = false;
         setState(next);
@@ -227,6 +233,7 @@ export function Notebook({
         setOpenError(null);
         // 開き直したら、前の表示の「更新できませんでした」などを残さない
         setTodayRefreshFailed(false);
+        setTodayNotice(false);
         setAwayError(null);
         setEdgeErrors({});
       })
@@ -332,6 +339,7 @@ export function Notebook({
       interactedRef.current = true;
       outgoingBoxRef.current = paperRect(stageRef.current);
       setAwayError(null);
+      setTodayNotice(false);
       update((s) => flip(s, direction, prefersReducedMotion()));
     },
     [update],
@@ -346,6 +354,7 @@ export function Notebook({
       interactedRef.current = true;
       outgoingBoxRef.current = paperRect(stageRef.current);
       setAwayError(null);
+      setTodayNotice(false);
       const next = jump(current, target, prefersReducedMotion());
       if (next === current) return;
       stateRef.current = next;
@@ -372,6 +381,13 @@ export function Notebook({
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [turn]);
+
+  // 031: 保存で今日のページが今日の日記のページに変わったあと、フォーカスを「次のページ」へ移す
+  useEffect(() => {
+    if (!focusNextRef.current || !state || hasTodayPage(state)) return;
+    focusNextRef.current = false;
+    if (nextRef.current && !nextRef.current.disabled) nextRef.current.focus();
+  }, [state]);
 
   // 直前にボタンで押した向きが端になったら、反対側のボタンへフォーカスを移す(フォーカスを body に落とさない)
   useEffect(() => {
@@ -453,8 +469,13 @@ export function Notebook({
         if (!added) throw new UserFacingError(LOAD_FAILED);
         const current = stateRef.current;
         if (current && sheetAt(current, current.index) === 'today') {
+          // 表示中が今日のページ: 同じ位置が今日の日記のページになる。URL をその日付に書き、「保存しました」を出す
           interactedRef.current = true;
           setUrlWriteTick((n) => n + 1);
+          setTodayNotice(true);
+          // フォーカスが今日のページの中・body にあったときは、ページが外れたあと「次のページ」へ移す(Web プラットフォーム要件)
+          const active = document.activeElement;
+          focusNextRef.current = active === null || active === document.body || (active instanceof Element && active.closest(`[${TODAY_PAGE_ATTRIBUTE}]`) !== null);
         }
         update((s) => todaySaved(s, added));
         setTodayRefreshFailed(false);
@@ -571,6 +592,7 @@ export function Notebook({
         </button>
       </nav>
       <ErrorMessage error={awayError} />
+      <p role="status">{todayNotice ? '保存しました' : ''}</p>
       <div className="notebook__stage" ref={stageRef} style={frameBox ? { minHeight: frameBox.top + frameBox.height } : undefined} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => (startRef.current = null)}>
         {sheet === 'today' ? (
           state.todayDate !== null && (
@@ -668,9 +690,10 @@ function sheetKey(sheet: NotebookItem | 'front' | 'back' | 'today' | null): stri
 }
 
 /** 今日のページの読み上げ(contracts/ui.md §1) */
-function todayAnnouncement(mode: 'new' | 'edit' | 'clock-behind' | null, todayDate: string | null): string {
+function todayAnnouncement(mode: 'new' | 'saved' | 'clock-behind' | null, todayDate: string | null): string {
   if (mode === 'clock-behind' || todayDate === null) return '今日のページ。端末の日付を確認してください';
-  return `${mode === 'edit' ? '今日の日記を編集するページ' : '今日の日記を書くページ'}。${formatJapaneseDate(todayDate)}`;
+  if (mode === 'saved') return '今日のページ。今日の日記は保存しました';
+  return `今日の日記を書くページ。${formatJapaneseDate(todayDate)}`;
 }
 
 function placeholderMessage(edge: string): string {

@@ -734,20 +734,35 @@ describe('today page (029, changed by 031)', () => {
     expect(sheetAt(t, t.index)).toEqual(item(5));
   });
 
-  it('(9) todaySaved: a new diary is added last, the today page stays and becomes an edit page', () => {
+  // 031 FR-004 による仕様変更(029 Q3 を A に改めた): 保存すると今日のページが今日の日記のページになり、編集のページは残らない
+  it('(9) todaySaved: a new diary is added last, its page is where the today page was and the back cover follows (031 FR-004)', () => {
     const s = mine();
     const saved = todaySaved(s, item(5));
     expect(dates(saved)).toEqual(['01', '02', '03', '05']);
-    expect(saved.index).toBe(4);
-    expect(sheetAt(saved, saved.index)).toBe('today');
-    expect(todayMode(saved)).toBe('edit');
+    expect(saved.index).toBe(3);
+    expect(sheetAt(saved, 3)).toEqual(item(5));
+    expect(sheetAt(saved, 4)).toBe('back');
+    expect(hasTodayPage(saved)).toBe(false);
+    expect(todayMode(saved)).toBeNull();
     expect(saved.latestDate).toBe(LATEST);
     expect(saved.turn).toBe(s.turn);
     expect(saved.seq).toBe(s.seq);
-    // 0件: 最新の日付は保存した日記の日付になる
+    // 0件: 最新の日付は保存した日記の日付になる。表紙 → 1/5 → 裏表紙
     const first = todaySaved(mine([], 0), item(5));
-    expect(first).toMatchObject({ index: 1, latestDate: '2026-01-05' });
+    expect(first).toMatchObject({ index: 0, latestDate: '2026-01-05' });
     expect(dates(first)).toEqual(['05']);
+    expect(sheetAt(first, 0)).toEqual(item(5));
+    expect(sheetAt(first, 1)).toBe('back');
+    expect(sheetAt(first, -1)).toBe('front');
+  });
+
+  it('(9) todaySaved after todayWritten: the saved page is replaced by the diary page too (031 FR-004)', () => {
+    const written = todayWritten(mine());
+    expect(todayMode(written)).toBe('saved');
+    const saved = todaySaved(written, item(5));
+    expect(hasTodayPage(saved)).toBe(false);
+    expect(sheetAt(saved, 3)).toEqual(item(5));
+    expect(sheetAt(saved, 4)).toBe('back');
   });
 
   it('(9) todaySaved: with a diary of today there is no today page, so nothing is replaced (031 FR-001, FR-004)', () => {
@@ -765,23 +780,19 @@ describe('today page (029, changed by 031)', () => {
     expect(todaySaved(loading, item(5))).toBe(loading);
   });
 
-  it('(9) todaySaved keeps the shown page when the user moved away while saving (監査 M1 (a))', () => {
-    // 新規: 裏表紙は1つ後ろへずれて裏表紙のまま。日記のページ・表紙は変えない
+  // 031 FR-004 による仕様変更(029 Q3 を A に改めた): 今日のページがなくなるので、029 の index + 1 の補正をなくした
+  it('(9) todaySaved keeps the index wherever the user was while saving: a back cover stays the back cover (031 FR-004, 監査 M1)', () => {
     const atBack = mine(days(1, 3), 4);
     const savedAtBack = todaySaved(atBack, item(5));
-    expect(savedAtBack.index).toBe(5);
+    expect(savedAtBack.index).toBe(4);
     expect(backCover(savedAtBack)).toBe(true);
+    expect(sheetAt(savedAtBack, 3)).toEqual(item(5));
     const atDiary = todaySaved(mine(days(1, 3), 1), item(5));
     expect(atDiary.index).toBe(1);
     expect(atDiary.items[1]).toEqual(item(2));
     const atFront = todaySaved(mine(days(1, 3), -1), item(5));
     expect(atFront.index).toBe(-1);
     expect(frontCover(atFront)).toBe(true);
-    // 編集: どの位置でも index を変えない
-    const editing = [...days(1, 3), item(5)];
-    for (const index of [-1, 0, 3, 4, 5]) {
-      expect(todaySaved(mine(editing, index), { ...item(5), body: 'x' }).index, String(index)).toBe(index);
-    }
   });
 
   it('(9) todaySaved keeps latestDate when it is already later', () => {
