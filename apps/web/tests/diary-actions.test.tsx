@@ -1,9 +1,12 @@
-// 010: 切り替えボタンと星マーク(contracts/ui.md の FavoriteToggle・FavoriteStar)
+// 010: 切り替えボタンと星マーク。032: FavoriteToggle を DiaryActions(星 + children の操作を1列に並べる部品)に置き換えた。
+// 032 FR-001・FR-008・FR-011・FR-012 による仕様変更: 文字の ☆ / ★ をやめて svg アイコンにし、操作の列と注記・失敗の表示を分けた。
+// 名前・役割・aria-pressed・注記の結び付き・送信中・失敗の確認は残している(削除・緩和はしない)
 import { render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FavoriteStar } from '../src/features/diary/FavoriteStar.tsx';
-import { FavoriteToggle } from '../src/features/diary/FavoriteToggle.tsx';
+import { DiaryActions } from '../src/features/diary/DiaryActions.tsx';
 import { mockFetch } from './helpers.ts';
 
 afterEach(() => {
@@ -13,21 +16,70 @@ afterEach(() => {
 const PATH = '/api/v1/me/diaries/2026-11-08/favorite';
 const NOTE = '公開中は、承認済みのフォロワーにもお気に入りの星マークが表示されます。';
 
-const renderToggle = (props: { favorite?: boolean; visibility?: 'private' | 'public'; onChange?: (favorite: boolean) => void } = {}) =>
-  render(<FavoriteToggle date="2026-11-08" favorite={props.favorite ?? false} visibility={props.visibility ?? 'private'} onChange={props.onChange ?? (() => undefined)} />);
+const renderToggle = (
+  props: { favorite?: boolean; visibility?: 'private' | 'public'; onChange?: (favorite: boolean) => void; children?: ReactNode } = {},
+) =>
+  render(
+    <DiaryActions
+      date="2026-11-08"
+      favorite={props.favorite ?? false}
+      visibility={props.visibility ?? 'private'}
+      onFavoriteChange={props.onChange ?? (() => undefined)}
+    >
+      {props.children}
+    </DiaryActions>,
+  );
 
-describe('FavoriteToggle', () => {
-  it('is a toggle button named お気に入り with aria-pressed', () => {
+describe('DiaryActions', () => {
+  it('is an icon button named お気に入り with aria-pressed, without title or aria-label (FR-001、FR-008)', () => {
     const { rerender } = renderToggle({ favorite: false });
     const off = screen.getByRole('button', { name: 'お気に入り' });
     expect(off.getAttribute('aria-pressed')).toBe('false');
-    expect(off.textContent).toBe('☆ お気に入り');
-    rerender(<FavoriteToggle date="2026-11-08" favorite visibility="private" onChange={() => undefined} />);
+    expect(off.classList.contains('icon-link')).toBe(true);
+    expect(off.hasAttribute('title')).toBe(false);
+    expect(off.hasAttribute('aria-label')).toBe(false);
+    expect(off.querySelector('.icon-link__name')?.textContent).toBe('お気に入り');
+    // 記号(☆ / ★)の文字はなく、名前の文字だけを持つ
+    expect(off.textContent).toBe('お気に入り');
+    rerender(
+      <DiaryActions date="2026-11-08" favorite visibility="private" onFavoriteChange={() => undefined}>
+        {null}
+      </DiaryActions>,
+    );
     const on = screen.getByRole('button', { name: 'お気に入り' });
     expect(on.getAttribute('aria-pressed')).toBe('true');
-    // 記号(☆ / ★)は読み上げから隠し、ボタンの名前は状態によらず「お気に入り」(WCAG 2.5.3)
-    expect(on.textContent).toBe('★ お気に入り');
-    expect(on.querySelector('[aria-hidden="true"]')?.textContent).toBe('★');
+    expect(on.textContent).toBe('お気に入り');
+  });
+
+  it('draws the star with an outline when off and filled when on, hidden from screen readers (FR-002、FR-011)', () => {
+    const { rerender } = renderToggle({ favorite: false });
+    const icon = () => screen.getByRole('button', { name: 'お気に入り' }).querySelector('svg');
+    expect(icon()?.getAttribute('aria-hidden')).toBe('true');
+    expect(icon()?.getAttribute('focusable')).toBe('false');
+    expect(icon()?.getAttribute('fill')).toBe('none');
+    rerender(
+      <DiaryActions date="2026-11-08" favorite visibility="private" onFavoriteChange={() => undefined}>
+        {null}
+      </DiaryActions>,
+    );
+    expect(icon()?.getAttribute('fill')).toBe('currentColor');
+  });
+
+  it('puts the children after the star in the same row, in the given order (FR-001)', () => {
+    const { container } = renderToggle({
+      children: (
+        <>
+          <button type="button" className="icon-link">
+            削除
+          </button>
+          <button type="button" className="icon-link">
+            共有
+          </button>
+        </>
+      ),
+    });
+    const row = container.querySelector('.diary-actions__row');
+    expect([...(row?.querySelectorAll('button') ?? [])].map((b) => b.textContent)).toEqual(['お気に入り', '削除', '共有']);
   });
 
   it('sends the opposite state, is disabled while sending and reports the response only after success', async () => {
@@ -94,7 +146,12 @@ describe('FavoriteToggle', () => {
     const onChange = vi.fn();
     renderToggle({ onChange });
     await userEvent.click(screen.getByRole('button', { name: 'お気に入り' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラーが発生しました');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('サーバーでエラーが発生しました');
+    // 失敗の表示は操作の列の外(後ろ)に出す(FR-012)
+    const row = document.querySelector('.diary-actions__row');
+    expect(row?.contains(alert)).toBe(false);
+    expect(row?.compareDocumentPosition(alert)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'お気に入り' }).getAttribute('aria-pressed')).toBe('false');
   });
@@ -115,6 +172,10 @@ describe('FavoriteToggle', () => {
     const note = screen.getByText(NOTE);
     expect(button.getAttribute('aria-describedby')).toBe(note.id);
     expect(note.id).not.toBe('');
+    // 注記は操作の列の外(後ろ)に置き、列を1行に保つ(FR-012)
+    const row = document.querySelector('.diary-actions__row');
+    expect(row?.contains(note)).toBe(false);
+    expect(row?.compareDocumentPosition(note)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     unmount();
     renderToggle({ visibility: 'private' });
     expect(screen.queryByText(NOTE)).toBeNull();

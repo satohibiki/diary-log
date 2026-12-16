@@ -1,8 +1,9 @@
 // 032: 閲覧画面の「お気に入り」「編集」「削除」「共有」のアイコン化と横一列の配置
-import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { tabTo } from './helpers/keyboard.ts';
-import { seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
+import { seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 
 const DATE = '2026-11-08';
 let handle: string;
@@ -61,5 +62,142 @@ test.describe('US3: behavior stays the same (032)', () => {
     await dialog.getByRole('button', { name: /^(やめる|閉じる)$/ }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByRole('button', { name: '共有する', exact: true })).toBeFocused();
+  });
+});
+
+const ROW = '.diary-actions__row';
+const ACTIONS = [
+  { name: 'お気に入り', role: 'button' },
+  { name: '編集する', role: 'link' },
+  { name: '削除する', role: 'button' },
+  { name: '共有する', role: 'button' },
+] as const;
+const NOTE = '公開中は、承認済みのフォロワーにもお気に入りの星マークが表示されます。';
+
+const action = (page: Page, name: (typeof ACTIONS)[number]['name']) => {
+  const found = ACTIONS.find((a) => a.name === name);
+  return page.getByRole(found?.role ?? 'button', { name, exact: true });
+};
+async function box(locator: Locator) {
+  const result = await locator.boundingBox();
+  if (!result) throw new Error('要素が表示されていません');
+  return result;
+}
+async function expectNoHorizontalScroll(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+}
+async function expectNoSeriousViolations(page: Page) {
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  expect(serious.map((v) => `${v.id}: ${v.help} ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([]);
+}
+/** 公開中の利用者に切り替えてサインインし直す(公開中の注記の確認用) */
+async function switchToPublic(context: BrowserContext): Promise<string> {
+  const pub = await seedUser(uniqueHandle('pub'), 'public');
+  await seedStyledDiary(pub, DATE, { style: 'text', body: 'あいこんの にっき', weather: 'sunny' });
+  await context.clearCookies();
+  await signInAs(context, pub);
+  return pub.handle;
+}
+async function openOwn(page: Page, who = handle) {
+  await page.goto(`/users/${who}/diaries/${DATE}`);
+  await expect(page.getByText('あいこんの にっき')).toBeVisible();
+  await expect(page.locator(ROW)).toBeVisible();
+}
+/** 4つが1行に、指定の順で、重ならずに並ぶことを確かめる */
+async function expectOneRow(page: Page, { min }: { min: number }) {
+  const boxes = [];
+  for (const { name } of ACTIONS) boxes.push(await box(action(page, name)));
+  const centers = boxes.map((b) => b.y + b.height / 2);
+  for (const c of centers) expect(Math.abs(c - (centers[0] ?? 0))).toBeLessThanOrEqual(2);
+  for (let i = 1; i < boxes.length; i++) {
+    const prev = boxes[i - 1];
+    const cur = boxes[i];
+    if (!prev || !cur) continue;
+    expect(cur.x).toBeGreaterThanOrEqual(prev.x + prev.width - 0.5);
+  }
+  for (const b of boxes) {
+    expect(b.width).toBeGreaterThanOrEqual(min);
+    expect(b.height).toBeGreaterThanOrEqual(min);
+  }
+}
+
+test.describe('US1: one row of icons (032)', () => {
+  test('lines up the four icons in order on one row, left aligned with the page, names hidden (US1-1、FR-005、FR-007)', async ({ page }) => {
+    await openOwn(page);
+    await expectOneRow(page, { min: 24 });
+    const star = await box(action(page, 'お気に入り'));
+    const pageBox = await box(page.locator('.diary-page').first());
+    expect(Math.abs(star.x - pageBox.x)).toBeLessThanOrEqual(2);
+    for (const { name } of ACTIONS) {
+      expect((await box(action(page, name).locator('.icon-link__name'))).width).toBeLessThanOrEqual(1);
+    }
+  });
+
+  for (const fontSize of ['100%', '200%']) {
+    test(`keeps one row of 44px targets at 360px wide with the text at ${fontSize} (US1-2、US1-3、SC-001、SC-002)`, async ({ page }) => {
+      await page.setViewportSize({ width: 360, height: 800 });
+      await openOwn(page);
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size;
+      }, fontSize);
+      await expectOneRow(page, { min: 44 });
+      expect((await box(page.locator(ROW))).height).toBeLessThanOrEqual(60);
+      await expectNoHorizontalScroll(page);
+    });
+  }
+
+  test('shows the follower note below the row only while public (US1-5、US1-6)', async ({ page, context }) => {
+    await openOwn(page);
+    await expect(page.getByText(NOTE)).toHaveCount(0);
+    await openOwn(page, await switchToPublic(context));
+    const note = await box(page.getByText(NOTE));
+    const row = await box(page.locator(ROW));
+    expect(note.y).toBeGreaterThanOrEqual(row.y + row.height - 0.5);
+  });
+
+  test('shows the same four icons on a one line diary (US1-8)', async ({ page }) => {
+    await seedStyledDiary(owner, '2026-11-09', { style: 'line', body: 'ひとこと' });
+    await page.goto(`/users/${handle}/diaries/2026-11-09`);
+    await expect(page.locator(ROW)).toBeVisible();
+    await expectOneRow(page, { min: 24 });
+  });
+
+  test('shows none of the four to an approved follower (US1-7、SC-005)', async ({ browser }) => {
+    const follower = await seedUser(uniqueHandle('fol'), 'private');
+    await seedFollow(follower, owner);
+    const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
+    try {
+      await signInAs(ctx, follower);
+      const other = await ctx.newPage();
+      await other.goto(`/users/${handle}/diaries/${DATE}`);
+      await expect(other.getByText('あいこんの にっき')).toBeVisible();
+      for (const { name } of ACTIONS) {
+        await expect(other.getByRole('button', { name, exact: true })).toHaveCount(0);
+        await expect(other.getByRole('link', { name, exact: true })).toHaveCount(0);
+      }
+      await expect(other.locator('.diary-actions')).toHaveCount(0);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test('changes the star from an outline to filled and back when pressed (US3-1、US3-2、FR-011)', async ({ page }) => {
+    await openOwn(page);
+    const fill = () => action(page, 'お気に入り').locator('svg').getAttribute('fill');
+    expect(await fill()).toBe('none');
+    await action(page, 'お気に入り').click();
+    await expect(action(page, 'お気に入り')).toHaveAttribute('aria-pressed', 'true');
+    expect(await fill()).toBe('currentColor');
+    await action(page, 'お気に入り').click();
+    await expect(action(page, 'お気に入り')).toHaveAttribute('aria-pressed', 'false');
+    expect(await fill()).toBe('none');
+  });
+
+  test('has no serious accessibility violation while private and public (SC-003)', async ({ page, context }) => {
+    await openOwn(page);
+    await expectNoSeriousViolations(page);
+    await openOwn(page, await switchToPublic(context));
+    await expectNoSeriousViolations(page);
   });
 });

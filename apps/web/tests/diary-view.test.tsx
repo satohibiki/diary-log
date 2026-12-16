@@ -617,3 +617,86 @@ describe('DiaryView actions behavior (032 US3)', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'お気に入り' }));
   });
 });
+
+// 032 US1: 4つの操作を、文字なしのアイコンで、日記のページの下に1つの列として並べる
+describe('DiaryView actions row (032 US1)', () => {
+  function renderView(handle: string, date = '2026-11-08') {
+    return renderRoutes([{ path: '/users/:handle/diaries/:date', element: <DiaryView /> }], [`/users/${handle}/diaries/${date}`]);
+  }
+  const own = (extra: Partial<Diary> = {}) => ({
+    '/api/v1/users/alice/diaries/2026-11-08': { status: 200, body: { ...diary, ...extra } },
+    '/api/v1/feed?date=2026-11-08': { status: 200, body: { items: [], nextCursor: null } },
+  });
+  const NAMES = ['お気に入り', '編集する', '削除する', '共有する'];
+
+  it('shows exactly the four actions in order: favorite, edit, delete, share (US1-1、FR-001)', async () => {
+    mockFetch(own());
+    const { container } = renderView('alice');
+    await screen.findByRole('button', { name: '共有する' });
+    const row = container.querySelector<HTMLElement>('.diary-actions__row');
+    expect(row).not.toBeNull();
+    const items = within(row as HTMLElement).getAllByRole(/^(button|link)$/);
+    expect(items.map((el) => [el.getAttribute('href') === null ? 'button' : 'link', el.textContent])).toEqual([
+      ['button', 'お気に入り'],
+      ['link', '編集する'],
+      ['button', '削除する'],
+      ['button', '共有する'],
+    ]);
+  });
+
+  it('draws each as an icon with a hidden svg and a text name, without title or aria-label (FR-002、FR-003、FR-008)', async () => {
+    mockFetch(own());
+    renderView('alice');
+    await screen.findByRole('button', { name: '共有する' });
+    for (const name of NAMES) {
+      const el = screen.getByRole(name === '編集する' ? 'link' : 'button', { name });
+      expect(el.classList.contains('icon-link')).toBe(true);
+      const svg = el.querySelector('svg');
+      expect(svg?.getAttribute('aria-hidden')).toBe('true');
+      expect(svg?.getAttribute('focusable')).toBe('false');
+      expect(el.querySelector('.icon-link__name')?.textContent).toBe(name);
+      expect(el.hasAttribute('title')).toBe(false);
+      expect(el.hasAttribute('aria-label')).toBe(false);
+    }
+  });
+
+  it('makes the edit link an icon link, not a text link (FR-004)', async () => {
+    mockFetch(own());
+    renderView('alice');
+    const edit = await screen.findByRole('link', { name: '編集する' });
+    expect(edit.className).toBe('icon-link');
+  });
+
+  it.each([
+    ['line', { style: 'line' as const, imageUrl: null, weather: null }],
+    ['text', { style: 'text' as const, imageUrl: null, weather: 'cloudy' as const }],
+  ])('shows the same four actions on a %s diary (US1-8)', async (_style, extra) => {
+    mockFetch(own(extra));
+    const { container } = renderView('alice');
+    await screen.findByRole('button', { name: '共有する' });
+    const row = container.querySelector<HTMLElement>('.diary-actions__row');
+    expect(within(row as HTMLElement).getAllByRole(/^(button|link)$/)).toHaveLength(4);
+  });
+
+  it('shows none of the actions on another user’s diary (US1-7、FR-013、SC-005)', async () => {
+    const other: Diary = { ...diary, author: { handle: 'bobby', nickname: 'ぼび', hasAvatar: false } };
+    mockFetch({ '/api/v1/users/bobby/diaries/2026-11-08': { status: 200, body: other } });
+    const { container } = renderView('bobby');
+    expect(await screen.findByLabelText('文章')).toBeTruthy();
+    for (const name of NAMES) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+      expect(screen.queryByRole('link', { name })).toBeNull();
+    }
+    expect(container.querySelector('.diary-actions')).toBeNull();
+  });
+
+  it('shows no actions when your own diary is missing and offers to write instead (FR-013、FR-015)', async () => {
+    mockFetch({
+      '/api/v1/users/alice/diaries/2026-11-01': { status: 404, body: { type: 'not-found', title: '見つかりません', status: 404 } },
+      '/api/v1/feed?date=2026-11-01': { status: 200, body: { items: [], nextCursor: null } },
+    });
+    const { container } = renderView('alice', '2026-11-01');
+    expect(await screen.findByRole('link', { name: 'この日の日記を書く' })).toBeTruthy();
+    expect(container.querySelector('.diary-actions')).toBeNull();
+  });
+});
