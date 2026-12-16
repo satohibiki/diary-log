@@ -116,7 +116,7 @@ US3 の受け入れ条件は、Phase 2 の回帰テスト(T003・T004)で変更�
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T014 [P] 手で quickstart.md の §3・§4 を行う(VoiceOver などの読み上げ、強制カラーのエミュレーション、変更前との縦の長さの比較(SC-002)、Network に外部のオリジンへの要求がないこと)。気づいたことがあれば、該当するストーリーのテストを足してから直す
+- [x] T014 [P] 手で quickstart.md の §3・§4 を行う(VoiceOver などの読み上げ、強制カラーのエミュレーション、変更前との縦の長さの比較(SC-002)、Network に外部のオリジンへの要求がないこと)。気づいたことがあれば、該当するストーリーのテストを足してから直す
 - [x] T015 全体の品質ゲートを実行する: `npm run verify`(typecheck・lint・test・audit・secrets)と `npx playwright test`(全件)。すべて成功を確かめてから push 4。`git grep -n "FavoriteToggle\|favorite-toggle"` で、移行の残り(コメント・class 名・import)がないことを確かめる(既存の spec・plan などの文書の中の言及は残してよい)
 
 ---
