@@ -68,18 +68,24 @@ type Box = { top: number; left: number; width: number; height: number };
 
 const PAPER_SELECTOR = '.notebook__page .diary-page, .notebook__page .cover-board';
 
-/** 030: 動かない層の紙(日記・表紙・裏表紙)の外枠(画面の座標)。紙がなければ null */
+/**
+ * 030: 動かない層の紙(日記・表紙・裏表紙)の外枠(文書の座標 = 画面の座標 + スクロール量)。紙がなければ null。
+ * 仮のページに替わると、ステージの位置が動き、文書が縮んでスクロール位置も戻るため、画面の座標では持てない
+ */
 function paperRect(stage: HTMLElement | null): Box | null {
   const paper = stage?.querySelector(PAPER_SELECTOR);
   if (!paper) return null;
   const { top, left, width, height } = paper.getBoundingClientRect();
-  return { top, left, width, height };
+  return { top: top + window.scrollY, left: left + window.scrollX, width, height };
 }
 
-/** 030: 画面の座標の矩形を、ステージからの相対にする。矩形の測り方はここだけで決める */
+/**
+ * 030: 文書の座標の矩形を、ステージからの相対にする。矩形の測り方はここだけで決める。
+ * ステージの矩形を先に読む(読むと配置が確定し、縮んだ文書へスクロール位置が戻る)。そのあとの scroll を使う
+ */
 function relativeTo(stage: Element, box: Box): Box {
   const origin = stage.getBoundingClientRect();
-  return { ...box, top: box.top - origin.top, left: box.left - origin.left };
+  return { ...box, top: box.top - (origin.top + window.scrollY), left: box.left - (origin.left + window.scrollX) };
 }
 
 /** 動きを減らす設定か。めくる瞬間に調べ、設定の変更にも追従する */
@@ -359,10 +365,15 @@ export function Notebook({ handle, owner, notFound, empty }: { handle: string; o
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (turnSeqForFrame === undefined || !stage) return;
+    // 先にステージの矩形を読み、配置を確定させる(文書が縮んでスクロール位置が戻るのはここ)
+    stage.getBoundingClientRect();
     const placeholder = stage.querySelector('.notebook__placeholder')?.getBoundingClientRect();
-    const rect = paperRect(stage) ?? outgoingBoxRef.current ?? placeholder;
+    const rect =
+      paperRect(stage) ??
+      outgoingBoxRef.current ??
+      (placeholder && { top: placeholder.top + window.scrollY, left: placeholder.left + window.scrollX, width: placeholder.width, height: placeholder.height });
     if (!rect) return;
-    setFrame({ seq: turnSeqForFrame, box: relativeTo(stage, { top: rect.top, left: rect.left, width: rect.width, height: rect.height }) });
+    setFrame({ seq: turnSeqForFrame, box: relativeTo(stage, rect) });
   }, [turnSeqForFrame, stillKey]);
 
   // animationend が来ないとき(動きを無効にしたブラウザなど)も、紙が残って次のページを隠さないよう、時間で片付ける

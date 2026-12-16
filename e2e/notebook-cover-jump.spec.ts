@@ -719,6 +719,8 @@ test.describe('030: the riffle covers the whole page area', () => {
     const w = await seedWorld();
     const { context, page } = await readerPage(browser, w.a, MOBILE);
     try {
+      // 片付けのタイマー(1000ms)を止め、遅い環境でも測る前に枠が消えないようにする
+      await page.clock.install();
       await page.goto(`/users/${w.thirty.handle}`);
       await shows(page, jan(30));
       const before = await paperBox(page);
@@ -749,6 +751,8 @@ test.describe('030: the riffle covers the whole page area', () => {
     const w = await seedWorld();
     const { context, page } = await readerPage(browser, w.a, MOBILE);
     try {
+      // 片付けのタイマー(1000ms)を止め、遅い環境でも測る前に枠が消えないようにする
+      await page.clock.install();
       await page.goto(`/users/${w.thirty.handle}`);
       await shows(page, jan(30));
       const before = await paperBox(page);
@@ -777,6 +781,8 @@ test.describe('030: the riffle covers the whole page area', () => {
     await seedTextDiaries(mine, range(1, 30), bodyOf);
     const { context, page } = await readerPage(browser, mine, MOBILE);
     try {
+      // 片付けのタイマー(1000ms)を止め、遅い環境でも測る前に枠が消えないようにする
+      await page.clock.install();
       await page.goto('/calendar');
       await page.getByRole('link', { name: '自分の日記' }).click();
       await expect(page).toHaveURL(`/users/${mine.handle}`);
@@ -810,6 +816,8 @@ test.describe('030: the riffle covers the whole page area', () => {
     const w = await seedWorld();
     const { context, page } = await readerPage(browser, w.a, MOBILE);
     try {
+      // 片付けのタイマー(1000ms)を止め、遅い環境でも測る前に枠が消えないようにする
+      await page.clock.install();
       await page.goto(`/users/${w.thirty.handle}?cover=front`);
       await expect(frontCover(page)).toBeVisible();
       await expectHeldRiffle(page, toBack(page), '**/notebook?limit=10', backCover(page), '.notebook__page .cover-board--back');
@@ -858,35 +866,64 @@ test.describe('030: the riffle covers the whole page area', () => {
       const w = await seedWorld();
       const { context, page } = await readerPage(browser, w.a, { viewport, deviceScaleFactor });
       try {
-        /** 動きの途中の枠が、行き先の表紙・裏表紙(まだ現れていなければ出ていく紙)の外枠と一致する */
-        const check = async (before: Box, cover: Locator, selector: string) => {
-          await expect(turnFrame(page)).toHaveCount(1);
-          for (const ms of [200, 500]) {
-            await freezeAt(page, ms);
-            const frame = await boxOf(page, '.notebook__turn');
-            // 応答はいつ届くか決まらない。枠は出ていく紙か、現れた行き先の紙の外枠のどちらかと一致する
-            const arrived = (await cover.count()) > 0 ? await boxOf(page, selector) : null;
-            const matches = (box: Box) => (['left', 'top', 'right', 'bottom'] as const).every((edge) => Math.abs(frame[edge] - box[edge]) <= 1);
-            expect(matches(before) || (arrived !== null && matches(arrived))).toBe(true);
-            expect(intersects(frame, await boxOf(page, '.notebook__controls'))).toBe(false);
-            expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-          }
-        };
+        // 片付けのタイマー(1000ms)を止め、遅い環境でも測る前に枠が消えないようにする
+        await page.clock.install();
+        const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+        // 応答を止めて、枠が出ていく紙と一致し、応答が届くと行き先の紙に測り直されることを毎回同じ順で確かめる
         await page.goto(`/users/${w.thirty.handle}`);
         await shows(page, jan(30));
-        const fromDiary = await paperBox(page);
-        await toFront(page).click();
-        await check(fromDiary, frontCover(page), '.notebook__page .cover-board--front');
-        await settle(page);
+        await expectHeldRiffle(page, toFront(page), '**/notebook?start=oldest*', frontCover(page), '.notebook__page .cover-board--front');
+        expect(intersects(await boxOf(page, '.notebook__turn'), await boxOf(page, '.notebook__controls'))).toBe(false);
+        expect(await noOverflow()).toBe(true);
+        await page.unroute('**/notebook?start=oldest*');
+        await page.goto(`/users/${w.thirty.handle}?cover=front`);
         await expect(frontCover(page)).toBeVisible();
-        const fromCover = await paperBox(page);
-        await toBack(page).click();
-        await check(fromCover, backCover(page), '.notebook__page .cover-board--back');
+        await expectHeldRiffle(page, toBack(page), '**/notebook?limit=10', backCover(page), '.notebook__page .cover-board--back');
+        expect(intersects(await boxOf(page, '.notebook__turn'), await boxOf(page, '.notebook__controls'))).toBe(false);
+        expect(await noOverflow()).toBe(true);
       } finally {
         await context.close();
       }
     });
   }
+
+  test('360px, scrolled down: the frame stays on the outgoing paper while the page shrinks to the placeholder (D1、D4、D9)', async ({ browser }) => {
+    const w = await seedWorld();
+    const { context, page } = await readerPage(browser, w.a, MOBILE);
+    try {
+      await page.clock.install();
+      await page.goto(`/users/${w.thirty.handle}`);
+      await shows(page, jan(30));
+      // 文書の一番下までスクロールする(仮のページに替わって文書が縮むと、ブラウザがスクロール位置を戻す)
+      await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight);
+      });
+      const scrolled = await page.evaluate(() => window.scrollY);
+      expect(scrolled).toBeGreaterThan(0);
+      const before = await paperBox(page);
+      const release = await holdRoute(page, '**/notebook?start=oldest*');
+      // スクロールを動かさないよう、ボタンを画面の外のまま DOM から押す
+      await toFront(page).evaluate((button: HTMLElement) => {
+        button.click();
+      });
+      await expect(turnFrame(page)).toHaveCount(1);
+      await expect(page.locator('.notebook__placeholder')).toBeVisible();
+      await freezeAt(page, 200);
+      // 文書が縮んで、スクロール位置が戻っている
+      const now = await page.evaluate(() => window.scrollY);
+      expect(now).toBeLessThan(scrolled);
+      const frame = await boxOf(page, '.notebook__turn');
+      const stage = await boxOf(page, '.notebook__stage');
+      // 枠は、スクロールが戻ったあとも、出ていく紙の文書の位置にある
+      expect(Math.abs(frame.top + now - (before.top + scrolled))).toBeLessThanOrEqual(1);
+      expect(Math.abs(frame.left - before.left)).toBeLessThanOrEqual(1);
+      expect(frame.bottom).toBeLessThanOrEqual(stage.bottom + 1);
+      release();
+      await expect(frontCover(page)).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  });
 
   // 1枚のめくりは修正の前後で変わらない回帰のテスト(修正前のコミットでも成功する)
   for (const [label, viewport] of [
