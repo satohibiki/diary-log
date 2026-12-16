@@ -860,6 +860,48 @@ describe('today page: retry and focus after saving (031 review)', () => {
     expect(calls.map((c) => c.url)).toContain(TODAY_READ);
     expect(document.activeElement).not.toBe(button('次のページ'));
   });
+
+  it('keeps the focus on an element outside the notebook that the user moved to while saving (Web プラットフォーム要件)', async () => {
+    mockFetch({
+      ...MINE,
+      [MY_NOTEBOOK]: slice(three),
+      [TODAY_READ]: slice([three[2], todayItem()], true, false),
+      [READ_DIARY]: { status: 200, body: savedText },
+    });
+    const real = globalThis.fetch;
+    let respond: ((reply: Response) => void) | null = null;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        if (url === '/api/v1/me/diaries' && init?.method === 'POST') {
+          return new Promise<Response>((resolve) => {
+            respond = resolve;
+          });
+        }
+        return real(input, init);
+      }),
+    );
+    renderApp();
+    const outside = document.createElement('button');
+    outside.textContent = 'ノートの外';
+    document.body.append(outside);
+    try {
+      await todayHeading();
+      await fillText();
+      await userEvent.click(button('保存する'));
+      await waitFor(() => {
+        expect(respond).not.toBeNull();
+      });
+      await userEvent.click(outside);
+      expect(document.activeElement).toBe(outside);
+      (respond as unknown as (reply: Response) => void)(new Response(JSON.stringify(savedText), { status: 201, headers: { 'content-type': 'application/json' } }));
+      await screen.findByText('保存しました');
+      expect(document.activeElement).toBe(outside);
+    } finally {
+      outside.remove();
+    }
+  });
 });
 
 // 日記が0件でも、ノートの中で書き始められる(029 US4)

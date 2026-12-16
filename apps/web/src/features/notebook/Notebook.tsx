@@ -386,6 +386,19 @@ export function Notebook({
     };
   }, [turn]);
 
+  // 031: ノートの外(ヘッダーのリンクなど)も含め、フォーカス・ポインターの操作を記録する。保存中に外へ移したら、完了で「次のページ」へ移さない
+  useEffect(() => {
+    const record = (event: Event) => {
+      focusInTodayRef.current = event.target instanceof Element && event.target.closest(`[${TODAY_PAGE_ATTRIBUTE}]`) !== null;
+    };
+    document.addEventListener('focusin', record, true);
+    document.addEventListener('pointerdown', record, true);
+    return () => {
+      document.removeEventListener('focusin', record, true);
+      document.removeEventListener('pointerdown', record, true);
+    };
+  }, []);
+
   // 031: 保存で今日のページが今日の日記のページに変わったあと、フォーカスを「次のページ」へ移す
   useEffect(() => {
     if (!focusNextRef.current || !state || hasTodayPage(state)) return;
@@ -500,7 +513,7 @@ export function Notebook({
     [handle, update],
   );
 
-  /** 031: フォーカスが今日のページの中にあるか(送信・操作の記録用) */
+  /** 031: 操作の対象が今日のページの中か(送信の記録用) */
   const inTodayPage = (target: EventTarget | null) => target instanceof Element && target.closest(`[${TODAY_PAGE_ATTRIBUTE}]`) !== null;
 
   const likeFor = useCallback(
@@ -550,14 +563,8 @@ export function Notebook({
       aria-label={`${nickname}さんのノート`}
       className="notebook"
       ref={regionRef}
-      // 031: 保存を送信した時点のフォーカスの位置を記録し、保存中に今日のページの外を操作したら取り消す(保存の完了で「次のページ」へフォーカスを飛ばさないため)
+      // 031: 保存を送信した時点のフォーカスの位置を記録する(外を操作したときの取り消しは、ノートの外も含めて document で受ける)
       onSubmitCapture={(event) => {
-        focusInTodayRef.current = inTodayPage(event.target);
-      }}
-      onPointerDownCapture={(event) => {
-        focusInTodayRef.current = inTodayPage(event.target);
-      }}
-      onFocusCapture={(event) => {
         focusInTodayRef.current = inTodayPage(event.target);
       }}
     >
