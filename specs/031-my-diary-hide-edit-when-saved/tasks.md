@@ -9,7 +9,7 @@ description: "自分のノートで、今日の日記を保存済みなら「今
 
 **Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/ui.md, quickstart.md
 
-**Tests**: 憲章 V(TDD、NON-NEGOTIABLE)により必須。各実装タスクの前に、対応するテストのタスクを置く。テストを書いたら失敗を確かめてからコミットし、次の実装タスクで通す。品質ゲートにより、**失敗するテストを含むコミットは、通す実装のコミットができるまで push しない**(テストのコミットと実装のコミットをまとめて push する)。
+**Tests**: 憲章 V(TDD、NON-NEGOTIABLE)により必須。各実装タスクの前に、対応するテストのタスクを置く。テストを書いたら失敗を確かめてからコミットし、次の実装タスクで通す。品質ゲートにより、**失敗するテストを含むコミットは、通す実装のコミットができるまで push しない**(テストのコミットと実装のコミットをまとめて push する)。push してよい区切りは下の「push の区切り」の2か所だけとする。
 
 **Organization**: ユーザーストーリーごとに分ける。1つのタスクは1回のコミットで終わる大きさにする。各コミットで `npm run typecheck` が通るよう、型の変更とその利用箇所の追従は同じタスクに入れる。
 
@@ -34,6 +34,18 @@ plan.md「既存テストの変更」の各行を、下のタスクで**期待�
 | P4 | `e2e/my-notebook-today.spec.ts` | FR-007 | T012 |
 
 `apps/web/tests/diary-editor.test.tsx` の既存のテストは変えずに通す(T010)。上の一覧にない既存テストが失敗した場合は、実装を止めて plan.md に追記してから進める。
+
+## push の区切り(品質ゲート。監査 H1)
+
+pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)を実行する。T004 で `todayMode()` から `edit` をなくすと、置き換え前の既存テスト(S5・S7、U-a・U-b・U-e・U-h・U-i・U-j・U-k、N1)が落ち、T009 で `todaySaved()` の `index` を直すまでは保存した直後に裏表紙が出る。そのため、push は「既存テストの置き換えと、それを通す実装がそろった時点」だけにする。
+
+| # | push する時点 | 含むタスク | その時点で落ちる既存テストがないことの根拠 |
+|---|---|---|---|
+| 1 | T012 のあと | T001〜T012 | T004 で落ちる既存テストのうち、S5・S7 は T005、U-a・U-b・U-e・U-j・U-k は T006、N1 は T007、U-h・U-i は T011 で置き換え、T004・T009 の実装で通る。E2E(pre-push では動かないが、push 1 の前に実行する)の P3・P5・P9 は T003、P1・P2・P6〜P9 は T008、P4 は T012 で置き換える。T004 より前に置き換える S1〜S4・S6・S8 は T001、U-c・U-d・U-f・U-g・U-l は T002。push の前にローカルで `npm run verify` と `npx playwright test e2e/my-notebook-today.spec.ts` を実行し、すべて成功を確かめる |
+| 2 | T015 のあと | T013〜T015 | T013・T014 は新しいテストの追加だけで、既存テストの期待値を変えない。T015 で T013・T014 が通る。push の前に `npm run verify` を実行する |
+
+- T001〜T011 の途中、T013〜T014 の途中では push しない(コミットは各タスクで行う)。
+- push 1 の前に、上の一覧にない既存テストが落ちた場合は、止めて plan.md に追記してから進める。
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -70,7 +82,7 @@ plan.md「既存テストの変更」の各行を、下のタスクで**期待�
 
 - [ ] T004 [US1] `apps/web/src/features/notebook/notebook-state.ts` に `todayPageIn()` を加え、`hasTodayPage()`・`openIndex()` をそれで書き直し、`todayMode()` の戻り値を `'new' | 'saved' | 'clock-behind' | null` にする(`edit` を削除、`todayWritten` は `saved`)。`todaySaved()` の置き換えの分岐を消す(data-model.md §3、research.md §1、§2)。同じコミットで型を追従する: `apps/web/src/features/notebook/TodayPage.tsx` の `TodayMode` を同じ値にし、`DiaryForm` の `target` を新規だけにし、`saved` のときは入力欄を描かず見出し「今日のページ」・失敗の文・「再試行」だけを描く(contracts/ui.md §1)。`apps/web/src/features/notebook/Notebook.tsx` の `todayAnnouncement()` から編集の文を消し、`saved` の文「今日のページ。今日の日記は保存しました」を加える。コメントの 029 FR の参照は、変えた部分だけ 031 FR に書き換える。T001・T002・T003 を通す
 
-**Checkpoint**: 今日の日記がある日は、ノートに編集のページが出ない(要望の中心。MVP)。T001〜T004 をまとめて push する
+**Checkpoint**: 今日の日記がある日は、ノートに編集のページが出ない。**ここではまだ push しない**: 保存後の置き換え(US2)の既存テスト(S5・S7、U-a・U-b・U-e・U-j・U-k、N1)と U-h・U-i、E2E の P4 が落ちたままで、保存した直後に裏表紙が出る(T009 で直る)。push 1 は T012 のあと
 
 ---
 
@@ -83,7 +95,7 @@ plan.md「既存テストの変更」の各行を、下のタスクで**期待�
 ### Tests for User Story 2 ⚠️
 
 - [ ] T005 [US2] (T001 の組に続けて)`apps/web/tests/notebook-state.test.ts` の `todaySaved` のテストを plan.md S5・S7 のとおり置き換える: (1) 今日のページ(`index` 3)で `todaySaved(s, item(5))` → `items` の最後に 1/5、`index` 3 のまま、`sheetAt(3)` が 1/5、`sheetAt(4)` が `'back'`、`hasTodayPage` が false、`turn`・`seq` は変わらない、(2) 裏表紙(`index` 4)で保存が終わると `index` 4 のまま裏表紙(029 の `index + 1` の置き換え。監査 M1)、日記のページ・表紙では `index` を変えない、(3) `todayWritten()` のあとに `todaySaved()` すると今日のページがなくなる、(4) `todayDate` と違う日付・今日のページがないときは `s` のまま、`latestDate` は今のまま。失敗を確かめる(FR-004、T6)。T001 と同じファイルのため、T004 のあとに行う
-- [ ] T006 [US2] `apps/web/tests/notebook-today.test.tsx` を plan.md U-a・U-b・U-e・U-j・U-k のとおり置き換える: (1) 今日のページで保存 → `POST`、読み直し、同じ位置に 1/5 のページ(本文が表示され、めくりの枠 `.notebook__turn` がない)、矢印の行の下の `role="status"` に「保存しました」、見出し「今日の日記を編集」がない、`router.state.location.search` が `?date=2026-01-05`、「次のページ」で裏表紙、「前のページ」で 1/3(U-a。US2-2、US2-3)、(2) 「保存する」にフォーカスがあった(キーボードで押した)とき、保存後のフォーカスが「次のページ」(U-b)、(3) 「保存しました」はめくると消える、(4) 読み直しの失敗(T002 (8))のあと「再試行」で読み直せたら、同じ位置に 1/5 のページになり、失敗の文が消え、次が裏表紙(U-e。憲章 VIII)、(5) 監査 M1 の2件: 保存中に 1/3 へ移って成功 → 1/3 のまま、「保存しました」と `?page=today` なし、「次のページ」で 1/5、もう1回で裏表紙。裏表紙へ移って成功 → 裏表紙のまま、「前のページ」で 1/5(U-j)、(6) 保存の日付(監査 L3)・監査 L4 のテストの `todayHeading('今日の日記を編集')` を、1/5 のページと裏表紙の確認に置き換える(U-j)、(7) 0件のノートで保存 → 表紙 → 1/5 → 裏表紙、編集の見出しなし(U-k。US2 の 0件の場合)、(8) 保存の失敗(接続なし・必須の項目不足・409)は今のテストを変えずに残す(US2-5、FR-011)。失敗を確かめる(US2-1〜US2-5、FR-004、FR-011)
+- [ ] T006 [US2] `apps/web/tests/notebook-today.test.tsx` を plan.md U-a・U-b・U-e・U-j・U-k のとおり置き換える: (1) 今日のページで保存 → `POST`、読み直し、同じ位置に 1/5 のページ(本文が表示され、めくりの枠 `.notebook__turn` がない)、矢印の行の下の `role="status"` に「保存しました」、見出し「今日の日記を編集」がない、`router.state.location.search` が `?date=2026-01-05`、「次のページ」で裏表紙、「前のページ」で 1/3(U-a。US2-2、US2-3)、(2) 「保存する」にフォーカスがあった(キーボードで押した)とき、保存後のフォーカスが「次のページ」(U-b)、(3) 「保存しました」はめくると消える、(4) 読み直しの失敗(T002 (8))のあと「再試行」で読み直せたら、同じ位置に 1/5 のページになり、失敗の文が消え、次が裏表紙(U-e。憲章 VIII)、(5) 監査 M1 の2件: 保存中に 1/3 へ移って成功 → 1/3 のまま、「保存しました」と `?page=today` なし、「次のページ」で 1/5、もう1回で裏表紙。裏表紙へ移って成功 → 裏表紙のまま、「前のページ」で 1/5(U-j)、(6) 保存の日付(監査 L3)・監査 L4 のテストの `todayHeading('今日の日記を編集')` を、1/5 のページと裏表紙の確認に置き換える(U-j)、(7) 0件のノートで保存 → 表紙 → 1/5 → 裏表紙、編集の見出しなし(U-k。US2 の 0件の場合)、(8) 保存の失敗(接続なし・必須の項目不足・409)は今のテストを変えずに残す(US2-5、FR-011)、(9) 保存後に `?date=2026-01-05` で開き直す(再読み込みに当たる)と 1/5 のページで、次が裏表紙(US2-4。監査 L2)。失敗を確かめる(US2-1〜US2-5、FR-004、FR-011)
 - [ ] T007 [P] [US2] `apps/web/tests/notebook.test.tsx` の「becomes the front cover, the diary, the edit today page and the back cover after saving in the today page (US4-5)」を plan.md N1 のとおり、保存後に 表紙 → 1/5 のページ → 裏表紙 で、見出し「今日の日記を編集」がないことを確かめる形に置き換える。テストの名前とコメントに理由を書く。失敗を確かめる(FR-004)
 - [ ] T008 [P] [US2] `e2e/my-notebook-today.spec.ts` を plan.md P1・P2・P6・P7・P8・P9(保存後の部分)のとおり置き換える: (1) US1-7(029): 保存 → 同じ位置に 1/5 のページ、「保存しました」、URL `?date=2026-01-05`、「次のページ」で裏表紙、`editHeading` なし(P1)、(2) US1-8(029): 保存後の確認を 1/5 のページで行い、閲覧画面・編集画面の確認は残す(P2)、(3) US4-5(029): 0件から保存 → 表紙 → 1/5 → 裏表紙(P6)、(4) US5-3(029): A の保存後は 1/5 のページ、B 側の確認は残す(P7)、(5) SC-006: キーボードだけで書いて保存し、フォーカスが「次のページ」にあり、Shift+Tab などで「前のページ」へ移れる(P8)、(6) T6: スクリプトの文字列を保存すると 1/5 のページに文字として表示され、実行されない。a11y(axe)は 1/5 のページと今日のページで確かめる(P9)、(7) 保存後に再読み込み → 1/5 のページ(031 US2-4)。失敗を確かめる
 
@@ -92,7 +104,7 @@ plan.md「既存テストの変更」の各行を、下のタスクで**期待�
 - [ ] T009 [US2] `apps/web/src/features/notebook/notebook-state.ts` の `todaySaved()` を、最後に加えて `index` を変えないようにし、`todayWritten` を外す(data-model.md §3)。`apps/web/src/features/notebook/Notebook.tsx` の `refreshToday` に、表示中が今日のページだったときの「保存しました」(`todayNotice`。矢印の行の下の `role="status"`。めくる・表紙へ・裏表紙へ・開き直すときに消す)と、フォーカスが今日のページの中または `body` にあったときに反映のあと「次のページ」へ移す処理を加える(contracts/ui.md §2、research.md §3、§4)。T005・T006・T007・T008 を通す
 - [ ] T010 [US2] 使われなくなったものを消す: `apps/web/src/features/notebook/TodayPage.tsx` の `version`・`saveHadFocusRef`・`saved` と `role="status"`・`onEdit` の受け渡し、`apps/web/src/features/diary/DiaryForm.tsx` の `focusSaveWhenReady`・`onEdit`(contracts/ui.md §3、research.md §2)。振る舞いを変えない削除(TDD の対象外)で、`apps/web/tests/diary-editor.test.tsx` の既存のテストを変えずに通し、T006〜T008 が通ったままであることを確かめる
 
-**Checkpoint**: 今日のページで書いて保存すると、ノートの中で今日の日記のページになる(US1 + US2)。T005〜T010 をまとめて push する
+**Checkpoint**: 今日のページで書いて保存すると、ノートの中で今日の日記のページになる(US1 + US2 = MVP)。**ここではまだ push しない**: U-h・U-i は T011、E2E の P4 は T012 で置き換える
 
 ---
 
@@ -107,7 +119,7 @@ plan.md「既存テストの変更」の各行を、下のタスクで**期待�
 - [ ] T011 [US3] `apps/web/tests/notebook-today.test.tsx` を plan.md U-h・U-i のとおり置き換える: (1) `saveDraft('alice', '2026-01-05', …)` で編集の書きかけを置いた状態で自分のノートを開くと、1/5 のページ・裏表紙に入力欄がなく、`/diaries/2026-01-05/edit` を開くとその書きかけが戻り、書きかけは消えていない(U-h。US3-3、FR-008)、(2) 1/5 の日記を(閲覧画面の削除の応答で)消したあとに自分のノートを開くと、今日のページ(「今日の日記を書く」)で開く(U-i。Edge Cases)、(3) 1/5 のページの閲覧画面へのリンクの `href` が `/diaries/2026-01-05`(既存の部品のまま。US3-1)。実装の変更は見込まない(T004・T009 のあとで通る)。通らなければ止めて plan.md に追記する
 - [ ] T012 [P] [US3] `e2e/my-notebook-today.spec.ts` の 029 US2「saves the edit, stays on the today page and shows the new content on the diary page」を plan.md P4 のとおり置き換える: 1/5 のページから閲覧画面を開き、「編集する」から編集画面で文章を直して保存し、「自分の日記」→ 1/5 のページが直した内容、「次のページ」で裏表紙(US3-1、US3-2、SC-006)。029 US3-3 の e2e(P5)は T003 で置き換え済み。実装の変更は見込まない
 
-**Checkpoint**: 今日の日記を直す導線は既存の編集画面の1つ(FR-007)
+**Checkpoint**: 今日の日記を直す導線は既存の編集画面の1つ(FR-007)。**push 1**: ここで `npm run verify` と `npx playwright test e2e/my-notebook-today.spec.ts` が成功することを確かめ、T001〜T012 をまとめて push する
 
 ---
 
@@ -126,7 +138,7 @@ plan.md「既存テストの変更」の各行を、下のタスクで**期待�
 
 - [ ] T015 [US4] `apps/web/src/features/notebook/Notebook.tsx` の開く効果で、URL の指定が `today` で、開いた位置が今日のページでないとき、`interactedRef = true` と `setUrlWriteTick` で `?date=<今日>` を `replace` で書く(research.md §6、contracts/ui.md §2)。T013・T014 を通す
 
-**Checkpoint**: すべてのユーザーストーリーが動く。T011〜T015 をまとめて push する
+**Checkpoint**: すべてのユーザーストーリーが動く。**push 2**: `npm run verify` と `npx playwright test e2e/my-notebook-today.spec.ts` の成功を確かめ、T013〜T015 をまとめて push する
 
 ---
 
@@ -148,9 +160,9 @@ plan.md「既存テストの変更」の各行を、下のタスクで**期待�
 
 ## Implementation Strategy
 
-1. MVP: Phase 3(US1)だけで要望(今日の日記があれば編集のページを出さない)を満たす
-2. Phase 4(US2)で、保存後に編集の入力欄が出る経路をなくす
-3. Phase 5・6 で、既存の導線(閲覧画面 → 編集画面)と URL の振る舞いを確かめる
+1. MVP: Phase 3(US1)と Phase 4(US2)。今日の日記があれば編集のページを出さず、保存した直後にも編集の入力欄や裏表紙を出さない。Phase 3 だけでは、保存した直後に裏表紙が出るため MVP にならない(監査 H1)
+2. Phase 5(US3)で U-h・U-i・P4 を置き換え、既存の導線(閲覧画面 → 編集画面)を確かめてから push 1
+3. Phase 6(US4)で URL の振る舞いを加えて push 2
 
 ## 受け入れ条件との対応(spec.md のすべての受け入れ条件・FR・SC)
 
@@ -164,10 +176,10 @@ plan.md「既存テストの変更」の各行を、下のタスクで**期待�
 | US1-6 | T002 (6) |
 | US1-7 | T002 (4)、T003 (3) |
 | US1-8 | T002 (7)、T003 (4) |
-| US2-1 | T006(029 の今日のページで開くテストを残す) |
+| US2-1 | 029 US1 の既存テスト(`notebook-today.test.tsx`「opens on the today page when there is no diary of today」)を変えずに通す(T016) |
 | US2-2 | T005 (1)、T006 (1)(2)(3)(7)、T007、T008 (1)(3) |
 | US2-3 | T005 (1)、T006 (1)、T008 (1) |
-| US2-4 | T008 (7) |
+| US2-4 | T006 (9)、T008 (7) |
 | US2-5 | T006 (8) |
 | US3-1 | T011 (3)、T012 |
 | US3-2 | T012 |
