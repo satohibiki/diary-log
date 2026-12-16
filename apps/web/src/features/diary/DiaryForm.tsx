@@ -63,17 +63,13 @@ export type DiaryFormProps = {
   onSaveError?: (error: unknown) => void;
   /** 保存の要求を始めた・終えたとき(ノートが、保存中は今日のページへ戻っても入力させないために使う。029 監査 L4) */
   onSavingChange?: (saving: boolean) => void;
-  /** 利用者が入力を変えたとき(ノートの「保存しました」を消すために使う) */
-  onEdit?: () => void;
-  /** 読み込みが終わったとき、「保存する」ボタンへフォーカスを移す(作り直したあとにフォーカスを失わないため) */
-  focusSaveWhenReady?: boolean;
 };
 
 /**
  * 絵日記の入力・検証・保存・書きかけの部品。記入画面・編集画面・ノートの今日のページが共有する(029 research.md §3)
  * target を変えるときは key で作り直す
  */
-export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError, onEdit, onSavingChange, focusSaveWhenReady = false }: DiaryFormProps) {
+export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError, onSavingChange }: DiaryFormProps) {
   const me = useMe();
   const editing = target.kind === 'edit';
   const fixedDate = target.kind === 'new' && target.fixedDate;
@@ -92,7 +88,6 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
   const [tags, setTags] = useState<string[]>([]);
   const [tagError, setTagError] = useState<string | null>(null);
   const tagHandleRef = useRef<TagInputHandle | null>(null);
-  const saveButtonRef = useRef<HTMLButtonElement>(null);
   const { tags: ownTags, failed: ownTagsFailed } = useOwnTags();
   // 編集時の保存済みの画像。ほかのタブを選んでも保持し、絵日記に戻すと表示する(US5-5)
   const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null);
@@ -114,10 +109,10 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
   const queueRef = useRef<Promise<void>>(Promise.resolve());
   // 外れたあとに使う、最新の入力と呼び出し側の関数
   const latestRef = useRef({ date, style, body, weather, image, tags });
-  const callbacksRef = useRef({ onSaved, onDraftError, onSaveError, onEdit, onSavingChange });
+  const callbacksRef = useRef({ onSaved, onDraftError, onSaveError, onSavingChange });
   useLayoutEffect(() => {
     latestRef.current = { date, style, body, weather, image, tags };
-    callbacksRef.current = { onSaved, onDraftError, onSaveError, onEdit, onSavingChange };
+    callbacksRef.current = { onSaved, onDraftError, onSaveError, onSavingChange };
   });
 
   /** 書きかけを書く。書き込みは順番に行い、保存に成功したあとの分は書かない */
@@ -141,7 +136,6 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
     dirtyRef.current = true;
     // 保存のあとに入力を変えたら、また書きかけを書く
     savedRef.current = false;
-    callbacksRef.current.onEdit?.();
   };
   // 入力を変えたことを記録してから反映する(029 research.md §4)
   const updateStyle = (next: DiaryStyle) => {
@@ -233,11 +227,6 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
       clearTimeout(timer);
     };
   }, [loaded, writeDraft, date, style, body, weather, image, tags]);
-
-  // 作り直したあと、読み込みが終わってからボタンを押せる。そのときにフォーカスを戻す
-  useEffect(() => {
-    if (loaded && focusSaveWhenReady) saveButtonRef.current?.focus();
-  }, [loaded, focusSaveWhenReady]);
 
   const preview = useMemo(() => (image ? URL.createObjectURL(image) : null), [image]);
   useEffect(
@@ -567,7 +556,7 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
       </p>
 
       <p>
-        <button type="submit" className="primary" disabled={saving || !loaded} ref={saveButtonRef}>
+        <button type="submit" className="primary" disabled={saving || !loaded}>
           保存する
         </button>
       </p>

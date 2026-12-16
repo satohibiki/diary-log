@@ -22,7 +22,8 @@ export type NotebookState = {
   items: NotebookItem[];
   /**
    * 表示中の位置。-1 = 古い側の端(表紙。端が確認できていなければ仮のページ)、
-   * items.length = 新しい側の端(裏表紙。同じく仮のページ)。029: 今日のページがあるときは items.length が今日のページ、items.length + 1 が裏表紙
+   * items.length = 新しい側の端(裏表紙。同じく仮のページ)。029: 今日のページがあるときは items.length が今日のページ、items.length + 1 が裏表紙。
+   * 031: 今日の日記があれば今日のページはなく、裏表紙は items.length
    */
   index: number;
   older: Edge;
@@ -37,7 +38,7 @@ export type NotebookState = {
   jumping: Side | null;
   /** 029: 自分のノートでだけ、開いた時点の端末の今日の日付(`YYYY-MM-DD`)。他人のノートは null。開き直すと改めて決める */
   todayDate: string | null;
-  /** 029: 今日の日記の保存に成功した(読み直せなかったときも、今日のページを編集にするため。FR-010) */
+  /** 029: 今日の日記の保存に成功した(読み直せなかったとき、今日のページを「保存済み」にして入力欄を出さないため。031 FR-004) */
   todayWritten?: boolean;
 };
 
@@ -61,19 +62,25 @@ export function openState(
   return { items, index, older: edgeOf(hasOlder), newer: edgeOf(hasNewer), turn: null, seq: 0, latestDate, jumping: null, todayDate };
 }
 
-/** 029: 今日のページがある(自分のノートで、新しい側の端を確認できたとき。読み込み中・失敗を今日のページとして見せない。FR-004) */
-export const hasTodayPage = (s: NotebookState): boolean => s.todayDate !== null && s.newer === 'end';
+/**
+ * 031: 今日のページを置く条件(1か所にまとめる。FR-001)。自分のノート(todayDate がある)で、新しい側の端を確認でき、
+ * 最後の日記が今日でないとき。今日の日記があれば置かない(029 Q3 を A に改めた)。読み込み中・失敗を今日のページとして見せない(029 FR-004)
+ */
+export const todayPageIn = (items: NotebookItem[], newerEnd: boolean, todayDate: string | null): boolean =>
+  todayDate !== null && newerEnd && items.at(-1)?.date !== todayDate;
+
+/** 029: 今日のページがある(031: 今日の日記があるときはない) */
+export const hasTodayPage = (s: NotebookState): boolean => todayPageIn(s.items, s.newer === 'end', s.todayDate);
 
 /**
- * 029: 今日のページの中身。最後の日記が今日なら edit、今日より後なら clock-behind(端末の日付の遅れ)、
- * それ以外(0件を含む)は new。今日のページがなければ null
+ * 029: 今日のページの中身。保存に成功したが読み直せなかったときは saved(入力欄なし。031 FR-004)、
+ * 最後の日記が今日より後なら clock-behind(端末の日付の遅れ)、それ以外(0件を含む)は new。今日のページがなければ null
  */
-export function todayMode(s: NotebookState): 'new' | 'edit' | 'clock-behind' | null {
+export function todayMode(s: NotebookState): 'new' | 'saved' | 'clock-behind' | null {
   if (!hasTodayPage(s) || s.todayDate === null) return null;
-  if (s.todayWritten === true) return 'edit';
+  if (s.todayWritten === true) return 'saved';
   const last = s.items.at(-1);
   if (!last) return 'new';
-  if (last.date === s.todayDate) return 'edit';
   return last.date > s.todayDate ? 'clock-behind' : 'new';
 }
 
@@ -83,45 +90,42 @@ export const backIndex = (s: NotebookState): number => s.items.length + (hasToda
 /**
  * 029: 開いたときの位置。副作用はない。
  * - 表紙・日付: 今と同じ。裏表紙: 今日のページの次(今日のページがあるとき)
- * - 指定なし: 他人のノートは最後の日記。自分のノートは、最後の日記が今日ならそれ、そうでなければ(0件を含む)今日のページ
- * - 今日のページ(自分のノートだけ): items.length
+ * - 指定なし: 他人のノートは最後の日記。自分のノートは、今日のページがあれば(0件を含む)それ、なければ最後の日記
+ * - 今日のページ(自分のノートだけ): 今日のページがあれば items.length。031: 今日の日記があれば今日の日記のページ(最後の日記)
  */
 export function openIndex(location: NotebookLocation, items: NotebookItem[], hasNewer: boolean, todayDate: string | null): number {
-  const hasToday = todayDate !== null && !hasNewer;
+  const hasToday = todayPageIn(items, !hasNewer, todayDate);
   switch (location.kind) {
     case 'front':
       return -1;
     case 'back':
       return items.length + (hasToday ? 1 : 0);
     case 'today':
-      return items.length;
+      return hasToday ? items.length : items.length - 1;
     case 'date':
       return Math.max(
         items.findIndex((d) => d.date === location.date),
         0,
       );
     default:
-      return hasToday && items.at(-1)?.date !== todayDate ? items.length : items.length - 1;
+      return hasToday ? items.length : items.length - 1;
   }
 }
 
-/** 029: 保存に成功したが、今日の日記を読み直せなかったとき。並びは変えず、今日のページだけ編集にする(FR-010、research.md §6) */
+/** 029: 保存に成功したが、今日の日記を読み直せなかったとき。並びは変えず、今日のページを「保存済み」(入力欄なし)にする(031 FR-004) */
 export function todayWritten(s: NotebookState): NotebookState {
   return hasTodayPage(s) ? { ...s, todayWritten: true } : s;
 }
 
 /**
  * 029: 保存のあとに読み直した今日の日記を反映する。今日のページがない・今日の日記でないときは何もしない。
- * 最後の日記が今日なら置き換え、そうでなければ最後に加える。表示中のページは変えない(今日のページ・裏表紙は、加わった分だけ後ろへずれる。監査 M1)。
- * turn・seq は変えない
+ * 031: 最後に加える。index は変えない(今日のページがあった位置が今日の日記のページになり、裏表紙の位置は同じ。監査 M1)。
+ * turn・seq は変えない(めくりの動きは出ない。FR-004)
  */
 export function todaySaved(s: NotebookState, item: NotebookItem): NotebookState {
   if (!hasTodayPage(s) || item.date !== s.todayDate) return s;
-  const replace = s.items.at(-1)?.date === item.date;
-  const items = replace ? [...s.items.slice(0, -1), item] : [...s.items, item];
-  const index = !replace && s.index >= s.items.length ? s.index + 1 : s.index;
   const latestDate = s.latestDate !== null && s.latestDate >= item.date ? s.latestDate : item.date;
-  return { ...s, items, index, latestDate };
+  return { ...s, items: [...s.items, item], todayWritten: false, latestDate };
 }
 
 /**
