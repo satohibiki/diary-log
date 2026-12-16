@@ -663,7 +663,7 @@ test.describe('privacy of the jump buttons', () => {
 // ---- 030: めくる紙がノートのページの領域全体の大きさで描かれる ----
 
 /** 紙(日記・表紙・裏表紙)の外枠 */
-const paperBox = (page: Page) => boxOf(page, '.notebook__page .diary-page, .notebook__page .cover-board');
+const paperBox = (page: Page) => boxOf(page, '.notebook__page .diary-page, .notebook__page .cover-board, .notebook__today');
 
 type LeafBox = { offsetLeft: number; offsetTop: number; offsetWidth: number; offsetHeight: number; frameWidth: number; frameHeight: number; blank: boolean };
 /** めくりの枠の紙ごとの位置・大きさと、枠の clientWidth・clientHeight(回転の影響を受けない値) */
@@ -809,7 +809,8 @@ test.describe('030: the riffle covers the whole page area', () => {
       await page.goto('/calendar');
       await page.getByRole('link', { name: '自分の日記' }).click();
       await expect(page).toHaveURL(`/users/${mine.handle}`);
-      await shows(page, jan(30));
+      // 029: 自分のノートは今日のページで開く。今日のページ(出ていく紙)から「表紙へ」を押す
+      await expect(todayHeading(page)).toBeVisible();
       await expectHeldRiffle(page, toFront(page), '**/notebook?start=oldest*', frontCover(page), '.notebook__page .cover-board--front');
     } finally {
       await context.close();
