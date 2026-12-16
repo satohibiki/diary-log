@@ -263,7 +263,10 @@ test.describe('US1 (031): today is already written', () => {
           const open = indexedDB.open('diary-drafts');
           open.onsuccess = () => {
             const db = open.result;
-            if (!db.objectStoreNames.contains('drafts')) return resolve([]);
+            if (!db.objectStoreNames.contains('drafts')) {
+              resolve([]);
+              return;
+            }
             const req = db.transaction('drafts').objectStore('drafts').getAllKeys();
             req.onsuccess = () => {
               resolve(req.result.map(String));
