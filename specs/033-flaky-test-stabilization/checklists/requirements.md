@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain（Q-H1: vite の脆弱性の扱いが人間の回答待ち）
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -32,4 +32,4 @@
 ## Notes
 
 - 対象がテストそのものであるため、テストのファイル名・CI のワークフロー名・禁止する手段（`skip`・`retries` など）は、検証できる受け入れ条件として記載した。原因の調べ方・直し方は plan に委ねる。
-- 未決事項は Q-H1 の 1 件（main の CI を止めている vite の脆弱性を、この Feature に含めるか別の Issue にするか）。
+- 未決事項はない。Q-H1（vite の脆弱性）は人間の回答により PALH-32 で扱い、その main への反映を前提条件（PRE-001・SC-000）とした。
