@@ -32,7 +32,6 @@ export type CoverDecoration = {
 
 /** 絵文字として受け付けるのは、書記素が1つで RGI の絵文字のものだけ */
 const RGI_EMOJI = /^\p{RGI_Emoji}$/v;
-// eslint-disable-next-line no-control-regex -- 制御文字の検出が目的
 const INVALID_TEXT_CHAR = /[\p{Cc}\u{2028}\u{2029}]/u;
 
 /** 肌の色の修飾子だけ(U+1F3FB〜U+1F3FF)は RGI に含まれるが、飾りとしては受け付けない */
@@ -48,6 +47,15 @@ const size = z
   .min(COVER_SIZE_MIN, 'out_of_range')
   .max(COVER_SIZE_MAX, 'out_of_range');
 
+/** text の規則の違反のコード。満たしていれば null */
+function textProblem(value: { kind: 'text' | 'emoji'; text: string }): 'empty' | 'too_long' | 'invalid_char' | 'not_single_emoji' | null {
+  if (value.text.length > COVER_TEXT_MAX_UNITS) return 'too_long';
+  if (value.kind === 'emoji') return isSingleEmoji(value.text) ? null : 'not_single_emoji';
+  if (value.text.trim().length === 0) return 'empty';
+  if (graphemeLength(value.text) > COVER_TEXT_MAX) return 'too_long';
+  return INVALID_TEXT_CHAR.test(value.text) ? 'invalid_char' : null;
+}
+
 export const coverDecorationSchema = z
   .strictObject(
     {
@@ -60,15 +68,8 @@ export const coverDecorationSchema = z
     { error: 'invalid' },
   )
   .superRefine((value, ctx) => {
-    const fail = (message: string) => ctx.addIssue({ code: 'custom', path: ['text'], message });
-    if (value.text.length > COVER_TEXT_MAX_UNITS) return fail('too_long');
-    if (value.kind === 'emoji') {
-      if (!isSingleEmoji(value.text)) fail('not_single_emoji');
-      return;
-    }
-    if (value.text.trim().length === 0) return fail('empty');
-    if (graphemeLength(value.text) > COVER_TEXT_MAX) return fail('too_long');
-    if (INVALID_TEXT_CHAR.test(value.text)) return fail('invalid_char');
+    const problem = textProblem(value);
+    if (problem) ctx.addIssue({ code: 'custom', path: ['text'], message: problem });
   });
 
 export const coverDecorationsSchema = z

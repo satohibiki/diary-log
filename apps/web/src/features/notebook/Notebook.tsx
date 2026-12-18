@@ -645,10 +645,10 @@ export function Notebook({
           <div className="notebook__page" key={sheetKey(sheet)}>
             {sheet === 'front' ? (
               state.latestDate ? (
-                <FrontCover owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} />
+                <FrontCover owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} decorations={[]} />
               ) : state.items.length === 0 ? (
                 // 029: 日記が0件の自分のノートは、日付のない表紙(サービスが0件と答えたときだけ。失敗は表示しない)
-                <FrontCover owner={owner} avatarVersion={coverAvatarVersion} />
+                <FrontCover owner={owner} avatarVersion={coverAvatarVersion} decorations={[]} />
               ) : (
                 <p className="notebook__placeholder">{LOAD_FAILED}</p>
               )
@@ -756,6 +756,6 @@ function SheetCopy({ sheet, owner, latestDate, avatarVersion }: { sheet: Sheet; 
   // 029: 今日のページの写しは白紙(入力欄・入力内容・日付を描かない。research.md §7)
   if (sheet === 'blank' || sheet === 'today') return null;
   if (sheet === 'back') return <BackCover />;
-  if (sheet === 'front') return latestDate ? <FrontCover owner={owner} latestDate={latestDate} avatarVersion={avatarVersion} /> : <FrontCover owner={owner} avatarVersion={avatarVersion} />;
+  if (sheet === 'front') return latestDate ? <FrontCover owner={owner} latestDate={latestDate} avatarVersion={avatarVersion} decorations={[]} /> : <FrontCover owner={owner} avatarVersion={avatarVersion} decorations={[]} />;
   return <DiaryCard diary={sheet} avatarVersion={sheet.avatarVersion} />;
 }

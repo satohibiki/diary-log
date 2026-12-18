@@ -42,7 +42,7 @@ export function FeedPage() {
             <li key={c.author.handle}>
               {/* 読み上げの名前は見えている文字から作る(「〇〇さんのノート 最新 2026年1月5日」。WCAG 2.5.3) */}
               <Link className="notebook-cover" to={`/users/${c.author.handle}`}>
-                <FrontCover owner={c.author} latestDate={c.latestDate} avatarVersion={c.avatarVersion} />
+                <FrontCover owner={c.author} latestDate={c.latestDate} avatarVersion={c.avatarVersion} decorations={[]} />
               </Link>
             </li>
           ))}

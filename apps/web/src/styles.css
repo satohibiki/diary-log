@@ -412,8 +412,13 @@ input[type='file'] {
   --cover-edge: #3d5b82;
   --cover-label: #fffdf3;
   --cover-ink: #222222;
+  /* 035: 飾りの文字。板の色との比 4.5 以上。ライト・ダークで変えない */
+  --cover-decoration-ink: #ffffff;
+  --cover-decoration-outline: #1f2d40;
 
   position: relative;
+  /* 035: 飾りの位置・大きさを板の幅に合わせる(cqw) */
+  container-type: inline-size;
   box-sizing: border-box;
   aspect-ratio: 3 / 4;
   border: 2px solid var(--cover-edge);
@@ -446,6 +451,30 @@ input[type='file'] {
   width: var(--ring-tile-w);
   background: url('./assets/notebook-ring.svg') left top / var(--ring-tile-w) var(--ring-pitch) no-repeat space;
   pointer-events: none;
+  z-index: 2;
+}
+/* 035: 表紙の飾りの層。順番は 飾り(1) < リング(2) < ラベル(3)。はみ出した部分は切る。表示では操作を受けない */
+.cover-decorations {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  z-index: 1;
+  pointer-events: none;
+}
+.cover-decoration {
+  position: absolute;
+  left: calc(var(--x) * 100%);
+  top: calc(var(--y) * 100%);
+  transform: translate(-50%, -50%);
+  font-size: calc(var(--size) * 100cqw);
+  line-height: 1.2;
+  white-space: pre;
+  color: var(--cover-decoration-ink);
+  text-shadow:
+    0 0 2px var(--cover-decoration-outline),
+    0 1px 2px var(--cover-decoration-outline);
+  font-family: 'Klee One', 'Hiragino Maru Gothic ProN', 'Yu Gothic', 'Noto Sans CJK JP', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
 }
 /* 名前のラベル(題箋)。リングの領域に重ならないよう、左を --ring-inset 以上あける */
 .cover-board__label {
@@ -455,6 +484,7 @@ input[type='file'] {
   right: 0.75rem;
   max-width: 18rem;
   margin-inline: auto;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -483,6 +513,10 @@ input[type='file'] {
   .cover-board,
   .cover-board__label {
     border-color: CanvasText;
+  }
+  .cover-decoration {
+    color: CanvasText;
+    text-shadow: none;
   }
 }
 
