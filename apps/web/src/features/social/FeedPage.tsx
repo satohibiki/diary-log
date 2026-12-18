@@ -41,9 +41,25 @@ export function FeedPage() {
           {covers.map((c) => (
             <li key={c.author.handle}>
               {/* 読み上げの名前は見えている文字から作る(「〇〇さんのノート 最新 2026年1月5日」。WCAG 2.5.3) */}
-              <Link className="notebook-cover" to={`/users/${c.author.handle}`}>
-                <FrontCover owner={c.author} latestDate={c.latestDate} avatarVersion={c.avatarVersion} decorations={[]} />
+              {/* 035 FR-018: リンクの名前は 027 のまま。飾りは補足(aria-describedby)で伝え、名前に入れない */}
+              <Link
+                className="notebook-cover"
+                to={`/users/${c.author.handle}`}
+                {...(c.coverDecorations.length > 0 ? { 'aria-describedby': `cover-decorations-${c.author.handle}` } : {})}
+              >
+                <FrontCover
+                  owner={c.author}
+                  latestDate={c.latestDate}
+                  avatarVersion={c.avatarVersion}
+                  decorations={c.coverDecorations}
+                  decorationsHidden
+                />
               </Link>
+              {c.coverDecorations.length > 0 && (
+                <span id={`cover-decorations-${c.author.handle}`} className="visually-hidden">
+                  表紙の飾り: {c.coverDecorations.map((d) => d.text).join('、')}
+                </span>
+              )}
             </li>
           ))}
         </ul>

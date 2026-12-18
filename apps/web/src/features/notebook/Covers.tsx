@@ -24,10 +24,19 @@ export const DECORATION_INDEX_ATTRIBUTE = 'data-cover-index';
  * 配列の順番が重なり順。0 個のときは何も描かない。文字は React の文字列として描く(FR-017)。
  * editing を渡すと、飾りを選べるボタンとして描く
  */
-export function CoverDecorationLayer({ decorations, editing }: { decorations: CoverDecoration[]; editing?: DecorationEditing }) {
+export function CoverDecorationLayer({
+  decorations,
+  editing,
+  hidden = false,
+}: {
+  decorations: CoverDecoration[];
+  editing?: DecorationEditing;
+  /** 読み上げの対象にしない(一覧のリンクの中。名前は 027 のままにし、飾りは aria-describedby の補足で伝える) */
+  hidden?: boolean;
+}) {
   if (decorations.length === 0) return null;
   return (
-    <div className="cover-decorations" role="group" aria-label="表紙の飾り">
+    <div className="cover-decorations" {...(hidden ? { 'aria-hidden': true } : { role: 'group', 'aria-label': '表紙の飾り' })}>
       {decorations.map((d, i) =>
         editing ? (
           // 順番が識別子(並べ替えは保存の集まり全体の置き換え)
@@ -67,6 +76,7 @@ export function FrontCover({
   avatarVersion,
   decorations,
   editing,
+  decorationsHidden = false,
 }: {
   owner: UserSummary;
   latestDate?: string;
@@ -74,10 +84,12 @@ export function FrontCover({
   decorations: CoverDecoration[];
   /** 編集画面だけ: 飾りをボタンとして描く */
   editing?: DecorationEditing;
+  /** 一覧のリンクの中: 飾りを読み上げの名前に入れない */
+  decorationsHidden?: boolean;
 }) {
   return (
     <div className="cover-board cover-board--front">
-      <CoverDecorationLayer decorations={decorations} {...(editing ? { editing } : {})} />
+      <CoverDecorationLayer decorations={decorations} hidden={decorationsHidden} {...(editing ? { editing } : {})} />
       <div className="cover-board__label">
         <AuthorIcon author={owner} version={avatarVersion} />
         <span className="cover-board__name">{owner.nickname}さんのノート</span>
