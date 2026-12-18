@@ -91,4 +91,8 @@
 
 ## 実装結果
 
-(実装後に、quickstart の確認結果をここに記録する)
+開発用の使い捨て DB(Docker の PostgreSQL。本番には触れていない)で確かめた結果(2026-12-18)。
+
+- §2: `npm run db:migrate` で `0005_cover_decorations` を適用。利用者 2,690・日記 16,005・コメント 79・表紙の飾り 109 件の状態で `npm run verify:encryption` が成功(「平文は見つかりませんでした」。飾りの文字も検査の対象)。なお、マイグレーションを空の DB に適用してからデータを入れたため、「飾りのない既存の利用者」の確認は自動テスト(`cover-migration`、既存の e2e)で行った。
+- §4〜§9: `e2e/cover-decorations.spec.ts`(US1〜US5、タッチ・ピンチ、200% 拡大、ダークモード、動きを減らす設定、CSP・外部への要求なし)が Chromium・WebKit・mobile-360 で通ることで確かめた。エクスポート・インポート(§8)と退会(§9)はサーバーの統合テストと web のテストで確かめた。SC-001(初めての利用者が目安の時間で飾れる)は人の目での確認が要るため、この実装では未確認。
+- 既存の e2e(`notebook-covers`・`notebook-cover-jump`・`notebook-look`・`notebook`・`my-notebook`)は、`notebook-covers` の応答のキーの確認(`coverDecorations` が加わる。FR-001)を除き、変えずに通った。

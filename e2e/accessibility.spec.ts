@@ -434,3 +434,21 @@ test('the tag editor, tagged diary view and search page have no serious violatio
   await expectNoSeriousViolations(page);
   await expectNoHorizontalScroll(page);
 });
+
+// 035 T028: 表紙の編集画面(飾りを選んだ状態)と、飾りのある表紙(ノート)
+test('the cover editor and a decorated cover have no serious accessibility violations', async ({ page, context }) => {
+  const owner = await seedUser(uniqueHandle('a11yc'));
+  await seedTextDiaries(owner, ['2026-01-01', '2026-01-02'], (date) => `ぺーじ ${date}`);
+  await signInAs(context, owner);
+  const saved = await context.request.put('/api/v1/me/cover', {
+    data: { decorations: [{ kind: 'text', text: 'かざり', x: 0.5, y: 0.5, size: 0.12 }, { kind: 'emoji', text: '🌸', x: 0.8, y: 0.2, size: 0.2 }] },
+    headers: { origin: 'https://localhost:5173' },
+  });
+  expect(saved.status()).toBe(200);
+  await page.goto(`/users/${owner.handle}?cover=front`);
+  await expect(page.locator('.notebook__page .cover-board--front .cover-decoration').first()).toBeVisible();
+  await expectNoSeriousViolations(page);
+  await page.goto('/cover/edit');
+  await page.getByRole('button', { name: 'テキストの飾り: かざり', exact: true }).click();
+  await expectNoSeriousViolations(page);
+});

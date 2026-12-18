@@ -86,8 +86,8 @@ description: "ノートの表紙に、ストーリーのようにテキスト・
 - [x] T017 [P] [US1] `apps/web/tests/cover-editor.test.tsx`(新規。jsdom、`api` をモック)に、(a) 開くと `GET /me/cover` を読み、保存済みの飾りを編集の板に描く(US1-1)、(b) `GET` が失敗したら編集の板を出さずに失敗を示す、(c) 入力欄と「テキストを追加」「絵文字を追加」で飾りが中央に追加されて選ばれ(`aria-pressed="true"`)、不正な絵文字では案内が出る(US1-2、FR-003a)、(d) 「上へ」「下へ」「左へ」「右へ」「大きく」「小さく」のボタンで値が変わり、100% を超えない(US1-4)、(e) 20 個で追加のボタンが `disabled` になり理由が出る、(e2) 書記素が 50 以下でも UTF-16 の長さが 200 を超える入力で「文字が長すぎます」が出て追加されない、(e3) 空白だけのテキストの飾りがある状態で「保存」すると、その飾りを除いた集まりを `PUT` し、除いたことの知らせ(`role="status"`)が画面に出る(FR-010、spec Edge Cases)、(f) 「保存」で `PUT /me/cover` に編集中の集まりを送り、成功で「保存しました」を示して `/users/<自分>?cover=front` へ移る(US1-5)、(g) 「キャンセル」で `PUT` を送らずに移る(US1-8)、(h) 飾りの文字のマークアップが文字のまま、(i) すべての操作のボタンに名前がある、を確かめるテストを書く。失敗を確かめる(contracts/ui.md §3)
 - [x] T018 [US1] `apps/web/src/features/cover/CoverEditorPage.tsx`(新規。追加・選択・移動と大きさのボタン・保存・キャンセル・知らせ)、`apps/web/src/routes.tsx` の `/cover/edit`、`apps/web/src/styles.css` の編集画面の規則(編集の板 `min(100%, 24rem)`・`touch-action: none`・選択の枠・ボタン 44px 以上・折り返し、**表示用の層の `pointer-events: none` を編集の板では `.cover-editor .cover-decorations { pointer-events: auto }` で上書きする**(contracts/ui.md §1・§3。上書きしないと飾りのボタンをポインタで選べない。ラベルの下に入った飾りは Tab で選べる))を実装し、T017 を通す。飾りの描画は `CoverDecorationLayer` を使い、飾りをボタンとして描く形を引数で切り替える(憲章 VII)
 
-- [ ] T019 [P] [US1] `e2e/cover-decorations.spec.ts`(新規)に US1 の受け入れ条件を書く: 自分のノートの表紙から編集画面を開く(US1-1)、テキスト・絵文字の追加(US1-2)、マウスのドラッグで右上へ動き、表紙の外へのドラッグで中心が端で止まる(US1-3、FR-006)、`mobile-360` のプロジェクトで1本指のドラッグと2本指のピンチ(CDP のタッチ、または `page.touchscreen` と合成の `PointerEvent`)で動く・大きさが変わる(FR-012)、「大きく」で 100% を超えない(US1-4)、保存後のノートの表紙で編集画面と同じ位置(表紙の幅の 2% 以内。SC-002)・大きさ(US1-5)、別のブラウザコンテキストでログインして同じ表示(US1-6)、360px とデスクトップで同じ割合・横スクロールなし(US1-7、SC-004)、キャンセルで変わらない(US1-8)。あわせて、すべての画面で `securitypolicyviolation` が 0 件、同じ配信元以外への要求が 0 件であることを確かめる(FR-028、plan T5、T11)。失敗を確かめる
-- [ ] T020 [US1] `apps/web/src/features/cover/use-cover-gestures.ts`(新規。Pointer Events のドラッグ・2点のピンチ、`setPointerCapture`、板の `getBoundingClientRect()` による割合への変換、`pointercancel` の扱い)を実装して `CoverEditorPage.tsx` で使い、T019 を通す
+- [x] T019 [P] [US1] `e2e/cover-decorations.spec.ts`(新規)に US1 の受け入れ条件を書く: 自分のノートの表紙から編集画面を開く(US1-1)、テキスト・絵文字の追加(US1-2)、マウスのドラッグで右上へ動き、表紙の外へのドラッグで中心が端で止まる(US1-3、FR-006)、`mobile-360` のプロジェクトで1本指のドラッグと2本指のピンチ(CDP のタッチ、または `page.touchscreen` と合成の `PointerEvent`)で動く・大きさが変わる(FR-012)、「大きく」で 100% を超えない(US1-4)、保存後のノートの表紙で編集画面と同じ位置(表紙の幅の 2% 以内。SC-002)・大きさ(US1-5)、別のブラウザコンテキストでログインして同じ表示(US1-6)、360px とデスクトップで同じ割合・横スクロールなし(US1-7、SC-004)、キャンセルで変わらない(US1-8)。あわせて、すべての画面で `securitypolicyviolation` が 0 件、同じ配信元以外への要求が 0 件であることを確かめる(FR-028、plan T5、T11)。失敗を確かめる
+- [x] T020 [US1] `apps/web/src/features/cover/use-cover-gestures.ts`(新規。Pointer Events のドラッグ・2点のピンチ、`setPointerCapture`、板の `getBoundingClientRect()` による割合への変換、`pointercancel` の扱い)を実装して `CoverEditorPage.tsx` で使い、T019 を通す
 
 **Checkpoint**: 自分の表紙を飾って保存し、自分のノートで見られる(MVP)
 
@@ -107,7 +107,7 @@ description: "ノートの表紙に、ストーリーのようにテキスト・
 - [x] T023 [P] [US2] `apps/web/tests/notebook.test.tsx` に、飾りのある自分の表紙でだけ「すべての飾りを消す」が表紙の部品の外にあり、選ぶと確認が出て、やめると要求を送らず、確認すると `PUT /me/cover` に `{ decorations: [] }` を送って飾りのない表紙になり、失敗なら理由を示して表紙を変えないことを確かめるテストを加える。飾りのない表紙・他人のノートには出ないことも確かめる。失敗を確かめる(US2-3、FR-008、contracts/ui.md §2)
 - [x] T024 [US2] `apps/web/src/features/notebook/Notebook.tsx` に「すべての飾りを消す」(確認、`PUT`、状態の `coverDecorations` の更新、失敗の表示)を実装し、T023 を通す
 
-- [ ] T025 [US2] `e2e/cover-decorations.spec.ts` に US2 の受け入れ条件(US2-1〜US2-4。保存後も重なり順が保たれる)を加え、通ることを確かめる(US1・US2 の実装で通る。通らなければ原因を直すタスクを追加する)
+- [x] T025 [US2] `e2e/cover-decorations.spec.ts` に US2 の受け入れ条件(US2-1〜US2-4。保存後も重なり順が保たれる)を加え、通ることを確かめる(US1・US2 の実装で通る。通らなければ原因を直すタスクを追加する)
 
 **Checkpoint**: 飾りの作成・変更・削除・全消去がそろう
 
@@ -123,7 +123,7 @@ description: "ノートの表紙に、ストーリーのようにテキスト・
 
 - [x] T026 [P] [US3] `apps/web/tests/cover-editor.test.tsx` に、(a) 飾りのボタンの名前が「テキストの飾り: <文字>」「絵文字の飾り: <文字>」で `aria-pressed` が選択状態(US3-5)、(b) Tab で飾りのボタン → 操作のボタンの順にフォーカスが移り、Enter・Space で選ぶ(US3-1)、(c) 選んだ飾りで矢印キーが 2%、Shift+矢印が 10% 動かす(US3-2)、(d) `+`・`=`・`-` で 1.2 倍・1/1.2 倍(US3-3)、(e) Delete・Backspace で削除(入力欄にフォーカスがあるときは文字の削除で、飾りを消さない)(US3-4)、(f) Esc で選択を外す、(g) 知らせが `role="status"`、保存の失敗が `role="alert"`、を確かめるテストを加える。失敗を確かめる(FR-013、contracts/ui.md §3)
 - [x] T027 [US3] `apps/web/src/features/cover/CoverEditorPage.tsx` に、編集の板のキーボードの操作(`keydown` を編集の板で受け、入力欄のキーは横取りしない)と、飾りのボタンの名前・状態を実装し、T026 を通す
-- [ ] T028 [US3] `e2e/cover-decorations.spec.ts` にキーボードだけ(`page.keyboard`)の追加・選択・移動・大きさ・重なり順・削除・保存(SC-003)と、`mobile-360` でボタンのタップだけの同じ操作を加え、`e2e/accessibility.spec.ts` に編集画面(飾りを選んだ状態を含む)と飾りのある表紙(ノート・一覧)を axe の対象として加える。拡大200%(幅 640px 相当)で編集画面に横スクロールがないことを確かめる(FR-011)。通ることを確かめる
+- [x] T028 [US3] `e2e/cover-decorations.spec.ts` にキーボードだけ(`page.keyboard`)の追加・選択・移動・大きさ・重なり順・削除・保存(SC-003)と、`mobile-360` でボタンのタップだけの同じ操作を加え、`e2e/accessibility.spec.ts` に編集画面(飾りを選んだ状態を含む)と飾りのある表紙(ノート・一覧)を axe の対象として加える。拡大200%(幅 640px 相当)で編集画面に横スクロールがないことを確かめる(FR-011)。通ることを確かめる
 
 **Checkpoint**: マウス・タッチなしで全操作ができる
 
@@ -143,7 +143,7 @@ description: "ノートの表紙に、ストーリーのようにテキスト・
 - [x] T031 [P] [US4] `apps/web/tests/notebook-covers.test.tsx` に、「みんなの日記」の一覧の各表紙に応答の `coverDecorations` が描かれ、飾りがあればリンクに `aria-describedby` で「表紙の飾り: 2027年の日記、🌸」の補足が付き(リンクの名前は 027 のまま。FR-018)、一覧に「表紙を編集」がないことを確かめるテストを加える。`NotebookCover` の値を作るテストに `coverDecorations: []` を加える(型の追従)。失敗を確かめる(FR-002、FR-018、FR-019)
 - [x] T032 [US4] `apps/web/src/features/social/FeedPage.tsx` で `FrontCover` に `coverDecorations` を渡し、補足の要素と `aria-describedby` を実装して T031 を通す
 
-- [ ] T033 [US4] `e2e/cover-decorations.spec.ts` に US4 の受け入れ条件を加える: A の最初のページから「前のページ」、途中のページから「表紙へ」で飾りのある表紙(US4-1、US4-2)、ラベルが飾りに隠れない(飾りをラベルの位置に置いても、ラベルの要素が最前面。`elementFromPoint` で確かめる。US4-3、SC-004)、B の一覧と A のノートに同じ飾りで「表紙を編集」がない(US4-4、US4-5)、C には A の表紙がなく、ノートは開けない(US4-6)、A の変更が B に反映される(US4-7)。通ることを確かめる
+- [x] T033 [US4] `e2e/cover-decorations.spec.ts` に US4 の受け入れ条件を加える: A の最初のページから「前のページ」、途中のページから「表紙へ」で飾りのある表紙(US4-1、US4-2)、ラベルが飾りに隠れない(飾りをラベルの位置に置いても、ラベルの要素が最前面。`elementFromPoint` で確かめる。US4-3、SC-004)、B の一覧と A のノートに同じ飾りで「表紙を編集」がない(US4-4、US4-5)、C には A の表紙がなく、ノートは開けない(US4-6)、A の変更が B に反映される(US4-7)。通ることを確かめる
 
 **Checkpoint**: 閲覧範囲を広げずに、閲覧できる人に飾りが見える
 
@@ -163,7 +163,7 @@ description: "ノートの表紙に、ストーリーのようにテキスト・
 - [x] T036 [P] [US5] `apps/web/tests/cover-editor.test.tsx` に、(a) 変更すると下書きを保持し、保存済みと同じに戻すと消す、(a2) ドラッグの途中(`pointermove` の連続)では `saveCoverDraft` を呼ばず `pointerup` で1回だけ呼ぶ、矢印キーの連続の押下では最後の押下から 300ms 後に1回だけ呼ぶ(フェイクタイマー)、(b) 開いたとき下書きがあれば「復元する」「破棄する」が出て、復元で下書きの内容、破棄で保存済みの内容になり下書きが消える(US5-2)、(c) 不正な下書きは復元せずに知らせ、消さない、(d) 保存の成功・キャンセルで下書きが消える(US5-4)、(e) 保存の失敗(状態 0 = 接続なし)で「インターネットに接続してから、もう一度保存してください」、その他の失敗で「保存できませんでした」を示し、編集中の内容と下書きが残る(US5-3、FR-021)、(f) 保存していない変更があるときのアプリ内の移動で確認が出て、「保存」「キャンセル」での移動では出ない(US5-1)、を確かめるテストを加える。`useLeaveGuard` が文言を引数で受け取り、既定の文言(コメント)が変わらないことを確かめるテストを、既存の `comment-section.test.tsx` の近くに加える。失敗を確かめる
 - [x] T037 [US5] `apps/web/src/lib/use-leave-guard.ts` に文言の引数(既定は今のコメントの文言)を加え、`apps/web/src/features/cover/CoverEditorPage.tsx` に下書きの保持・復元・破棄・消去(**書き込みの頻度**: ドラッグ・ピンチの途中の `pointermove` では書かず `pointerup`・`pointercancel` で書く、ボタン・キー・文字の変更は最後の変更から 300ms 間引いて書く、`pagehide` では待たずに書く。data-model.md §3)と、保存の失敗の表示、`useLeaveGuard(dirty, '保存していない表紙の編集があります。この画面を離れますか?')` を実装して T036 を通す
 
-- [ ] T038 [US5] `e2e/cover-decorations.spec.ts` に US5 の受け入れ条件を加える: 別の画面へ移ろうとすると確認(US5-1)、タブを閉じて開き直すと復元・破棄を選べる(US5-2)、`context.setOffline(true)` で保存すると接続が必要と示され内容が残る(US5-3)、保存・キャンセルの後に IndexedDB `diary-drafts` に `<user>:cover` がなく、`localStorage`・`sessionStorage` に飾りの文字がない(US5-4、plan T10)。通ることを確かめる
+- [x] T038 [US5] `e2e/cover-decorations.spec.ts` に US5 の受け入れ条件を加える: 別の画面へ移ろうとすると確認(US5-1)、タブを閉じて開き直すと復元・破棄を選べる(US5-2)、`context.setOffline(true)` で保存すると接続が必要と示され内容が残る(US5-3)、保存・キャンセルの後に IndexedDB `diary-drafts` に `<user>:cover` がなく、`localStorage`・`sessionStorage` に飾りの文字がない(US5-4、plan T10)。通ることを確かめる
 
 **Checkpoint**: すべてのユーザーストーリーがそろう
 
@@ -191,10 +191,10 @@ description: "ノートの表紙に、ストーリーのようにテキスト・
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-- [ ] T049 `e2e/cover-decorations.spec.ts` にダークモードで飾りの文字が板の上で読めること(axe の色のコントラスト)と、動きを減らす設定(`reducedMotion: 'reduce'`)でドラッグ・大きさの変更が即座に反映されることを加え、`e2e/notebook-covers.spec.ts`・`notebook-cover-jump.spec.ts`・`notebook-look.spec.ts`・`notebook.spec.ts`・`my-notebook.spec.ts` が変えずに通る(027・028 の見た目・動きを変えない。FR-030)ことを確かめる
-- [ ] T052 `e2e/cover-decorations.spec.ts` に FR-003a の確かめを加える: 対象の端末のフォントにない可能性が高い新しい RGI の絵文字(例: Emoji 16.0 の `🫩`。`isSingleEmoji` で受け付けることは T001 で確かめる)とテキストの飾りを保存し、ノートの表紙と編集画面で、(a) テキストの飾りが表示され(要素の大きさが 0 でない)位置が保存どおり、(b) 絵文字の飾りの要素があり、アプリが画像・別のフォントに置き換えない(同じ配信元以外への要求・`/assets/` の新しい画像の要求が 0 件)、(c) コンソールのエラーが 0 件、を確かめる。端末が表示できない場合の見た目(代替の記号など)は端末に任せ、検査しない(FR-003a、FR-028)。通ることを確かめる(表示の部品は T008 で実装済み。通らなければ原因を直すタスクを追加する)
-- [ ] T053 `e2e/cover-decorations.spec.ts` に、表示側の拡大200%(幅 640px 相当の viewport と `deviceScaleFactor`、および 360px)で、飾り(はみ出す長いテキストと大きな絵文字を含む)のある表紙が、自分のノート・相手のノート・「みんなの日記」の一覧で横スクロールを起こさず(`document.documentElement.scrollWidth <= clientWidth`)、名前のラベルが飾りに隠れない(`elementFromPoint`)ことを加える(FR-011、FR-016、SC-004。T028 は編集画面だけのため)。通ることを確かめる
-- [ ] T050 quickstart.md §2(既存のデータでのマイグレーションと `npm run verify:encryption`)と §4〜§9 を開発環境で実行し、結果を `docs/adr/0024-cover-decorations-storage.md` の「実装結果」に記録する(本番には触れない)
+- [x] T049 `e2e/cover-decorations.spec.ts` にダークモードで飾りの文字が板の上で読めること(axe の色のコントラスト)と、動きを減らす設定(`reducedMotion: 'reduce'`)でドラッグ・大きさの変更が即座に反映されることを加え、`e2e/notebook-covers.spec.ts`・`notebook-cover-jump.spec.ts`・`notebook-look.spec.ts`・`notebook.spec.ts`・`my-notebook.spec.ts` が変えずに通る(027・028 の見た目・動きを変えない。FR-030)ことを確かめる
+- [x] T052 `e2e/cover-decorations.spec.ts` に FR-003a の確かめを加える: 対象の端末のフォントにない可能性が高い新しい RGI の絵文字(例: Emoji 16.0 の `🫩`。`isSingleEmoji` で受け付けることは T001 で確かめる)とテキストの飾りを保存し、ノートの表紙と編集画面で、(a) テキストの飾りが表示され(要素の大きさが 0 でない)位置が保存どおり、(b) 絵文字の飾りの要素があり、アプリが画像・別のフォントに置き換えない(同じ配信元以外への要求・`/assets/` の新しい画像の要求が 0 件)、(c) コンソールのエラーが 0 件、を確かめる。端末が表示できない場合の見た目(代替の記号など)は端末に任せ、検査しない(FR-003a、FR-028)。通ることを確かめる(表示の部品は T008 で実装済み。通らなければ原因を直すタスクを追加する)
+- [x] T053 `e2e/cover-decorations.spec.ts` に、表示側の拡大200%(幅 640px 相当の viewport と `deviceScaleFactor`、および 360px)で、飾り(はみ出す長いテキストと大きな絵文字を含む)のある表紙が、自分のノート・相手のノート・「みんなの日記」の一覧で横スクロールを起こさず(`document.documentElement.scrollWidth <= clientWidth`)、名前のラベルが飾りに隠れない(`elementFromPoint`)ことを加える(FR-011、FR-016、SC-004。T028 は編集画面だけのため)。通ることを確かめる
+- [x] T050 quickstart.md §2(既存のデータでのマイグレーションと `npm run verify:encryption`)と §4〜§9 を開発環境で実行し、結果を `docs/adr/0024-cover-decorations-storage.md` の「実装結果」に記録する(本番には触れない)
 - [ ] T051 `npm run verify`(typecheck・lint・test・audit・secrets)と、quickstart.md §1 の Playwright のテストをすべて通してから push する(品質ゲート)
 
 ---
