@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { diaryDateSchema, handleSchema, type NotebookCover, type NotebookCoverPage } from '@diary/shared';
 import type { ApiApp, AppDeps } from '../app.ts';
 import { requireAuth } from '../auth/middleware.ts';
+import { coversFor } from '../cover/repository.ts';
 import { summaryOf } from '../diaries/routes.ts';
 import { diaryListColumns, type Tx } from '../diaries/repository.ts';
 import { diaries, users } from '../platform/db/schema.ts';
@@ -158,7 +159,14 @@ export function notebookRoutes(api: ApiApp, deps: AppDeps): void {
           .from(diaries)
           .innerJoin(users, eq(users.id, diaries.userId))
           .where(where);
-        return { ...read, items: await toListedItems(deps, tx, userId, read.items), latestDate: latest?.latestDate ?? null };
+        // 035: 表紙の飾り。items・latestDate と同じトランザクション・同じ閲覧条件で、持ち主の1人分だけ読む
+        const covers = await coversFor(deps, tx, where, [owner.id]);
+        return {
+          ...read,
+          items: await toListedItems(deps, tx, userId, read.items),
+          latestDate: latest?.latestDate ?? null,
+          coverDecorations: covers.get(owner.id) ?? [],
+        };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );

@@ -30,7 +30,7 @@ const item = (date: string, body: string, extra: Record<string, unknown> = {}) =
 // 027 contracts/api.md: 応答に latestDate が加わった。省くと items の最後(最新)の日付。期待値の変更ではなく応答の型への追従
 const slice = (items: unknown[], hasOlder = false, hasNewer = false, latestDate?: string | null) => ({
   status: 200,
-  body: { items, hasOlder, hasNewer, latestDate: latestDate === undefined ? ((items.at(-1) as { date?: string } | undefined)?.date ?? null) : latestDate },
+  body: { items, hasOlder, hasNewer, latestDate: latestDate === undefined ? ((items.at(-1) as { date?: string } | undefined)?.date ?? null) : latestDate, coverDecorations: [] },
 });
 const NOTEBOOK = '/api/v1/users/carol/notebook?limit=10';
 const USER = { '/api/v1/users/carol': { status: 200, body: author } };
@@ -170,7 +170,7 @@ describe('Notebook first display (023 US1)', () => {
     ['a number', 20260103],
     ['an empty string', ''],
   ])('fails loading when latestDate is %s (027)', async (_name, latestDate) => {
-    const body = { items: [item('2026-01-03', 'みっかめ')], hasOlder: false, hasNewer: false, ...(latestDate === undefined ? {} : { latestDate }) };
+    const body = { items: [item('2026-01-03', 'みっかめ')], hasOlder: false, hasNewer: false, ...(latestDate === undefined ? {} : { latestDate }), coverDecorations: [] };
     mockFetch({ ...USER, [NOTEBOOK]: { status: 200, body } });
     renderUser();
     expect((await screen.findByRole('alert')).textContent).toBe('一覧を読み込めませんでした');
