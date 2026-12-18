@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain — Q1(公開範囲)・Q2(属性の範囲)・Q3(絵文字の扱い)を Issue で人間に質問中
+- [x] No [NEEDS CLARIFICATION] markers remain — Q1〜Q3 は人間の回答(2026-12-18、すべて A)で解消
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,4 +31,4 @@
 
 ## Notes
 
-- Q1〜Q3 の回答を受けて spec.md を更新し、このチェックリストを再検証してから Solution Architect に引き継ぐ。
+- 2026-12-18: 人間の回答(Q1: A、Q2: A、Q3: A)を spec.md の Clarifications・FR-003/003a/007a/019/029・User Story 4・スコープ外に反映し、全項目を再検証した。
