@@ -180,7 +180,7 @@ description: "ノートの表紙に、ストーリーのようにテキスト・
 - [x] T042 `apps/web/src/features/profile/import.ts` に manifest の schemaVersion 5(`coverDecorations: z.unknown()`)と飾りの検証・取り込み(`ImportResult` に `cover: { imported: number; skippedExisting: boolean; failed: { index: number; reason: string }[] } | null`)を、`apps/web/src/features/profile/ProfilePage.tsx` に結果の表示を実装し、T041 を通す。`apps/web/tests/profile.test.tsx` に結果の表示のテストがあれば同じタスクで先に加える
 - [x] T043 [P] `docs/export-format.md` を contracts/export-format.md のとおり schemaVersion 5 に改訂し、4 を「以前の形式」の節に移す(文書。TDD の対象外)
 
-- [ ] T044 [P] `apps/server/tests/integration/account-delete.test.ts` に、飾りのある利用者の退会で `cover_decorations` の行が消えること、`apps/server/tests/integration/log-safety.test.ts` に、飾りの保存・422・ノート・表紙の一覧・エクスポートの経路で、飾りのテキスト・絵文字がログに出ないことを確かめるテストを加える(CASCADE と既存のログの規則で、書いた時点で通ってよい。通らなければ失敗として扱い、次のタスクで直す)(FR-025、FR-026、plan T8、T12)
+- [x] T044 [P] `apps/server/tests/integration/account-delete.test.ts` に、飾りのある利用者の退会で `cover_decorations` の行が消えること、`apps/server/tests/integration/log-safety.test.ts` に、飾りの保存・422・ノート・表紙の一覧・エクスポートの経路で、飾りのテキスト・絵文字がログに出ないことを確かめるテストを加える(CASCADE と既存のログの規則で、書いた時点で通ってよい。通らなければ失敗として扱い、次のタスクで直す)(FR-025、FR-026、plan T8、T12)
 - [ ] T045 [P] `apps/server/tests/integration/verify-restore.test.ts` に、飾りの行の復号の確認(件数と失敗の数)のテストを加え、失敗を確かめる
 - [ ] T046 `apps/server/src/platform/db/verify-restore.ts` に飾りの復号の確認を、`scripts/verify-encryption.ts` に飾りのテキスト(2文字以上)を平文の検査の対象に加え、T045 を通す(research.md §10)
 

@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { deleteReactionsBy, insertComment, insertLike } from '../../src/reactions/repository.ts';
-import { diaries, diaryComments, diaryLikes, follows, passkeys, sessions, trustedDevices, users } from '../../src/platform/db/schema.ts';
+import { coverDecorations, diaries, diaryComments, diaryLikes, follows, passkeys, sessions, trustedDevices, users } from '../../src/platform/db/schema.ts';
 import { buildTestContext } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { createDiary } from '../helpers/diaries.ts';
@@ -30,6 +30,16 @@ describe('DELETE /me', () => {
     await stepUpWithPassword(client);
     expect((await client.delete('/api/v1/me')).status).toBe(204);
     expect(await ctx.deps.db.select().from(diaries)).toHaveLength(0);
+  });
+
+  // 035 FR-025: 退会すると表紙の飾りの行が残らない(ON DELETE CASCADE。既存の振る舞いの確認のため、書いた時点で通る)
+  it('removes the cover decorations together with the account', async () => {
+    const { client } = await registerUser(ctx, 'alice');
+    expect((await client.put('/api/v1/me/cover', { decorations: [{ kind: 'text', text: 'ひみつ', x: 0.5, y: 0.5, size: 0.1 }] })).status).toBe(200);
+    expect(await ctx.deps.db.select().from(coverDecorations)).toHaveLength(1);
+    await stepUpWithPassword(client);
+    expect((await client.delete('/api/v1/me')).status).toBe(204);
+    expect(await ctx.deps.db.select().from(coverDecorations)).toHaveLength(0);
   });
 
   // 022 FR-024: 退会するとタグ付きの日記の行(タグを含む暗号文)が残らない
