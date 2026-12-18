@@ -59,7 +59,7 @@ describe('0005 cover_decorations migration', () => {
   });
 
   it('starts with no cover decorations', async () => {
-    const rows = await pool.query('SELECT count(*)::int AS n FROM cover_decorations');
+    const rows = await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM cover_decorations');
     expect(rows.rows[0]?.n).toBe(0);
   });
 
@@ -82,7 +82,7 @@ describe('0005 cover_decorations migration', () => {
   it('deletes the row when the user is deleted (ON DELETE CASCADE)', async () => {
     await pool.query("INSERT INTO cover_decorations (user_id, content_enc, key_version) VALUES ($1, 'x', 1)", [userId]);
     await pool.query('DELETE FROM users WHERE id = $1', [userId]);
-    const rows = await pool.query('SELECT count(*)::int AS n FROM cover_decorations');
+    const rows = await pool.query<{ n: number }>('SELECT count(*)::int AS n FROM cover_decorations');
     expect(rows.rows[0]?.n).toBe(0);
   });
 });
