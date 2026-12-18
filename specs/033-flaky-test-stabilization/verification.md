@@ -33,6 +33,31 @@
 - メッセージ: `AssertionError: expected "vi.fn()" to be called 1 times, but got 0 times`。失敗した行は `keep-field-visible.test.tsx:102` の `expect(scroll).toHaveBeenCalledTimes(1)`（マウント中の `focusIn` の確認）。
 - 他の 1882 件（または 1858 件）は合格。同じ branch の再実行（run 49814202717 の 2 回目、run 49860379552）では合格した。
 
+### 再現の試み（T003）
+
+手元（macOS、一時 DB）。再試行なし。
+
+| 条件 | 実行回数 | 失敗回数 |
+|---|---|---|
+| 単独（`npx vitest run --project web apps/web/tests/keep-field-visible.test.tsx`、1 回ずつ起動） | 30 | **1** |
+| 単独 + 記録用コード（下記）を入れた状態 | 60 | **1** |
+| 単独を 4 本同時（負荷）、各 25 回 | 100 | **2** |
+
+失敗のメッセージは CI と同じ: `expected "vi.fn()" to be called 1 times, but got 0 times`（`:102` の最初の `toHaveBeenCalledTimes(1)`）。
+
+記録用のコード（コミットしない。戻して `git diff apps/` が空であることを確かめた）: `focusIn` の直前に、`document.addEventListener('focusin', ...)` が呼ばれた回数と `field.isConnected` を出力した。
+
+| 実行 | `focusin` の受け手の登録数 | `field.isConnected` | 結果 |
+|---|---|---|---|
+| 59 回 | 1 | true | 合格 |
+| 1 回 | **0** | true | 失敗（CI と同じメッセージ） |
+
+### 原因（T004）— **確定**（H1-a）
+
+`Layout` の `useKeepFieldAboveToolbar` は `useEffect` の中で `focusin` の受け手を登録する。テストは `await view.findByLabelText('タグ')` の後すぐ `fireEvent.focusIn(field)` を送る。`findByLabelText` は、DOM に入力欄が現れた直後（MutationObserver）に解決する。`useEffect`（パッシブエフェクト）は、その描画の後に React のスケジューラーのタスクとして実行されるため、**タスクが走る前にテストが `focusIn` を送ると、受け手がまだなく、`scroll` が 0 回のままになる**。上の記録（失敗した回だけ登録数 0・入力欄は接続済み）が根拠。アプリの不具合ではない（実際の操作では、描画の後にフォーカスが動くまでに十分な時間がある）。H1-b（要素が未接続）は否定、H1-c（前のテストの影響）は単独の実行でも失敗することから否定。
+
+スケジューラーのタスクを遅らせる一時的な変更（`setImmediate` を無効にして `MessageChannel` を 40 ms 遅らせる）も試したが、この環境ではスケジューラーが実行の前に読み込まれており、効果がなかった（失敗せず）。このため、決定的な再現は取れず、自然な再現（上の表）の記録を根拠にしている。
+
 ## T2: `e2e/my-notebook-today.spec.ts:284`（chromium）
 
 ### 観測された失敗（T002、CI のログから）
