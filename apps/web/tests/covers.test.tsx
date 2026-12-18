@@ -80,3 +80,49 @@ describe('FrontCover without latestDate (029)', () => {
     expect(container.querySelector('.cover-board__latest')?.textContent).toBe(`最新 ${formatJapaneseDate('2026-01-05')}`);
   });
 });
+
+// 035 contracts/ui.md §1: 飾りのある表紙
+describe('FrontCover decorations (035 FR-006、FR-007a、FR-016、FR-017)', () => {
+  const decorations = [
+    { kind: 'text' as const, text: '2027年の日記', x: 0.5, y: 0.3, size: 0.12 },
+    { kind: 'emoji' as const, text: '🌸', x: 0.8, y: 0.15, size: 0.2 },
+  ];
+
+  it('draws the decorations in array order inside a labelled group, with numeric style values', () => {
+    const { container } = render(<FrontCover owner={owner('ビー')} latestDate="2026-01-05" avatarVersion={1} decorations={decorations} />);
+    const layer = container.querySelector('.cover-board > .cover-decorations');
+    expect(layer?.getAttribute('role')).toBe('group');
+    expect(layer?.getAttribute('aria-label')).toBe('表紙の飾り');
+    const items = [...(layer?.querySelectorAll('.cover-decoration') ?? [])] as HTMLElement[];
+    expect(items.map((e) => e.textContent)).toEqual(['2027年の日記', '🌸']);
+    expect(items[0]?.classList.contains('cover-decoration--emoji')).toBe(false);
+    expect(items[1]?.classList.contains('cover-decoration--emoji')).toBe(true);
+    for (const [i, el] of items.entries()) {
+      expect(el.style.getPropertyValue('--x')).toBe(String(decorations[i]?.x));
+      expect(el.style.getPropertyValue('--y')).toBe(String(decorations[i]?.y));
+      expect(el.style.getPropertyValue('--size')).toBe(String(decorations[i]?.size));
+    }
+    // ラベルは 027 のまま
+    expect(container.querySelector('.cover-board__label .cover-board__name')?.textContent).toBe('ビーさんのノート');
+  });
+
+  it('renders markup-like text as plain text without creating elements (FR-017)', () => {
+    const text = '<img src=x onerror=alert(1)>';
+    const { container } = render(
+      <FrontCover owner={owner('ビー')} avatarVersion={1} decorations={[{ kind: 'text', text, x: 0.5, y: 0.5, size: 0.1 }]} />,
+    );
+    expect(container.querySelector('.cover-decoration')?.textContent).toBe(text);
+    expect(container.querySelector('.cover-decorations img, .cover-decorations b')).toBeNull();
+  });
+
+  it('is the same DOM as before when there are no decorations', () => {
+    const { container } = render(<FrontCover owner={owner('ビー')} latestDate="2026-01-05" avatarVersion={1} decorations={[]} />);
+    expect(container.querySelector('.cover-decorations')).toBeNull();
+    expect(container.querySelector('.cover-board')?.children).toHaveLength(1);
+  });
+
+  it('has no focusable element inside the cover (027 contract)', () => {
+    const { container } = render(<FrontCover owner={owner('ビー')} latestDate="2026-01-05" avatarVersion={1} decorations={decorations} />);
+    expect(container.querySelector('a, button, input, select, textarea, [tabindex], [contenteditable]')).toBeNull();
+  });
+});

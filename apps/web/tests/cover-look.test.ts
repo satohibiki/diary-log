@@ -77,3 +77,35 @@ describe('(b) リングの値の定義', () => {
     expect(selectors).toContain('.cover-board');
   });
 });
+
+// 035 contracts/ui.md §1: 飾りの層・文字の色・重なり順
+describe('(c) 表紙の飾り(035)', () => {
+  const board = definedColor('--cover-board', '\\.cover-board');
+  const bodyOf = (selector: string) => rulesFor(`^${selector.replace(/[.]/g, '\\.')}$`).map((r) => r.body).join('\n');
+  const zIndexOf = (body: string) => Number(/z-index:\s*(\d+)/.exec(body)?.[1]);
+
+  it('飾りの文字の色が、板の色と 4.5:1 以上で、ライト・ダークで変わらない', () => {
+    const ink = definedColor('--cover-decoration-ink', '\\.cover-board');
+    expect(contrast(ink, board)).toBeGreaterThanOrEqual(4.5);
+    const dark = /@media \(prefers-color-scheme: dark\)\s*\{[\s\S]*?\n\}/.exec(css)?.[0] ?? '';
+    expect(dark).not.toMatch(/--cover-decoration/);
+  });
+
+  it('.cover-board が container-type: inline-size を持つ(cqw で板の幅に合わせる)', () => {
+    expect(bodyOf('.cover-board')).toMatch(/container-type:\s*inline-size/);
+  });
+
+  it('層の順番が「飾りの層 < リング < ラベル」', () => {
+    const layer = zIndexOf(bodyOf('.cover-decorations'));
+    const ring = zIndexOf(bodyOf('.cover-board::before'));
+    const label = zIndexOf(bodyOf('.cover-board__label'));
+    expect(layer).toBeLessThan(ring);
+    expect(ring).toBeLessThan(label);
+  });
+
+  it('.cover-decorations ははみ出しを切り、表示ではポインタを受けない', () => {
+    const body = bodyOf('.cover-decorations');
+    expect(body).toMatch(/overflow:\s*hidden/);
+    expect(body).toMatch(/pointer-events:\s*none/);
+  });
+});
