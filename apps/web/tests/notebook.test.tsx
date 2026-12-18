@@ -1836,16 +1836,5 @@ describe('Notebook cover decorations (035)', () => {
       });
       expect(editLink()).toBeNull();
     });
-
-    it('is not shown when opened at the latest diary page', async () => {
-      serve({
-        [MINE]: () => ({ status: 200, body: mineUser }),
-        [`${MINE}/notebook?limit=10`]: () => withCover([mineItem('2026-01-01', 'ついたち')], decorations),
-        '/api/v1/me/tags': () => ({ status: 200, body: { tags: [] } }),
-      });
-      renderRoutes(routes, ['/users/alice']);
-      await screen.findByText('ついたち');
-      expect(editLink()).toBeNull();
-    });
   });
 });

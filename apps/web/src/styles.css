@@ -1474,3 +1474,21 @@ fieldset.visibility legend {
     display: none;
   }
 }
+
+/* 035: 自分のノートの表紙の下の操作(表紙の部品の外。027 の契約: 表紙の中にフォーカスできる要素を置かない) */
+.notebook__cover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+  margin: 0.75rem 0 0;
+}
+.notebook__cover-edit,
+.notebook__cover-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+}
