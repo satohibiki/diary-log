@@ -1757,3 +1757,95 @@ describe('Notebook turn frame size (030)', () => {
     });
   });
 });
+
+// 035 contracts/ui.md §1・§2: 表紙の飾りの受け渡しと「表紙を編集」の入り口
+describe('Notebook cover decorations (035)', () => {
+  const decorations = [
+    { kind: 'text', text: '2027年の日記', x: 0.5, y: 0.3, size: 0.12 },
+    { kind: 'emoji', text: '🌸', x: 0.8, y: 0.15, size: 0.2 },
+  ];
+  const routes = [{ path: '/users/:handle', element: signedIn(<UserPage />) }];
+  const withCover = (items: unknown[], cover: unknown[], hasNewer = false) => ({
+    status: 200,
+    body: { items, hasOlder: false, hasNewer, latestDate: (items.at(-1) as { date?: string } | undefined)?.date ?? null, coverDecorations: cover },
+  });
+  const mineItem = (date: string, body: string) => item(date, body, { author: { handle: 'alice', nickname: 'ありす', hasAvatar: false }, canLike: false });
+  const MINE = '/api/v1/users/alice';
+  const mineUser = { handle: 'alice', nickname: 'ありす', hasAvatar: false };
+  const START_MINE = `${MINE}/notebook?start=oldest&limit=10`;
+  const START_CAROL = '/api/v1/users/carol/notebook?start=oldest&limit=10';
+  const frontBoard = () => document.querySelector('.cover-board--front');
+  const editLink = () => screen.queryByRole('link', { name: '表紙を編集' });
+
+  beforeEach(() => {
+    stubReducedMotion(true);
+  });
+
+  it('draws the response decorations on the cover of the notebook (FR-015)', async () => {
+    serve({ '/api/v1/users/carol': () => ({ status: 200, body: author }), [START_CAROL]: () => withCover([diaries(1, 1)[0]], decorations) });
+    renderRoutes(routes, ['/users/carol?cover=front']);
+    await waitFor(() => {
+      expect(frontBoard()).not.toBeNull();
+    });
+    const shown = [...(frontBoard()?.querySelectorAll('.cover-decorations .cover-decoration') ?? [])].map((e) => e.textContent);
+    expect(shown).toEqual(['2027年の日記', '🌸']);
+  });
+
+  it('draws the decorations on the cover copy of the page turn, inside the aria-hidden frame (FR-015)', async () => {
+    stubReducedMotion(false);
+    serve({ '/api/v1/users/carol': () => ({ status: 200, body: author }), [START_CAROL]: () => withCover(diaries(1, 2), decorations, false) });
+    renderRoutes(routes, ['/users/carol?cover=front']);
+    await waitFor(() => {
+      expect(frontBoard()).not.toBeNull();
+    });
+    await flipNext();
+    const copy = document.querySelector('.notebook__turn[aria-hidden="true"] .cover-board--front');
+    expect(copy).not.toBeNull();
+    expect([...(copy?.querySelectorAll('.cover-decoration') ?? [])].map((e) => e.textContent)).toEqual(['2027年の日記', '🌸']);
+  });
+
+  describe('the "表紙を編集" link (FR-001, FR-002)', () => {
+    const serveMine = () =>
+      serve({ [MINE]: () => ({ status: 200, body: mineUser }), [START_MINE]: () => withCover([mineItem('2026-01-01', 'ついたち')], decorations) });
+
+    it('is shown on the own cover only, outside the cover board', async () => {
+      serveMine();
+      renderRoutes(routes, ['/users/alice?cover=front']);
+      await waitFor(() => {
+        expect(frontBoard()).not.toBeNull();
+      });
+      const link = await screen.findByRole('link', { name: '表紙を編集' });
+      expect(link.getAttribute('href')).toBe('/cover/edit');
+      expect(frontBoard()?.contains(link)).toBe(false);
+    });
+
+    it('is not shown on a diary page', async () => {
+      serveMine();
+      renderRoutes(routes, ['/users/alice?cover=front']);
+      await screen.findByRole('link', { name: '表紙を編集' });
+      await flipNext();
+      expect(screen.getByText('ついたち')).toBeTruthy();
+      expect(editLink()).toBeNull();
+    });
+
+    it("is not shown on another user's cover", async () => {
+      serve({ '/api/v1/users/carol': () => ({ status: 200, body: author }), [START_CAROL]: () => withCover([diaries(1, 1)[0]], decorations) });
+      renderRoutes(routes, ['/users/carol?cover=front']);
+      await waitFor(() => {
+        expect(frontBoard()).not.toBeNull();
+      });
+      expect(editLink()).toBeNull();
+    });
+
+    it('is not shown when opened at the latest diary page', async () => {
+      serve({
+        [MINE]: () => ({ status: 200, body: mineUser }),
+        [`${MINE}/notebook?limit=10`]: () => withCover([mineItem('2026-01-01', 'ついたち')], decorations),
+        '/api/v1/me/tags': () => ({ status: 200, body: { tags: [] } }),
+      });
+      renderRoutes(routes, ['/users/alice']);
+      await screen.findByText('ついたち');
+      expect(editLink()).toBeNull();
+    });
+  });
+});
