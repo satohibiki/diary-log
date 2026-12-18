@@ -107,3 +107,33 @@ describe('dirty', () => {
     expect(dirty(run(s, { type: 'restore', decorations: [] }))).toBe(true);
   });
 });
+
+describe('editText / remove / toFront / toBack (US2, FR-007)', () => {
+  const three = () => initialEditorState([deco('a'), deco('b'), deco('c')]);
+
+  it('editText changes only a selected text decoration, and refuses the 51st grapheme', () => {
+    const s = run(three(), { type: 'select', index: 1 }, { type: 'editText', text: '書き換え' });
+    expect(s.items.map((d) => d.text)).toEqual(['a', '書き換え', 'c']);
+    const refused = run(s, { type: 'editText', text: 'あ'.repeat(51) });
+    expect(refused.items).toEqual(s.items);
+    expect(refused.notice).toBe('too_long');
+    const emoji = run(initialEditorState([deco('🌸', { kind: 'emoji' })]), { type: 'select', index: 0 }, { type: 'editText', text: 'x' });
+    expect(emoji.items[0]?.text).toBe('🌸');
+  });
+
+  it('remove drops the selected one and clears the selection', () => {
+    const s = run(three(), { type: 'select', index: 1 }, { type: 'remove' });
+    expect(s.items.map((d) => d.text)).toEqual(['a', 'c']);
+    expect(s.selected).toBeNull();
+    expect(run(three(), { type: 'remove' }).items).toHaveLength(3);
+  });
+
+  it('toFront / toBack move it to the end / start of the array and keep it selected', () => {
+    const front = run(three(), { type: 'select', index: 0 }, { type: 'toFront' });
+    expect(front.items.map((d) => d.text)).toEqual(['b', 'c', 'a']);
+    expect(front.selected).toBe(2);
+    const back = run(three(), { type: 'select', index: 2 }, { type: 'toBack' });
+    expect(back.items.map((d) => d.text)).toEqual(['c', 'a', 'b']);
+    expect(back.selected).toBe(0);
+  });
+});

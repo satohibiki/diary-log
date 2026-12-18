@@ -20,7 +20,7 @@ const routes = [
 
 type Calls = ReturnType<typeof mockFetch>;
 const puts = (calls: Calls) => calls.filter((c) => c.init?.method === 'PUT');
-const sentBody = (calls: Calls) => JSON.parse(String(puts(calls).at(-1)?.init?.body)) as { decorations: CoverDecoration[] };
+const sentBody = (calls: Calls) => JSON.parse(puts(calls).at(-1)?.init?.body as string) as { decorations: CoverDecoration[] };
 
 async function open(saved: CoverDecoration[] = [], extra: Parameters<typeof mockFetch>[0] = {}) {
   const calls = mockFetch({ [COVER]: { status: 200, body: { decorations: saved } }, ...extra });

@@ -8,21 +8,51 @@ import { formatJapaneseDate } from '../../lib/dates.ts';
 /** 035: 飾りの位置・大きさ。数値だけを CSS のカスタムプロパティに入れる(文字列の CSS を組み立てない。ADR-0024) */
 const styleOf = (d: CoverDecoration) => ({ '--x': d.x, '--y': d.y, '--size': d.size }) as CSSProperties;
 
+const classOf = (d: CoverDecoration) => (d.kind === 'emoji' ? 'cover-decoration cover-decoration--emoji' : 'cover-decoration');
+
+/** 編集画面で、飾りをボタンとして描くための引数(表示では渡さない) */
+export type DecorationEditing = {
+  selected: number | null;
+  onSelect: (index: number) => void;
+};
+
+/** 編集画面の飾りのボタンの印。ドラッグ・ピンチは板で受け、この印から飾りを特定する */
+export const DECORATION_INDEX_ATTRIBUTE = 'data-cover-index';
+
 /**
  * 035: 表紙の飾りの層。表示(一覧・ノート・めくりの写し)と編集画面で同じものを使う(憲章 VII)。
- * 配列の順番が重なり順。0 個のときは何も描かない。文字は React の文字列として描く(FR-017)
+ * 配列の順番が重なり順。0 個のときは何も描かない。文字は React の文字列として描く(FR-017)。
+ * editing を渡すと、飾りを選べるボタンとして描く
  */
-export function CoverDecorationLayer({ decorations }: { decorations: CoverDecoration[] }) {
+export function CoverDecorationLayer({ decorations, editing }: { decorations: CoverDecoration[]; editing?: DecorationEditing }) {
   if (decorations.length === 0) return null;
   return (
     <div className="cover-decorations" role="group" aria-label="表紙の飾り">
-      {decorations.map((d, i) => (
-        // 順番が識別子(並べ替えは保存の集まり全体の置き換え)
-        // eslint-disable-next-line @eslint-react/no-array-index-key -- 配列の位置が重なり順そのもの
-        <span key={i} className={d.kind === 'emoji' ? 'cover-decoration cover-decoration--emoji' : 'cover-decoration'} style={styleOf(d)}>
-          {d.text}
-        </span>
-      ))}
+      {decorations.map((d, i) =>
+        editing ? (
+          // 順番が識別子(並べ替えは保存の集まり全体の置き換え)
+          // eslint-disable-next-line @eslint-react/no-array-index-key -- 配列の位置が重なり順そのもの
+          <button
+            key={i}
+            type="button"
+            className={classOf(d)}
+            style={styleOf(d)}
+            aria-label={`${d.kind === 'emoji' ? '絵文字' : 'テキスト'}の飾り: ${d.text}`}
+            aria-pressed={editing.selected === i}
+            onClick={() => {
+              editing.onSelect(i);
+            }}
+            {...{ [DECORATION_INDEX_ATTRIBUTE]: i }}
+          >
+            {d.text}
+          </button>
+        ) : (
+          // eslint-disable-next-line @eslint-react/no-array-index-key -- 配列の位置が重なり順そのもの
+          <span key={i} className={classOf(d)} style={styleOf(d)}>
+            {d.text}
+          </span>
+        ),
+      )}
     </div>
   );
 }
@@ -36,15 +66,18 @@ export function FrontCover({
   latestDate,
   avatarVersion,
   decorations,
+  editing,
 }: {
   owner: UserSummary;
   latestDate?: string;
   avatarVersion: number;
   decorations: CoverDecoration[];
+  /** 編集画面だけ: 飾りをボタンとして描く */
+  editing?: DecorationEditing;
 }) {
   return (
     <div className="cover-board cover-board--front">
-      <CoverDecorationLayer decorations={decorations} />
+      <CoverDecorationLayer decorations={decorations} {...(editing ? { editing } : {})} />
       <div className="cover-board__label">
         <AuthorIcon author={owner} version={avatarVersion} />
         <span className="cover-board__name">{owner.nickname}さんのノート</span>

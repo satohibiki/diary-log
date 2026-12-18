@@ -20,3 +20,15 @@ HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
 afterEach(() => {
   cleanup();
 });
+
+// jsdom は Pointer Capture を実装していないため、呼び出しだけを受け付ける(035: 表紙の編集のドラッグ。実際の動きは E2E で確かめる)
+const captured = new WeakMap<Element, Set<number>>();
+Element.prototype.setPointerCapture = function (this: Element, id: number) {
+  captured.set(this, (captured.get(this) ?? new Set()).add(id));
+};
+Element.prototype.releasePointerCapture = function (this: Element, id: number) {
+  captured.get(this)?.delete(id);
+};
+Element.prototype.hasPointerCapture = function (this: Element, id: number) {
+  return captured.get(this)?.has(id) ?? false;
+};

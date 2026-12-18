@@ -1492,3 +1492,58 @@ fieldset.visibility legend {
   min-height: 2.75rem;
   padding: 0.5rem 1rem;
 }
+
+/* 035: 表紙の編集画面。編集の板は min(100%, 24rem)。指のドラッグ・ピンチを受けるためブラウザのスクロール・拡大を板の上では止める */
+.cover-editor__board {
+  width: min(100%, 24rem);
+  margin-inline: auto;
+  touch-action: none;
+  user-select: none;
+}
+/* 表示用の層は操作を受けない(.cover-decorations)。編集の板では飾りのボタンを操作できるようにする。ラベルの下に入った飾りは Tab で選べる */
+.cover-editor .cover-decorations {
+  pointer-events: auto;
+}
+.cover-editor .cover-decoration {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: calc(var(--size) * 100cqw);
+  line-height: 1.2;
+  cursor: grab;
+  touch-action: none;
+}
+.cover-editor .cover-decoration[aria-pressed='true'] {
+  outline: 2px solid #ffd54a;
+  outline-offset: 2px;
+}
+.cover-editor .cover-decoration:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+.cover-editor__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.cover-editor__controls button,
+.cover-editor__controls input {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+.cover-editor__input {
+  flex: 1 1 12rem;
+  display: flex;
+}
+.cover-editor__input input {
+  width: 100%;
+  box-sizing: border-box;
+}
+@media (forced-colors: active) {
+  .cover-editor .cover-decoration[aria-pressed='true'] {
+    outline-color: Highlight;
+  }
+}
