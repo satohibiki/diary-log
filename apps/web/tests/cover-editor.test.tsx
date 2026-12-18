@@ -37,8 +37,7 @@ const sentBody = (calls: Calls) => JSON.parse(puts(calls).at(-1)?.init?.body as 
 async function open(saved: CoverDecoration[] = [], extra: Parameters<typeof mockFetch>[0] = {}) {
   const calls = mockFetch({ [COVER]: { status: 200, body: { decorations: saved } }, ...extra });
   const view = renderRoutes(routes, ['/cover/edit']);
-  await screen.findByRole('heading', { name: '表紙を編集' });
-  await screen.findByRole('group', { name: '表紙の飾り' }).catch(() => undefined);
+  await screen.findByRole('textbox', { name: '飾りの文字' });
   return { calls, ...view };
 }
 
@@ -360,7 +359,7 @@ describe('draft (US5)', () => {
   it('says "接続してから" for no connection (status 0) and "保存できませんでした" otherwise; content and draft stay', async () => {
     mockFetch({ [COVER]: { status: 200, body: { decorations: [deco('a')] } } });
     renderRoutes(routes, ['/cover/edit']);
-    await screen.findByRole('heading', { name: '表紙を編集' });
+    await screen.findByRole('textbox', { name: '飾りの文字' });
     await add('b');
     const original = globalThis.fetch;
     vi.stubGlobal(
@@ -425,7 +424,7 @@ describe('draft (US5)', () => {
     const openAndLeave = async (saved: CoverDecoration[], dirtyIt: boolean) => {
       mockFetch({ [COVER]: { status: 200, body: { decorations: saved } } });
       const { router } = renderRoutes(routesWithOther, ['/cover/edit']);
-      await screen.findByRole('heading', { name: '表紙を編集' });
+      await screen.findByRole('textbox', { name: '飾りの文字' });
       if (dirtyIt) await add('変更');
       await act(async () => {
         await router.navigate('/other');
