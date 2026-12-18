@@ -44,21 +44,27 @@ function draftKeys(page: Page) {
     () =>
       new Promise<string[]>((resolve, reject) => {
         const request = indexedDB.open('diary-drafts', 1);
-        // まだ作られていないときは、空の DB を作ってしまわないよう、作成を取り消して失敗にする(待つ側が繰り返す)
+        // まだ作られていないときは、空の DB を作ってしまわないよう作成を取り消し、下書きなし([])として答える(待つ側が繰り返す)
+        let absent = false;
         request.onupgradeneeded = () => {
+          absent = true;
           request.transaction?.abort();
         };
         request.onsuccess = () => {
-          const all = request.result.transaction('drafts').objectStore('drafts').getAllKeys();
+          const db = request.result;
+          const all = db.transaction('drafts').objectStore('drafts').getAllKeys();
           all.onsuccess = () => {
+            db.close();
             resolve(all.result.map(String));
           };
           all.onerror = () => {
+            db.close();
             reject(new Error('read failed'));
           };
         };
         request.onerror = () => {
-          reject(new Error('open failed'));
+          if (absent) resolve([]);
+          else reject(new Error('open failed'));
         };
       }),
   );

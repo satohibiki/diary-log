@@ -264,3 +264,11 @@ Docker（`mcr.microsoft.com/playwright:v1.65.0-noble`、`--ipc=host`、Firefox 1
 ### 人間の判断（A）
 
 T3・T4 は直していない。T3 は「アプリが起動しない（`zod.js` の転送の途中の停止）」と推定され、T4 は再現せず（約 600 回）。E2E の設定の見直しは別の Issue で扱う。
+
+### レビューの提案の反映（`draftKeys`）
+
+Code Reviewer の提案 2 件を、`e2e/diary-styles.spec.ts` の `draftKeys` に反映した。
+
+- DB がまだないとき（作成を取り消した場合）は reject せず、`[]` を返す。待つ側（`expect.poll`）が待ち続けられる。ほかの失敗（読み取り・開く）は、従来どおり reject する。
+- 開いた IndexedDB の接続を、読み取りの後（成功・失敗とも）`db.close()` で閉じる。
+- 確認: `diary-styles.spec.ts` の該当のテストを firefox で 30/30 合格、ファイル全体を chromium と firefox で 34/34 合格（手元、一時 DB）。`npm run verify` は push のフックで実行する。
