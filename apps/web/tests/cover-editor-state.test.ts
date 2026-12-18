@@ -97,7 +97,8 @@ describe('dirty', () => {
     expect(dirty(s)).toBe(false);
     const moved = run(s, { type: 'select', index: 0 }, { type: 'moveBy', dx: 0.02, dy: 0 });
     expect(dirty(moved)).toBe(true);
-    expect(dirty(run(moved, { type: 'moveBy', dx: -0.02, dy: 0 }))).toBe(true); // 0.5 + 0.02 - 0.02 は浮動小数点の誤差を含みうる
+    // 浮動小数点の誤差で、元に戻したのに変更ありにならない(操作の結果は小数第4位に丸める)
+    expect(dirty(run(moved, { type: 'moveBy', dx: -0.02, dy: 0 }))).toBe(false);
   });
 
   it('is false again when the values equal the saved ones', () => {
