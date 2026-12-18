@@ -181,8 +181,8 @@ description: "ノートの表紙に、ストーリーのようにテキスト・
 - [x] T043 [P] `docs/export-format.md` を contracts/export-format.md のとおり schemaVersion 5 に改訂し、4 を「以前の形式」の節に移す(文書。TDD の対象外)
 
 - [x] T044 [P] `apps/server/tests/integration/account-delete.test.ts` に、飾りのある利用者の退会で `cover_decorations` の行が消えること、`apps/server/tests/integration/log-safety.test.ts` に、飾りの保存・422・ノート・表紙の一覧・エクスポートの経路で、飾りのテキスト・絵文字がログに出ないことを確かめるテストを加える(CASCADE と既存のログの規則で、書いた時点で通ってよい。通らなければ失敗として扱い、次のタスクで直す)(FR-025、FR-026、plan T8、T12)
-- [ ] T045 [P] `apps/server/tests/integration/verify-restore.test.ts` に、飾りの行の復号の確認(件数と失敗の数)のテストを加え、失敗を確かめる
-- [ ] T046 `apps/server/src/platform/db/verify-restore.ts` に飾りの復号の確認を、`scripts/verify-encryption.ts` に飾りのテキスト(2文字以上)を平文の検査の対象に加え、T045 を通す(research.md §10)
+- [x] T045 [P] `apps/server/tests/integration/verify-restore.test.ts` に、飾りの行の復号の確認(件数と失敗の数)のテストを加え、失敗を確かめる
+- [x] T046 `apps/server/src/platform/db/verify-restore.ts` に飾りの復号の確認を、`scripts/verify-encryption.ts` に飾りのテキスト(2文字以上)を平文の検査の対象に加え、T045 を通す(research.md §10)
 
 - [ ] T047 [P] `apps/web/tests/privacy.test.tsx` に、プライバシーポリシーに表紙の飾りの保存・表示の範囲・エクスポート・削除の説明があることを確かめるテストを加え、失敗を確かめる
 - [ ] T048 `apps/web/src/features/legal/PrivacyPage.tsx` に research.md §12 の説明を加え、T047 を通す
