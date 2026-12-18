@@ -69,7 +69,7 @@ export type ListedDiaryPage = { items: ListedDiary[]; nextCursor: string | null 
 /** 035: 本人の表紙の飾り(GET /me/cover・PUT /me/cover の応答、PUT の要求) */
 export type CoverDecorations = { decorations: CoverDecoration[] };
 
-export type NotebookCover = { author: UserSummary; latestDate: string };
+export type NotebookCover = { author: UserSummary; latestDate: string; coverDecorations: CoverDecoration[] };
 export type NotebookCoverPage = { items: NotebookCover[]; nextCursor: string | null };
 /** 023: ノートのページのまとまり。items は日付の古い順 */
 export type NotebookSlice = { items: ListedDiary[]; hasOlder: boolean; hasNewer: boolean; latestDate: string | null; coverDecorations: CoverDecoration[] };

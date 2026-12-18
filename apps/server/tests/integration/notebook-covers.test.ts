@@ -37,10 +37,11 @@ describe('GET /feed/notebooks', () => {
     const { v } = await seedBasic();
     const page = await covers(v);
     expect(page.items).toEqual([
-      { author: { handle: 'c_san', nickname: 'C', hasAvatar: false }, latestDate: '2026-01-05' },
-      { author: { handle: 'b_san', nickname: 'B', hasAvatar: false }, latestDate: '2026-01-03' },
+      { author: { handle: 'c_san', nickname: 'C', hasAvatar: false }, latestDate: '2026-01-05', coverDecorations: [] },
+      { author: { handle: 'b_san', nickname: 'B', hasAvatar: false }, latestDate: '2026-01-03', coverDecorations: [] },
     ]);
-    for (const item of page.items) expect(Object.keys(item).sort()).toEqual(['author', 'latestDate']);
+    // 035 FR-019 による仕様変更: 表紙の一覧に coverDecorations が加わる(飾りを表示するため)。これ以外が増えないことの確認は残す
+    for (const item of page.items) expect(Object.keys(item).sort()).toEqual(['author', 'coverDecorations', 'latestDate']);
     expect(page.nextCursor).toBeNull();
   });
 
