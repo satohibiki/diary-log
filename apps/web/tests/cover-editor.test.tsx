@@ -4,17 +4,18 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CoverDecoration } from '@diary/shared';
 import { CoverEditorPage } from '../src/features/cover/CoverEditorPage.tsx';
-import { clearAllDrafts, loadCoverDraft, saveCoverDraft, saveDraft } from '../src/lib/draft-store.ts';
+import { clearAllDrafts, clearCoverDraft, loadCoverDraft, saveCoverDraft, saveDraft } from '../src/lib/draft-store.ts';
 import { mockFetch, renderRoutes, signedIn } from './helpers.ts';
 
 // 書き込みの回数を数えるため、保存だけを包む(中身は本物の IndexedDB。fake-indexeddb)
 vi.mock('../src/lib/draft-store.ts', async (importOriginal) => {
   const original = await importOriginal<typeof import('../src/lib/draft-store.ts')>();
-  return { ...original, saveCoverDraft: vi.fn(original.saveCoverDraft) };
+  return { ...original, saveCoverDraft: vi.fn(original.saveCoverDraft), clearCoverDraft: vi.fn(original.clearCoverDraft) };
 });
 
 beforeEach(async () => {
   vi.mocked(saveCoverDraft).mockClear();
+  vi.mocked(clearCoverDraft).mockClear();
   await clearAllDrafts();
 });
 
@@ -37,10 +38,17 @@ const sentBody = (calls: Calls) => JSON.parse(puts(calls).at(-1)?.init?.body as 
 async function open(saved: CoverDecoration[] = [], extra: Parameters<typeof mockFetch>[0] = {}) {
   const calls = mockFetch({ [COVER]: { status: 200, body: { decorations: saved } }, ...extra });
   const view = renderRoutes(routes, ['/cover/edit']);
-  await screen.findByRole('textbox', { name: '飾りの文字' });
+  await ready();
   return { calls, ...view };
 }
 
+/** 下書きを確かめ終わって、編集できる状態になるまで待つ */
+const ready = () =>
+  waitFor(() => {
+    // 下書きがあるときは、復元の問いかけが出るまで(その間は編集できない)
+    const asking = screen.queryByRole('button', { name: '復元する' }) !== null;
+    expect(asking || !screen.getByRole<HTMLInputElement>('textbox', { name: '飾りの文字' }).disabled).toBe(true);
+  });
 const input = () => screen.getByRole<HTMLInputElement>('textbox', { name: '飾りの文字' });
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 const decorations = () => [...document.querySelectorAll<HTMLButtonElement>('.cover-editor .cover-decoration')];
@@ -360,10 +368,72 @@ describe('draft (US5)', () => {
     });
   });
 
+  // レビュー指摘(PR #43): キャンセルと 300ms の待ちの競合で、キャンセルの後に下書きが書き戻されない
+  it('does not write the draft back after cancelling, even if the debounce timer would fire during the deletion', async () => {
+    const original = (await vi.importActual<typeof import('../src/lib/draft-store.ts')>('../src/lib/draft-store.ts')).clearCoverDraft;
+    vi.mocked(clearCoverDraft).mockImplementation(async (user: string) => {
+      await original(user);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    });
+    await open([deco('a')]);
+    await add('b');
+    await userEvent.click(button('キャンセル'));
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(await draftOf()).toBeNull();
+  });
+
+  // レビュー指摘(PR #43): 復元を問いかけている間は編集できない(編集が失われない)
+  it('cannot be edited while asking to restore, and the choice does not lose an edit', async () => {
+    await saveCoverDraft('alice', [deco('下書き')]);
+    await open([deco('保存済み')]);
+    await screen.findByRole('button', { name: '復元する' });
+    expect(input().disabled).toBe(true);
+    expect(button('テキストを追加').disabled).toBe(true);
+    expect(button('保存').disabled).toBe(true);
+    expect(document.querySelector('.cover-editor__board')?.hasAttribute('inert')).toBe(true);
+    await userEvent.click(button('破棄する'));
+    await waitFor(() => {
+      expect(input().disabled).toBe(false);
+    });
+    await add('旅行');
+    expect(decorations().map((e) => e.textContent)).toEqual(['保存済み', '旅行']);
+  });
+
+  // レビュー指摘(PR #43): 保存している間は編集できない(保存の途中の編集が、知らされずに失われない)
+  it('cannot be edited while saving', async () => {
+    let release: () => void = () => undefined;
+    const calls = mockFetch({ [COVER]: { status: 200, body: { decorations: [deco('a')] } } });
+    const original = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'PUT') {
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          return new Response(JSON.stringify({ decorations: [deco('a')] }), { status: 200, headers: { 'content-type': 'application/json' } });
+        }
+        return original(request, init);
+      }),
+    );
+    renderRoutes(routes, ['/cover/edit']);
+    await ready();
+    await userEvent.click(button('保存'));
+    await waitFor(() => {
+      expect(input().disabled).toBe(true);
+    });
+    expect(button('テキストを追加').disabled).toBe(true);
+    expect(document.querySelector('.cover-editor__board')?.hasAttribute('inert')).toBe(true);
+    expect(calls.length).toBeGreaterThan(0);
+    act(() => {
+      release();
+    });
+  });
+
   it('says "接続してから" for no connection (status 0) and "保存できませんでした" otherwise; content and draft stay', async () => {
     mockFetch({ [COVER]: { status: 200, body: { decorations: [deco('a')] } } });
     renderRoutes(routes, ['/cover/edit']);
-    await screen.findByRole('textbox', { name: '飾りの文字' });
+    await ready();
     await add('b');
     const original = globalThis.fetch;
     vi.stubGlobal(
@@ -428,7 +498,7 @@ describe('draft (US5)', () => {
     const openAndLeave = async (saved: CoverDecoration[], dirtyIt: boolean) => {
       mockFetch({ [COVER]: { status: 200, body: { decorations: saved } } });
       const { router } = renderRoutes(routesWithOther, ['/cover/edit']);
-      await screen.findByRole('textbox', { name: '飾りの文字' });
+      await ready();
       if (dirtyIt) await add('変更');
       await act(async () => {
         await router.navigate('/other');

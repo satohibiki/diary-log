@@ -413,6 +413,46 @@ test.describe('US4: followers see the decorated cover', () => {
   });
 });
 
+test.describe('FR-030: the page turn is not broken by the decorations (027 FR-016)', () => {
+  // めくりの枠(.notebook__turn)は pointer-events: none で当たり判定に出ないため、重なりの文脈で確かめる:
+  // ラベル・飾り(z-index 1〜3)の重なりが板の中に閉じていれば、めくりの枠(z-index 1)の手前には出ない
+  test('the label and the decorations are layered inside the board, never against the turning frame', async ({ page, context }) => {
+    const user = await writer(context);
+    await putCover(context, [decoration('うえのかざり', { x: 0.5, y: 0.14, size: 0.3 })]);
+    await page.goto(`/users/${user.handle}?date=${jan(1)}`);
+    await expect(page.locator('.notebook__page').getByText(bodyOf(jan(1)), { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '前のページ' }).click();
+    await expect(coverBoard(page).locator('.cover-board__label')).toBeVisible();
+    const contexts = await page.evaluate(() => {
+      const creates = (el: Element) => {
+        const cs = getComputedStyle(el);
+        return cs.isolation === 'isolate' || (cs.position !== 'static' && cs.zIndex !== 'auto') || Number(cs.opacity) < 1 || cs.transform !== 'none';
+      };
+      const closest = (selector: string) => {
+        for (let el = document.querySelector(selector); el; el = el.parentElement) if (creates(el)) return el.className;
+        return null;
+      };
+      return { label: closest('.notebook__page .cover-board__label'), decoration: closest('.notebook__page .cover-decoration') };
+    });
+    // ラベルは自分で(z-index 3)、飾りは装飾の層(z-index 1)で、いちばん近い文脈を作る。その外側の最初の文脈は板でなければならない
+    const outer = await page.evaluate(() => {
+      const creates = (el: Element) => {
+        const cs = getComputedStyle(el);
+        return cs.isolation === 'isolate' || (cs.position !== 'static' && cs.zIndex !== 'auto') || Number(cs.opacity) < 1 || cs.transform !== 'none';
+      };
+      const next = (selector: string) => {
+        let el = document.querySelector(selector)?.parentElement ?? null;
+        for (; el; el = el.parentElement) if (creates(el)) return el.className;
+        return null;
+      };
+      return { label: next('.notebook__page .cover-board__label'), decoration: next('.notebook__page .cover-decorations') };
+    });
+    expect(contexts.label).toContain('cover-board__label');
+    expect(outer.label).toContain('cover-board');
+    expect(outer.decoration).toContain('cover-board');
+  });
+});
+
 test.describe('US5: nothing is lost while editing', () => {
   const draftKeys = (page: Page) =>
     page.evaluate(

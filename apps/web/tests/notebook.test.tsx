@@ -1879,6 +1879,31 @@ describe('Notebook cover decorations (035)', () => {
         expect(clearButton()).toBeNull();
       });
 
+      // レビュー指摘(PR #43): 消す前に出した要求の応答が、消した後に届いても、飾りを描き直さない
+      it('does not draw the cleared decorations again when an older response arrives after clearing', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        let release: (value: { status: number; body?: unknown }) => void = () => undefined;
+        const slow = new Promise<{ status: number; body?: unknown }>((resolve) => {
+          release = resolve;
+        });
+        await openMine(decorations, {
+          [START_MINE]: () => withCover([mineItem('2026-01-01', 'ついたち')], decorations, true),
+          [`${MINE}/notebook?after=2026-01-01&limit=20`]: () => slow,
+          [PUT_COVER]: () => ({ status: 200, body: { decorations: [] } }),
+        });
+        // 新しい側の先読み(開くと自動で出る)を待たせたまま、飾りをすべて消す
+        await userEvent.click(await screen.findByRole('button', { name: 'すべての飾りを消す' }));
+        await waitFor(() => {
+          expect(frontBoard()?.querySelector('.cover-decorations')).toBeNull();
+        });
+        await act(async () => {
+          release(withCover([mineItem('2026-01-01', 'ついたち')], decorations));
+          await slow;
+        });
+        expect(document.querySelector('.cover-decoration')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'すべての飾りを消す' })).toBeNull();
+      });
+
       it('shows the reason and keeps the decorations when it fails', async () => {
         vi.spyOn(window, 'confirm').mockReturnValue(true);
         await openMine(decorations, { [PUT_COVER]: () => problem500 });
