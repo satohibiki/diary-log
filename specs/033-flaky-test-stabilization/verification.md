@@ -166,6 +166,51 @@ Docker の 1 回目の失敗は CI と同じ形だった: `e2e/my-notebook-today
 - 失敗した行: `e2e/diary-styles.spec.ts:144` の `locator.click`（`getByRole('tab', { name: '1行日記' })` を待っていた）。`Test timeout of 30000ms exceeded`、所要 30.1 s。
 - 146 行目に `page.waitForTimeout(800)` がある（置き換えの対象は T012）。
 
+### 再現の試み（T011）
+
+Docker（`mcr.microsoft.com/playwright:v1.65.0-noble`、`--ipc=host`、Firefox 159.0、Node v26.13.1、10 CPU）の firefox。再試行なし。展開先の作業ツリーは、`git archive` で作ったもの。
+
+| 条件 | 実行回数 | 失敗回数 |
+|---|---|---|
+| `e2e/diary-styles.spec.ts:142`（修正前のテスト）`--repeat-each=30` | 30 | 0 |
+| `e2e/diary-styles.spec.ts` 全体 `--repeat-each=10`（`DEBUG=pw:webserver`） | 170 | 0 |
+| firefox の全体 1 回（メールサーバー（Mailpit）あり） | 217 合格（153 は仕様どおり skip） | 0 |
+| （参考）firefox の全体 1 回（Mailpit なし） | auth 系 8 件が失敗 | Docker に Mailpit（`127.0.0.1:8025`）がないため。この Feature とは無関係で、この記録の対象外 |
+| 修正後の `diary-styles.spec.ts:168`（行番号は T012 でずれた）`--repeat-each=30` | 30 | 0 |
+| 修正後の `diary-styles.spec.ts` 全体 `--repeat-each=10` | 170 | **1**（下記） |
+
+### 観測できた別の失敗（T011、トレースあり）
+
+修正後のファイル全体の 10 回の繰り返しのうち 1 回で、同じファイルの別のテスト（`switches tabs and keeps the input while offline`、`:185`）が、同じ画面 `/diaries/new?date=2026-11-07` で失敗した。`goto` の後、`保存する` ボタンが 5 秒（`expect` の既定）出なかった（`Error: element(s) not found`）。T3 の失敗（同じ画面で `1行日記` タブが 30 秒出ない）と同じ「画面が描かれない」形。トレースから確かめたこと:
+
+- 開発サーバーは、`/diaries/new` の HTML と、画面のモジュール（`main.tsx`・`app.tsx`・`DiaryForm.tsx` など約 70 件）にすべて 200 で応答した。
+- **`/api/v1/me` の要求が一度も出ていない**（アプリが起動しなかった）。
+- Firefox の警告: `Loading failed for the module with source “https://localhost:5173/node_modules/.vite/deps/zod.js?v=0e229157”`（読み込み元は `packages/shared/src/tags.ts`）。
+- そのモジュール（`zod.js`、約 650 KB、`cache-control: max-age=31536000,immutable`）の応答は、ステータス 200 だが、**本文の受信が完了していない**（トレースの `receive: -1`、`size: -1`）。ほかのモジュールは受信が完了している。
+- ほかのモジュールが 1 つでも読み込めないと、ES モジュールの読み込み全体が失敗し、アプリが起動しない。テストの待ち時間の長さでは解決しない（5 秒でも 30 秒でも、起動しないまま）。
+
+### 原因（T011）— **推定**（H3-c に近い。Firefox と開発サーバー（Vite 8.4.4）の間の、大きなモジュールの転送の失敗）
+
+- 根拠: 上の記録。T3 の CI の失敗（run 49835538336）は、トレースが残っておらず、同じ原因だと直接は確かめられない（そのため推定）。ただし、症状（同じ画面で、アプリが描かれず 30 秒待っても出ない）は同じ。
+- アプリの不具合ではない可能性が高い（HTTP の応答は 200 で、本文の受信が途中で終わっている。実際の利用者は、ビルドした画面（4173 の配信）か本番のサーバーを使う）。
+- この失敗は、開発サーバーを使う E2E（`playwright.config.ts` の `webServer`）の、Firefox での読み込みの失敗であり、**テストの書き方では避けられない**。避けるには、`playwright.config.ts` の変更（例: 開発サーバーの代わりにビルドした画面を使う）や、Vite の設定（`apps/web/vite.config.ts`）の変更が要るが、どちらもこの Feature では変更しないと定めたもの（FR-005、FR-008、SC-005）。テストの中で画面を読み込み直す・失敗を無視する形は、再試行と同じなので採らない（FR-003）。
+- 発生の頻度（手元の Docker）: firefox の 1 つの画面で、約 600 回の `goto` のうち 1 回。CI（2 CPU 程度）では、負荷が高い分、起きやすい可能性がある。
+
+### 修正（T012、T013）
+
+- T012: `e2e/diary-styles.spec.ts` の `page.waitForTimeout(800)` を、下書きが IndexedDB（`diary-drafts` の `drafts`）に、この日付の新規の下書きのキー（`:new:2026-11-06` で終わる）として書かれたことを `expect.poll` で待つ形に置き換えた。キーを読む処理は、後半の既存の読み方と同じものを 1 つの関数 `draftKeys` にまとめて共有した（新規の下書きがまだ作られていないときに、空の DB を作ってしまわないよう、作成を取り消す処理を足した）。再読み込みの後にタブと本文が戻ること、保存後に下書きが消えることの確認は変えていない（FR-004）。
+- T013: **この修正は、CI で観測された失敗の原因には対応していない**。CI の失敗は、`waitForTimeout` より前の、`1行日記` タブのクリックで起きている（`:144`）。固定の待機は、失敗の原因ではなく、原因が隠れる可能性のある箇所（FR-003 で禁止されている形）として置き換えた。観測された失敗の原因（アプリが起動しない）は、テストの書き方では直せないため、このタスクではテストを変えず、記録して人間に報告する。
+
+### 確認の結果（T014、SC-003、US2-4）
+
+| 条件 | 実行回数 | 合格 |
+|---|---|---|
+| Docker の firefox、`diary-styles.spec.ts:168`（修正後）`--repeat-each=30` | 30 | 30 |
+| 手元の firefox、同上 | 30 | 30 |
+| Docker の firefox、ファイル全体（修正後）`--repeat-each=10` | 170 | 169（1 件は上記の別の失敗） |
+
+SC-003 の「T3 を連続 30 回」は満たした。ただし、同じ画面の起動の失敗は残っているため、CI の 3 回の確認（SC-002）で再び落ちる可能性がある。
+
 ## T4: `e2e/toolbar.spec.ts:592`（firefox）
 
 ### 観測された失敗（T002）
@@ -173,5 +218,34 @@ Docker の 1 回目の失敗は CI と同じ形だった: `e2e/my-notebook-today
 - `gh run list --branch 032-detail-action-icons` の 4 件（49800297871・49814202717・49835538336・49860379552）と、031 の branch の run（49764411645・49765700687）のログを検索したが、`Page crashed` や `toolbar.spec.ts:592` の失敗は見つからなかった（49765700687 では 3 プロジェクトとも合格）。該当の run は、残っている履歴にない。
 - 失敗の内容は、Issue（PALH-31）の表の記述（firefox、axe 実行中に `Page crashed`、単独で 3 回繰り返すと 3 回とも通った）のみを根拠とする。
 - 参考（範囲外）: run 49765700687 の mobile-360 で `e2e/diary-share.spec.ts:256` が失敗している。この Issue の 4 件ではないため扱わない。
+
+### 再現の試み（T015）
+
+Docker（`mcr.microsoft.com/playwright:v1.65.0-noble`、`--ipc=host`、Firefox 159.0、`@axe-core/playwright` 4.14.0 / `axe-core` 4.14.0、Node v26.13.1、10 CPU、メモリ約 7.75 GiB）の firefox。再試行なし。
+
+| 条件 | 実行回数 | 失敗回数 |
+|---|---|---|
+| `e2e/toolbar.spec.ts:592` `--repeat-each=30` | 30 | 0 |
+| `e2e/toolbar.spec.ts` 全体 `--repeat-each=30` | 540 | 0 |
+| firefox の全体 1 回（Mailpit あり） | 217 合格 | 0 |
+| 手元の firefox、`:592` を 1 回（T001） | 1 | 0 |
+
+- メモリ: `docker stats` を 30 秒おきに記録した。最大は約 2.3 GiB / 7.75 GiB（`toolbar.spec.ts` 540 回の間）で、メモリ不足の兆候はなかった。
+- ブラウザーのコンテキスト: `e2e/` のコンテキスト（`browser.newContext`）は、使った箇所がすべて `close()` している（`grep` で確認）。`context`・`page` は Playwright が閉じる。閉じ忘れによる蓄積（H4-a）の証拠はない。
+- `--ipc=host` の有無での比較（H4-c）は、再現しなかったため行っていない。
+
+### 原因（T015）— **特定できず**（再現せず）
+
+- `Page crashed` は再現せず、トレースもない（T002: CI の履歴にも該当の run が残っていない）。原因（H4-a 閉じ忘れ、H4-b Firefox と axe の不具合、H4-c 共有メモリの不足）を、証拠で切り分けることができなかった。H4-a は、上のとおり証拠がない。
+- 参考: Firefox の `Page crashed` は、ブラウザーのプロセスが異常終了したときに出る。テストの内容（axe の実行）を変えても、原因が分からないまま変えることになるため、変えない。
+
+### 修正、または「直せない」の記録（T016）
+
+- テストは変えない（原因が特定できず、変えても根拠がない。axe の対象・規則も減らさない。FR-003）。
+- 人間への報告: T4 の `Page crashed` は、手元の Docker で約 600 回（`:592` 30 回、ファイル全体 540 回、全体 1 回）実行しても再現しなかった。CI で再び落ちた場合は、その run のトレースと `Page crashed` の前後のログを残して、再度調べる必要がある（SC-002 の CI の 3 回の確認で再び落ちた場合の扱いは、人間の判断を待つ）。
+
+### 確認の結果（T017、SC-003、US2-6）
+
+テストを変えていないため、上の再現の試みが、そのまま確認の結果になる: Docker の firefox で、`:592` 30/30 合格、`toolbar.spec.ts` 全体 540/540 合格（30 回の繰り返し）。ただし、原因が特定できていないため、「直した」ではなく「再現せず」と扱う。
 
 ## 全体の確認
