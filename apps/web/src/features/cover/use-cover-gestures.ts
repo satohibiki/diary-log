@@ -12,6 +12,8 @@ export type CoverGestureHandlers = {
   select: (index: number) => void;
   moveTo: (x: number, y: number) => void;
   resizeTo: (size: number) => void;
+  /** ドラッグ・ピンチが始まった(この間は下書きを書かない) */
+  begin: () => void;
   /** ドラッグ・ピンチが終わった(pointerup・pointercancel)。下書きの保持に使う */
   end: () => void;
 };
@@ -65,6 +67,7 @@ export function useCoverGestures(handlers: CoverGestureHandlers) {
         board.setPointerCapture(e.pointerId);
         pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
         latest.current.select(index);
+        latest.current.begin();
         const frac = fraction(board, e);
         active.current = { index, offset: { x: frac.x - item.x, y: frac.y - item.y }, pinch: null };
         return;

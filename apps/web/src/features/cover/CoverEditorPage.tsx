@@ -8,15 +8,20 @@ import {
   COVER_SIZE_FACTOR,
   COVER_TEXT_MAX,
   graphemeLength,
+  type CoverDecoration,
   type CoverDecorations,
 } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { useMe } from '../../components/RequireAuth.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
+import { clearCoverDraft, loadCoverDraft, saveCoverDraft } from '../../lib/draft-store.ts';
 import { useLeaveGuard } from '../../lib/use-leave-guard.ts';
 import { FrontCover } from '../notebook/Covers.tsx';
 import { dirty, editorReducer, initialEditorState, prepareSave, type EditorNotice } from './cover-editor-state.ts';
 import { useCoverGestures } from './use-cover-gestures.ts';
+
+/** 下書きの書き込みの間引き(ボタン・キー・文字の変更)。ドラッグ・ピンチは操作の終わりで書く */
+const DRAFT_DEBOUNCE_MS = 300;
 
 const LEAVE_MESSAGE = '保存していない表紙の編集があります。この画面を離れますか?';
 
@@ -78,11 +83,88 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
   const [leaving, setLeaving] = useState<'saved' | 'cancelled' | null>(null);
   const boardRef = useRef<HTMLDivElement | null>(null);
 
+  // 下書き(US5)。開いたときに読み、あれば「復元する」「破棄する」を出す。読み終わるまでは書かない・消さない
+  const [draftPrompt, setDraftPrompt] = useState<CoverDecoration[] | null>(null);
+  const [draftChecked, setDraftChecked] = useState(false);
+  /** 下書きを読めなかった(規則を満たさない)。壊れた下書きを自動では上書きも削除もしない */
+  const [draftBroken, setDraftBroken] = useState(false);
+  const [draftError, setDraftError] = useState(false);
+  /** ドラッグ・ピンチの途中。この間は下書きを書かない */
+  const gesturing = useRef(false);
+  const latestItems = useRef(state.items);
+  latestItems.current = state.items;
+  const pendingWrite = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    loadCoverDraft(me.handle).then(
+      (draft) => {
+        if (cancelled) return;
+        if (draft) setDraftPrompt(draft);
+        setDraftChecked(true);
+      },
+      () => {
+        if (cancelled) return;
+        setDraftBroken(true);
+        setDraftChecked(true);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [me.handle]);
+
+  const isDirty = dirty(state);
+  const writeDraft = useCallback(
+    (items: CoverDecoration[]) => {
+      saveCoverDraft(me.handle, items).then(
+        () => {
+          setDraftError(false);
+        },
+        () => {
+          setDraftError(true);
+        },
+      );
+    },
+    [me.handle],
+  );
+  const writable = draftChecked && draftPrompt === null && !draftBroken && leaving === null;
+  // 変更があれば、最後の変更から 300ms 後に1回書く。保存済みと同じに戻ったら消す
+  useEffect(() => {
+    if (!writable || gesturing.current) return;
+    if (!isDirty) {
+      clearCoverDraft(me.handle).catch(() => {
+        setDraftError(true);
+      });
+      return;
+    }
+    pendingWrite.current = setTimeout(() => {
+      pendingWrite.current = null;
+      writeDraft(latestItems.current);
+    }, DRAFT_DEBOUNCE_MS);
+    return () => {
+      if (pendingWrite.current) clearTimeout(pendingWrite.current);
+      pendingWrite.current = null;
+    };
+  }, [state.items, isDirty, writable, me.handle, writeDraft]);
+  // 画面を離れる前(pagehide)は、間引きの待ちを待たずに書く
+  useEffect(() => {
+    const onPageHide = () => {
+      if (writable && isDirty) writeDraft(latestItems.current);
+    };
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [writable, isDirty, writeDraft]);
+
   useLeaveGuard(dirty(state) && leaving === null, LEAVE_MESSAGE);
   useEffect(() => {
     if (leaving !== null && removedCount === 0) void navigate(`/users/${me.handle}?cover=front`);
   }, [leaving, removedCount, me.handle, navigate]);
 
+  const dirtyRef = useRef(false);
+  dirtyRef.current = isDirty;
   const gestures = useCoverGestures({
     itemAt: (index) => state.items[index],
     select: (index) => {
@@ -94,7 +176,15 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
     resizeTo: (size) => {
       dispatch({ type: 'resizeTo', size });
     },
-    end: () => undefined,
+    begin: () => {
+      gesturing.current = true;
+    },
+    end: () => {
+      gesturing.current = false;
+      if (pendingWrite.current) clearTimeout(pendingWrite.current);
+      pendingWrite.current = null;
+      if (writable && dirtyRef.current) writeDraft(latestItems.current);
+    },
   });
 
   const selectedItem = state.selected === null ? undefined : state.items[state.selected];
@@ -141,6 +231,10 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
     setSaveError(null);
     try {
       await api<CoverDecorations>('/me/cover', { method: 'PUT', json: { decorations } });
+      // 保存できたら、端末の下書きを消す(US5-4)。消せなくても保存は成功している
+      await clearCoverDraft(me.handle).catch(() => {
+        setDraftError(true);
+      });
       dispatch({ type: 'saved', decorations });
       setRemovedCount(removed);
       setLeaving('saved');
@@ -149,6 +243,27 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
     } finally {
       setSaving(false);
     }
+  };
+
+  /** キャンセル: 保存せず、端末の下書きを消して表紙へ戻る(確認なし。US1-8、US5-4) */
+  const cancel = async () => {
+    await clearCoverDraft(me.handle).catch(() => {
+      setDraftError(true);
+    });
+    setLeaving('cancelled');
+  };
+
+  const restoreDraft = () => {
+    if (draftPrompt) dispatch({ type: 'restore', decorations: draftPrompt });
+    setDraftPrompt(null);
+  };
+
+  const discardDraft = () => {
+    setDraftPrompt(null);
+    dispatch({ type: 'discard' });
+    clearCoverDraft(me.handle).catch(() => {
+      setDraftError(true);
+    });
   };
 
   /** 追加できたときだけ入力欄を空にする(拒否されたら、直せるように残す) */
@@ -163,7 +278,11 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
       ? removedCount > 0
         ? `空白だけの飾りを ${String(removedCount)} 個除いて保存しました`
         : '保存しました'
-      : state.notice && state.notice !== 'removed_empty'
+      : draftBroken
+        ? '保存していない編集を読み込めませんでした'
+        : draftError
+          ? '下書きを端末に保存できませんでした'
+          : state.notice && state.notice !== 'removed_empty'
         ? noticeText(state.notice, text)
         : full
           ? noticeText('limit', text)
@@ -177,6 +296,17 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
 
   return (
     <div onKeyDown={onKeyDown}>
+      {draftPrompt && (
+        <p className="cover-editor__draft">
+          保存していない表紙の編集があります。
+          <button type="button" onClick={restoreDraft}>
+            復元する
+          </button>
+          <button type="button" onClick={discardDraft}>
+            破棄する
+          </button>
+        </p>
+      )}
       <div
         className="cover-editor__board"
         ref={boardRef}
@@ -233,7 +363,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
         <button type="button" className="cover-editor__save" disabled={saving || leaving !== null} onClick={() => void save()}>
           保存
         </button>
-        <button type="button" disabled={saving || leaving !== null} onClick={() => { setLeaving('cancelled'); }}>
+        <button type="button" disabled={saving || leaving !== null} onClick={() => void cancel()}>
           キャンセル
         </button>
       </div>

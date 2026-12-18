@@ -305,6 +305,7 @@ describe('draft (US5)', () => {
   it('offers to restore or discard a draft when opening, and restores its content', async () => {
     await saveCoverDraft('alice', [deco('下書き')]);
     await open([deco('保存済み')]);
+    await screen.findByRole('button', { name: '復元する' });
     expect(decorations().map((e) => e.textContent)).toEqual(['保存済み']);
     await userEvent.click(button('復元する'));
     expect(decorations().map((e) => e.textContent)).toEqual(['下書き']);
@@ -316,7 +317,7 @@ describe('draft (US5)', () => {
   it('discards the draft: the saved content is shown and the draft is gone', async () => {
     await saveCoverDraft('alice', [deco('下書き')]);
     await open([deco('保存済み')]);
-    await userEvent.click(button('破棄する'));
+    await userEvent.click(await screen.findByRole('button', { name: '破棄する' }));
     expect(decorations().map((e) => e.textContent)).toEqual(['保存済み']);
     await waitFor(async () => {
       expect(await draftOf()).toBeNull();
@@ -357,15 +358,17 @@ describe('draft (US5)', () => {
   });
 
   it('says "接続してから" for no connection (status 0) and "保存できませんでした" otherwise; content and draft stay', async () => {
-    const calls = mockFetch({ [COVER]: { status: 200, body: { decorations: [deco('a')] } } });
+    mockFetch({ [COVER]: { status: 200, body: { decorations: [deco('a')] } } });
     renderRoutes(routes, ['/cover/edit']);
     await screen.findByRole('heading', { name: '表紙を編集' });
     await add('b');
-    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === 'PUT') return Promise.reject(new TypeError('Failed to fetch'));
-      return fetch(input, init);
-    }));
-    void calls;
+    const original = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+        init?.method === 'PUT' ? Promise.reject(new TypeError('Failed to fetch')) : original(input, init),
+      ),
+    );
     await userEvent.click(button('保存'));
     expect((await screen.findByRole('alert')).textContent).toBe('インターネットに接続してから、もう一度保存してください');
     expect(decorations()).toHaveLength(2);
