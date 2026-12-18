@@ -1,10 +1,22 @@
 // 035 contracts/ui.md §3: 表紙の編集画面
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CoverDecoration } from '@diary/shared';
 import { CoverEditorPage } from '../src/features/cover/CoverEditorPage.tsx';
+import { clearAllDrafts, loadCoverDraft, saveCoverDraft, saveDraft } from '../src/lib/draft-store.ts';
 import { mockFetch, renderRoutes, signedIn } from './helpers.ts';
+
+// 書き込みの回数を数えるため、保存だけを包む(中身は本物の IndexedDB。fake-indexeddb)
+vi.mock('../src/lib/draft-store.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../src/lib/draft-store.ts')>();
+  return { ...original, saveCoverDraft: vi.fn(original.saveCoverDraft) };
+});
+
+beforeEach(async () => {
+  vi.mocked(saveCoverDraft).mockClear();
+  await clearAllDrafts();
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -272,3 +284,172 @@ describe('keyboard (US3, FR-013)', () => {
     expect(screen.getByRole('status')).toBeTruthy();
   });
 });
+
+// 035 US5、FR-021、FR-022、data-model.md §3
+describe('draft (US5)', () => {
+  const draftOf = () => loadCoverDraft('alice');
+
+  it('keeps a draft while the editing set differs from the saved one, and removes it when it matches again', async () => {
+    await open([deco('a')]);
+    await userEvent.click(decorations()[0] as Element);
+    await userEvent.click(button('右へ'));
+    await waitFor(async () => {
+      expect(await draftOf()).toEqual([deco('a', { x: 0.52 })]);
+    });
+    await userEvent.click(button('左へ'));
+    await waitFor(async () => {
+      expect(await draftOf()).toBeNull();
+    });
+  });
+
+  it('offers to restore or discard a draft when opening, and restores its content', async () => {
+    await saveCoverDraft('alice', [deco('下書き')]);
+    await open([deco('保存済み')]);
+    expect(decorations().map((e) => e.textContent)).toEqual(['保存済み']);
+    await userEvent.click(button('復元する'));
+    expect(decorations().map((e) => e.textContent)).toEqual(['下書き']);
+    expect(screen.queryByRole('button', { name: '復元する' })).toBeNull();
+    // 復元しただけでは保存していない変更として残る
+    expect(await draftOf()).toEqual([deco('下書き')]);
+  });
+
+  it('discards the draft: the saved content is shown and the draft is gone', async () => {
+    await saveCoverDraft('alice', [deco('下書き')]);
+    await open([deco('保存済み')]);
+    await userEvent.click(button('破棄する'));
+    expect(decorations().map((e) => e.textContent)).toEqual(['保存済み']);
+    await waitFor(async () => {
+      expect(await draftOf()).toBeNull();
+    });
+  });
+
+  it('does not restore or delete a draft that breaks the rules, and says so', async () => {
+    await saveDraft('alice', 'cover', [{ kind: 'text', text: 'ひみつ', x: 9, y: 0.5, size: 0.1 }] as never);
+    await open([deco('保存済み')]);
+    expect((await screen.findByRole('status')).textContent).toContain('保存していない編集を読み込めませんでした');
+    expect(screen.queryByRole('button', { name: '復元する' })).toBeNull();
+    expect(decorations().map((e) => e.textContent)).toEqual(['保存済み']);
+    await expect(loadCoverDraft('alice')).rejects.toThrow();
+  });
+
+  it('removes the draft after a successful save and after cancelling', async () => {
+    await open([deco('a')], { [`PUT ${COVER}`]: { status: 200, body: { decorations: [deco('a'), deco('b')] } } });
+    await add('b');
+    await waitFor(async () => {
+      expect(await draftOf()).not.toBeNull();
+    });
+    await userEvent.click(button('保存'));
+    await waitFor(async () => {
+      expect(await draftOf()).toBeNull();
+    });
+  });
+
+  it('removes the draft after cancelling', async () => {
+    await open([deco('a')]);
+    await add('b');
+    await waitFor(async () => {
+      expect(await draftOf()).not.toBeNull();
+    });
+    await userEvent.click(button('キャンセル'));
+    await waitFor(async () => {
+      expect(await draftOf()).toBeNull();
+    });
+  });
+
+  it('says "接続してから" for no connection (status 0) and "保存できませんでした" otherwise; content and draft stay', async () => {
+    const calls = mockFetch({ [COVER]: { status: 200, body: { decorations: [deco('a')] } } });
+    renderRoutes(routes, ['/cover/edit']);
+    await screen.findByRole('heading', { name: '表紙を編集' });
+    await add('b');
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') return Promise.reject(new TypeError('Failed to fetch'));
+      return fetch(input, init);
+    }));
+    void calls;
+    await userEvent.click(button('保存'));
+    expect((await screen.findByRole('alert')).textContent).toBe('インターネットに接続してから、もう一度保存してください');
+    expect(decorations()).toHaveLength(2);
+    await waitFor(async () => {
+      expect(await draftOf()).toHaveLength(2);
+    });
+  });
+
+  describe('write frequency', () => {
+    it('does not write during pointermove and writes once on pointerup', async () => {
+      await open([deco('a')]);
+      const board = document.querySelector<HTMLElement>('.cover-editor__board') as HTMLElement;
+      board.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON: () => ({}) });
+      const target = decorations()[0] as Element;
+      vi.mocked(saveCoverDraft).mockClear();
+      fireEvent.pointerDown(target, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 50, clientY: 50 });
+      for (const x of [55, 60, 65, 70]) fireEvent.pointerMove(board, { pointerId: 1, pointerType: 'mouse', clientX: x, clientY: 50 });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 450));
+      });
+      expect(saveCoverDraft).not.toHaveBeenCalled();
+      expect(posOf(decorations()[0] as Element).x).toBeCloseTo(0.7, 2);
+      fireEvent.pointerUp(board, { pointerId: 1, pointerType: 'mouse', clientX: 70, clientY: 50 });
+      await waitFor(() => {
+        expect(saveCoverDraft).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('throttles key presses: one write 300ms after the last press', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        await open([deco('a')]);
+        await userEvent.click(decorations()[0] as Element);
+        vi.mocked(saveCoverDraft).mockClear();
+        for (let i = 0; i < 5; i++) {
+          await userEvent.keyboard('{ArrowRight}');
+          await act(async () => {
+            await vi.advanceTimersByTimeAsync(100);
+          });
+        }
+        expect(saveCoverDraft).not.toHaveBeenCalled();
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(350);
+        });
+        expect(saveCoverDraft).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe('leaving (US5-1)', () => {
+    const routesWithOther = [...routes, { path: '/other', element: <p>ほかの画面</p> }];
+    const openAndLeave = async (saved: CoverDecoration[], dirtyIt: boolean) => {
+      mockFetch({ [COVER]: { status: 200, body: { decorations: saved } } });
+      const { router } = renderRoutes(routesWithOther, ['/cover/edit']);
+      await screen.findByRole('heading', { name: '表紙を編集' });
+      if (dirtyIt) await add('変更');
+      await act(async () => {
+        await router.navigate('/other');
+      });
+      return router;
+    };
+
+    it('asks for confirmation when there are unsaved changes, and stays when declined', async () => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const router = await openAndLeave([], true);
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(confirm.mock.calls[0]?.[0]).toBe('保存していない表紙の編集があります。この画面を離れますか?');
+      expect(router.state.location.pathname).toBe('/cover/edit');
+    });
+
+    it('leaves when the confirmation is accepted', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const router = await openAndLeave([], true);
+      expect(router.state.location.pathname).toBe('/other');
+    });
+
+    it('does not ask when nothing changed', async () => {
+      const confirm = vi.spyOn(window, 'confirm');
+      const router = await openAndLeave([deco('a')], false);
+      expect(confirm).not.toHaveBeenCalled();
+      expect(router.state.location.pathname).toBe('/other');
+    });
+  });
+});
+
