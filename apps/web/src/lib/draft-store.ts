@@ -180,7 +180,8 @@ export async function saveCoverDraft(user: string, decorations: CoverDecoration[
 export async function loadCoverDraft(user: string): Promise<CoverDecoration[] | null> {
   const stored = await run<unknown>('readonly', (store) => store.get(coverKey(user)));
   if (stored === undefined) return null;
-  const parsed = coverDecorationsSchema.safeParse((stored as { decorations?: unknown } | null)?.decorations);
+  const decorations = typeof stored === 'object' && stored !== null && 'decorations' in stored ? stored.decorations : undefined;
+  const parsed = coverDecorationsSchema.safeParse(decorations);
   if (!parsed.success) throw new Error('保存していない表紙の編集を読み込めませんでした');
   return parsed.data;
 }

@@ -119,7 +119,7 @@ describe('viewers who cannot read the notebook get nothing (US4-6, FR-029)', () 
   });
 
   it('answers 404 the same way whether or not the owner has decorations (SC-006)', async () => {
-    const { a, viewer } = await seed();
+    const { viewer } = await seed();
     const plain = await createUser(ctx, { handle: 'p_san', visibility: 'public' });
     await createTextDiaries(await loginAs(ctx, plain), ['2026-01-01', '2026-01-02']);
     const c = await viewer('c_san', 'none');
@@ -130,7 +130,6 @@ describe('viewers who cannot read the notebook get nothing (US4-6, FR-029)', () 
     expect(withCover.headers.get('content-type')).toBe(without.headers.get('content-type'));
     expect(withCover.headers.get('content-length')).toBe(without.headers.get('content-length'));
     expect(await withCover.text()).toBe(await without.text());
-    void a;
   });
 });
 

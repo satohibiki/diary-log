@@ -90,10 +90,10 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
   const [draftBroken, setDraftBroken] = useState(false);
   const [draftError, setDraftError] = useState(false);
   /** ドラッグ・ピンチの途中。この間は下書きを書かない */
-  const gesturing = useRef(false);
-  const latestItems = useRef(state.items);
-  latestItems.current = state.items;
-  const pendingWrite = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gesturingRef = useRef(false);
+  const latestItemsRef = useRef(state.items);
+  latestItemsRef.current = state.items;
+  const pendingWriteRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -131,26 +131,26 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
   const writable = draftChecked && draftPrompt === null && !draftBroken && leaving === null;
   // 変更があれば、最後の変更から 300ms 後に1回書く。保存済みと同じに戻ったら消す
   useEffect(() => {
-    if (!writable || gesturing.current) return;
+    if (!writable || gesturingRef.current) return;
     if (!isDirty) {
       clearCoverDraft(me.handle).catch(() => {
         setDraftError(true);
       });
       return;
     }
-    pendingWrite.current = setTimeout(() => {
-      pendingWrite.current = null;
-      writeDraft(latestItems.current);
+    pendingWriteRef.current = setTimeout(() => {
+      pendingWriteRef.current = null;
+      writeDraft(latestItemsRef.current);
     }, DRAFT_DEBOUNCE_MS);
     return () => {
-      if (pendingWrite.current) clearTimeout(pendingWrite.current);
-      pendingWrite.current = null;
+      if (pendingWriteRef.current) clearTimeout(pendingWriteRef.current);
+      pendingWriteRef.current = null;
     };
   }, [state.items, isDirty, writable, me.handle, writeDraft]);
   // 画面を離れる前(pagehide)は、間引きの待ちを待たずに書く
   useEffect(() => {
     const onPageHide = () => {
-      if (writable && isDirty) writeDraft(latestItems.current);
+      if (writable && isDirty) writeDraft(latestItemsRef.current);
     };
     window.addEventListener('pagehide', onPageHide);
     return () => {
@@ -177,13 +177,13 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
       dispatch({ type: 'resizeTo', size });
     },
     begin: () => {
-      gesturing.current = true;
+      gesturingRef.current = true;
     },
     end: () => {
-      gesturing.current = false;
-      if (pendingWrite.current) clearTimeout(pendingWrite.current);
-      pendingWrite.current = null;
-      if (writable && dirtyRef.current) writeDraft(latestItems.current);
+      gesturingRef.current = false;
+      if (pendingWriteRef.current) clearTimeout(pendingWriteRef.current);
+      pendingWriteRef.current = null;
+      if (writable && dirtyRef.current) writeDraft(latestItemsRef.current);
     },
   });
 

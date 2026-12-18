@@ -40,8 +40,8 @@ export function CoverDecorationLayer({
       {decorations.map((d, i) =>
         editing ? (
           // 順番が識別子(並べ替えは保存の集まり全体の置き換え)
-          // eslint-disable-next-line @eslint-react/no-array-index-key -- 配列の位置が重なり順そのもの
           <button
+            // eslint-disable-next-line @eslint-react/no-array-index-key -- 配列の位置が重なり順そのもの
             key={i}
             type="button"
             className={classOf(d)}
@@ -56,8 +56,12 @@ export function CoverDecorationLayer({
             {d.text}
           </button>
         ) : (
-          // eslint-disable-next-line @eslint-react/no-array-index-key -- 配列の位置が重なり順そのもの
-          <span key={i} className={classOf(d)} style={styleOf(d)}>
+          <span
+            // eslint-disable-next-line @eslint-react/no-array-index-key -- 配列の位置が重なり順そのもの
+            key={i}
+            className={classOf(d)}
+            style={styleOf(d)}
+          >
             {d.text}
           </span>
         ),
