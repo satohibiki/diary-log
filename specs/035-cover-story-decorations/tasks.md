@@ -195,7 +195,7 @@ description: "ノートの表紙に、ストーリーのようにテキスト・
 - [x] T052 `e2e/cover-decorations.spec.ts` に FR-003a の確かめを加える: 対象の端末のフォントにない可能性が高い新しい RGI の絵文字(例: Emoji 16.0 の `🫩`。`isSingleEmoji` で受け付けることは T001 で確かめる)とテキストの飾りを保存し、ノートの表紙と編集画面で、(a) テキストの飾りが表示され(要素の大きさが 0 でない)位置が保存どおり、(b) 絵文字の飾りの要素があり、アプリが画像・別のフォントに置き換えない(同じ配信元以外への要求・`/assets/` の新しい画像の要求が 0 件)、(c) コンソールのエラーが 0 件、を確かめる。端末が表示できない場合の見た目(代替の記号など)は端末に任せ、検査しない(FR-003a、FR-028)。通ることを確かめる(表示の部品は T008 で実装済み。通らなければ原因を直すタスクを追加する)
 - [x] T053 `e2e/cover-decorations.spec.ts` に、表示側の拡大200%(幅 640px 相当の viewport と `deviceScaleFactor`、および 360px)で、飾り(はみ出す長いテキストと大きな絵文字を含む)のある表紙が、自分のノート・相手のノート・「みんなの日記」の一覧で横スクロールを起こさず(`document.documentElement.scrollWidth <= clientWidth`)、名前のラベルが飾りに隠れない(`elementFromPoint`)ことを加える(FR-011、FR-016、SC-004。T028 は編集画面だけのため)。通ることを確かめる
 - [x] T050 quickstart.md §2(既存のデータでのマイグレーションと `npm run verify:encryption`)と §4〜§9 を開発環境で実行し、結果を `docs/adr/0024-cover-decorations-storage.md` の「実装結果」に記録する(本番には触れない)
-- [ ] T051 `npm run verify`(typecheck・lint・test・audit・secrets)と、quickstart.md §1 の Playwright のテストをすべて通してから push する(品質ゲート)
+- [x] T051 `npm run verify`(typecheck・lint・test・audit・secrets)と、quickstart.md §1 の Playwright のテストをすべて通してから push する(品質ゲート)
 
 ---
 
