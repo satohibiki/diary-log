@@ -186,7 +186,9 @@ describe('saving and cancelling (US1-5, US1-8, FR-010)', () => {
       expect(puts(calls)).toHaveLength(1);
     });
     expect(sentBody(calls).decorations.map((d) => d.text)).toEqual(['a']);
-    expect((await screen.findByRole('status')).textContent).toContain('1 個除いて');
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toContain('1 個除いて');
+    });
   });
 
   it('does not PUT on cancel and moves to the own cover without a confirmation', async () => {
@@ -326,7 +328,9 @@ describe('draft (US5)', () => {
   it('does not restore or delete a draft that breaks the rules, and says so', async () => {
     await saveDraft('alice', 'cover', [{ kind: 'text', text: 'ひみつ', x: 9, y: 0.5, size: 0.1 }] as never);
     await open([deco('保存済み')]);
-    expect((await screen.findByRole('status')).textContent).toContain('保存していない編集を読み込めませんでした');
+    await waitFor(() => {
+      expect(screen.getByRole('status').textContent).toContain('保存していない編集を読み込めませんでした');
+    });
     expect(screen.queryByRole('button', { name: '復元する' })).toBeNull();
     expect(decorations().map((e) => e.textContent)).toEqual(['保存済み']);
     await expect(loadCoverDraft('alice')).rejects.toThrow();
