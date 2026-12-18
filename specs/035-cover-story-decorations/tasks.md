@@ -104,8 +104,8 @@ description: "ノートの表紙に、ストーリーのようにテキスト・
 - [x] T021 [P] [US2] `apps/web/tests/cover-editor-state.test.ts` に `editText`(51 文字目で `too_long`、テキストの飾りだけ)、`remove`(選択が外れる)、`toFront`・`toBack`(配列の順番)のテストを加え、`apps/web/tests/cover-editor.test.tsx` に、保存済みの飾りを選んで「文字を変更」「削除」「最前面へ」「最背面へ」を使い、`PUT` の本文がその結果(順番を含む)になること、何も選んでいないときこれらのボタンが `disabled` であることを確かめるテストを加える。失敗を確かめる(US2-1、US2-2、US2-4、FR-007)
 - [x] T022 [US2] `apps/web/src/features/cover/cover-editor-state.ts` に `editText`・`remove`・`toFront`・`toBack` を、`apps/web/src/features/cover/CoverEditorPage.tsx` に「文字を変更」「削除」「最前面へ」「最背面へ」のボタンを実装し、T021 を通す
 
-- [ ] T023 [P] [US2] `apps/web/tests/notebook.test.tsx` に、飾りのある自分の表紙でだけ「すべての飾りを消す」が表紙の部品の外にあり、選ぶと確認が出て、やめると要求を送らず、確認すると `PUT /me/cover` に `{ decorations: [] }` を送って飾りのない表紙になり、失敗なら理由を示して表紙を変えないことを確かめるテストを加える。飾りのない表紙・他人のノートには出ないことも確かめる。失敗を確かめる(US2-3、FR-008、contracts/ui.md §2)
-- [ ] T024 [US2] `apps/web/src/features/notebook/Notebook.tsx` に「すべての飾りを消す」(確認、`PUT`、状態の `coverDecorations` の更新、失敗の表示)を実装し、T023 を通す
+- [x] T023 [P] [US2] `apps/web/tests/notebook.test.tsx` に、飾りのある自分の表紙でだけ「すべての飾りを消す」が表紙の部品の外にあり、選ぶと確認が出て、やめると要求を送らず、確認すると `PUT /me/cover` に `{ decorations: [] }` を送って飾りのない表紙になり、失敗なら理由を示して表紙を変えないことを確かめるテストを加える。飾りのない表紙・他人のノートには出ないことも確かめる。失敗を確かめる(US2-3、FR-008、contracts/ui.md §2)
+- [x] T024 [US2] `apps/web/src/features/notebook/Notebook.tsx` に「すべての飾りを消す」(確認、`PUT`、状態の `coverDecorations` の更新、失敗の表示)を実装し、T023 を通す
 
 - [ ] T025 [US2] `e2e/cover-decorations.spec.ts` に US2 の受け入れ条件(US2-1〜US2-4。保存後も重なり順が保たれる)を加え、通ることを確かめる(US1・US2 の実装で通る。通らなければ原因を直すタスクを追加する)
 

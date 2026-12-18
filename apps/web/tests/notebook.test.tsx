@@ -1828,6 +1828,72 @@ describe('Notebook cover decorations (035)', () => {
       expect(editLink()).toBeNull();
     });
 
+    describe('"すべての飾りを消す" (US2-3, FR-008)', () => {
+      const PUT_COVER = 'PUT /api/v1/me/cover';
+      const clearButton = () => screen.queryByRole('button', { name: 'すべての飾りを消す' });
+      const openMine = async (cover: unknown[], extra: Record<string, () => Reply> = {}) => {
+        const urls = serve({
+          [MINE]: () => ({ status: 200, body: mineUser }),
+          [START_MINE]: () => withCover([mineItem('2026-01-01', 'ついたち')], cover),
+          ...extra,
+        });
+        renderRoutes(routes, ['/users/alice?cover=front']);
+        await waitFor(() => {
+          expect(frontBoard()).not.toBeNull();
+        });
+        return urls;
+      };
+
+      it('is outside the cover board, and asks for confirmation; cancelling sends nothing', async () => {
+        const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+        const urls = await openMine(decorations);
+        const button = await screen.findByRole('button', { name: 'すべての飾りを消す' });
+        expect(frontBoard()?.contains(button)).toBe(false);
+        await userEvent.click(button);
+        expect(confirm).toHaveBeenCalledWith('表紙の飾りをすべて消します。元に戻せません。消しますか?');
+        expect(urls.some((u) => u.includes('/me/cover'))).toBe(false);
+        expect(frontBoard()?.querySelectorAll('.cover-decoration')).toHaveLength(2);
+      });
+
+      it('PUTs an empty set on confirmation and shows the plain cover', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        let sent: unknown;
+        vi.stubGlobal('fetch', ((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+          const reply = (status: number, body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+          if (url === '/api/v1/me') return reply(200, { handle: 'alice', nickname: 'ありす', email: 'a@example.com', visibility: 'private', hasAvatar: false, hasPassword: false, passwordChangedAt: null });
+          if (url === MINE) return reply(200, mineUser);
+          if (url === START_MINE) return reply(200, withCover([mineItem('2026-01-01', 'ついたち')], decorations).body);
+          if (url === '/api/v1/me/cover' && init?.method === 'PUT') {
+            sent = JSON.parse(init.body as string);
+            return reply(200, { decorations: [] });
+          }
+          return Promise.reject(new TypeError(`unexpected fetch ${url}`));
+        }));
+        renderRoutes(routes, ['/users/alice?cover=front']);
+        await userEvent.click(await screen.findByRole('button', { name: 'すべての飾りを消す' }));
+        await waitFor(() => {
+          expect(frontBoard()?.querySelector('.cover-decorations')).toBeNull();
+        });
+        expect(sent).toEqual({ decorations: [] });
+        expect(clearButton()).toBeNull();
+      });
+
+      it('shows the reason and keeps the decorations when it fails', async () => {
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+        await openMine(decorations, { [PUT_COVER]: () => problem500 });
+        await userEvent.click(await screen.findByRole('button', { name: 'すべての飾りを消す' }));
+        expect((await screen.findByRole('alert')).textContent).toBe('サーバーでエラーが発生しました');
+        expect(frontBoard()?.querySelectorAll('.cover-decoration')).toHaveLength(2);
+      });
+
+      it('is not shown for a cover without decorations, or for another user', async () => {
+        await openMine([]);
+        await screen.findByRole('link', { name: '表紙を編集' });
+        expect(clearButton()).toBeNull();
+      });
+    });
+
     it("is not shown on another user's cover", async () => {
       serve({ '/api/v1/users/carol': () => ({ status: 200, body: author }), [START_CAROL]: () => withCover([diaries(1, 1)[0]], decorations) });
       renderRoutes(routes, ['/users/carol?cover=front']);

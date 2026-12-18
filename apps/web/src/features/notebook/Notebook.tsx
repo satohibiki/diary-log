@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { coverDecorationsSchema, diaryDateSchema, type CoverDecoration, type LikeState, type NotebookSlice, type UserSummary } from '@diary/shared';
+import { coverDecorationsSchema, diaryDateSchema, type CoverDecoration, type CoverDecorations, type LikeState, type NotebookSlice, type UserSummary } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { ArrowLeftIcon, ArrowRightIcon, ArrowToEndIcon, ArrowToStartIcon } from '../../components/icons.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
@@ -160,6 +160,8 @@ export function Notebook({
   const [coverAvatarVersion] = useState(nextAvatarVersion);
   /** 035: 最後に受け取った応答の coverDecorations(表紙の飾り。持ち主が置いたもの) */
   const [coverDecorations, setCoverDecorations] = useState<CoverDecoration[]>([]);
+  /** 035: 「すべての飾りを消す」の失敗(表紙は変えない) */
+  const [clearError, setClearError] = useState<unknown>(null);
   const [openError, setOpenError] = useState<unknown>(null);
   const [edgeErrors, setEdgeErrors] = useState<Partial<Record<Side, unknown>>>({});
   const stateRef = useRef<NotebookState | null>(null);
@@ -203,6 +205,20 @@ export function Notebook({
   const [awayError, setAwayError] = useState<unknown>(null);
   /** 026: 自分が URL へ書いて、まだ反映されていない位置(`date=…`・`cover=…`。書いた順)。メモリだけに置く。外からの URL の変更と区別するため */
   const ownWritesRef = useRef<string[]>([]);
+
+  /** 035 FR-008: 確認のうえ、表紙の飾りをすべて消す。失敗したら理由を示し、表紙は変えない */
+  const clearDecorations = () => {
+    if (!window.confirm('表紙の飾りをすべて消します。元に戻せません。消しますか?')) return;
+    setClearError(null);
+    api<CoverDecorations>('/me/cover', { method: 'PUT', json: { decorations: [] } }).then(
+      () => {
+        setCoverDecorations([]);
+      },
+      (error: unknown) => {
+        setClearError(error);
+      },
+    );
+  };
 
   const update = useCallback((next: (s: NotebookState) => NotebookState) => {
     const current = stateRef.current;
@@ -732,8 +748,14 @@ export function Notebook({
           <Link className="notebook__cover-edit" to="/cover/edit">
             表紙を編集
           </Link>
+          {coverDecorations.length > 0 && (
+            <button type="button" onClick={clearDecorations}>
+              すべての飾りを消す
+            </button>
+          )}
         </p>
       )}
+      {own && sheet === 'front' && <ErrorMessage error={clearError} />}
       <p className="visually-hidden" aria-live="polite">
         {announcement}
       </p>
