@@ -417,6 +417,8 @@ input[type='file'] {
   --cover-decoration-outline: #1f2d40;
 
   position: relative;
+  /* 035: 飾り(1)・リング(2)・ラベル(3)の重なりを板の中に閉じる。外側(めくりの枠 .notebook__turn など)の重なりに加わらない(FR-030、027 FR-016) */
+  isolation: isolate;
   /* 035: 飾りの位置・大きさを板の幅に合わせる(cqw) */
   container-type: inline-size;
   box-sizing: border-box;

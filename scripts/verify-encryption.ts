@@ -43,15 +43,16 @@ for (const c of comments.rows) {
   if (content.body.length >= 8) secrets.add(content.body);
 }
 
-// 035: 表紙の飾りのテキスト(2文字以上。1文字の飾りは DB の他の値に偶然含まれるため調べない。タグと同じ理由)
+// 035: 表紙の飾りのテキスト(テキストの飾りで、2文字以上のもの。1文字の飾りは DB の他の値に偶然含まれるため調べない。タグと同じ理由)
 const covers = await client.query<{ user_id: string; content_enc: Buffer; key_version: number }>(
   'select user_id, content_enc, key_version from cover_decorations',
 );
 for (const c of covers.rows) {
   const content = JSON.parse(cipher.decrypt(c.content_enc, c.key_version, aad('cover.decorations', c.user_id)).toString('utf8')) as {
-    decorations: { text: string }[];
+    decorations: { kind: 'text' | 'emoji'; text: string }[];
   };
-  for (const d of content.decorations) if (d.text.length >= 2) secrets.add(d.text);
+  // 絵文字の飾りは調べない(他の人のニックネームなどに同じ絵文字が含まれて誤検出になるため)。テキストの飾りだけを、2文字(書記素)以上のものについて調べる
+  for (const d of content.decorations) if (d.kind === 'text' && [...new Intl.Segmenter('ja', { granularity: 'grapheme' }).segment(d.text)].length >= 2) secrets.add(d.text);
 }
 
 const tables = await client.query<{ tablename: string }>("select tablename from pg_tables where schemaname = 'public'");

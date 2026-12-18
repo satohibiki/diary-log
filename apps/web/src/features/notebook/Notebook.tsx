@@ -162,6 +162,8 @@ export function Notebook({
   const [coverDecorations, setCoverDecorations] = useState<CoverDecoration[]>([]);
   /** 035: 「すべての飾りを消す」の失敗(表紙は変えない) */
   const [clearError, setClearError] = useState<unknown>(null);
+  /** 035: 飾りを消した時点で進める。それより前に出した要求の coverDecorations は、古いので反映しない(消した飾りを描き直さない) */
+  const coverEpochRef = useRef(0);
   const [openError, setOpenError] = useState<unknown>(null);
   const [edgeErrors, setEdgeErrors] = useState<Partial<Record<Side, unknown>>>({});
   const stateRef = useRef<NotebookState | null>(null);
@@ -210,8 +212,10 @@ export function Notebook({
   const clearDecorations = () => {
     if (!window.confirm('表紙の飾りをすべて消します。元に戻せません。消しますか?')) return;
     setClearError(null);
+    coverEpochRef.current += 1;
     api<CoverDecorations>('/me/cover', { method: 'PUT', json: { decorations: [] } }).then(
       () => {
+        coverEpochRef.current += 1;
         setCoverDecorations([]);
       },
       (error: unknown) => {
@@ -246,6 +250,7 @@ export function Notebook({
     inflightRef.current = { older: false, newer: false };
     interactedRef.current = false;
     openingRef.current = true;
+    const epoch = coverEpochRef.current;
     api<NotebookSlice>(`/users/${encodeURIComponent(handle)}/notebook?${openQuery(location)}`)
       .then((slice) => {
         if (generationRef.current !== mine) return;
@@ -259,7 +264,7 @@ export function Notebook({
         if (location.kind === 'today' && sheetAt(next, next.index) !== 'today') interactedRef.current = true;
         stateRef.current = next;
         openingRef.current = false;
-        setCoverDecorations(cover);
+        if (coverEpochRef.current === epoch) setCoverDecorations(cover);
         setState(next);
         setOpenedCount((n) => n + 1);
         setGone(null);
@@ -295,6 +300,7 @@ export function Notebook({
       if (!edge) return;
       inflightRef.current[side] = true;
       const mine = generationRef.current;
+      const epoch = coverEpochRef.current;
       update((s) => retry(s, side));
       setEdgeErrors((prev) => ({ ...prev, [side]: undefined }));
       const key = side === 'older' ? 'before' : 'after';
@@ -308,7 +314,7 @@ export function Notebook({
             const nowEdge = side === 'older' ? s.items[0] : s.items.at(-1);
             return nowEdge?.date === edge.date ? loaded(s, side, added, side === 'older' ? slice.hasOlder : slice.hasNewer, slice.latestDate) : s;
           });
-          setCoverDecorations(cover);
+          if (coverEpochRef.current === epoch) setCoverDecorations(cover);
         })
         .catch((error: unknown) => {
           if (generationRef.current !== mine) return;
@@ -334,6 +340,7 @@ export function Notebook({
     (side: Side) => {
       const mine = generationRef.current;
       const token = ++jumpTokenRef.current;
+      const epoch = coverEpochRef.current;
       setEdgeErrors((prev) => ({ ...prev, [side]: undefined }));
       const stale = () => generationRef.current !== mine || jumpTokenRef.current !== token;
       api<NotebookSlice>(`/users/${encodeURIComponent(handle)}/notebook?${openQuery({ kind: side === 'older' ? 'front' : 'back' })}`)
@@ -341,7 +348,7 @@ export function Notebook({
           if (stale()) return;
           const items = toItems(slice);
           const cover = toCover(slice);
-          setCoverDecorations(cover);
+          if (coverEpochRef.current === epoch) setCoverDecorations(cover);
           update((s) => jumpLoaded(s, side, items, slice.hasOlder, slice.hasNewer, slice.latestDate));
           setOpenedCount((n) => n + 1);
         })

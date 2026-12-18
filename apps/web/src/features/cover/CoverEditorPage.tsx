@@ -94,6 +94,19 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
   const latestItemsRef = useRef(state.items);
   latestItemsRef.current = state.items;
   const pendingWriteRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 保存の成功・キャンセルで離れる途中。これ以降は下書きを書かない(消した後に書き戻さない。US5-4) */
+  const closingRef = useRef(false);
+  /** 下書きの書き込み・削除は順番に1つずつ行う(遅れて終わった書き込みが削除の後に残らないように) */
+  const draftOpsRef = useRef<Promise<unknown>>(Promise.resolve());
+  const enqueueDraftOp = useCallback(<T,>(operation: () => Promise<T>): Promise<T> => {
+    const result = draftOpsRef.current.then(operation);
+    draftOpsRef.current = result.catch(() => undefined);
+    return result;
+  }, []);
+  const stopPendingWrite = () => {
+    if (pendingWriteRef.current) clearTimeout(pendingWriteRef.current);
+    pendingWriteRef.current = null;
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -117,7 +130,8 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
   const isDirty = dirty(state);
   const writeDraft = useCallback(
     (items: CoverDecoration[]) => {
-      saveCoverDraft(me.handle, items).then(
+      if (closingRef.current) return;
+      enqueueDraftOp(() => saveCoverDraft(me.handle, items)).then(
         () => {
           setDraftError(false);
         },
@@ -126,14 +140,14 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
         },
       );
     },
-    [me.handle],
+    [me.handle, enqueueDraftOp],
   );
   const writable = draftChecked && draftPrompt === null && !draftBroken && leaving === null;
   // 変更があれば、最後の変更から 300ms 後に1回書く。保存済みと同じに戻ったら消す
   useEffect(() => {
     if (!writable || gesturingRef.current) return;
     if (!isDirty) {
-      clearCoverDraft(me.handle).catch(() => {
+      enqueueDraftOp(() => clearCoverDraft(me.handle)).catch(() => {
         setDraftError(true);
       });
       return;
@@ -146,7 +160,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
       if (pendingWriteRef.current) clearTimeout(pendingWriteRef.current);
       pendingWriteRef.current = null;
     };
-  }, [state.items, isDirty, writable, me.handle, writeDraft]);
+  }, [state.items, isDirty, writable, me.handle, writeDraft, enqueueDraftOp]);
   // 画面を離れる前(pagehide)は、間引きの待ちを待たずに書く
   useEffect(() => {
     const onPageHide = () => {
@@ -181,19 +195,21 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
     },
     end: () => {
       gesturingRef.current = false;
-      if (pendingWriteRef.current) clearTimeout(pendingWriteRef.current);
-      pendingWriteRef.current = null;
+      stopPendingWrite();
       if (writable && dirtyRef.current) writeDraft(latestItemsRef.current);
     },
   });
 
   const selectedItem = state.selected === null ? undefined : state.items[state.selected];
+  // 下書きを確かめている間・復元を問いかけている間・保存している間は、編集できない(編集が下書きに書かれずに、あとの復元・破棄・保存の成功で失われるのを防ぐ。憲章 IV、FR-022)
+  const locked = !draftChecked || draftPrompt !== null || saving || leaving !== null;
   const full = state.items.length >= COVER_DECORATION_MAX;
-  const none = selectedItem === undefined;
+  const none = selectedItem === undefined || locked;
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLElement>) => {
       // 入力欄の中のキーは文字の編集のために使う(飾りを動かさない・消さない)
+      if (locked) return;
       const target = event.target;
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -222,7 +238,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
       }
       event.preventDefault();
     },
-    [state.selected],
+    [state.selected, locked],
   );
 
   const save = async () => {
@@ -232,7 +248,9 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
     try {
       await api<CoverDecorations>('/me/cover', { method: 'PUT', json: { decorations } });
       // 保存できたら、端末の下書きを消す(US5-4)。消せなくても保存は成功している
-      await clearCoverDraft(me.handle).catch(() => {
+      closingRef.current = true;
+      stopPendingWrite();
+      await enqueueDraftOp(() => clearCoverDraft(me.handle)).catch(() => {
         setDraftError(true);
       });
       dispatch({ type: 'saved', decorations });
@@ -247,7 +265,9 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
 
   /** キャンセル: 保存せず、端末の下書きを消して表紙へ戻る(確認なし。US1-8、US5-4) */
   const cancel = async () => {
-    await clearCoverDraft(me.handle).catch(() => {
+    closingRef.current = true;
+    stopPendingWrite();
+    await enqueueDraftOp(() => clearCoverDraft(me.handle)).catch(() => {
       setDraftError(true);
     });
     setLeaving('cancelled');
@@ -261,7 +281,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
   const discardDraft = () => {
     setDraftPrompt(null);
     dispatch({ type: 'discard' });
-    clearCoverDraft(me.handle).catch(() => {
+    enqueueDraftOp(() => clearCoverDraft(me.handle)).catch(() => {
       setDraftError(true);
     });
   };
@@ -310,6 +330,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
       <div
         className="cover-editor__board"
         ref={boardRef}
+        inert={locked}
         onPointerDown={gestures.onPointerDown}
         onPointerMove={gestures.onPointerMove}
         onPointerUp={gestures.onPointerUp}
@@ -330,15 +351,15 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
       <div className="cover-editor__controls">
         <label className="cover-editor__input">
           <span className="visually-hidden">飾りの文字</span>
-          <input type="text" aria-label="飾りの文字" value={text} onChange={(e) => { setText(e.target.value); }} autoComplete="off" />
+          <input type="text" aria-label="飾りの文字" disabled={locked} value={text} onChange={(e) => { setText(e.target.value); }} autoComplete="off" />
         </label>
-        <button type="button" disabled={full} onClick={() => { add('text'); }}>
+        <button type="button" disabled={full || locked} onClick={() => { add('text'); }}>
           テキストを追加
         </button>
-        <button type="button" disabled={full} onClick={() => { add('emoji'); }}>
+        <button type="button" disabled={full || locked} onClick={() => { add('emoji'); }}>
           絵文字を追加
         </button>
-        <button type="button" disabled={selectedItem?.kind !== 'text'} onClick={() => { dispatch({ type: 'editText', text }); }}>
+        <button type="button" disabled={selectedItem?.kind !== 'text' || locked} onClick={() => { dispatch({ type: 'editText', text }); }}>
           文字を変更
         </button>
         {moveButton('上へ', 0, -COVER_MOVE_STEP)}
@@ -360,7 +381,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
         <button type="button" disabled={none} onClick={() => { dispatch({ type: 'remove' }); }}>
           削除
         </button>
-        <button type="button" className="cover-editor__save" disabled={saving || leaving !== null} onClick={() => void save()}>
+        <button type="button" className="cover-editor__save" disabled={locked} onClick={() => void save()}>
           保存
         </button>
         <button type="button" disabled={saving || leaving !== null} onClick={() => void cancel()}>
