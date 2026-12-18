@@ -1,0 +1,131 @@
+// 035 contracts/api.md: GET/PUT /me/cover。FR-002、FR-014、FR-020、plan T3・T5・T6
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import type { CoverDecoration } from '@diary/shared';
+import { loadCover } from '../../src/cover/repository.ts';
+import { buildTestContext, ORIGIN, type TestClient } from '../helpers/app.ts';
+import { closeDb, resetDb } from '../helpers/db.ts';
+import { createUser, loginAs } from '../helpers/users.ts';
+
+const ctx = buildTestContext();
+beforeEach(resetDb);
+afterAll(closeDb);
+
+const text = (t: string, over: Record<string, unknown> = {}) => ({ kind: 'text', text: t, x: 0.5, y: 0.5, size: 0.12, ...over });
+const sample: CoverDecoration[] = [
+  { kind: 'text', text: '2027年の日記', x: 0.123456789, y: 0.3, size: 0.12 },
+  { kind: 'emoji', text: '🌸', x: 0.8, y: 0.15, size: 0.2 },
+];
+
+async function alice() {
+  const user = await createUser(ctx, { handle: 'alice' });
+  return { user, client: await loginAs(ctx, user) };
+}
+
+type Problem = { errors?: { field: string; code: string }[] };
+const problemOf = async (res: Response) => ((await res.json()) as Problem).errors;
+
+/** JSON でない本文など、そのままの文字列を送る */
+async function putRaw(client: TestClient, body: string) {
+  const cookie = [...client.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
+  return ctx.app.request('https://localhost/api/v1/me/cover', {
+    method: 'PUT',
+    headers: { origin: ORIGIN, cookie, 'content-type': 'application/json' },
+    body,
+  });
+}
+
+describe('GET /me/cover', () => {
+  it('returns { decorations: [] } when there are none', async () => {
+    const { client } = await alice();
+    const res = await client.get('/api/v1/me/cover');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ decorations: [] });
+  });
+
+  it('requires a login', async () => {
+    const res = await ctx.client().get('/api/v1/me/cover');
+    expect(res.status).toBe(401);
+    expect((await ctx.client().put('/api/v1/me/cover', { decorations: [] })).status).toBe(401);
+  });
+});
+
+describe('PUT /me/cover', () => {
+  it('saves and returns the same values and order, without rounding', async () => {
+    const { client, user } = await alice();
+    const res = await client.put('/api/v1/me/cover', { decorations: sample });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ decorations: sample });
+    expect(await (await client.get('/api/v1/me/cover')).json()).toEqual({ decorations: sample });
+    expect(await loadCover(ctx.deps, user.id)).toEqual(sample);
+  });
+
+  it('replaces the whole set: the later save stays, and 0 decorations clears it', async () => {
+    const { client } = await alice();
+    await client.put('/api/v1/me/cover', { decorations: sample });
+    await client.put('/api/v1/me/cover', { decorations: sample.slice(1) });
+    expect(await (await client.get('/api/v1/me/cover')).json()).toEqual({ decorations: sample.slice(1) });
+    expect((await client.put('/api/v1/me/cover', { decorations: [] })).status).toBe(200);
+    expect(await (await client.get('/api/v1/me/cover')).json()).toEqual({ decorations: [] });
+  });
+
+  describe('422 saves nothing', () => {
+    const cases: [string, unknown, { field: string; code: string }[]][] = [
+      ['no decorations key', {}, [{ field: 'decorations', code: 'invalid' }]],
+      ['unknown top-level key', { decorations: [], extra: 1 }, [{ field: 'decorations', code: 'invalid' }]],
+      ['not an array', { decorations: 'x' }, [{ field: 'decorations', code: 'invalid' }]],
+      ['21 decorations', { decorations: Array.from({ length: 21 }, () => text('あ')) }, [{ field: 'decorations', code: 'too_many' }]],
+      ['x out of range', { decorations: [text('あ'), text('あ', { x: 1.5 })] }, [{ field: 'decorations.1.x', code: 'out_of_range' }]],
+      ['size out of range', { decorations: [text('あ', { size: 0.01 })] }, [{ field: 'decorations.0.size', code: 'out_of_range' }]],
+      ['51 graphemes', { decorations: [text('あ'.repeat(51))] }, [{ field: 'decorations.0.text', code: 'too_long' }]],
+      ['blank text', { decorations: [text('   ')] }, [{ field: 'decorations.0.text', code: 'empty' }]],
+      ['line break', { decorations: [text('a\nb')] }, [{ field: 'decorations.0.text', code: 'invalid_char' }]],
+      ['two emoji', { decorations: [text('🌸🌸', { kind: 'emoji' })] }, [{ field: 'decorations.0.text', code: 'not_single_emoji' }]],
+      ['unknown decoration key', { decorations: [text('あ', { color: 'red' })] }, [{ field: 'decorations.0.color', code: 'invalid' }]],
+      ['unknown kind', { decorations: [text('あ', { kind: 'image' })] }, [{ field: 'decorations.0.kind', code: 'invalid' }]],
+    ];
+    it.each(cases)('%s', async (_name, body, expected) => {
+      const { client, user } = await alice();
+      await client.put('/api/v1/me/cover', { decorations: sample });
+      const res = await client.put('/api/v1/me/cover', body);
+      expect(res.status).toBe(422);
+      expect(await problemOf(res)).toEqual(expected);
+      // 何も保存されない(前の値のまま)
+      expect(await loadCover(ctx.deps, user.id)).toEqual(sample);
+    });
+
+    it('not JSON', async () => {
+      const { client, user } = await alice();
+      const res = await putRaw(client, '{not json');
+      expect(res.status).toBe(422);
+      expect(await problemOf(res)).toEqual([{ field: 'decorations', code: 'invalid' }]);
+      expect(await loadCover(ctx.deps, user.id)).toEqual([]);
+    });
+
+    it('a body over 64 KiB is too_large', async () => {
+      const { client, user } = await alice();
+      const res = await putRaw(client, JSON.stringify({ decorations: [], pad: 'a'.repeat(65 * 1024) }));
+      expect(res.status).toBe(422);
+      expect(await problemOf(res)).toEqual([{ field: 'decorations', code: 'too_large' }]);
+      expect(await loadCover(ctx.deps, user.id)).toEqual([]);
+    });
+
+    it('does not echo the decoration values in the response', async () => {
+      const { client } = await alice();
+      const res = await client.put('/api/v1/me/cover', { decorations: [text('ひみつの文字ひみつ'.repeat(20), { x: 9 })] });
+      expect(res.status).toBe(422);
+      expect(await res.text()).not.toContain('ひみつ');
+    });
+  });
+});
+
+describe('no write route for other users (FR-002)', () => {
+  it.each(['PUT', 'POST', 'DELETE'])('%s /users/<other>/cover is 404 and changes nothing', async (method) => {
+    const a = await alice();
+    const bob = await createUser(ctx, { handle: 'bobby' });
+    const bobClient = await loginAs(ctx, bob);
+    await bobClient.put('/api/v1/me/cover', { decorations: sample });
+    const res = await a.client.request(method, '/api/v1/users/bobby/cover', { json: { decorations: [] } });
+    expect(res.status).toBe(404);
+    expect(await loadCover(ctx.deps, bob.id)).toEqual(sample);
+  });
+});
