@@ -249,3 +249,18 @@ Docker（`mcr.microsoft.com/playwright:v1.65.0-noble`、`--ipc=host`、Firefox 1
 テストを変えていないため、上の再現の試みが、そのまま確認の結果になる: Docker の firefox で、`:592` 30/30 合格、`toolbar.spec.ts` 全体 540/540 合格（30 回の繰り返し）。ただし、原因が特定できていないため、「直した」ではなく「再現せず」と扱う。
 
 ## 全体の確認
+
+### 差分の確認（T018、SC-004・SC-005）
+
+- `git diff --stat origin/main...HEAD`: 変更は `apps/web/tests/keep-field-visible.test.tsx`、`e2e/diary-styles.spec.ts`、`e2e/my-notebook-today.spec.ts`、`specs/033-flaky-test-stabilization/` だけ。`apps/`・`packages/` の実行時のコード、`playwright.config.ts`、`vitest.config.ts`、`.github/`、`package.json`・`package-lock.json` に差分はない。
+- 追加された行（`e2e`・`apps`）を、tasks.md 冒頭の禁止事項すべて（`skip`・`fixme`・`fail(`・`it.todo`・`test.todo`・`retries`・`setTimeout`・`waitForTimeout`・`timeout`・`testTimeout`・`hookTimeout`・`.first()`・`advanceTimersByTime`・`include`・`exclude`・`disableRules`）で検索した結果: 該当なし。
+- `waitForTimeout` は、`e2e/diary-styles.spec.ts` の既存の 1 か所（`-` の行）が消え、ファイルに残っていない。
+
+### 全体のテスト（T018）
+
+- `npm run verify`: `git push` の `pre-push` フックで実行し、合格（単体テスト 1883 件、`npm audit` 0 件）。手元のほかの作業と重なって、別の不安定なテスト（`app-shell.test.tsx` の `checks again on every screen change`、`notebook-today.test.tsx` の US6-1）が、それぞれ 1 回落ちた。この Issue の 4 件ではなく、扱いは人間の判断を待つ。
+- E2E 全体（全プロジェクト）: 手元の 5173 に別の作業の開発サーバーが起動していたため、Docker（`mcr.microsoft.com/playwright:v1.65.0-noble`、`--ipc=host`、Mailpit v1.27、`CI=1`）で実行した。コミット `a93d6a9` の内容で、`npx playwright test` が **終了コード 0（全件合格）**。
+
+### 人間の判断（A）
+
+T3・T4 は直していない。T3 は「アプリが起動しない（`zod.js` の転送の途中の停止）」と推定され、T4 は再現せず（約 600 回）。E2E の設定の見直しは別の Issue で扱う。
