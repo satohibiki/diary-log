@@ -58,6 +58,31 @@
 
 スケジューラーのタスクを遅らせる一時的な変更（`setImmediate` を無効にして `MessageChannel` を 40 ms 遅らせる）も試したが、この環境ではスケジューラーが実行の前に読み込まれており、効果がなかった（失敗せず）。このため、決定的な再現は取れず、自然な再現（上の表）の記録を根拠にしている。
 
+### 決定的な再現（T004 の補足。コミットしない一時的な変更）
+
+`apps/web/tests/setup.ts` の先頭で、`setImmediate` を 40 ms 遅らせ、`MessageChannel` の配送も 40 ms 遅らせる一時的なファイルを読み込む（React のスケジューラーは、`react-dom` の読み込み時に、この 2 つのどちらかを使う）。この状態で、修正前のテストは **3 回とも失敗**した（`expected "vi.fn()" to be called 1 times, but got 0 times`）。これで、「受け手の登録がテストの `focusIn` より遅れる順序が起きうる」ことが決定的に確かめられた。確かめた後、一時的なファイルは削除した（`git status` で `setup.ts` に差分がないこと、`git diff apps/web/src` が空であることを確認）。
+
+### 修正（T005）
+
+`apps/web/tests/keep-field-visible.test.tsx` の `Layout focusin` のテストを、次のように直した。
+
+- `document.addEventListener` を `vi.spyOn` で見張り、`findByLabelText` の後、`focusIn` を送る前に、`await waitFor(() => { expect(addListener).toHaveBeenCalledWith('focusin', expect.any(Function)) })` で「`focusin` の受け手が登録された」状態を待つ。時間（`timeout` や固定の待機）は変えていない（`waitFor` の既定のまま）。
+- 検討して採らなかった直し方: `await act(async () => {})` で保留中の処理を流し切る形（research の第一候補）。遅らせたスケジューラーの下で **3 回とも失敗した**（空の `act` は、`act` の外で予定されたパッシブエフェクトを流さない）ため、原因に対応していない。
+- 直し方が原因に対応している理由: 原因は「登録（`useEffect`）がテストの `focusIn` より遅れうること」。修正後は、登録されたことを確かめてから `focusIn` を送るため、順序が決まる。遅らせたスケジューラーの下でも、10 回すべて合格した（修正前は 3/3 失敗）。
+- 確かめる内容: 「マウント中の `focusIn` で 1 回呼ばれ、アンマウント後の `focusIn` では 1 回のまま」「送る `focusIn` は 2 回」は変えていない。**追加**した確認が 1 つある（下の T006 の理由）: アンマウントで、登録した受け手そのものが `removeEventListener('focusin', ...)` で解除されること。減らした確認はない。
+
+### 壊したアプリで失敗することの確認（T006、FR-006、US1-4）
+
+一時的な変更を `apps/web/src/components/Layout.tsx` に入れ、確かめた後に戻した（`git diff apps/web/src` が空）。
+
+| 壊し方 | 結果 |
+|---|---|
+| (a) `useKeepFieldAboveToolbar()` の呼び出しを外す | 失敗する（`addEventListener` が `focusin` で呼ばれない） |
+| (b) `removeEventListener('focusin', ...)` を外す（修正前のテストの確認だけの場合） | **合格してしまう**（修正前のテストでは見つけられない） |
+| (b) 同上、アンマウントでの解除の確認を加えた修正後のテスト | 失敗する（`removeEventListener` が登録した受け手で呼ばれない） |
+
+(b) が修正前のテストで見つからなかった理由: アンマウントの後の確認（`field` を `body` に戻して `focusIn`）は、アンマウントでツールバー（`nav`）も消えるため、受け手が解除されていなくても `revealFieldAboveToolbar` が「ツールバーなし」で何もせず、`scroll` は 1 回のままになる。tasks.md T006 は (b) が「アンマウント後の確認で失敗する」としていたが、実際にはそうならないため、上の確認を 1 つ足した。これは確かめる対象を増やす変更で、FR-004（確認を減らさない）に反しない。
+
 ## T2: `e2e/my-notebook-today.spec.ts:284`（chromium）
 
 ### 観測された失敗（T002、CI のログから）
