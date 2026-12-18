@@ -12,7 +12,7 @@ beforeEach(resetDb);
 afterAll(closeDb);
 
 type Item = { date: string; body: string; liked: boolean; canLike: boolean; likeCount: number; commentCount: number; tags: string[]; favorite: boolean; style: string };
-type Slice = { items: Item[]; hasOlder: boolean; hasNewer: boolean; latestDate: string | null };
+type Slice = { items: Item[]; hasOlder: boolean; hasNewer: boolean; latestDate: string | null; coverDecorations: unknown[] };
 
 async function notebook(client: TestClient, handle: string, query = ''): Promise<Slice> {
   const res = await client.get(`/api/v1/users/${handle}/notebook${query}`);
@@ -70,7 +70,8 @@ describe('GET /users/:handle/notebook (no pointer)', () => {
   it('returns an empty slice for a viewable user with no diaries', async () => {
     const { v } = await seed([]);
     // 027 contracts/api.md による仕様変更: 応答に latestDate が加わる(0件なら null。FR-026)
-    expect(await notebook(v, 'b_san')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null });
+    // 035 FR-015 による仕様変更: 応答に coverDecorations が加わる(飾りなしは [])
+    expect(await notebook(v, 'b_san')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null, coverDecorations: [] });
   });
 
   it('returns byte-identical 404s for every unviewable case and 401 when anonymous (US1-9, FR-003)', async () => {
@@ -120,8 +121,9 @@ describe('GET /users/:handle/notebook before / after (US2)', () => {
     const { v } = await seed(['2026-01-01', '2026-01-05', '2026-01-09']);
     expect(dates(await notebook(v, 'b_san', '?before=2026-01-07'))).toEqual(['2026-01-01', '2026-01-05']);
     // 027 contracts/api.md による仕様変更: 応答に latestDate が加わる(読んだ範囲が空でも、閲覧できる最新の日付を返す)
-    expect(await notebook(v, 'b_san', '?before=2026-01-01')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: '2026-01-09' });
-    expect(await notebook(v, 'b_san', '?after=2026-01-09')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: '2026-01-09' });
+    // 035 FR-015 による仕様変更: 応答に coverDecorations が加わる(飾りなしは [])
+    expect(await notebook(v, 'b_san', '?before=2026-01-01')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: '2026-01-09', coverDecorations: [] });
+    expect(await notebook(v, 'b_san', '?after=2026-01-09')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: '2026-01-09', coverDecorations: [] });
     // 日記のない日をはさんでも、隣の日記が返る
     const next = await notebook(v, 'b_san', '?after=2026-01-01&limit=1');
     expect(dates(next)).toEqual(['2026-01-05']);
@@ -280,7 +282,7 @@ describe('GET /users/:handle/notebook start=oldest and latestDate (027)', () => 
 
   it('start=oldest on a notebook with no diaries is empty with latestDate null', async () => {
     const { v } = await seed([]);
-    expect(await notebook(v, 'b_san', '?start=oldest')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null });
+    expect(await notebook(v, 'b_san', '?start=oldest')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null, coverDecorations: [] });
   });
 
   it('attaches latestDate to every reading mode, even when items is empty (FR-003)', async () => {
@@ -350,5 +352,31 @@ describe('GET /users/:handle/notebook start=oldest and latestDate (027)', () => 
       expect(res.status, handle).toBe(404);
       expect(await res.text(), handle).toBe(expected);
     }
+  });
+});
+
+// 035 FR-015、contracts/api.md: ノートの応答に表紙の飾りを加える
+describe('GET /users/:handle/notebook coverDecorations (035)', () => {
+  const decorations = [
+    { kind: 'text', text: '2027年の日記', x: 0.5, y: 0.3, size: 0.12 },
+    { kind: 'emoji', text: '🌸', x: 0.8, y: 0.15, size: 0.2 },
+  ];
+
+  it('returns the saved decorations, in order, for every reading mode of the own notebook', async () => {
+    const owner = await createUser(ctx, { handle: 'owner1' });
+    const oc = await loginAs(ctx, owner);
+    await createTextDiaries(oc, januaryDates(5));
+    expect((await oc.put('/api/v1/me/cover', { decorations })).status).toBe(200);
+    for (const query of ['', '?date=2026-01-03', '?before=2026-01-04', '?after=2026-01-02', '?start=oldest']) {
+      expect((await notebook(oc, 'owner1', query)).coverDecorations, query).toEqual(decorations);
+    }
+  });
+
+  it('is [] when there are none, and is returned even when the owner has no diary', async () => {
+    const owner = await createUser(ctx, { handle: 'owner1' });
+    const oc = await loginAs(ctx, owner);
+    expect(await notebook(oc, 'owner1')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null, coverDecorations: [] });
+    await oc.put('/api/v1/me/cover', { decorations });
+    expect(await notebook(oc, 'owner1')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null, coverDecorations: decorations });
   });
 });
