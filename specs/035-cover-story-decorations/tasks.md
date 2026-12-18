@@ -173,8 +173,8 @@ description: "ノートの表紙に、ストーリーのようにテキスト・
 
 **Purpose**: 飾りを日記データと同じ水準で扱う(FR-020〜FR-027)
 
-- [ ] T039 [P] `apps/server/tests/integration/export.test.ts` に、manifest が `schemaVersion: 5` で、最上位に `coverDecorations` を必ず持ち(飾りなしは `[]`)、保存した値・順番であること、他の利用者の飾りを含まないことを確かめるテストを加える。既存の版の期待値を 5 にする(「既存テストの変更の記録」)。失敗を確かめる(FR-023、contracts/export-format.md)
-- [ ] T040 `apps/server/src/diaries/export.ts` の `EXPORT_SCHEMA_VERSION` を 5 にし、`loadCover` で読んだ飾りを `coverDecorations` として manifest に加えて T039 を通す
+- [x] T039 [P] `apps/server/tests/integration/export.test.ts` に、manifest が `schemaVersion: 5` で、最上位に `coverDecorations` を必ず持ち(飾りなしは `[]`)、保存した値・順番であること、他の利用者の飾りを含まないことを確かめるテストを加える。既存の版の期待値を 5 にする(「既存テストの変更の記録」)。失敗を確かめる(FR-023、contracts/export-format.md)
+- [x] T040 `apps/server/src/diaries/export.ts` の `EXPORT_SCHEMA_VERSION` を 5 にし、`loadCover` で読んだ飾りを `coverDecorations` として manifest に加えて T039 を通す
 
 - [ ] T041 [P] `apps/web/tests/import.test.ts` に、contracts/export-format.md のインポートの表のすべての行(配列でない・ない・21 個で飾りをすべて取り込まない、各違反でその飾りだけを「表紙の飾り N 番目」と理由で示し残りを順番どおり `PUT`。UTF-16 の長さの境界: 書記素 50 以下で `length` 200 の飾りは取り込み、201 の飾りは「文字が空か、長すぎます(50 文字まで)」で除く。画面の検証を通った飾りがサーバーで `too_long`・`too_large` にならないこと)、schemaVersion 1〜4 で `/me/cover` を呼ばない、`GET /me/cover` が1つ以上なら `PUT` せずに「表紙の飾りはすでにあるため取り込みませんでした」、飾りの取り込みが日記より前、飾りの要求の接続の切断・401 で中断、飾りの失敗があっても日記の取り込みを続ける、`schemaVersion: 6` を拒否する、を確かめるテストを加える。既存の「対応していない版」の例を 6 にする(「既存テストの変更の記録」)。失敗を確かめる(FR-024、plan T7)
 - [ ] T042 `apps/web/src/features/profile/import.ts` に manifest の schemaVersion 5(`coverDecorations: z.unknown()`)と飾りの検証・取り込み(`ImportResult` に `cover: { imported: number; skippedExisting: boolean; failed: { index: number; reason: string }[] } | null`)を、`apps/web/src/features/profile/ProfilePage.tsx` に結果の表示を実装し、T041 を通す。`apps/web/tests/profile.test.tsx` に結果の表示のテストがあれば同じタスクで先に加える
