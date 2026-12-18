@@ -83,6 +83,27 @@
 
 (b) が修正前のテストで見つからなかった理由: アンマウントの後の確認（`field` を `body` に戻して `focusIn`）は、アンマウントでツールバー（`nav`）も消えるため、受け手が解除されていなくても `revealFieldAboveToolbar` が「ツールバーなし」で何もせず、`scroll` は 1 回のままになる。tasks.md T006 は (b) が「アンマウント後の確認で失敗する」としていたが、実際にはそうならないため、上の確認を 1 つ足した。これは確かめる対象を増やす変更で、FR-004（確認を減らさない）に反しない。
 
+### 確認の結果（T007、SC-003、US1-2）
+
+修正後のテストを、再現した条件（単独・負荷）と `web` 全体で繰り返した。`--reporter=dot`、再試行なし。
+
+| 条件 | 実行回数 | 合格 | `keep-field-visible.test.tsx` の失敗 |
+|---|---|---|---|
+| 単独（1 回ずつ起動） | 30 | 30 | 0 |
+| 単独を 4 本同時（負荷）、各 25 回 | 100 | 100 | 0 |
+| `web` プロジェクト全体 | 100（30 + 30 + 40） | 98 | 0 |
+| （参考）遅らせたスケジューラーの下の単独（一時的な変更） | 10 | 10 | 0 |
+
+修正前の同じ条件では、単独 1/30（と記録用コードの下で 1/60）、負荷 2/100 で失敗していた。
+
+**`web` 全体の 2 回の失敗（T1 以外のテスト）**: 100 回のうち 2 回、`web` 全体の実行が失敗した。失敗を記録できた 1 回は、別のテストだった。
+
+- `apps/web/tests/notebook-today.test.tsx` > `today page: turning to and from it, swiping and the history (029 US6)` > `riffles three blank leaves and the outgoing diary to the back cover, with no input in the frame (US6-1, FR-016)`
+- メッセージ: `TestingLibraryElementError: Found multiple elements with the text: みっかめ`（`notebook-today.test.tsx:1097`）
+- もう 1 回の失敗は、ログを残さなかったため、どのテストか分からない（T1 ではない可能性が高い。T1 は上の別の条件でも 0 件）。
+
+この 2 回は、この Issue の 4 件ではない別の不安定なテストと見られる。tasks.md の扱い（T1〜T4 以外のテストが落ちた場合は、記録して人間に報告する）に従い、ここでは直さず、記録して報告する。原因は調べていない。
+
 ## T2: `e2e/my-notebook-today.spec.ts:284`（chromium）
 
 ### 観測された失敗（T002、CI のログから）
