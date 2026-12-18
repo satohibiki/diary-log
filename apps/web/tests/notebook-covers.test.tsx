@@ -11,7 +11,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const cover = (handle: string, nickname: string, latestDate: string, hasAvatar = false) => ({ author: { handle, nickname, hasAvatar }, latestDate });
+const cover = (handle: string, nickname: string, latestDate: string, hasAvatar = false, coverDecorations: unknown[] = []) => ({
+  author: { handle, nickname, hasAvatar },
+  latestDate,
+  coverDecorations,
+});
 const page = (items: unknown[], nextCursor: string | null = null) => ({ status: 200, body: { items, nextCursor } });
 
 function renderFeed() {
@@ -131,5 +135,50 @@ describe('FeedPage covers (023)', () => {
     const { container } = renderFeed();
     await screen.findByRole('link', { name: /さんのノート/ });
     expect(container.querySelector('.cover-board__name')?.textContent).toBe(`${nickname}さんのノート`);
+  });
+});
+
+// 035 contracts/ui.md §1: 一覧の表紙の飾りと読み上げ
+describe('FeedPage cover decorations (035 FR-018、FR-019)', () => {
+  const decorations = [
+    { kind: 'text', text: '2027年の日記', x: 0.5, y: 0.3, size: 0.12 },
+    { kind: 'emoji', text: '🌸', x: 0.8, y: 0.15, size: 0.2 },
+  ];
+
+  it('draws each cover with its own decorations', async () => {
+    mockFetch({
+      '/api/v1/feed/notebooks': page([cover('c_san', 'シー', '2026-01-05', false, decorations), cover('b_san', 'ビー', '2026-01-03')]),
+    });
+    renderFeed();
+    const [first, second] = await screen.findAllByRole('link', { name: /さんのノート/ });
+    expect([...(first?.querySelectorAll('.cover-decoration') ?? [])].map((e) => e.textContent)).toEqual(['2027年の日記', '🌸']);
+    expect(second?.querySelector('.cover-decorations')).toBeNull();
+  });
+
+  it('keeps the link name as in 027 and adds the decorations as a description (FR-018)', async () => {
+    mockFetch({ '/api/v1/feed/notebooks': page([cover('c_san', 'シー', '2026-01-05', false, decorations)]) });
+    renderFeed();
+    const name = `シーさんのノート 最新 ${formatJapaneseDate('2026-01-05')}`;
+    const link = await screen.findByRole('link', { name });
+    const describedBy = link.getAttribute('aria-describedby');
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(describedBy ?? '')?.textContent).toBe('表紙の飾り: 2027年の日記、🌸');
+  });
+
+  it('has no description for a cover without decorations, and no "表紙を編集" in the list (FR-002)', async () => {
+    mockFetch({ '/api/v1/feed/notebooks': page([cover('b_san', 'ビー', '2026-01-03')]) });
+    renderFeed();
+    const link = await screen.findByRole('link', { name: /さんのノート/ });
+    expect(link.getAttribute('aria-describedby')).toBeNull();
+    expect(screen.queryByRole('link', { name: '表紙を編集' })).toBeNull();
+  });
+
+  it('renders markup-like decoration text as plain text', async () => {
+    const text = '<img src=x onerror=alert(1)>';
+    mockFetch({ '/api/v1/feed/notebooks': page([cover('c_san', 'シー', '2026-01-05', false, [{ kind: 'text', text, x: 0.5, y: 0.5, size: 0.1 }])]) });
+    const { container } = renderFeed();
+    await screen.findByRole('link', { name: /さんのノート/ });
+    expect(container.querySelector('.cover-decoration')?.textContent).toBe(text);
+    expect(container.querySelector('img[src="x"]')).toBeNull();
   });
 });
