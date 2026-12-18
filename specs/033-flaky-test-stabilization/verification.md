@@ -113,6 +113,51 @@
 - メッセージ: `expect(locator).toBeVisible() failed`、`Locator: locator('.notebook__page').getByText('なおした にっき', { exact: true })`、`Timeout: 5000ms`、`element(s) not found`。所要は 6.3 s（`expect` の 5 s ＋ それ以前）。
 - 直前の `saveButton(page).click()` から `mine(page).click()` までの間に、保存の完了を確かめる `expect` はない（ログから読み取った事実）。
 
+### 再現の試み（T008）
+
+再試行なし。`e2e/my-notebook-today.spec.ts:284` を `--project=chromium` で実行した。
+
+| 条件 | 実行回数 | 失敗回数 |
+|---|---|---|
+| 手元（macOS）、`--repeat-each=30` | 30 | 0 |
+| 手元、ファイル全体 `--repeat-each=10` | 410 | 0 |
+| Docker（`mcr.microsoft.com/playwright:v1.65.0-noble`、`--ipc=host`、Node v26.13.1、10 CPU）、開発サーバーの起動直後の 1 回目 | 30 | **1**（30 回のうち最初の 1 回目） |
+| 同じ Docker、2 回目（Vite の依存の最適化の写しなし）・3 回目 | 60 | 0 |
+| 同じ Docker、6 バッチ（`--repeat-each=30`、各バッチで開発サーバーを起動し直す） | 180 | 0 |
+
+Docker の 1 回目の失敗は CI と同じ形だった: `e2e/my-notebook-today.spec.ts:295` の `shows(page, 'なおした にっき')`、`Locator: locator('.notebook__page').getByText('なおした にっき', { exact: true })`、`element(s) not found`（`Timeout: 5000ms`）。この失敗のトレースは、次の実行で上書きされて残らなかった（`--output` を分けたのは、その後の実行から）。そのため、トレースによる時刻の確認はできていない。
+
+### 決定的な再現と原因（T008）— **確定**（H2-a）
+
+一時的な変更（コミットしない）で、テストの先頭に `page.route('**/api/v1/**', ...)` を足し、GET 以外（保存の要求）を 1.5 秒遅らせた。
+
+| テスト | 結果 |
+|---|---|
+| 修正前のテスト | **3 回とも失敗**。CI・Docker の失敗と同じ `Locator: locator('.notebook__page').getByText('なおした にっき', { exact: true })`、`element(s) not found` |
+| 修正後のテスト | 3 回とも合格 |
+
+原因: テストは `saveButton(page).click()` の直後に、保存の完了を確かめずに `mine(page).click()` を押している。アプリは、保存の要求が終わり、書きかけを消してから閲覧画面（`/users/<handle>/diaries/<日付>`）へ移る（`DiaryForm.submit` → `onSaved` → `DiaryEditor` の `navigate`）。保存が遅い回（開発サーバーの起動直後など）は、保存の完了より先に「自分の日記」へ移るため、ノートが保存前の内容を読み込み、新しい本文が出ない。アプリの不具合ではない（保存が終わるのを待たずに別の画面へ移れるのは、通常の操作として起きうる）。ただし、トレースがなく、実際の CI・Docker の失敗が保存の遅れによるものだと直接は確かめられていない（自然な再現は 1/270）。同じメッセージ・同じ行で、保存を遅らせたときに決定的に再現することを根拠に、原因を **確定** とする。
+
+### 修正（T009）
+
+`e2e/my-notebook-today.spec.ts` の `saveButton(page).click()` の後、`mine(page).click()` の前に、`await expect(page).toHaveURL(`/users/${a.handle}/diaries/${TODAY}`)` を足した（保存が終わった後に移る閲覧画面の URL を待つ。時間は足していない）。新しい本文が出ること・古い本文が 0 件であること・裏表紙へ進めることの確認は変えていない（FR-004）。
+
+### 壊したアプリで失敗することの確認（FR-006、M1）
+
+足したのは、保存の完了を表す状態（URL）を待つ `expect` で、待ち時間を延ばしたものではない。アプリが壊れていても、次の理由で失敗する。
+
+- 保存の後に閲覧画面へ移らなくなったアプリ: 足した `toHaveURL` が失敗する。
+- 保存しない、または別の内容を保存するアプリ: 既存の `shows(page, 'なおした にっき')` と `toHaveCount(0)`（古い本文）が失敗する（この 2 つは変えていない）。
+- 保存した内容が読み込まれないアプリ: 同上。
+
+### 確認の結果（T010、SC-003、US2-2）
+
+| 条件 | 実行回数 | 合格 |
+|---|---|---|
+| 手元、`--repeat-each=30` | 30 | 30 |
+| Docker の chromium（開発サーバーを起動し直す 3 バッチ） | 90 | 90 |
+| 保存を 1.5 秒遅らせた一時的な変更の下（修正前は 3/3 失敗） | 3 | 3 |
+
 ## T3: `e2e/diary-styles.spec.ts:142`（firefox）
 
 ### 観測された失敗（T002、CI のログから）
