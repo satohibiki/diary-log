@@ -31,7 +31,7 @@
 | セレクター | 規則 |
 |---|---|
 | `.cover-board` | 027 の規則に `container-type: inline-size` を加える |
-| `.cover-decorations` | `position: absolute; inset: 0; overflow: hidden; border-radius: inherit; z-index: 1; pointer-events: none` |
+| `.cover-decorations` | `position: absolute; inset: 0; overflow: hidden; border-radius: inherit; z-index: 1; pointer-events: none`(表示用。編集の板では `.cover-editor .cover-decorations { pointer-events: auto }` で上書きする。§3) |
 | `.cover-board::before`(リング) | `z-index: 2` |
 | `.cover-board__label` | `z-index: 3`(飾りより常に手前。FR-016) |
 | `.cover-decoration` | `position: absolute; left: calc(var(--x) * 100%); top: calc(var(--y) * 100%); transform: translate(-50%, -50%); font-size: calc(var(--size) * 100cqw); line-height: 1.2; white-space: pre; color: var(--cover-decoration-ink); text-shadow: <縁取り>; font-family: <既存の書体>, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"` |
@@ -62,7 +62,7 @@
 
 1. 見出し `<h1>表紙を編集</h1>`
 2. 下書きの案内(下書きがあるときだけ): 「保存していない表紙の編集があります。」と「復元する」「破棄する」のボタン(US5-2)
-3. 編集の板: `FrontCover` と同じ見た目(ラベルを含む)。幅は `min(100%, 24rem)`、縦横比 3:4。`touch-action: none`。飾りを `<button type="button" class="cover-decoration" aria-pressed>` で描く(名前: 「テキストの飾り: <文字>」「絵文字の飾り: <文字>」)。選んだ飾りは枠線(`outline`。2px、板の上でコントラスト 3:1 以上)で示す。
+3. 編集の板: `FrontCover` と同じ見た目(ラベルを含む)。幅は `min(100%, 24rem)`、縦横比 3:4。`touch-action: none`。表示用の層の `pointer-events: none` を `auto` に上書きし、飾りを `<button type="button" class="cover-decoration" aria-pressed>` で描く(名前: 「テキストの飾り: <文字>」「絵文字の飾り: <文字>」)。選んだ飾りは枠線(`outline`。2px、板の上でコントラスト 3:1 以上)で示す。
 4. 操作のボタン(すべて縦横 44px 以上、`aria-label` を持つ。折り返して並べ、360px・拡大200%で横スクロールなし):
    - 追加: 入力欄(`<input type="text" aria-label="飾りの文字">`)、「テキストを追加」「絵文字を追加」
    - 選んだ飾り: 「文字を変更」(テキストのとき)、「上へ」「下へ」「左へ」「右へ」、「大きく」「小さく」、「最前面へ」「最背面へ」、「削除」。何も選んでいないときは `disabled`
@@ -86,6 +86,7 @@
 | Esc | 選択を外す | FR-013 |
 | 21 個目 | 「テキストを追加」「絵文字を追加」が `disabled`、「飾りは 20 個までです」 | FR-009 |
 | 51 文字目 | 入力欄・「文字を変更」で受け付けず、「50 文字までです」 | FR-010 |
+| UTF-16 の長さが 200 を超える(書記素は 50 以下) | 受け付けず、「文字が長すぎます」 | FR-010、data-model.md §1 |
 | 「保存」 | 空白だけのテキストを除き(除いたら知らせる)、`PUT /me/cover`。成功で下書きを消し、「保存しました」を示して `/users/<自分>?cover=front` へ | US1-5、FR-014 |
 | 「保存」の失敗 | 「保存できませんでした」。接続がなければ「インターネットに接続してから、もう一度保存してください」。編集中の内容・下書きは残る | US5-3、FR-021 |
 | 「キャンセル」 | 下書きを消し、保存せずに `/users/<自分>?cover=front` へ(確認なし) | US1-8 |

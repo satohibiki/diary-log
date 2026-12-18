@@ -70,7 +70,7 @@
 | T3 | **他人の飾りの作成・変更・削除**(FR-002) | 書き込みは `PUT /me/cover` だけで、対象はセッションの本人。`:handle` を受け取る書き込みの経路を作らない | `cover.test.ts`: `PUT/POST/DELETE /users/:handle/cover` が 404、他人の飾りが変わらない |
 | T4 | **飾りの文字によるスクリプト・マークアップの実行(XSS)**(FR-017) | React の文字列として描く。`dangerouslySetInnerHTML` を使わない。`aria-label`・`aria-describedby` の補足も文字列 | `covers.test.tsx`・`cover-editor.test.tsx`(`<img src=x onerror=…>` などが文字のまま、要素が作られない)、E2E |
 | T5 | **CSS の注入・CSP の緩和**(位置・大きさの値) | 値は Zod で有限の数・範囲を確かめ、数値として CSS のカスタムプロパティに入れる。利用者の文字列を CSS に入れない。`style` は CSSOM で設定し、CSP(`style-src 'self'`)を変えない(ADR-0024 決定 9) | `cover.test.ts`(文字列・`NaN`・`Infinity`・範囲外は 422)、E2E(`securitypolicyviolation` が 0 件)、`security-headers.test.ts`(CSP が変わらない) |
-| T6 | **不正・巨大な入力による DoS・保存の破損**(結合文字を連ねた長い書記素、21 個以上、未知のキー) | `bodyLimit` 64 KiB、`coverDecorationsSchema`(strict、0〜20 個、書記素 1〜50、制御文字なし)。違反は 422 で何も保存しない | `cover.test.ts` |
+| T6 | **不正・巨大な入力による DoS・保存の破損**(結合文字を連ねた長い書記素、21 個以上、未知のキー) | `bodyLimit` 64 KiB、`coverDecorationsSchema`(strict、0〜20 個、書記素 1〜50、UTF-16 の長さ 200 以下、制御文字なし)。違反は 422 で何も保存しない | `cover.test.ts` |
 | T7 | **インポートのファイルの不正な飾り**(範囲外・型違い・多すぎ・未知のキー)(FR-024) | 画面で `coverDecorationSchema` で1つずつ確かめ、不正な飾りは取り込まず理由を示す。サーバーも同じ規則で再検証する(二重の検証)。既存の飾りを上書きしない | `import.test.ts`(data-model・contracts/export-format.md の各行)、`cover.test.ts` |
 | T8 | **飾りの平文が DB・ログ・エラーに残る**(FR-020、FR-026) | 暗号文だけを保存。422 は欄の名前とコードだけ。復号の失敗のメッセージに内容を含めない | `cover-storage.test.ts`(DB の生の値に平文がない)、`log-safety.test.ts`、`npm run verify:encryption` |
 | T9 | **暗号文の入れ替え**(他の利用者の行・他の種別の暗号文を移す) | AAD `cover.decorations:<user_id>` | `cover-storage.test.ts`(行の `content_enc` を他人の行へ写すと読み込みが失敗する) |
@@ -111,6 +111,8 @@
 - **操作の刻み**: 移動 2%(Shift で 10%)、大きさ 1.2 倍、追加時の大きさ 12%(data-model.md §1)。
 - **インポートで既存の飾りがあるとき**: 上書きせずに飛ばして知らせる(research.md §8)。
 - **書き込みの大きさの上限**: 64 KiB(research.md §3)。
+- **1つの飾りの UTF-16 の長さの上限**: 200(Spec Auditor M1。根拠は data-model.md §1)。
+- **下書きの書き込みの頻度**: ドラッグ・ピンチは操作の終わりで、ボタン・キー・文字の変更は 300ms 間引いて書く(Spec Auditor L3。data-model.md §3)。
 
 ## 既存仕様との関係
 

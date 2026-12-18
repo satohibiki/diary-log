@@ -20,8 +20,8 @@ type CoverDecoration = {
 |---|---|---|---|
 | オブジェクト | 上の5つのキーだけ(strict。未知のキーは不可) | `invalid` | FR-007a |
 | `kind` | `'text'` / `'emoji'` | `invalid` | FR-003 |
-| `text`(text) | 書記素で 1〜50。`trim()` が空でない。`\p{Cc}`・`U+2028`・`U+2029` を含まない | `empty` / `too_long` / `invalid_char` | FR-010 |
-| `text`(emoji) | 書記素がちょうど1つで、`/^\p{RGI_Emoji}$/v` に一致 | `not_single_emoji` | FR-003a |
+| `text`(text) | 書記素で 1〜50、かつ UTF-16 の長さ(`text.length`)が 200 以下。`trim()` が空でない。`\p{Cc}`・`U+2028`・`U+2029` を含まない | `empty` / `too_long` / `invalid_char` | FR-010 |
+| `text`(emoji) | 書記素がちょうど1つで、`/^\p{RGI_Emoji}$/v` に一致(UTF-16 の長さ 200 以下の規則も共通で適用する。RGI の絵文字は最長でも 15 前後のため、実際には常に満たす) | `not_single_emoji`(200 を超える場合は `too_long`) | FR-003a |
 | `x`・`y` | 有限の数(`NaN`・`Infinity` 不可)、0 以上 1 以下 | `out_of_range` | FR-005、FR-006 |
 | `size` | 有限の数、0.05 以上 1 以下 | `out_of_range` | FR-005 |
 
@@ -30,11 +30,24 @@ type CoverDecoration = {
 | 名前 | 値 |
 |---|---|
 | `COVER_DECORATION_MAX` | 20 |
-| `COVER_TEXT_MAX` | 50 |
+| `COVER_TEXT_MAX` | 50(書記素) |
+| `COVER_TEXT_MAX_UNITS` | 200(UTF-16 の長さ。下の「UTF-16 の長さの上限」) |
 | `COVER_SIZE_MIN` / `COVER_SIZE_MAX` | 0.05 / 1 |
 | `COVER_SIZE_DEFAULT` | 0.12(追加したときの大きさ) |
 | `COVER_MOVE_STEP` / `COVER_MOVE_STEP_LARGE` | 0.02 / 0.1(矢印キー・ボタン / Shift と一緒) |
 | `COVER_SIZE_FACTOR` | 1.2(「大きく」で掛け、「小さく」で割る) |
+
+### UTF-16 の長さの上限(`COVER_TEXT_MAX_UNITS` = 200)
+
+書記素の数(50)だけでは、1つの書記素に結合文字をいくらでも連ねられるため、1つの飾りの長さに上限がなくなる(Spec Auditor M1)。そのため、`text` の UTF-16 の長さ(JavaScript の `string.length`)にも上限を設ける。規則は `coverDecorationSchema` の1箇所に置き、編集画面・サーバー・インポートが同じものを使う(憲章 VII)。
+
+- **値 200 の根拠**:
+  - 正当な入力を妨げない: 日本語・英字は1書記素 1 単位で、50 文字なら 50。濁点を分けた形(`か` + `U+3099`)などの結合文字を含んでも1書記素 2〜3 単位で、50 文字で 150 以下。RGI の絵文字は最長の ZWJ の組み合わせ(例: 肌の色付きの `👩🏻‍❤️‍💋‍👩🏼`)で 15 単位前後のため、文章に交ぜても 200 に収まる(長い ZWJ の絵文字だけを 14 個以上並べた場合だけ超える)。
+  - 大きさを抑える: UTF-8 で1単位あたり最大 3 バイトのため、1つの飾りは最大 600 バイト、20 個で約 12 KB、表紙の一覧(最大 50 人)で約 600 KB に抑えられる。書記素だけの規則では、`bodyLimit`(64 KiB)まで1つの飾りを長くできた。
+  - 1書記素あたり平均 4 単位で、書記素の上限(50)とつり合う。
+- **違反のコード**: `too_long`(書記素の上限と同じ)。インポートの理由も「文字が空か、長すぎます(50 文字まで)」と同じにする。
+- **編集画面**: 入力欄・「文字を変更」で、書記素が 50 以下でも UTF-16 の長さが 200 を超える入力は受け付けず、「文字が長すぎます」を示す(`notice: 'too_long'`)。
+- **`bodyLimit`(64 KiB)**: 変えない。この上限で正当な要求の最大は約 14 KB になり、64 KiB は要求全体の大きさの上限(未知のキー・不正な形の本文も含めた DoS の抑え)として残す。
 
 公開する関数:
 
@@ -81,7 +94,7 @@ type CoverDecoration = {
 - IndexedDB `diary-drafts` / ストア `drafts`(既存。バージョン 1 のまま)、キー `<user>:cover`。
 - 値: `{ decorations: CoverDecoration[] }`。
 - 読み込み時に `coverDecorationsSchema` で検証する。満たさなければ復元しない(消さない)。
-- 書く: 編集中の集まりが、開いたときの保存済みの集まりと異なる間、変更のたびに。同じに戻ったら消す。
+- 書く: 編集中の集まりが、開いたときの保存済みの集まりと異なる間に書く。同じに戻ったら消す。ドラッグ・ピンチの途中(`pointermove`)では書かず、操作の終わり(`pointerup`・`pointercancel`)で書く。ボタン・キー・文字の変更では、最後の変更から 300ms 間引いて書く(連続した矢印キーの押下で書き込みが続かないようにする)。画面を離れる前(`pagehide`)には、間引きの待ちを待たずに書く。
 - 消す: 保存の成功、キャンセル、「破棄する」、ログアウト(`clearAllDrafts`)。
 - サーバーには送らない。保存済みの飾りは端末に書かない(FR-022)。
 - 関数(`apps/web/src/lib/draft-store.ts` に追加): `saveCoverDraft(user, decorations)`、`loadCoverDraft(user)`、`clearCoverDraft(user)`。
