@@ -71,7 +71,7 @@ description: "ノートの裏表紙にも、表紙と同じようにテキスト
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T010 [P] [US1] `e2e/back-cover-decorations.spec.ts`(新規)に US1-1〜US1-7 を書く: 自分のノートで「裏表紙へ」→「裏表紙を編集」で見出し「裏表紙を編集」、テキストと絵文字の追加・ドラッグ・大きく・保存、ノートの裏表紙に同じ位置(板の幅の 2% 以内。SC-002)、別のコンテキストでログインして同じ飾り、360px とデスクトップ・拡大200%で横スクロールなし(SC-004)、キャンセルで保存されない、`securitypolicyviolation` 0 件・同じ配信元以外への要求 0 件(FR-017)。Chromium・Firefox・WebKit・mobile-360 で失敗を確かめる
+- [x] T010 [P] [US1] `e2e/back-cover-decorations.spec.ts`(新規)に US1-1〜US1-7 を書く: 自分のノートで「裏表紙へ」→「裏表紙を編集」で見出し「裏表紙を編集」、テキストと絵文字の追加・ドラッグ・大きく・保存、ノートの裏表紙に同じ位置(板の幅の 2% 以内。SC-002)、別のコンテキストでログインして同じ飾り、360px とデスクトップ・拡大200%で横スクロールなし(SC-004)、キャンセルで保存されない、`securitypolicyviolation` 0 件・同じ配信元以外への要求 0 件(FR-017)。Chromium・Firefox・WebKit・mobile-360 で失敗を確かめる
 - [x] T011 [P] [US1] `apps/server/tests/integration/cover.test.ts` に `/me/back-cover` のテストを加える: 未ログインで 401、`GET` は飾りなしで `{ decorations: [] }`、`PUT` で保存して `GET` で同じ値・順番、`/me/cover` と同じ 422 の各コード(文字列・`NaN`・範囲外・21 個・51 文字・空白だけ・未知のキー・不正な JSON)と 64 KiB 超で `too_large`、422 で何も保存しない、`PUT`・`POST`・`DELETE /users/:handle/back-cover` が 404 で他人の飾りが変わらない(FR-005、plan T3、T6、T7)。失敗を確かめる
 - [x] T012 [P] [US1] `apps/web/tests/cover-editor.test.tsx` に `side="back"` のテストを加える: 見出し「裏表紙を編集」、編集の板が `.cover-board--back` でラベルがない、開くと `GET /me/back-cover` を読み、保存で `PUT /me/back-cover` を送る(`/me/cover` を呼ばない)、保存の後とキャンセルの後に `/users/<自分>?cover=back` へ移る、空の飾りを除いた後のリンクが「裏表紙を見る」、`GET` の失敗で板を出さずに失敗を示す。失敗を確かめる(FR-001、FR-002、contracts/ui.md §3)
 - [x] T013 [P] [US1] `apps/web/tests/notebook.test.tsx` に、自分のノートで裏表紙を表示しているとき「裏表紙を編集」(`/back-cover/edit` へのリンク)が出て、表紙を表示しているときは出ないこと、応答の `backCoverDecorations` が裏表紙(動かない層)と、最後の日記から「次」・「裏表紙へ」のめくりの写し(`SheetCopy`)の両方に描かれること、表紙の飾りが裏表紙に描かれないこと(US2-4)、日記が0件の自分のノート(029)でも裏表紙を表示していれば入り口が出ること(research.md §6)、応答の `backCoverDecorations` が規則を満たさなければ読み込みの失敗として示すこと(憲章 VIII)を確かめるテストを加える。失敗を確かめる(FR-001、FR-007)
@@ -98,7 +98,7 @@ description: "ノートの裏表紙にも、表紙と同じようにテキスト
 
 - [x] T019 [P] [US2] `apps/server/tests/integration/cover.test.ts` に、表紙に 20 個保存した利用者が `PUT /me/back-cover` で 20 個保存でき、21 個は 422(FR-004)、`PUT /me/back-cover` の `[]` で表紙の飾りが残る、`PUT /me/cover` の書き換えで裏表紙の飾りが変わらない、表紙と裏表紙の `PUT` を同時に送ると両方が残る(spec Edge Cases)、同じ面を2回送ると後が残る、を確かめるテストを加える。Phase 2 の行の分離で既に通る見込みのため、通った場合はその旨をコミットメッセージに書く(FR-003、FR-004、SC-005)
 - [x] T020 [P] [US2] `apps/web/tests/notebook.test.tsx` に、裏表紙の飾りがあるとき裏表紙の下に「すべての飾りを消す」が出て、確認の文言が「裏表紙の飾りをすべて消します。元に戻せません。消しますか?」、了承で `PUT /me/back-cover` に `{ decorations: [] }` を送り、裏表紙が飾りなしになり表紙の飾りは残る、取り消しで何も送らない、失敗は裏表紙の下に示して裏表紙を変えない、表紙の全消去が裏表紙の飾りの反映を止めない(面ごとの通し番号)、裏表紙の全消去より前に出した要求の古い応答で消した裏表紙の飾りを描き直さない、を確かめるテストを加える。失敗を確かめる(US2-2、FR-003、contracts/ui.md §2)
-- [ ] T021 [US2] `e2e/back-cover-decorations.spec.ts` に US2-1〜US2-4 を加え、失敗を確かめる(SC-005)
+- [x] T021 [US2] `e2e/back-cover-decorations.spec.ts` に US2-1〜US2-4 を加え、失敗を確かめる(SC-005)
 
 ### Implementation for User Story 2
 
@@ -118,12 +118,12 @@ description: "ノートの裏表紙にも、表紙と同じようにテキスト
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T023 [P] [US3] `apps/web/tests/notebook-covers.test.tsx` に、他人のノートで裏表紙を表示したとき `backCoverDecorations` が描かれ、「裏表紙を編集」「すべての飾りを消す」が出ないこと、「みんなの日記」の一覧(`FeedPage`)が裏表紙・裏表紙の飾りを描かないことを確かめるテストを加える。T018 で既に通る見込みのため、通った場合はその旨をコミットメッセージに書く(US3-1、US3-4、FR-005)
-- [ ] T024 [US3] `e2e/back-cover-decorations.spec.ts` に US3-1〜US3-5 を加える: B(閲覧できるフォロー中)が最後の日記から「次」・「裏表紙へ」で飾りのある裏表紙を見て、入り口がない、C(閲覧できない)の `GET /api/v1/users/<A>/notebook` が 404、一覧の応答に裏表紙の飾りの文字がない、A が変更して保存した後に B が次に開くと変更後の飾り。失敗を確かめる
+- [x] T023 [P] [US3] `apps/web/tests/notebook-covers.test.tsx` に、他人のノートで裏表紙を表示したとき `backCoverDecorations` が描かれ、「裏表紙を編集」「すべての飾りを消す」が出ないこと、「みんなの日記」の一覧(`FeedPage`)が裏表紙・裏表紙の飾りを描かないことを確かめるテストを加える。T018 で既に通る見込みのため、通った場合はその旨をコミットメッセージに書く(US3-1、US3-4、FR-005)
+- [x] T024 [US3] `e2e/back-cover-decorations.spec.ts` に US3-1〜US3-5 を加える: B(閲覧できるフォロー中)が最後の日記から「次」・「裏表紙へ」で飾りのある裏表紙を見て、入り口がない、C(閲覧できない)の `GET /api/v1/users/<A>/notebook` が 404、一覧の応答に裏表紙の飾りの文字がない、A が変更して保存した後に B が次に開くと変更後の飾り。失敗を確かめる
 
 ### Implementation for User Story 3
 
-- [ ] T025 [US3] T023・T024 が失敗した箇所を `apps/web/src/features/notebook/Notebook.tsx`(他人のノートでの描画・入り口の条件)で直して通す。失敗がなければ、変更なしで通ったことを T024 のコミットメッセージに書いてこのタスクを閉じる
+- [x] T025 [US3] T023・T024 が失敗した箇所を `apps/web/src/features/notebook/Notebook.tsx`(他人のノートでの描画・入り口の条件)で直して通す。失敗がなければ、変更なしで通ったことを T024 のコミットメッセージに書いてこのタスクを閉じる
 
 ---
 
@@ -135,12 +135,12 @@ description: "ノートの裏表紙にも、表紙と同じようにテキスト
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T026 [P] [US4] `apps/web/tests/cover-editor.test.tsx` に、`side="back"` で 035 の User Story 3 と同じキーボード・ボタンの操作(Tab で飾りへ、Enter・Space で選ぶ、矢印・Shift+矢印、`+`/`=`/`-`、Delete・Backspace、Esc、各ボタン)が表紙と同じ結果になることを、面を引数にした同じテストで確かめる(テストを写さず、面ごとに回す)。通った場合はその旨をコミットメッセージに書く(US4-2、FR-002)
-- [ ] T027 [US4] `e2e/back-cover-decorations.spec.ts` にキーボードだけの操作(Tab で「裏表紙を編集」→ Enter、追加・右へ・大きく・保存)を、`e2e/accessibility.spec.ts` に裏表紙の編集画面と飾りのある裏表紙(自分・相手のノート)を axe の対象として加え、裏表紙のページの `aria-live` の文言が「裏表紙。これより後ろのページはありません」のままで、飾りが `role=group`「裏表紙の飾り」の中で読めることを確かめる。失敗を確かめる(US4-1、US4-3、SC-003、FR-010)
+- [x] T026 [P] [US4] `apps/web/tests/cover-editor.test.tsx` に、`side="back"` で 035 の User Story 3 と同じキーボード・ボタンの操作(Tab で飾りへ、Enter・Space で選ぶ、矢印・Shift+矢印、`+`/`=`/`-`、Delete・Backspace、Esc、各ボタン)が表紙と同じ結果になることを、面を引数にした同じテストで確かめる(テストを写さず、面ごとに回す)。通った場合はその旨をコミットメッセージに書く(US4-2、FR-002)
+- [x] T027 [US4] `e2e/back-cover-decorations.spec.ts` にキーボードだけの操作(Tab で「裏表紙を編集」→ Enter、追加・右へ・大きく・保存)を、`e2e/accessibility.spec.ts` に裏表紙の編集画面と飾りのある裏表紙(自分・相手のノート)を axe の対象として加え、裏表紙のページの `aria-live` の文言が「裏表紙。これより後ろのページはありません」のままで、飾りが `role=group`「裏表紙の飾り」の中で読めることを確かめる。失敗を確かめる(US4-1、US4-3、SC-003、FR-010)
 
 ### Implementation for User Story 4
 
-- [ ] T028 [US4] T026・T027 が失敗した箇所(フォーカスの順番・名前・コントラストなど)を `apps/web/src/features/cover/CoverEditorPage.tsx`・`apps/web/src/features/notebook/Covers.tsx`・`apps/web/src/styles.css` で直して通す。失敗がなければ、変更なしで通ったことを T027 のコミットメッセージに書いてこのタスクを閉じる
+- [x] T028 [US4] T026・T027 が失敗した箇所(フォーカスの順番・名前・コントラストなど)を `apps/web/src/features/cover/CoverEditorPage.tsx`・`apps/web/src/features/notebook/Covers.tsx`・`apps/web/src/styles.css` で直して通す。失敗がなければ、変更なしで通ったことを T027 のコミットメッセージに書いてこのタスクを閉じる
 
 ---
 
@@ -152,12 +152,12 @@ description: "ノートの裏表紙にも、表紙と同じようにテキスト
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T029 [P] [US5] `apps/web/tests/cover-editor.test.tsx` に、`side="back"` で、下書きの案内が「保存していない裏表紙の編集があります。」、離れるときの確認の文言が「保存していない裏表紙の編集があります。この画面を離れますか?」、表紙の下書きだけがあるとき裏表紙の画面に案内が出ず、裏表紙の下書きだけがあるとき表紙の画面に案内が出ない、裏表紙の保存・キャンセル・「破棄する」で `clearCoverDraft(user, 'back')` だけが呼ばれ表紙の下書きが残る、通信できないときの保存で「インターネットに接続してから、もう一度保存してください」を示し編集中の内容と下書きが残る、を確かめるテストを加える。失敗を確かめる(US5-1〜US5-5、FR-006、FR-013)
-- [ ] T030 [US5] `e2e/back-cover-decorations.spec.ts` に US5-1〜US5-5 を加える(タブを閉じて開き直して復元、表紙の画面に出ない、オフラインの保存、保存・キャンセル後に IndexedDB `diary-drafts` に `<user>:back-cover` がなく `<user>:cover` は残る、`localStorage`・`sessionStorage` に飾りがない)。失敗を確かめる(SC-006、plan T10)
+- [x] T029 [P] [US5] `apps/web/tests/cover-editor.test.tsx` に、`side="back"` で、下書きの案内が「保存していない裏表紙の編集があります。」、離れるときの確認の文言が「保存していない裏表紙の編集があります。この画面を離れますか?」、表紙の下書きだけがあるとき裏表紙の画面に案内が出ず、裏表紙の下書きだけがあるとき表紙の画面に案内が出ない、裏表紙の保存・キャンセル・「破棄する」で `clearCoverDraft(user, 'back')` だけが呼ばれ表紙の下書きが残る、通信できないときの保存で「インターネットに接続してから、もう一度保存してください」を示し編集中の内容と下書きが残る、を確かめるテストを加える。失敗を確かめる(US5-1〜US5-5、FR-006、FR-013)
+- [x] T030 [US5] `e2e/back-cover-decorations.spec.ts` に US5-1〜US5-5 を加える(タブを閉じて開き直して復元、表紙の画面に出ない、オフラインの保存、保存・キャンセル後に IndexedDB `diary-drafts` に `<user>:back-cover` がなく `<user>:cover` は残る、`localStorage`・`sessionStorage` に飾りがない)。失敗を確かめる(SC-006、plan T10)
 
 ### Implementation for User Story 5
 
-- [ ] T031 [US5] `apps/web/src/features/cover/CoverEditorPage.tsx` の下書きの案内・離れるときの確認の文言を面で切り替え(T017 の面の名前の表を使う)、下書きの読み書き・消去を `side` で行って T029・T030 を通す
+- [x] T031 [US5] `apps/web/src/features/cover/CoverEditorPage.tsx` の下書きの案内・離れるときの確認の文言を面で切り替え(T017 の面の名前の表を使う)、下書きの読み書き・消去を `side` で行って T029・T030 を通す
 
 ---
 
@@ -179,7 +179,7 @@ description: "ノートの裏表紙にも、表紙と同じようにテキスト
 - [x] T036 [US6] `apps/web/src/features/profile/import.ts` に `manifestV6Schema`(`backCoverDecorations: z.unknown().optional()`)を加え、`checkCoverDecorations`・`importCover` を面の引数で共有して(理由の文言の「表紙の飾り」/「裏表紙の飾り」を面で切り替え、経路は `COVER_API_PATHS`)、`ImportResult.backCover` を加えて T033 を通す
 - [x] T037 [US6] `apps/web/src/features/profile/ProfilePage.tsx` の `CoverImportSummary` を面の名前を引数に取る形にし、裏表紙の結果を表示して T034 を通す
 - [x] T038 [P] [US6] `docs/export-format.md` を contracts/export-format.md のとおり schemaVersion 6 に改訂する(5 の節は「以前の形式」として残す)。文書のみのため TDD の対象外
-- [ ] T039 [US6] `e2e/back-cover-decorations.spec.ts` に US6-1(表紙・裏表紙に飾りがある利用者のエクスポートを別の利用者でインポートして両方が復元)と US6-2(schemaVersion 5 のファイルがエラーなく取り込まれ裏表紙は飾りなし)を加えて通す
+- [x] T039 [US6] `e2e/back-cover-decorations.spec.ts` に US6-1(表紙・裏表紙に飾りがある利用者のエクスポートを別の利用者でインポートして両方が復元)と US6-2(schemaVersion 5 のファイルがエラーなく取り込まれ裏表紙は飾りなし)を加えて通す
 
 ---
 

@@ -677,3 +677,58 @@ describe('back cover editor (038)', () => {
     });
   });
 });
+
+// 038 US4-2、FR-002: 表紙と同じキーボード・ボタンの操作が、裏表紙の編集画面でも同じ結果になる(面ごとに回す)
+describe.each(['front', 'back'] as const)('keyboard and buttons on the %s editor (038 US4)', (side) => {
+  const PATH = side === 'front' ? '/cover/edit' : '/back-cover/edit';
+  const API = side === 'front' ? COVER : '/api/v1/me/back-cover';
+  const sideRoutes = [
+    { path: PATH, element: signedIn(<CoverEditorPage side={side} />) },
+    { path: '/users/:handle', element: <p>ノート画面</p> },
+  ];
+  async function openSide(saved: CoverDecoration[]) {
+    mockFetch({ [API]: { status: 200, body: { decorations: saved } } });
+    renderRoutes(sideRoutes, [PATH]);
+    await ready();
+  }
+
+  it('moves, scales, deselects and removes with the keyboard', async () => {
+    await openSide([deco('a'), deco('b')]);
+    decorations()[0]?.focus();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard('{ArrowRight}');
+    expect(posOf(decorations()[0] as Element).x).toBe(0.52);
+    await userEvent.keyboard('{Shift>}{ArrowDown}{/Shift}');
+    expect(posOf(decorations()[0] as Element).y).toBe(0.6);
+    await userEvent.keyboard('+');
+    expect(posOf(decorations()[0] as Element).size).toBe(0.144);
+    await userEvent.keyboard('-');
+    expect(posOf(decorations()[0] as Element).size).toBe(0.12);
+    await userEvent.keyboard('{Escape}');
+    expect(decorations()[0]?.getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(decorations()[1] as Element);
+    await userEvent.keyboard('{Delete}');
+    expect(decorations()).toHaveLength(1);
+  });
+
+  it('operates every button the same way', async () => {
+    await openSide([deco('a'), deco('b', { x: 0.3 })]);
+    await userEvent.click(decorations()[0] as Element);
+    await userEvent.click(button('右へ'));
+    await userEvent.click(button('下へ'));
+    expect(posOf(decorations()[0] as Element)).toEqual({ x: 0.52, y: 0.52, size: 0.12 });
+    await userEvent.click(button('大きく'));
+    await userEvent.click(button('最前面へ'));
+    expect(decorations().map((e) => e.textContent)).toEqual(['b', 'a']);
+    await userEvent.click(button('最背面へ'));
+    expect(decorations().map((e) => e.textContent)).toEqual(['a', 'b']);
+    await userEvent.click(button('削除'));
+    expect(decorations().map((e) => e.textContent)).toEqual(['b']);
+  });
+
+  it('limits to 20 decorations on its own side', async () => {
+    await openSide(Array.from({ length: 20 }, (_, i) => deco(`d${String(i)}`)));
+    expect(button('テキストを追加').disabled).toBe(true);
+    expect(screen.getByRole('status').textContent).toContain('20 個まで');
+  });
+});
