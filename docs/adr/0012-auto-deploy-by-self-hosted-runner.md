@@ -60,7 +60,8 @@ GitHub Actions の self-hosted runner を本番の Mac に置き、main への�
 12. **ワークフローの形**: `deploy.yml` のきっかけは `workflow_run`(CI の completed、main)だけで、ジョブの `if` で
     `conclusion == 'success'` と `event == 'push'` を条件にする。`runs-on` は専用のラベル `diary-log-deploy` だけで、runner に
     既定のラベルを付けない。`permissions: {}`、`concurrency` で重ねない。ジョブの手順は `auto-deploy.ts job` の1つだけ。
-13. **runner の動かし方**: 運営者の macOS のユーザーで、通常の(使い捨てでない)runner として動かす。別のユーザーにすると
+13. **runner の動かし方**: 運営者の macOS のユーザーで、通常の(使い捨てでない)runner として動かし、自動の更新を止めて
+    (`--disableupdate`)運営者が手で更新する。別のユーザーにすると
     本番の設定と鍵、Docker の共有が増え、使い捨てにすると登録のための管理者の権限のトークンを Mac に置くことになるため
     (007 の research.md §6、§7)。
 
@@ -92,7 +93,7 @@ GitHub Actions の self-hosted runner を本番の Mac に置き、main への�
   - エージェントは運営者の GitHub の認証情報を使うため、技術的にはマージでき、ブランチの保護やフォークの承認の設定も
     変えられる。運営者の判断(007 の spec、Q1: a)で、このリスクを運用のルールで受け入れる。本番の Mac 側の確認は Mac に
     置くため、リポジトリの設定を変えても緩まない。
-  - runner のソフトウェア自体の脆弱性や、GitHub 自体の侵害。runner を最新に保ち、疑わしいときは止めて登録を外す(FR-022)。
+  - runner のソフトウェア自体の脆弱性や、GitHub 自体の侵害。`actions/runner` を Watch して修正の版を手で入れ(入れるたびに V-5 g で確かめる)、疑わしいときは止めて登録を外す(FR-022)。
 - Mac がスリープ、停止している間のジョブは GitHub 側で待ち、復帰の後に実行される。長く止まっていてジョブが取り消された
   場合は、自動では反映されない(運営者が再実行か手で更新する)。
 - ワークフローの成否は GitHub の画面に公開される。中身は最小限(コミット、成否、段階の名前)にする。
@@ -102,5 +103,8 @@ GitHub Actions の self-hosted runner を本番の Mac に置き、main への�
   変更を特に注意して確かめる運用のルールで守る。
 - フックがジョブ側の環境変数を受け取るかは確かめられていない。Node の段階は空の環境で防ぐが、シェルが先に評価する
   `BASH_ENV` などは防げない。runner の登録の直後に、それらを書いたワークフローで届かないことを確かめ(007 の quickstart.md
-  V-5 g)、届けば runner を止めて方式を見直す。runner の更新の後も確かめ直す。
+  V-5 g)、届けば runner を止めて方式を見直す。この確認は runner の版ごとの挙動であるため、runner の自動の更新を止め
+  (`--disableupdate`)、運営者が手で更新するたびに確かめ直す。ジョブを動かすのは、確かめた版の runner だけにする。
+- 自動の更新を止めるため、runner の脆弱性の修正は運営者が `actions/runner` を Watch して知り、手で入れるまで届かない。
+  古い版を GitHub が受け付けなくなった場合、ジョブは待ちのままになる(本番の Mac では何も動かない安全な側)。
 - ジョブのログには、runner が自動で Mac の名前を出す。runner の登録の前に、個人の情報を含まないことを確かめる。

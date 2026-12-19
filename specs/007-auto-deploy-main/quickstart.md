@@ -105,16 +105,25 @@ GitHub のリポジトリの Settings → Actions → Runners → New self-hoste
 ```bash
 cd ~/actions-runner-diary-log
 ./config.sh --url https://github.com/<owner>/<repo> --token <画面のトークン> \
-  --name diary-log-deploy --labels diary-log-deploy --no-default-labels --work _work --unattended
+  --name diary-log-deploy --labels diary-log-deploy --no-default-labels --work _work --disableupdate --unattended
 sed "s|<デプロイ専用のチェックアウトの絶対パス>|$HOME/diary-log-deploy|" ~/diary-log-deploy/deploy/private/runner/runner.env.example > .env
 chmod 600 .env .runner .credentials .credentials_rsaparams
 cat .path                                       # node、git、docker のディレクトリを含むこと
 ./svc.sh install && ./svc.sh start && ./svc.sh status
 ```
 
-GitHub の Runners の画面で、`diary-log-deploy` が Idle で、ラベルが `diary-log-deploy` だけであることを確かめる。
+GitHub の Runners の画面で、`diary-log-deploy` が Idle で、ラベルが `diary-log-deploy` だけであることを確かめる。`./config.sh --version` の版を控える(V-5 g の記録に書く)。`--disableupdate` により runner は自動では更新されない。GitHub で `actions/runner` のリポジトリを Watch(Releases と Security alerts)する。
 
-**登録の直後、ほかのジョブより前に、V-5 のきっかけ g を行う**(research.md §3 の「フックの環境」)。ジョブ側の値がフックに届いた証拠(拒否の理由が `environment`、または `/tmp/diary-log-guard-breach*` ができた)があれば、すぐに `./svc.sh stop` で止め、登録を外して(手順書 7.3)人間に相談する。V-5 g が終わるまで、PR のワークフローの承認(S-1 の 2)をしない。runner を更新、入れ直した後も g をやり直す。
+**登録の直後、ほかのジョブより前に、V-5 のきっかけ g を行う**(research.md §3 の「フックの環境」)。ジョブ側の値がフックに届いた証拠(拒否の理由が `environment`、または `/tmp/diary-log-guard-breach*` ができた)があれば、すぐに `./svc.sh stop` で止め、登録を外して(手順書 7.3)人間に相談する。V-5 g が終わるまで、PR のワークフローの承認(S-1 の 2)をしない。runner を手で更新、入れ直した後も g をやり直す(下の「runner の手での更新」)。
+
+#### runner の手での更新(監査 H1)
+
+自動の更新は止めているため、`actions/runner` の新しい版(脆弱性の修正を含む)は、運営者が次の順で入れる。ジョブが GitHub 側で待ちのままになり、runner の版が古くて受け付けられないとわかった場合も同じ。
+
+1. `cd ~/actions-runner-diary-log && ./svc.sh stop`
+2. 新しい版を GitHub のリリースから取得し、SHA-256 と `https://github.com/actions/runner/security/advisories` を確かめる。
+3. 配布物を展開して置き換える(`.runner`、`.credentials*`、`.env`、`.path`、`_work` は残す)。`./config.sh --version` で新しい版になったことを確かめる。
+4. `./svc.sh start` の後、**ほかのジョブより前に V-5 g** を行い、新しい版と結果を記録する。届いた証拠があれば、止めたまま相談する。
 
 ### S-7 開発用の作業ディレクトリの状態を控える(V-1、V-2 で比べる)
 
