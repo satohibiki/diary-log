@@ -47,6 +47,21 @@ describe('readState', () => {
     expect(readState(join(dir, 'state.json'))).toEqual(state);
   });
 
+  it.each(['network', 'lock'])('reads a failure at the %s stage (T003)', (stage) => {
+    const state = { version: 1, paused: false, lastFailure: { commit: SHA, stage, at: AT } };
+    write(join(dir, 'state.json'), state);
+    expect(readState(join(dir, 'state.json'))).toEqual(state);
+  });
+
+  it.each(['network', 'lock'])('does not accept %s as the stage a rollback happened after (T003)', (failedStage) => {
+    write(join(dir, 'state.json'), {
+      version: 1,
+      paused: false,
+      lastFailure: { commit: SHA, stage: 'rollback', failedStage, previous: PREV, at: AT },
+    });
+    expect(() => readState(join(dir, 'state.json'))).toThrow(StateError);
+  });
+
   it('reads a rollback failure with the failed stage and the previous version', () => {
     const lastFailure = { commit: SHA, stage: 'rollback', failedStage: 'migrate', previous: PREV, at: AT };
     write(join(dir, 'state.json'), { version: 1, paused: false, lastFailure });

@@ -77,4 +77,42 @@ describe('runCapture', () => {
     );
     expect(result.stdout).toBe(`${dir}\npassed\n`);
   });
+  describe('output (the destination of the child output, FR-021)', () => {
+    it('sends both the standard output and the standard error to output and nothing to the parent', async () => {
+      const spy = spyOutput();
+      const chunks: string[] = [];
+      const result = await runCapture(node, ['-e', 'console.log("to stdout"); console.error("to stderr")'], {
+        output: (chunk) => chunks.push(chunk),
+      });
+      expect(result).toEqual({ code: 0, stdout: 'to stdout\n', timedOut: false });
+      expect(chunks.join('')).toContain('to stdout\n');
+      expect(chunks.join('')).toContain('to stderr\n');
+      expect(spy.stdout()).toBe('');
+      expect(spy.stderr()).toBe('');
+    });
+
+    it('does not pass the standard output when echo is false, but still passes the standard error', async () => {
+      const spy = spyOutput();
+      const chunks: string[] = [];
+      const result = await runCapture(node, ['-e', 'console.log("quiet"); console.error("problem")'], {
+        echo: false,
+        output: (chunk) => chunks.push(chunk),
+      });
+      expect(result.stdout).toBe('quiet\n');
+      expect(chunks.join('')).toBe('problem\n');
+      expect(spy.stdout()).toBe('');
+      expect(spy.stderr()).toBe('');
+    });
+
+    it('passes the description of a failure to start the command to output as well', async () => {
+      const spy = spyOutput();
+      const chunks: string[] = [];
+      const result = await runCapture('diary-log-command-that-does-not-exist', [], {
+        output: (chunk) => chunks.push(chunk),
+      });
+      expect(result).toEqual({ code: 1, stdout: '', timedOut: false });
+      expect(chunks.join('')).toContain('diary-log-command-that-does-not-exist を起動できませんでした');
+      expect(spy.stderr()).toBe('');
+    });
+  });
 });

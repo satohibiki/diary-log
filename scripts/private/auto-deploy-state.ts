@@ -13,6 +13,8 @@ export type FailureStage =
   | 'ci'
   | 'docker'
   | 'deploy'
+  | 'network'
+  | 'lock'
   | 'rollback'
   | 'config';
 
@@ -24,6 +26,8 @@ const RECORDED_STAGES: readonly string[] = [
   'ci',
   'docker',
   'deploy',
+  'network',
+  'lock',
   'rollback',
 ] satisfies FailureStage[];
 

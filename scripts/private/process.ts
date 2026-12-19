@@ -51,6 +51,11 @@ export type CaptureOptions = {
   timeoutMs?: number;
   /** false なら標準出力を親に流さない(値を取り出すだけの git の問い合わせ。標準エラーは常に流す) */
   echo?: boolean;
+  /**
+   * 渡すと、子の標準出力(echo が false でなければ)と標準エラー、起動に失敗した説明が、親の標準出力と標準エラーの
+   * 代わりにここへ渡る(公開されるログに出さず、Mac のログにだけ書くため。007 の FR-021)
+   */
+  output?: (chunk: string) => void;
 };
 export type CaptureResult = { code: number; stdout: string; timedOut: boolean };
 
@@ -79,10 +84,13 @@ export function runCapture(command: string, args: string[], options: CaptureOpti
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => {
       stdout += chunk;
-      if (options.echo !== false) process.stdout.write(chunk);
+      if (options.echo === false) return;
+      if (options.output) options.output(chunk);
+      else process.stdout.write(chunk);
     });
     child.stderr.on('data', (chunk: Buffer) => {
-      process.stderr.write(chunk);
+      if (options.output) options.output(chunk.toString('utf8'));
+      else process.stderr.write(chunk);
     });
     if (options.timeoutMs !== undefined) {
       timers.push(
@@ -95,7 +103,9 @@ export function runCapture(command: string, args: string[], options: CaptureOpti
       );
     }
     child.on('error', (error) => {
-      process.stderr.write(`${command} を起動できませんでした: ${error.message}\n`);
+      const description = `${command} を起動できませんでした: ${error.message}\n`;
+      if (options.output) options.output(description);
+      else process.stderr.write(description);
       finish({ code: 1, stdout: '', timedOut: false });
     });
     child.on('close', (code) => {
