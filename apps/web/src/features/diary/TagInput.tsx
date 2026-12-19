@@ -1,7 +1,9 @@
 // 記入画面のタグ欄(022 contracts/ui.md)。チップ・入力欄・候補(combobox)。文字はすべて文字列として描画する(FR-020)
+// 037: チップは付箋の見た目。色の番号だけを data-color に出す(色は styles.css。タグの文字を属性・CSS に入れない)
 import { useId, useImperativeHandle, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type Ref } from 'react';
 import { TAG_MAX_COUNT, TAG_MAX_LENGTH, graphemeLength, normalizeTag, splitTagInput, tagKey } from '@diary/shared';
 import { suggestTags } from '../../lib/own-tags.ts';
+import { tagColor } from '../../lib/tag-color.ts';
 
 /** 保存時に、入力欄に残っている文字を確定する。失敗したら、入力欄に示したものと同じメッセージを返す */
 export type TagInputHandle = { commit: () => { tags: string[] } | { error: string } };
@@ -203,7 +205,7 @@ export function TagInput({ value, onChange, suggestions, suggestionsFailed = fal
       {value.length > 0 && (
         <ul className="tag-chips">
           {value.map((tag) => (
-            <li key={tag} className="tag-chip">
+            <li key={tag} className="tag-chip sticky-note" data-color={String(tagColor(tag))}>
               <span>{tag}</span>
               <button
                 type="button"
