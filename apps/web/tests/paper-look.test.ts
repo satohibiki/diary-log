@@ -3,23 +3,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import viteConfig from '../vite.config.ts';
+import { contrast, customProperty, darkToken, lightToken, ruleBody, stylesCss } from './color-contrast.ts';
 
 const SVG_PATH = resolve(import.meta.dirname, '../src/assets/notebook-ring.svg');
-const STYLES_PATH = resolve(import.meta.dirname, '../src/styles.css');
 
 const PAPER = '#e6e6e6';
-
-/** WCAG 2.1 の相対輝度 */
-function luminance(hex: string): number {
-  const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-  const [r, g, b] = channels.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
-  return (hi + 0.05) / (lo + 0.05);
-}
 
 /** 指定した id の要素の開始タグから、属性の値を読む */
 function attributeOf(svg: string, id: string, attribute: string): string {
@@ -29,23 +17,9 @@ function attributeOf(svg: string, id: string, attribute: string): string {
   return value;
 }
 
-/** CSS の中から、セレクターの規則の本体を返す(入れ子のない規則だけを対象にする) */
-function ruleBody(css: string, selectorPattern: string): string {
-  const body = new RegExp(`${selectorPattern}\\s*\\{([^}]*)\\}`).exec(css)?.[1];
-  if (body === undefined) throw new Error(`${selectorPattern} の規則がありません`);
-  return body;
-}
-
-function customProperty(body: string, name: string): string {
-  const value = new RegExp(`${name}:\\s*(#[0-9a-fA-F]{6})\\s*;`).exec(body)?.[1];
-  if (!value) throw new Error(`${name} が #rrggbb で定義されていません`);
-  return value;
-}
-
-const css = readFileSync(STYLES_PATH, 'utf8');
-const rootBg = customProperty(ruleBody(css, ':root'), '--bg');
-const darkBlock = /@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
-const darkBg = customProperty(darkBlock, '--bg');
+const css = stylesCss;
+const rootBg = lightToken('--bg');
+const darkBg = darkToken('--bg');
 
 describe('(a) notebook-ring.svg の安全性', () => {
   it('ファイルが存在する', () => {

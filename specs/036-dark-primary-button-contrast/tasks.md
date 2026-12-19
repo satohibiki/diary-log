@@ -36,7 +36,7 @@ description: "ダークテーマの主ボタンの文字コントラストを基
 
 **Purpose**: コントラスト比の計算を共通にする(3つ目の利用者を足す前に重複を解消する)
 
-- [ ] T001 `apps/web/tests/color-contrast.ts` を新規作成し、`paper-look.test.ts` の `luminance`(WCAG 2.1 の相対輝度)・`contrast`・`ruleBody`・`customProperty` と、`styles.css` のライト(`:root`)とダーク(`@media (prefers-color-scheme: dark)` の `:root`)のトークンを読む関数(例: `lightToken(name)`・`darkToken(name)`)を export する。トークンが `#rrggbb` で見つからないときは例外を投げる(黙って既定値を返さない。憲章 VIII)。`apps/web/tests/paper-look.test.ts` と `apps/web/tests/cover-look.test.ts` をこれを使うように直し、**期待値は変えない**。`npm run test` が成功することを確かめる(refactor。動作の変更なし)
+- [x] T001 `apps/web/tests/color-contrast.ts` を新規作成し、`paper-look.test.ts` の `luminance`(WCAG 2.1 の相対輝度)・`contrast`・`ruleBody`・`customProperty` と、`styles.css` のライト(`:root`)とダーク(`@media (prefers-color-scheme: dark)` の `:root`)のトークンを読む関数(例: `lightToken(name)`・`darkToken(name)`)を export する。トークンが `#rrggbb` で見つからないときは例外を投げる(黙って既定値を返さない。憲章 VIII)。`apps/web/tests/paper-look.test.ts` と `apps/web/tests/cover-look.test.ts` をこれを使うように直し、**期待値は変えない**。`npm run test` が成功することを確かめる(refactor。動作の変更なし)
 
 **Checkpoint**: 既存のテストがすべて成功し、共通の補助を使える
 
