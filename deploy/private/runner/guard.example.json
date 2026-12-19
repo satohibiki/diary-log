@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "repository": "<owner>/<repo>",
+  "deployWorkflow": ".github/workflows/deploy.yml",
+  "ciWorkflow": ".github/workflows/ci.yml",
+  "eventPathRoot": "<eventPathRoot>"
+}
