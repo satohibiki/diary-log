@@ -5,8 +5,10 @@ import { z } from 'zod';
 import {
   STYLE_RULES,
   TAG_MAX_COUNT,
+  COVER_DECORATION_MAX,
   TAG_MAX_LENGTH,
   bodySchema,
+  coverDecorationSchema,
   diaryContentSchema,
   diaryDateSchema,
   diaryStyleSchema,
@@ -14,6 +16,8 @@ import {
   tagKey,
   tagSchema,
   weatherSchema,
+  type CoverDecoration,
+  type CoverDecorations,
   type DiaryContent,
 } from '@diary/shared';
 import { api, ApiError } from '../../lib/api-client.ts';
@@ -61,7 +65,17 @@ const manifestV4Schema = z.object({
   diaries: z.array(rawEntrySchema.extend({ favorite: z.unknown().optional(), tags: z.unknown().optional() })).max(MAX_DIARIES),
 });
 
-const manifestSchema = z.discriminatedUnion('schemaVersion', [manifestV1Schema, manifestV2Schema, manifestV3Schema, manifestV4Schema]);
+/**
+ * 035 schemaVersion 5: 最上位に coverDecorations を加えた。値は飾りごとに確かめ(checkCoverDecorations)、不正な飾りだけを取り込まない。
+ * 古いインポーターが飾りを黙って捨てないように、4 とは別のバージョンにしている
+ */
+const manifestV5Schema = z.object({
+  schemaVersion: z.literal(5),
+  coverDecorations: z.unknown().optional(),
+  diaries: z.array(rawEntrySchema.extend({ favorite: z.unknown().optional(), tags: z.unknown().optional() })).max(MAX_DIARIES),
+});
+
+const manifestSchema = z.discriminatedUnion('schemaVersion', [manifestV1Schema, manifestV2Schema, manifestV3Schema, manifestV4Schema, manifestV5Schema]);
 
 type RawEntry = { date: string; style: unknown; body: unknown; weather?: unknown; image?: string | undefined; favorite?: unknown; tags?: unknown };
 type CheckedEntry = { content: DiaryContent; image: Uint8Array | null } | { reason: string };
@@ -119,7 +133,64 @@ function checkTags(entry: RawEntry): { tags: string[] } | { reason: string } {
   return { tags };
 }
 
-export type ImportResult = { created: number; skipped: number; failed: { date: string; reason: string }[] };
+/** 035: 表紙の飾りの取り込みの結果(schemaVersion 5 のときだけ)。index は「N 番目」の N(1 から)で、0 は飾り全体 */
+export type CoverImportResult = { imported: number; skippedExisting: boolean; failed: { index: number; reason: string }[] };
+
+export type ImportResult = { created: number; skipped: number; failed: { date: string; reason: string }[]; cover?: CoverImportResult };
+
+const COVER_FORMAT = '表紙の飾りの形式が正しくありません';
+const COVER_TEXT = `文字が空か、長すぎます(50 文字まで)`;
+
+/** 飾り1つを、画面・サーバーと同じ規則(coverDecorationSchema)で確かめ、取り込まない理由を返す。満たしていれば null */
+function coverReason(value: unknown): string | null {
+  const parsed = coverDecorationSchema.safeParse(value);
+  if (parsed.success) return null;
+  const issue = parsed.error.issues[0];
+  const key = issue?.path[0];
+  if (key === 'text') {
+    if (issue?.message === 'invalid_char') return '改行など使えない文字があります';
+    if (issue?.message === 'not_single_emoji') return '絵文字が1つではありません';
+    return COVER_TEXT;
+  }
+  if (key === 'x' || key === 'y') return '位置の値が正しくありません';
+  if (key === 'size') return '大きさの値が正しくありません';
+  return '種類が正しくありません';
+}
+
+/** 取り込める飾りと、取り込まない飾りの理由。配列でない・21 個以上は、飾りをすべて取り込まない */
+function checkCoverDecorations(raw: unknown): { decorations: CoverDecoration[]; failed: CoverImportResult['failed'] } {
+  if (!Array.isArray(raw)) return { decorations: [], failed: [{ index: 0, reason: COVER_FORMAT }] };
+  if (raw.length > COVER_DECORATION_MAX) return { decorations: [], failed: [{ index: 0, reason: `表紙の飾りが多すぎます(${String(COVER_DECORATION_MAX)} 個まで)` }] };
+  const decorations: CoverDecoration[] = [];
+  const failed: CoverImportResult['failed'] = [];
+  for (const [i, item] of (raw as unknown[]).entries()) {
+    const reason = coverReason(item);
+    if (reason) failed.push({ index: i + 1, reason });
+    else decorations.push(item as CoverDecoration);
+  }
+  return { decorations, failed };
+}
+
+/**
+ * 表紙の飾りを取り込む(日記より前)。すでに飾りがあれば上書きしない。
+ * 接続の切断・ログインの失効は中断して伝え、ほかの失敗は結果に記録して日記の取り込みを続ける
+ */
+async function importCover(raw: unknown): Promise<CoverImportResult> {
+  const { decorations, failed } = checkCoverDecorations(raw);
+  const result: CoverImportResult = { imported: 0, skippedExisting: false, failed };
+  if (decorations.length === 0) return result;
+  try {
+    const existing = await api<CoverDecorations>('/me/cover');
+    if (existing.decorations.length > 0) return { ...result, skippedExisting: true };
+    await api<CoverDecorations>('/me/cover', { method: 'PUT', json: { decorations } });
+    return { ...result, imported: decorations.length };
+  } catch (error) {
+    if (error instanceof ApiError && error.status !== 0 && error.status !== 401) {
+      return { ...result, failed: [...failed, { index: 0, reason: error.problem.title }] };
+    }
+    throw error;
+  }
+}
 
 function readZip(data: Uint8Array): Promise<Unzipped> {
   return new Promise((resolve, reject) => {
@@ -150,8 +221,10 @@ export async function importDiaries(file: Blob, onProgress?: (done: number, tota
       : manifest.data.diaries;
 
   const result: ImportResult = { created: 0, skipped: 0, failed: [] };
+  // 035: 表紙の飾りは日記より前に取り込む(schemaVersion 5 だけ)。飾りの失敗があっても日記の取り込みは続ける
+  if (manifest.data.schemaVersion === 5) result.cover = await importCover(manifest.data.coverDecorations);
   const hasFavorite = manifest.data.schemaVersion >= 3;
-  const hasTags = manifest.data.schemaVersion === 4;
+  const hasTags = manifest.data.schemaVersion >= 4;
   for (const [index, entry] of entries.entries()) {
     const favorite = hasFavorite ? checkFavorite(entry) : null;
     const tags = hasTags ? checkTags(entry) : null;

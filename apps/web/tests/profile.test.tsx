@@ -1,6 +1,7 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
+import { strToU8, zipSync } from 'fflate';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ProfilePage } from '../src/features/profile/ProfilePage.tsx';
 import { setUnauthorizedHandler } from '../src/lib/api-client.ts';
@@ -133,5 +134,47 @@ describe('ProfilePage', () => {
     expect(await screen.findByText('ログイン画面')).toBeTruthy();
     expect(calls.some((c) => c.url === '/api/v1/me' && c.init?.method === 'DELETE')).toBe(true);
     setUnauthorizedHandler(() => undefined);
+  });
+});
+
+// 035 FR-024: インポートの結果に表紙の飾りの結果を示す
+describe('ProfilePage import result for cover decorations (035)', () => {
+  const upload = async (manifest: unknown) => {
+    const zip = new File([new Uint8Array(zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)) }))], 'export.zip', { type: 'application/zip' });
+    renderPage();
+    await userEvent.upload(screen.getByLabelText('エクスポートしたファイルからインポート'), zip);
+  };
+  const good = { kind: 'text', text: 'こんにちは', x: 0.5, y: 0.5, size: 0.1 };
+
+  it('shows how many decorations were imported', async () => {
+    mockFetch({
+      '/api/v1/me/cover': (init) => ({ status: 200, body: { decorations: init?.method === 'PUT' ? [good] : [] } }),
+    });
+    await upload({ schemaVersion: 5, coverDecorations: [good], diaries: [] });
+    const status = await screen.findByText(/表紙の飾り: 1 個を取り込みました/);
+    expect(status).toBeTruthy();
+  });
+
+  it('shows each skipped decoration as "N 番目" with its reason, and that existing decorations were kept', async () => {
+    mockFetch({ '/api/v1/me/cover': { status: 200, body: { decorations: [good] } } });
+    await upload({ schemaVersion: 5, coverDecorations: [good, { ...good, x: 9 }], diaries: [] });
+    expect(await screen.findByText('表紙の飾りはすでにあるため取り込みませんでした')).toBeTruthy();
+    expect(screen.getByText('表紙の飾り 2 番目: 位置の値が正しくありません')).toBeTruthy();
+  });
+
+  it('shows a whole-file failure of the decorations without "N 番目"', async () => {
+    mockFetch({});
+    await upload({ schemaVersion: 5, coverDecorations: 'x', diaries: [] });
+    expect(await screen.findByText('表紙の飾り: 表紙の飾りの形式が正しくありません')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByText(/個を取り込みました/)).toBeNull();
+    });
+  });
+
+  it('shows nothing about decorations for older formats', async () => {
+    mockFetch({});
+    await upload({ schemaVersion: 4, diaries: [] });
+    await screen.findByText(/取り込み: 0 件/);
+    expect(screen.queryByText(/表紙の飾り/)).toBeNull();
   });
 });

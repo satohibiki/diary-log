@@ -20,7 +20,8 @@ type Manifest = { schemaVersion: number; diaries: { date: string; body: string; 
 describe('GET /me/export', () => {
   // 010: エクスポート形式を schemaVersion 3 に改訂したため、版の期待値を 3 にし、各日記に favorite を加えた(contracts/export-format.md)
   // 022: schemaVersion 4(各日記に tags)に改訂したため、版の期待値を 4 にした
-  it('returns a ZIP with manifest.json (schemaVersion 4) and every image', async () => {
+  // 035 FR-023 による仕様変更: 最上位に coverDecorations が加わり schemaVersion 5 になったため、版の期待値を 5 にした
+  it('returns a ZIP with manifest.json (schemaVersion 5) and every image', async () => {
     const client = await loginAs(ctx, await createUser(ctx, { handle: 'alice' }));
     await createDiary(client, '2026-11-02', 'ふつかめ');
     await createDiary(client, '2026-11-01', 'ついたち');
@@ -31,7 +32,7 @@ describe('GET /me/export', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
     const files = unzipSync(new Uint8Array(await res.arrayBuffer()));
     const manifest = JSON.parse(strFromU8(files['manifest.json'] ?? new Uint8Array())) as Manifest;
-    expect(manifest.schemaVersion).toBe(4);
+    expect(manifest.schemaVersion).toBe(5);
     expect(manifest.diaries.map((d) => [d.date, d.body, d.weather])).toEqual([
       ['2026-11-01', 'ついたち', 'sunny'],
       ['2026-11-02', 'ふつかめ', 'sunny'],
@@ -80,7 +81,7 @@ describe('GET /me/export with diary styles', () => {
     expect((await client.postForm('/api/v1/me/diaries', await diaryForm({ date: '2026-11-04', style: 'line', body: 'なし', image: null }))).status).toBe(201);
     const files = unzipSync(new Uint8Array(await (await client.get('/api/v1/me/export')).arrayBuffer()));
     const manifest = JSON.parse(strFromU8(files['manifest.json'] ?? new Uint8Array())) as { schemaVersion: number; diaries: Record<string, unknown>[] };
-    expect(manifest.schemaVersion).toBe(4);
+    expect(manifest.schemaVersion).toBe(5);
     expect(manifest.diaries).toEqual([
       { date: '2026-11-01', style: 'picture', body: 'え', weather: 'sunny', image: 'images/2026-11-01.webp', favorite: false, tags: [] },
       { date: '2026-11-02', style: 'text', body: 'ぶん', weather: 'cloudy', favorite: false, tags: [] },
@@ -111,7 +112,8 @@ describe('GET /me/export with diary styles', () => {
     const files = unzipSync(new Uint8Array(await (await client.get('/api/v1/me/export')).arrayBuffer()));
     const raw = strFromU8(files['manifest.json'] ?? new Uint8Array());
     const manifest = JSON.parse(raw) as { schemaVersion: number; diaries: Record<string, unknown>[]; [key: string]: unknown };
-    expect(Object.keys(manifest).sort()).toEqual(['diaries', 'exportedAt', 'schemaVersion']);
+    // 035 FR-023 による仕様変更: 最上位に coverDecorations が加わる
+    expect(Object.keys(manifest).sort()).toEqual(['coverDecorations', 'diaries', 'exportedAt', 'schemaVersion']);
     expect(manifest.diaries.map((d) => [d.date, d.favorite])).toEqual([
       ['2026-11-01', true],
       ['2026-11-02', false],
@@ -151,7 +153,7 @@ describe('GET /me/export with reactions (011)', () => {
         if (name !== 'manifest.json') expect(Buffer.from(file).includes(Buffer.from(secret))).toBe(false);
       }
     }
-    expect((JSON.parse(after.manifest) as Manifest).schemaVersion).toBe(4);
+    expect((JSON.parse(after.manifest) as Manifest).schemaVersion).toBe(5);
   });
 });
 
@@ -168,7 +170,7 @@ describe('GET /me/export with tags (022)', () => {
     await createDiary(client, '2026-11-02', 'b');
     await createDiary(client, '2026-11-03', 'c', ['ｔｒａｖｅｌ']);
     const manifest = await manifestOf(client);
-    expect(manifest.schemaVersion).toBe(4);
+    expect(manifest.schemaVersion).toBe(5);
     expect(manifest.diaries.map((d) => [d.date, d.tags])).toEqual([
       ['2026-11-01', ['旅行', 'Travel']],
       ['2026-11-02', []],
@@ -193,5 +195,37 @@ describe('GET /me/export with tags (022)', () => {
     ctx.logs.length = 0;
     await client.get('/api/v1/me/export').then((res) => res.arrayBuffer()).catch(() => undefined);
     expect(ctx.logs.join('\n')).not.toContain('ひみつのタグ');
+  });
+});
+
+// 035 FR-023、contracts/export-format.md: schemaVersion 5。最上位に coverDecorations を必ず含める
+describe('GET /me/export with cover decorations (035)', () => {
+  const manifestOf = async (client: Awaited<ReturnType<typeof loginAs>>) => {
+    const files = unzipSync(new Uint8Array(await (await client.get('/api/v1/me/export')).arrayBuffer()));
+    return JSON.parse(strFromU8(files['manifest.json'] ?? new Uint8Array())) as { schemaVersion: number; coverDecorations: unknown };
+  };
+  const decorations = [
+    { kind: 'text', text: '2027年の日記', x: 0.5, y: 0.3, size: 0.12 },
+    { kind: 'emoji', text: '🌸', x: 0.8, y: 0.15, size: 0.2 },
+  ];
+
+  it('has schemaVersion 5 and coverDecorations: [] when there are none', async () => {
+    const client = await loginAs(ctx, await createUser(ctx, { handle: 'alice' }));
+    const manifest = await manifestOf(client);
+    expect(manifest.schemaVersion).toBe(5);
+    expect(manifest.coverDecorations).toEqual([]);
+  });
+
+  it('exports the saved decorations in order', async () => {
+    const client = await loginAs(ctx, await createUser(ctx, { handle: 'alice' }));
+    await client.put('/api/v1/me/cover', { decorations });
+    expect((await manifestOf(client)).coverDecorations).toEqual(decorations);
+  });
+
+  it("does not include another user's decorations", async () => {
+    const alice = await loginAs(ctx, await createUser(ctx, { handle: 'alice' }));
+    const bob = await loginAs(ctx, await createUser(ctx, { handle: 'bobby' }));
+    await bob.put('/api/v1/me/cover', { decorations });
+    expect((await manifestOf(alice)).coverDecorations).toEqual([]);
   });
 });

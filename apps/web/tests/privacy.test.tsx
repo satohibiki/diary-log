@@ -170,3 +170,19 @@ describe('PrivacyPage about the counts on the lists (020)', () => {
     expect(text).not.toContain('他の人の「いいね」やコメントは表示されません');
   });
 });
+
+// 035 research.md §12: 表紙の飾りの保存・表示の範囲・エクスポート・削除を示す
+describe('PrivacyPage about cover decorations (035)', () => {
+  it('explains what is stored, who sees it, and that it is exported and deleted', () => {
+    render(
+      <MemoryRouter>
+        <PrivacyPage />
+      </MemoryRouter>,
+    );
+    const text = document.body.textContent;
+    expect(text).toContain('表紙の飾り(テキスト・絵文字と、その位置・大きさ)');
+    expect(text).toContain('暗号化して保存し、ノートを閲覧できる承認済みのフォロワーにも表示します。');
+    expect(text).toContain('表紙の飾りもエクスポートに含め、退会するとすぐに削除します。');
+    expect(document.body.querySelector('li')?.parentElement?.textContent).toContain('表紙の飾り');
+  });
+});

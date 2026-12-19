@@ -1,13 +1,13 @@
-// 復元した DB の、すべての絵日記(本文と画像)、メールアドレス、プロフィール画像、「いいね」・コメントを復号できるかを確かめる
+// 復元した DB の、すべての絵日記(本文と画像)、メールアドレス、プロフィール画像、「いいね」・コメント、表紙の飾りを復号できるかを確かめる
 // (005 FR-010、SC-006)。本番のイメージの中で実行する: npm run private:restore から呼ばれる。
 // 復号した内容は捨て、件数だけを出力する(憲章 III)
 import pg from 'pg';
 import { loadConfig } from '../config.ts';
 import { aad, createCipherBox, type CipherBox } from '../crypto.ts';
 import { createDb, type Db } from './client.ts';
-import { diaries, diaryComments, diaryLikes, users } from './schema.ts';
+import { coverDecorations, diaries, diaryComments, diaryLikes, users } from './schema.ts';
 
-export type VerifyResult = { diaries: number; users: number; likes: number; comments: number; failed: number };
+export type VerifyResult = { diaries: number; users: number; likes: number; comments: number; covers: number; failed: number };
 
 export async function verifyRestore(db: Db, cipher: CipherBox): Promise<VerifyResult> {
   let failed = 0;
@@ -47,12 +47,20 @@ export async function verifyRestore(db: Db, cipher: CipherBox): Promise<VerifyRe
     .from(diaryComments);
   for (const row of commentRows) check(row.contentEnc, row.keyVersion, aad('diary.comment', `${row.diaryId}:${row.id}`));
 
-  return { diaries: diaryRows.length, users: userRows.length, likes: likeRows.length, comments: commentRows.length, failed };
+  // 035: 表紙の飾り。AAD は持ち主の ID(別の利用者の行へ移された暗号文は復号に失敗する)
+  const coverRows = await db
+    .select({ userId: coverDecorations.userId, contentEnc: coverDecorations.contentEnc, keyVersion: coverDecorations.keyVersion })
+    .from(coverDecorations);
+  for (const row of coverRows) check(row.contentEnc, row.keyVersion, aad('cover.decorations', row.userId));
+
+  return { diaries: diaryRows.length, users: userRows.length, likes: likeRows.length, comments: commentRows.length, covers: coverRows.length, failed };
 }
 
 export function formatResult(result: VerifyResult): string {
   const decrypted = result.failed === 0 ? 'all' : `failed ${String(result.failed)}`;
-  return `restored: ${String(result.diaries)} diaries, ${String(result.users)} users, ${String(result.likes)} likes, ${String(result.comments)} comments, decrypted: ${decrypted}`;
+  // 飾りが1つもない復元は、035 より前と同じ出力にする(運用の手順書の例を変えない)
+  const covers = result.covers > 0 ? `, ${String(result.covers)} covers` : '';
+  return `restored: ${String(result.diaries)} diaries, ${String(result.users)} users, ${String(result.likes)} likes, ${String(result.comments)} comments${covers}, decrypted: ${decrypted}`;
 }
 
 if (import.meta.main) {

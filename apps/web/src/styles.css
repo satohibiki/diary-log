@@ -412,8 +412,15 @@ input[type='file'] {
   --cover-edge: #3d5b82;
   --cover-label: #fffdf3;
   --cover-ink: #222222;
+  /* 035: 飾りの文字。板の色との比 4.5 以上。ライト・ダークで変えない */
+  --cover-decoration-ink: #ffffff;
+  --cover-decoration-outline: #1f2d40;
 
   position: relative;
+  /* 035: 飾り(1)・リング(2)・ラベル(3)の重なりを板の中に閉じる。外側(めくりの枠 .notebook__turn など)の重なりに加わらない(FR-030、027 FR-016) */
+  isolation: isolate;
+  /* 035: 飾りの位置・大きさを板の幅に合わせる(cqw) */
+  container-type: inline-size;
   box-sizing: border-box;
   aspect-ratio: 3 / 4;
   border: 2px solid var(--cover-edge);
@@ -446,6 +453,30 @@ input[type='file'] {
   width: var(--ring-tile-w);
   background: url('./assets/notebook-ring.svg') left top / var(--ring-tile-w) var(--ring-pitch) no-repeat space;
   pointer-events: none;
+  z-index: 2;
+}
+/* 035: 表紙の飾りの層。順番は 飾り(1) < リング(2) < ラベル(3)。はみ出した部分は切る。表示では操作を受けない */
+.cover-decorations {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  z-index: 1;
+  pointer-events: none;
+}
+.cover-decoration {
+  position: absolute;
+  left: calc(var(--x) * 100%);
+  top: calc(var(--y) * 100%);
+  transform: translate(-50%, -50%);
+  font-size: calc(var(--size) * 100cqw);
+  line-height: 1.2;
+  white-space: pre;
+  color: var(--cover-decoration-ink);
+  text-shadow:
+    0 0 2px var(--cover-decoration-outline),
+    0 1px 2px var(--cover-decoration-outline);
+  font-family: 'Klee One', 'Hiragino Maru Gothic ProN', 'Yu Gothic', 'Noto Sans CJK JP', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji';
 }
 /* 名前のラベル(題箋)。リングの領域に重ならないよう、左を --ring-inset 以上あける */
 .cover-board__label {
@@ -455,6 +486,7 @@ input[type='file'] {
   right: 0.75rem;
   max-width: 18rem;
   margin-inline: auto;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -483,6 +515,10 @@ input[type='file'] {
   .cover-board,
   .cover-board__label {
     border-color: CanvasText;
+  }
+  .cover-decoration {
+    color: CanvasText;
+    text-shadow: none;
   }
 }
 
@@ -1438,5 +1474,78 @@ fieldset.visibility legend {
 @media (prefers-reduced-motion: reduce) {
   .notebook__turn {
     display: none;
+  }
+}
+
+/* 035: 自分のノートの表紙の下の操作(表紙の部品の外。027 の契約: 表紙の中にフォーカスできる要素を置かない) */
+.notebook__cover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+  margin: 0.75rem 0 0;
+}
+.notebook__cover-edit,
+.notebook__cover-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+}
+
+/* 035: 表紙の編集画面。編集の板は min(100%, 24rem)。指のドラッグ・ピンチを受けるためブラウザのスクロール・拡大を板の上では止める */
+.cover-editor__board {
+  width: min(100%, 24rem);
+  margin-inline: auto;
+  touch-action: none;
+  user-select: none;
+}
+/* 表示用の層は操作を受けない(.cover-decorations)。編集の板では飾りのボタンを操作できるようにする。ラベルの下に入った飾りは Tab で選べる */
+.cover-editor .cover-decorations {
+  pointer-events: auto;
+}
+.cover-editor .cover-decoration {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: calc(var(--size) * 100cqw);
+  line-height: 1.2;
+  cursor: grab;
+  touch-action: none;
+}
+.cover-editor .cover-decoration[aria-pressed='true'] {
+  outline: 2px solid #ffd54a;
+  outline-offset: 2px;
+}
+.cover-editor .cover-decoration:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+.cover-editor__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+.cover-editor__controls button,
+.cover-editor__controls input {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+.cover-editor__input {
+  flex: 1 1 12rem;
+  display: flex;
+}
+.cover-editor__input input {
+  width: 100%;
+  box-sizing: border-box;
+}
+@media (forced-colors: active) {
+  .cover-editor .cover-decoration[aria-pressed='true'] {
+    outline-color: Highlight;
   }
 }

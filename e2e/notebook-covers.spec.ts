@@ -793,7 +793,8 @@ test.describe('privacy of the covers', () => {
       for (const text of bodies) {
         const json = JSON.parse(text) as Record<string, unknown>;
         // 応答の項目は、日記・端の印・最新の日付だけ(件数・日付の一覧はない)
-        expect(Object.keys(json).sort()).toEqual(['hasNewer', 'hasOlder', 'items', 'latestDate']);
+        // 035 FR-001 による仕様変更: 表紙の飾り(coverDecorations)が項目に加わる。ほかの項目は増やさない
+        expect(Object.keys(json).sort()).toEqual(['coverDecorations', 'hasNewer', 'hasOlder', 'items', 'latestDate']);
         expect(text).not.toContain(hidden.handle);
         expect(text).not.toContain('ひみつ');
         expect(text).not.toContain(w.c.handle);

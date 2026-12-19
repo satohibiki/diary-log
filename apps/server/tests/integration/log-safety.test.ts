@@ -44,6 +44,34 @@ describe('log safety', () => {
     expect(logs).not.toContain('month=');
   });
 
+  // 035 FR-026: 表紙の飾りの保存・422・ノート・表紙の一覧・エクスポートの経路で、飾りの文字をログに出さない
+  // (既存のログの規則の確認のため、書いた時点で通る)
+  it('never writes cover decoration text to logs', async () => {
+    const { client } = await registerUser(ctx, 'alice', 'cover-log@example.com');
+    const bob = await createUser(ctx, { handle: 'bobby', visibility: 'public' });
+    await follow(ctx, await createUser(ctx, { handle: 'carol' }), bob);
+    await createDiary(client, '2020-12-24', 'ふつうの ぶん');
+    const secret = 'ログに でない かざり';
+    const emoji = '🫩';
+    const decorations = [
+      { kind: 'text', text: secret, x: 0.5, y: 0.5, size: 0.1 },
+      { kind: 'emoji', text: emoji, x: 0.2, y: 0.2, size: 0.1 },
+    ];
+    expect((await client.put('/api/v1/me/cover', { decorations })).status).toBe(200);
+    // 422(範囲外)でも値を出さない
+    expect((await client.put('/api/v1/me/cover', { decorations: [{ ...decorations[0], x: 9 }] })).status).toBe(422);
+    await client.get('/api/v1/me/cover');
+    await client.get('/api/v1/users/alice/notebook');
+    await client.get('/api/v1/feed/notebooks');
+    await client.get('/api/v1/me/export');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(3);
+    expect(logs).not.toContain(secret);
+    expect(logs).not.toContain(emoji);
+    expect(logs).not.toContain('cover-log@example.com');
+  });
+
   // 006 FR-016: 共有用の画像の取得でも、文章・画像のバイト列・メールアドレスをログに出さない
   it('never writes diary content or email addresses to logs when fetching an image to share', async () => {
     const { client } = await registerUser(ctx, 'alice', 'share-secret@example.com');

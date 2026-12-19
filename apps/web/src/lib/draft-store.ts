@@ -1,6 +1,6 @@
 // 記入中の内容を IndexedDB に一時保持する(001 FR-017)。保存の完了時とログアウト時に消去する
 // 新しく書く絵日記の書きかけは日付ごとに保持する(003、ADR-0007)
-import { diaryDateSchema, diaryStyleSchema, type DiaryStyle } from '@diary/shared';
+import { coverDecorationsSchema, diaryDateSchema, diaryStyleSchema, type CoverDecoration, type DiaryStyle } from '@diary/shared';
 
 /**
  * 書きかけ。008: 選んでいたスタイルを持つ。保存時に style を省くと、この機能の追加前の書きかけと同じく
@@ -167,6 +167,27 @@ export async function migrateLegacyNewDraft(user: string): Promise<void> {
   } finally {
     db.close();
   }
+}
+
+/** 035: 表紙の編集の下書きのキー。利用者ごとに1件(サーバーには送らない。保存・キャンセル・破棄・ログアウトで消す) */
+const coverKey = (user: string) => `${user}:cover`;
+
+export async function saveCoverDraft(user: string, decorations: CoverDecoration[]): Promise<void> {
+  await run('readwrite', (store) => store.put({ decorations }, coverKey(user)));
+}
+
+/** 規則(coverDecorationsSchema)を満たさない値は、補わず例外にする。値は消さない(憲章 VIII) */
+export async function loadCoverDraft(user: string): Promise<CoverDecoration[] | null> {
+  const stored = await run<unknown>('readonly', (store) => store.get(coverKey(user)));
+  if (stored === undefined) return null;
+  const decorations = typeof stored === 'object' && stored !== null && 'decorations' in stored ? stored.decorations : undefined;
+  const parsed = coverDecorationsSchema.safeParse(decorations);
+  if (!parsed.success) throw new Error('保存していない表紙の編集を読み込めませんでした');
+  return parsed.data;
+}
+
+export async function clearCoverDraft(user: string): Promise<void> {
+  await run('readwrite', (store) => store.delete(coverKey(user)));
 }
 
 export async function clearAllDrafts(): Promise<void> {

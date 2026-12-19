@@ -3,6 +3,7 @@ import { Hono, type Context } from 'hono';
 import { accountSecurityRoutes } from './auth/account-security.ts';
 import { sessionMiddleware, type AuthEnv } from './auth/middleware.ts';
 import { authRoutes } from './auth/routes.ts';
+import { coverRoutes } from './cover/routes.ts';
 import { exportRoutes } from './diaries/export.ts';
 import { favoritesRoutes } from './diaries/favorites.ts';
 import { diaryRoutes } from './diaries/routes.ts';
@@ -85,6 +86,7 @@ const routeModules: RouteModule[] = [
   blockRoutes,
   feedRoutes,
   notebookRoutes,
+  coverRoutes,
   tagRoutes,
   searchRoutes,
 ];

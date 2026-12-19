@@ -65,7 +65,7 @@ const item = (date: string, body: string, author = alice, extra: Record<string, 
 const problem = (status: number, type = 'server-error', title = 'サーバーでエラーが発生しました') => ({ status, body: { type, title, status } });
 const slice = (items: unknown[], hasOlder = false, hasNewer = false, latestDate?: string | null) => ({
   status: 200,
-  body: { items, hasOlder, hasNewer, latestDate: latestDate === undefined ? ((items.at(-1) as { date?: string } | undefined)?.date ?? null) : latestDate },
+  body: { items, hasOlder, hasNewer, latestDate: latestDate === undefined ? ((items.at(-1) as { date?: string } | undefined)?.date ?? null) : latestDate, coverDecorations: [] },
 });
 
 const MY_NOTEBOOK = '/api/v1/users/alice/notebook?limit=10';

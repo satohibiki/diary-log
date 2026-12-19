@@ -219,3 +219,10 @@ export const diaryComments = pgTable(
     index('diary_comments_diary_author_idx').on(t.diaryId, t.authorTag),
   ],
 );
+
+// 035: 表紙の飾り。1人1行で、飾りの集まり全体を暗号化して持つ。日時の列は持たない(憲章 II)
+export const coverDecorations = pgTable('cover_decorations', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  contentEnc: bytea('content_enc').notNull(),
+  keyVersion: integer('key_version').notNull(),
+});

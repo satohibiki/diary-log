@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { diaryDateSchema, handleSchema, type NotebookCover, type NotebookCoverPage } from '@diary/shared';
 import type { ApiApp, AppDeps } from '../app.ts';
 import { requireAuth } from '../auth/middleware.ts';
+import { coversFor } from '../cover/repository.ts';
 import { summaryOf } from '../diaries/routes.ts';
 import { diaryListColumns, type Tx } from '../diaries/repository.ts';
 import { diaries, users } from '../platform/db/schema.ts';
@@ -53,16 +54,29 @@ async function coverPage(deps: AppDeps, viewerId: string, query: z.infer<typeof 
   const after = cursor
     ? or(sql`${latest} < ${cursor.date}`, and(sql`${latest} = ${cursor.date}`, gt(users.handle, cursor.handle)))
     : undefined;
-  const rows = await deps.db
-    .select({ owner: users, latestDate: latest })
-    .from(diaries)
-    .innerJoin(users, eq(users.id, diaries.userId))
-    .where(feedOwnerCondition(viewerId))
-    .groupBy(users.id)
-    .having(after)
-    .orderBy(sql`${latest} desc`, asc(users.handle))
-    .limit(query.limit + 1);
-  const covers: NotebookCover[] = rows.slice(0, query.limit).map((r) => ({ author: summaryOf(r.owner), latestDate: r.latestDate }));
+  // 035: 一覧の行と表紙の飾りを、同じ時点で(読み取り専用の1つのトランザクションで)読む
+  const { rows, covers: decorations } = await deps.db.transaction(
+    async (tx) => {
+      const found = await tx
+        .select({ owner: users, latestDate: latest })
+        .from(diaries)
+        .innerJoin(users, eq(users.id, diaries.userId))
+        .where(feedOwnerCondition(viewerId))
+        .groupBy(users.id)
+        .having(after)
+        .orderBy(sql`${latest} desc`, asc(users.handle))
+        .limit(query.limit + 1);
+      // 返す所有者の飾りだけを、一覧と同じ閲覧条件で1回で読む(閲覧できない所有者の飾りは読まない)
+      const shown = await coversFor(deps, tx, feedOwnerCondition(viewerId), found.slice(0, query.limit).map((r) => r.owner.id));
+      return { rows: found, covers: shown };
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
+  const covers: NotebookCover[] = rows.slice(0, query.limit).map((r) => ({
+    author: summaryOf(r.owner),
+    latestDate: r.latestDate,
+    coverDecorations: decorations.get(r.owner.id) ?? [],
+  }));
   const last = covers.at(-1);
   return { items: covers, nextCursor: rows.length > query.limit && last ? encodeCoverCursor({ date: last.latestDate, handle: last.author.handle }) : null };
 }
@@ -158,7 +172,14 @@ export function notebookRoutes(api: ApiApp, deps: AppDeps): void {
           .from(diaries)
           .innerJoin(users, eq(users.id, diaries.userId))
           .where(where);
-        return { ...read, items: await toListedItems(deps, tx, userId, read.items), latestDate: latest?.latestDate ?? null };
+        // 035: 表紙の飾り。items・latestDate と同じトランザクション・同じ閲覧条件で、持ち主の1人分だけ読む
+        const covers = await coversFor(deps, tx, where, [owner.id]);
+        return {
+          ...read,
+          items: await toListedItems(deps, tx, userId, read.items),
+          latestDate: latest?.latestDate ?? null,
+          coverDecorations: covers.get(owner.id) ?? [],
+        };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     );
