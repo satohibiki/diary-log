@@ -1,7 +1,7 @@
-// main にマージされ CI に成功した変更を、本番に自動で反映する: npm run private:auto-deploy
+// main にマージされ CI に成功した変更を、本番に自動で反映する: npm run private:auto-deploy -- job
 // (contracts/operator-commands.md、data-model.md の「関係」の図、research.md)。
-// デプロイ専用のチェックアウトで実行する。開発用の作業ディレクトリには触れない
-import { appendFileSync, mkdirSync } from 'node:fs';
+// 本番の Mac の runner のジョブから実行する(ADR-0012)。デプロイ専用のチェックアウトで実行し、開発用の作業ディレクトリには触れない
+import { appendFileSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir, uptime } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseDeployOutput } from './deploy.ts';
@@ -16,6 +16,7 @@ import {
   StateError,
   updateState,
   type AutoDeployState,
+  type FailureStage,
   type LastFailure,
   type Lock,
   type LockResult,
@@ -27,13 +28,25 @@ import { notify, run, runCapture } from './process.ts';
 export type CheckOutcome =
   | 'paused'
   | 'busy'
+  | 'superseded'
   | 'up-to-date'
   | 'known-failure'
   | 'ci-pending'
   | 'ci-failed'
-  | 'transient'
   | 'deployed'
   | 'failed';
+
+/** 結果と、失敗の場合の段階と対象のコミット(公開される要約に使う) */
+export type CheckResult = { outcome: CheckOutcome; stage?: FailureStage; sha?: string };
+
+export type CheckOptions = {
+  /** ジョブが対象にするコミット。なければ(retry、resume)fetch した main の先頭 */
+  target?: string;
+  /** GITHUB_RUN_ATTEMPT。2 以上は GitHub の画面での再実行(FR-008) */
+  attempt?: number;
+  /** ロックが取れなければ、15秒ごとに最大60分待つ(job)。false なら待たずに busy(retry、resume) */
+  waitForLock?: boolean;
+};
 
 export type CheckDeps = {
   /** 状態を読む。壊れていれば StateError */
@@ -67,12 +80,14 @@ const isSha = (value: string | undefined): value is string => value !== undefine
 const CONFIG_NOTICE = '自動デプロイの設定を確かめてください(config)';
 const DOCKER_WAIT_MS = 15_000;
 const DOCKER_CHECKS = 13; // 15秒ごとに、合計3分まで(research.md §10)
+const LOCK_WAIT_MS = 15_000;
+const LOCK_WAIT_TRIES = 240; // 15秒ごとに、合計60分まで(data-model.md の「ロック」)
 
 /** 状態のファイルが壊れている、または origin の URL が受け付けられない(記録できないため、直すまで毎回通知する) */
-async function failConfig(deps: CheckDeps): Promise<'failed'> {
+async function failConfig(deps: CheckDeps, sha?: string): Promise<CheckResult> {
   deps.log('auto-deploy failed: config');
   await deps.notify(CONFIG_NOTICE);
-  return 'failed';
+  return { outcome: 'failed', stage: 'config', sha };
 }
 
 /** 状態を読む。壊れていれば undefined(呼び出し元が config の失敗にする) */
@@ -86,7 +101,7 @@ function tryReadState(deps: Pick<CheckDeps, 'readState'>): AutoDeployState | und
 }
 
 /** 失敗を記録し、通知とログを1回だけ出す。文言は固定の文字列、段階の名前、検証した SHA だけで作る(FR-006) */
-async function recordFailure(deps: CheckDeps, failure: LastFailure): Promise<'failed'> {
+async function recordFailure(deps: CheckDeps, failure: LastFailure): Promise<CheckResult> {
   const short = failure.commit.slice(0, 7);
   if (failure.stage === 'rollback') {
     deps.log(`auto-deploy failed: rollback after ${failure.failedStage} ${failure.commit}`);
@@ -104,73 +119,129 @@ async function recordFailure(deps: CheckDeps, failure: LastFailure): Promise<'fa
       ? `自動デプロイの後に版を戻せませんでした(${failure.failedStage}、${short})`
       : `自動デプロイに失敗しました(${failure.stage}、${short})`,
   );
-  return 'failed';
+  return { outcome: 'failed', stage: failure.stage, sha: failure.commit };
 }
 
-/** 確認を1回行う(data-model.md の「関係」の図) */
-export async function check(deps: CheckDeps): Promise<CheckOutcome> {
+/** 確認を1回行う(data-model.md の「関係」の図)。結果の名前だけを返す */
+export async function check(deps: CheckDeps, options: CheckOptions = {}): Promise<CheckOutcome> {
+  return (await checkWithStage(deps, options)).outcome;
+}
+
+/** 確認を1回行い、失敗の段階と対象のコミットも返す */
+export async function checkWithStage(deps: CheckDeps, options: CheckOptions = {}): Promise<CheckResult> {
+  const { target } = options;
   const state = tryReadState(deps);
-  if (!state) return failConfig(deps);
-  if (state.paused) {
-    deps.log('paused');
-    return 'paused';
-  }
-  const lock = deps.acquireLock();
-  if (!lock.acquired) {
-    deps.log('skipped: another run in progress');
-    return 'busy';
+  if (!state) return failConfig(deps, target);
+  if (state.paused) return paused(deps, target);
+
+  let stale: boolean;
+  for (let tries = 0; ; tries++) {
+    const lock = deps.acquireLock();
+    if (lock.acquired) {
+      stale = lock.stale;
+      break;
+    }
+    if (!options.waitForLock) {
+      deps.log('skipped: another run in progress');
+      return { outcome: 'busy' };
+    }
+    if (tries >= LOCK_WAIT_TRIES) {
+      // コミットに結び付く失敗として記録する(ジョブは必ず対象のコミットを持つ)
+      const at = deps.now().toISOString();
+      if (target === undefined) return failConfig(deps);
+      return recordFailure(deps, { commit: target, stage: 'lock', at });
+    }
+    await deps.sleep(LOCK_WAIT_MS);
   }
   try {
-    if (lock.stale) deps.log('warning: removed stale lock');
+    if (stale) deps.log('warning: removed stale lock');
     // 読んでからロックを取るまでの間の pause を見落とさないよう、ロックを取った後に読み直す(監査 L5)
     const current = tryReadState(deps);
-    if (!current) return await failConfig(deps);
-    if (current.paused) {
-      deps.log('paused');
-      return 'paused';
-    }
-    return await checkLocked(deps, current);
+    if (!current) return await failConfig(deps, target);
+    if (current.paused) return paused(deps, target);
+    return await checkLocked(deps, current, options);
   } finally {
     deps.releaseLock();
   }
 }
 
-async function checkLocked(deps: CheckDeps, state: AutoDeployState): Promise<CheckOutcome> {
-  // 戻すのに失敗した記録がある間は、本番の版が不確かなため、運営者が直して retry するまで何もしない(監査 M3)
-  if (state.lastFailure?.stage === 'rollback') return 'known-failure';
+function paused(deps: CheckDeps, target: string | undefined): CheckResult {
+  deps.log(target === undefined ? 'paused' : `skipped (paused): ${target}`);
+  return { outcome: 'paused', sha: target };
+}
+
+async function checkLocked(deps: CheckDeps, state: AutoDeployState, options: CheckOptions): Promise<CheckResult> {
+  const { target } = options;
+  const rerun = (options.attempt ?? 1) >= 2;
+  let lastFailure = state.lastFailure;
+  const sameCommit = (commit: string | undefined) => target !== undefined && commit === target;
+
+  // 戻すのに失敗した記録がある間は、本番の版が不確かなため、運営者が直して retry するまで何もしない(監査 M3)。
+  // GitHub の画面での再実行は、本番の版が戻すはずだった版に直っている場合だけ記録を消して続ける
+  if (lastFailure?.stage === 'rollback') {
+    if (!(rerun && sameCommit(lastFailure.commit))) {
+      deps.log(`skipped (known failure): ${lastFailure.commit}`);
+      return { outcome: 'known-failure', sha: target };
+    }
+    if ((await deps.head()) !== lastFailure.previous) {
+      deps.log(`auto-deploy failed: rollback ${lastFailure.commit}`);
+      return { outcome: 'failed', stage: 'rollback', sha: target };
+    }
+    deps.updateState({ lastFailure: null });
+    lastFailure = null;
+  }
+
   const repo = parseRepoUrl((await deps.originUrl()) ?? '');
-  if (!repo) return failConfig(deps);
+  if (!repo) return failConfig(deps, target);
+  const at = deps.now().toISOString();
   if ((await deps.fetchMain()) === 'transient') {
-    deps.log('transient: fetch');
-    return 'transient';
+    // 対象がなければ(retry、resume)コミットに結び付けられないため、記録せずに通知とログだけ
+    if (target === undefined) {
+      deps.log('auto-deploy failed: network');
+      await deps.notify('自動デプロイに失敗しました(network)');
+      return { outcome: 'failed', stage: 'network' };
+    }
+    return recordFailure(deps, { commit: target, stage: 'network', at });
   }
   const mainHead = await deps.mainHead();
   if (!isSha(mainHead)) {
     // コミットに結び付けられないため記録できない
     deps.log('auto-deploy failed: checkout');
     await deps.notify('自動デプロイに失敗しました(checkout)');
-    return 'failed';
+    return { outcome: 'failed', stage: 'checkout', sha: target };
   }
-  const at = deps.now().toISOString();
+  if (target !== undefined && target !== mainHead) {
+    deps.log(`skipped (superseded): ${target}`);
+    return { outcome: 'superseded', sha: target };
+  }
   type SimpleStage = Exclude<LastFailure['stage'], 'rollback'>;
   const failed = (stage: SimpleStage) => recordFailure(deps, { commit: mainHead, stage, at });
 
   const head = await deps.head();
   if (!isSha(head)) return failed('checkout');
-  if (mainHead === head) return 'up-to-date';
-  if (mainHead === state.lastFailure?.commit) return 'known-failure';
+  if (mainHead === head) {
+    deps.log(`up-to-date: ${mainHead}`);
+    return { outcome: 'up-to-date', sha: mainHead };
+  }
+  if (mainHead === lastFailure?.commit) {
+    if (!rerun || !sameCommit(mainHead)) {
+      deps.log(`skipped (known failure): ${mainHead}`);
+      return { outcome: 'known-failure', sha: mainHead };
+    }
+    // GitHub の画面での再実行(FR-008): 記録を消してから、もう一度試す
+    deps.updateState({ lastFailure: null });
+  }
   if (!(await deps.isAncestor(head, mainHead))) return failed('not-fast-forward');
 
   switch (await deps.ciResult(repo, mainHead)) {
     case 'pending':
       deps.log(`waiting for CI: ${mainHead}`);
-      return 'ci-pending';
+      return { outcome: 'ci-pending', sha: mainHead };
     case 'failure':
       deps.log(`CI failed: ${mainHead}`);
-      return 'ci-failed';
+      return { outcome: 'ci-failed', sha: mainHead };
     case 'transient':
-      deps.log('transient: ci');
-      return 'transient';
+      return failed('network');
     case 'invalid':
       return failed('ci');
     case 'success':
@@ -188,7 +259,7 @@ async function checkLocked(deps: CheckDeps, state: AutoDeployState): Promise<Che
     if (result.code === 0 && output.kind === 'deployed') {
       deps.log(`deployed ${mainHead}. backup before the update: ${output.backup}`);
       deps.updateState({ lastFailure: null });
-      return 'deployed';
+      return { outcome: 'deployed', sha: mainHead };
     }
     stage = output.kind === 'failed' ? output.stage : 'deploy';
   } catch (error) {
@@ -219,18 +290,101 @@ async function waitForDocker(deps: CheckDeps): Promise<boolean> {
   return false;
 }
 
-export type Command = 'check' | 'status' | 'pause' | 'resume' | 'retry';
-const COMMANDS: readonly string[] = ['status', 'pause', 'resume', 'retry'] satisfies Command[];
+export type Command = 'job' | 'status' | 'pause' | 'resume' | 'retry';
+const COMMANDS: readonly string[] = ['job', 'status', 'pause', 'resume', 'retry'] satisfies Command[];
 
-/** 引数を解釈する。受け付けるのは、なし、status、pause、resume、retry だけ(外部から入る値の検証。憲章 I) */
+/** 引数を解釈する。受け付けるのは、job、status、pause、resume、retry の1つだけ(引数なしは廃止。外部から入る値の検証。憲章 I) */
 export function parseCommand(argv: string[]): Command | undefined {
-  if (argv.length === 0) return 'check';
   const [command] = argv;
   if (argv.length !== 1 || command === undefined || !COMMANDS.includes(command)) return undefined;
   return command as Command;
 }
 
-export const USAGE = 'usage: npm run private:auto-deploy [-- status | pause | resume | retry]';
+export const USAGE = 'usage: npm run private:auto-deploy -- job | status | pause | resume | retry';
+
+// ---- job: 本番の Mac の runner のジョブとして実行する(ADR-0012) ----
+
+const MAX_EVENT_BYTES = 1024 * 1024;
+
+export type JobInput = { sha: string; attempt: number; runId: string };
+
+/** ジョブの入力(data-model.md の「ジョブの入力」)を検証して読む。読めなければ undefined(config の失敗) */
+export function jobInput(
+  env: Record<string, string | undefined>,
+  readFile: (path: string) => string,
+): JobInput | undefined {
+  const path = env['GITHUB_EVENT_PATH'];
+  const attemptText = env['GITHUB_RUN_ATTEMPT'];
+  if (!path || attemptText === undefined || !/^[1-9][0-9]{0,3}$/.test(attemptText)) return undefined;
+  let sha: unknown;
+  try {
+    const text = readFile(path);
+    if (Buffer.byteLength(text) > MAX_EVENT_BYTES) return undefined;
+    const event = JSON.parse(text) as unknown;
+    const run = typeof event === 'object' && event !== null ? (event as Record<string, unknown>)['workflow_run'] : undefined;
+    sha = typeof run === 'object' && run !== null ? (run as Record<string, unknown>)['head_sha'] : undefined;
+  } catch {
+    return undefined;
+  }
+  if (typeof sha !== 'string' || !SHA_PATTERN.test(sha)) return undefined;
+  const runId = env['GITHUB_RUN_ID'];
+  return { sha, attempt: Number(attemptText), runId: runId !== undefined && /^[0-9]{1,20}$/.test(runId) ? runId : 'unknown' };
+}
+
+/** 子のプロセス(git、private:deploy)に渡さない環境変数。GitHub のトークンなどを持ち込まない(FR-011) */
+export function jobEnvKeysToRemove(env: Record<string, string | undefined>): string[] {
+  return Object.keys(env).filter((key) => /^(GITHUB_|ACTIONS_|RUNNER_)/.test(key));
+}
+
+/** 公開されるログに出す1行(contracts/deploy-workflow.md)。段階の名前と検証した SHA だけ */
+export function publicSummary(outcome: Exclude<CheckOutcome, 'busy'>, sha: string | undefined, stage?: FailureStage): string {
+  const suffix = sha === undefined ? '' : ` ${sha}`;
+  switch (outcome) {
+    case 'deployed':
+      return `auto-deploy: deployed${suffix}`;
+    case 'failed':
+      return `auto-deploy: failed (${stage ?? 'deploy'})${suffix}`;
+    default:
+      return `auto-deploy: skipped (${outcome})${suffix}`;
+  }
+}
+
+export type JobDeps = CheckDeps & {
+  env: Record<string, string | undefined>;
+  readFile: (path: string) => string;
+  removeEnv: (keys: string[]) => void;
+  /** 公開されるログ(ジョブの標準出力)。要約の1行だけを書く */
+  stdout: (text: string) => void;
+};
+
+/** job の全体。終了コードを返す(失敗は 1)。標準出力には要約の1行だけを書く(FR-021) */
+export async function runJob(deps: JobDeps): Promise<number> {
+  const input = jobInput(deps.env, deps.readFile);
+  if (!input) {
+    deps.log('auto-deploy failed: config');
+    await deps.notify(CONFIG_NOTICE);
+    deps.stdout(`${publicSummary('failed', undefined, 'config')}\n`);
+    return 1;
+  }
+  deps.removeEnv(jobEnvKeysToRemove(deps.env));
+  const tag = `run=${input.runId} attempt=${String(input.attempt)}`;
+  const jobDeps: CheckDeps = { ...deps, log: (message) => {
+      deps.log(`${message} ${tag}`);
+    },
+  };
+  let result: CheckResult;
+  try {
+    result = await checkWithStage(jobDeps, { target: input.sha, attempt: input.attempt, waitForLock: true });
+  } catch (error) {
+    // 例外の内容は書かず、名前だけを書く
+    jobDeps.log(`error: ${error instanceof Error ? error.name : 'unknown'}`);
+    result = { outcome: 'failed', stage: 'deploy' };
+  }
+  const outcome = result.outcome === 'busy' ? 'failed' : result.outcome;
+  const stage = result.outcome === 'busy' ? 'lock' : result.stage;
+  deps.stdout(`${publicSummary(outcome, input.sha, stage)}\n`);
+  return outcome === 'failed' ? 1 : 0;
+}
 
 export type RetryDeps = CheckDeps & {
   /** 運営者への説明を標準エラーに出す */
@@ -244,7 +398,7 @@ export type RetryDeps = CheckDeps & {
  */
 export async function retry(deps: RetryDeps): Promise<CheckOutcome> {
   const state = tryReadState(deps);
-  if (!state) return failConfig(deps);
+  if (!state) return (await failConfig(deps)).outcome;
   const failure = state.lastFailure;
   if (failure?.stage === 'rollback') {
     const head = await deps.head();
@@ -256,10 +410,10 @@ export async function retry(deps: RetryDeps): Promise<CheckOutcome> {
   try {
     deps.updateState({ lastFailure: null });
   } catch (error) {
-    if (error instanceof StateError) return failConfig(deps);
+    if (error instanceof StateError) return (await failConfig(deps)).outcome;
     throw error;
   }
-  // 一時停止中は記録を消すだけにする(再開の後の定期の確認で試す)
+  // 一時停止中は記録を消すだけにする(resume が再開の後に確認する)
   if (state.paused) {
     deps.log('paused');
     return 'paused';
@@ -286,8 +440,15 @@ const STATE_FIX_HINT =
 
 /** 一時停止する。実行中の更新は止めないため、この後に status で running: no を待つ(FR-009) */
 export const pause = (deps: CommandDeps) => setPaused(deps, true);
-/** 再開する。すぐには確認せず、次の定期の確認で反映する */
-export const resume = (deps: CommandDeps) => setPaused(deps, false);
+/**
+ * 再開する。定期の確認がないため、再開の後に確認を1回行い、必要なら CI に成功した main の先頭に1回で更新する(US4-2)。
+ * ロックが取れなければ待たずに busy。終了コードを返す
+ */
+export async function resume(deps: CommandDeps & CheckDeps): Promise<number> {
+  const code = setPaused(deps, false);
+  if (code !== 0) return code;
+  return (await check(deps)) === 'failed' ? 1 : 0;
+}
 
 export type StatusDeps = {
   readState: () => AutoDeployState;
@@ -300,6 +461,8 @@ export type StatusDeps = {
   mainHead: () => Promise<string | undefined>;
   statePath: string;
   logPath: string;
+  /** ガードのログ(runner-guard.ts が書く)。場所だけを表示する */
+  guardLogPath: string;
 };
 
 const short = (sha: string) => sha.slice(0, 12);
@@ -330,6 +493,7 @@ export async function status(deps: StatusDeps): Promise<string[]> {
     `last failure: ${lastFailure}`,
     `state file: ${deps.statePath}`,
     `log: ${deps.logPath}`,
+    `guard log: ${deps.guardLogPath}`,
   ];
 }
 
@@ -381,16 +545,28 @@ export function autoDeployPaths(home: string) {
     state: join(home, '.config', 'diary-log', 'auto-deploy.json'),
     lock: join(home, '.config', 'diary-log', 'auto-deploy.lock'),
     log: join(home, 'Library', 'Logs', 'diary-log', 'auto-deploy.log'),
+    guardLog: join(home, 'Library', 'Logs', 'diary-log', 'runner-guard.log'),
   };
 }
+
+/**
+ * 子のプロセスの出力の行き先。job では、公開されるログに出さないよう、Mac のログへの追記を設定する(FR-021)。
+ * 設定しなければ端末に流す(retry、resume)
+ */
+let childOutput: ((chunk: string) => void) | undefined;
 
 /** カレントディレクトリ(デプロイ専用のチェックアウト)で git を実行する */
 async function git(args: string[], options: { timeoutMs?: number; echo?: boolean } = {}) {
   const invocation = gitInvocation(args);
-  return runCapture(invocation.command, invocation.args, { cwd: process.cwd(), env: invocation.env, ...options });
+  return runCapture(invocation.command, invocation.args, {
+    cwd: process.cwd(),
+    env: invocation.env,
+    output: childOutput,
+    ...options,
+  });
 }
 
-/** 値を取り出すだけの git(出力を5分ごとにログへ流さない) */
+/** 値を取り出すだけの git(出力をログへ流さない) */
 const gitQuery = (args: string[]) => git(args, { echo: false });
 
 /** ロックが生きているかの判定に使う、Mac の起動の時刻と PID の確認 */
@@ -400,8 +576,13 @@ const lockLiveness = () => ({
 });
 
 /** 実際の依存を組み立てる(テストしない薄い部分。判定は上の関数に切り出してある) */
-function realDeps(paths: ReturnType<typeof autoDeployPaths>): CheckDeps {
+function realDeps(paths: ReturnType<typeof autoDeployPaths>, quiet: boolean): CheckDeps {
   mkdirSync(dirname(paths.log), { recursive: true });
+  if (quiet) {
+    childOutput = (chunk) => {
+      appendFileSync(paths.log, chunk);
+    };
+  }
   const now = () => new Date();
   return {
     readState: () => readState(paths.state),
@@ -438,13 +619,15 @@ function realDeps(paths: ReturnType<typeof autoDeployPaths>): CheckDeps {
     fastForward: async (sha) => (await git(['merge', '--ff-only', sha])).code === 0,
     resetTo: async (sha) => (await git(['reset', '--keep', sha])).code === 0,
     // 新しい版の deploy.ts を新しいプロセスで実行する(research.md §7)。git の環境変数を渡さず、時間切れを設けない(§8)
-    runDeploy: () => runCapture(process.execPath, ['scripts/private/deploy.ts'], { cwd: process.cwd() }),
+    runDeploy: () =>
+      runCapture(process.execPath, ['scripts/private/deploy.ts'], { cwd: process.cwd(), output: childOutput }),
     log: createLogger({
       append: (text) => {
         appendFileSync(paths.log, text);
       },
       write: (text) => process.stdout.write(text),
-      isTTY: process.stdout.isTTY,
+      // job では標準出力に書かない(公開されるログには要約の1行だけを出す)
+      isTTY: !quiet && process.stdout.isTTY,
       now,
     }),
     notify,
@@ -452,26 +635,50 @@ function realDeps(paths: ReturnType<typeof autoDeployPaths>): CheckDeps {
   };
 }
 
+/** イベントの内容を 1 MiB までに限って読む(ジョブの入力) */
+function readLimited(path: string): string {
+  if (statSync(path).size > MAX_EVENT_BYTES) throw new Error('too large');
+  return readFileSync(path, 'utf8');
+}
+
 if (import.meta.main) {
   const command = parseCommand(process.argv.slice(2));
   if (!command) {
     process.stderr.write(`${USAGE}\n`);
     process.exitCode = 2;
+  } else if (command === 'job') {
+    // 想定外の例外も標準エラーに出さない(ワークフローでも捨てているが、ここでも受け止める。FR-021)
+    try {
+      const paths = autoDeployPaths(homedir());
+      const deps = realDeps(paths, true);
+      process.exitCode = await runJob({
+        ...deps,
+        env: process.env,
+        readFile: readLimited,
+        removeEnv: (keys) => {
+          for (const key of keys) Reflect.deleteProperty(process.env, key);
+        },
+        stdout: (text) => process.stdout.write(text),
+      });
+    } catch {
+      process.exitCode = 1;
+    }
   } else {
     const paths = autoDeployPaths(homedir());
-    const deps = realDeps(paths);
+    const deps = realDeps(paths, false);
     const warn = (message: string) => process.stderr.write(`${message}\n`);
     const display = (path: string) => path.replace(homedir(), '~');
     switch (command) {
-      case 'check':
       case 'retry': {
-        const outcome = command === 'check' ? await check(deps) : await retry({ ...deps, warn });
+        const outcome = await retry({ ...deps, warn });
         process.exitCode = outcome === 'failed' ? 1 : 0;
         break;
       }
       case 'pause':
+        process.exitCode = pause({ ...deps, warn, statePath: paths.state });
+        break;
       case 'resume':
-        process.exitCode = (command === 'pause' ? pause : resume)({ ...deps, warn, statePath: paths.state });
+        process.exitCode = await resume({ ...deps, warn, statePath: paths.state });
         break;
       case 'status':
         try {
@@ -487,6 +694,7 @@ if (import.meta.main) {
             mainHead: deps.mainHead,
             statePath: display(paths.state),
             logPath: display(paths.log),
+            guardLogPath: display(paths.guardLog),
           });
           process.stdout.write(`${lines.join('\n')}\n`);
         } catch (error) {

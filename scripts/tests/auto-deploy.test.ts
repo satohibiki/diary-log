@@ -6,13 +6,19 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   check,
+  checkWithStage,
   createLogger,
   fetchOutcome,
   gitInvocation,
+  jobEnvKeysToRemove,
+  jobInput,
   parseCommand,
   pause,
+  publicSummary,
   resume,
+  runJob,
   status,
+  type JobDeps,
   type StatusDeps,
   parseSha,
   retry,
@@ -94,13 +100,13 @@ function fakeDeps(overrides: Partial<CheckDeps> = {}, initial: Partial<AutoDeplo
 }
 
 describe('check (US1)', () => {
-  it('does nothing and writes no log when main is the production version (US1-4)', async () => {
+  it('does nothing and only logs up-to-date when main is the production version (US1-4)', async () => {
     const { deps, logs, notices } = fakeDeps({ mainHead: () => Promise.resolve(HEAD) });
     await expect(check(deps)).resolves.toBe('up-to-date');
     expect(deps.ciResult).not.toHaveBeenCalled();
     expect(deps.runDeploy).not.toHaveBeenCalled();
     expect(notices).toEqual([]);
-    expect(logs).toEqual([]);
+    expect(logs).toEqual([`up-to-date: ${HEAD}`]);
   });
 
   it('waits while CI is running (US1-2)', async () => {
@@ -140,15 +146,14 @@ describe('check (US1)', () => {
   });
 
   it.each([
-    ['the fetch', { fetchMain: () => Promise.resolve('transient' as const) }, 'transient: fetch'],
-    ['the CI lookup', { ciResult: () => Promise.resolve('transient' as const) }, 'transient: ci'],
-  ])('treats a temporary failure of %s as transient (FR-013)', async (_label, overrides, line) => {
-    const { deps, logs, notices, state } = fakeDeps(overrides);
-    await expect(check(deps)).resolves.toBe('transient');
+    ['the fetch', { fetchMain: () => Promise.resolve('transient' as const) }],
+    ['the CI lookup', { ciResult: () => Promise.resolve('transient' as const) }],
+  ])('treats a temporary failure of %s as a network failure (FR-013)', async (_label, overrides) => {
+    const { deps, logs, notices } = fakeDeps(overrides);
+    await expect(check(deps, { target: MAIN })).resolves.toBe('failed');
     expect(deps.runDeploy).not.toHaveBeenCalled();
-    expect(logs).toEqual([line]);
-    expect(notices).toEqual([]);
-    expect(state.writes).toEqual([]);
+    expect(logs).toEqual([`auto-deploy failed: network ${MAIN}`]);
+    expect(notices).toEqual([`自動デプロイに失敗しました(network、${MAIN.slice(0, 7)})`]);
   });
 
   it('skips when another run holds the lock (FR-010)', async () => {
@@ -165,7 +170,7 @@ describe('check (US1)', () => {
       mainHead: () => Promise.resolve(HEAD),
     });
     await expect(check(deps)).resolves.toBe('up-to-date');
-    expect(logs).toEqual(['warning: removed stale lock']);
+    expect(logs).toEqual(['warning: removed stale lock', `up-to-date: ${HEAD}`]);
   });
 
   it.each([
@@ -343,7 +348,7 @@ describe('check failures (US2)', () => {
     expect(deps.ciResult).not.toHaveBeenCalled();
     expect(deps.runDeploy).not.toHaveBeenCalled();
     expect(notices).toEqual([]);
-    expect(logs).toEqual([]);
+    expect(logs).toEqual([`skipped (known failure): ${MAIN}`]);
     expect(state.writes).toEqual([]);
   });
 
@@ -457,7 +462,7 @@ describe('check failures (US2)', () => {
     expect(deps.ciResult).not.toHaveBeenCalled();
     expect(deps.runDeploy).not.toHaveBeenCalled();
     expect(notices).toEqual([]);
-    expect(logs).toEqual([]);
+    expect(logs).toEqual([`skipped (known failure): ${MAIN}`]);
     expect(state.writes).toEqual([]);
   });
 
@@ -502,7 +507,7 @@ describe('check failures (US2)', () => {
 
 describe('parseCommand', () => {
   it.each([
-    [[], 'check'],
+    [['job'], 'job'],
     [['status'], 'status'],
     [['pause'], 'pause'],
     [['resume'], 'resume'],
@@ -511,7 +516,7 @@ describe('parseCommand', () => {
     expect(parseCommand([...argv])).toBe(command);
   });
 
-  it.each([[['deploy']], [['--force']], [['status', 'extra']], [['retry', 'retry']], [['']]])(
+  it.each([[[]], [['deploy']], [['check']], [['--force']], [['status', 'extra']], [['retry', 'retry']], [['job', 'job']], [['']]])(
     'rejects %j',
     (argv) => {
       expect(parseCommand(argv)).toBeUndefined();
@@ -616,7 +621,6 @@ describe('pause (US3)', () => {
 
   it.each([
     ['pause', pause, true],
-    ['resume', resume, false],
   ] as const)('%s changes only paused (FR-009)', (_label, command, paused) => {
     const failure = { commit: MAIN, stage: 'build' as const, at: NOW.toISOString() };
     const { deps, state } = commandDeps({ paused: !paused, lastFailure: failure });
@@ -625,13 +629,10 @@ describe('pause (US3)', () => {
     expect(state.value).toEqual({ version: 1, paused, lastFailure: failure });
   });
 
-  it.each([
-    ['pause', pause],
-    ['resume', resume],
-  ] as const)('%s fails without writing when the state file is broken', (_label, command) => {
+  it('pause fails without writing when the state file is broken', () => {
     const { deps, state, warnings } = commandDeps();
     state.broken = true;
-    expect(command(deps)).toBe(1);
+    expect(pause(deps)).toBe(1);
     expect(state.writes).toEqual([]);
     expect(warnings).toEqual([expect.stringContaining('state file is invalid: /state.json')]);
   });
@@ -672,6 +673,7 @@ describe('status (US3-3)', () => {
       mainHead: () => Promise.resolve(MAIN),
       statePath: '~/.config/diary-log/auto-deploy.json',
       logPath: '~/Library/Logs/diary-log/auto-deploy.log',
+      guardLogPath: '~/Library/Logs/diary-log/runner-guard.log',
       ...overrides,
     };
     return deps;
@@ -686,6 +688,7 @@ describe('status (US3-3)', () => {
       'last failure: none',
       'state file: ~/.config/diary-log/auto-deploy.json',
       'log: ~/Library/Logs/diary-log/auto-deploy.log',
+      'guard log: ~/Library/Logs/diary-log/runner-guard.log',
     ]);
   });
 
@@ -732,5 +735,415 @@ describe('status (US3-3)', () => {
       },
     });
     await expect(status(deps)).rejects.toThrow('state file is invalid: /state.json');
+  });
+});
+
+// ---- 方式 B: サブコマンド job(007。T005、T016、T019) ----
+
+const RUN_ID = '987654321';
+const eventJson = (sha: string = MAIN) => JSON.stringify({ workflow_run: { head_sha: sha } });
+
+describe('jobInput', () => {
+  const env = (patch: Record<string, string | undefined> = {}) => ({
+    GITHUB_EVENT_PATH: '/event.json',
+    GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_RUN_ID: RUN_ID,
+    ...patch,
+  });
+
+  it('reads the head sha, the attempt and the run id', () => {
+    expect(jobInput(env(), () => eventJson())).toEqual({ sha: MAIN, attempt: 1, runId: RUN_ID });
+    expect(jobInput(env({ GITHUB_RUN_ATTEMPT: '12' }), () => eventJson())?.attempt).toBe(12);
+  });
+
+  it('uses unknown when the run id has an unexpected form', () => {
+    expect(jobInput(env({ GITHUB_RUN_ID: 'abc\nx' }), () => eventJson())?.runId).toBe('unknown');
+    expect(jobInput(env({ GITHUB_RUN_ID: undefined }), () => eventJson())?.runId).toBe('unknown');
+  });
+
+  it.each([
+    ['no event path', env({ GITHUB_EVENT_PATH: undefined }), () => eventJson()],
+    [
+      'a file that cannot be read',
+      env(),
+      () => {
+        throw new Error('ENOENT');
+      },
+    ],
+    ['a file over 1 MiB', env(), () => eventJson() + ' '.repeat(1024 * 1024)],
+    ['not JSON', env(), () => 'nope'],
+    ['no head_sha', env(), () => JSON.stringify({ workflow_run: {} })],
+    ['a short head_sha', env(), () => eventJson('abc')],
+    ['an upper case head_sha', env(), () => eventJson('A'.repeat(40))],
+    ['no attempt', env({ GITHUB_RUN_ATTEMPT: undefined }), () => eventJson()],
+    ['attempt 0', env({ GITHUB_RUN_ATTEMPT: '0' }), () => eventJson()],
+    ['a negative attempt', env({ GITHUB_RUN_ATTEMPT: '-1' }), () => eventJson()],
+    ['a non-numeric attempt', env({ GITHUB_RUN_ATTEMPT: 'x' }), () => eventJson()],
+  ])('returns undefined for %s', (_name, environment, readFile) => {
+    expect(jobInput(environment, readFile)).toBeUndefined();
+  });
+});
+
+describe('jobEnvKeysToRemove', () => {
+  it('returns only the GITHUB_, ACTIONS_ and RUNNER_ keys', () => {
+    const env = {
+      GITHUB_TOKEN: 'x',
+      GITHUB_EVENT_PATH: '/e',
+      ACTIONS_RUNTIME_TOKEN: 'x',
+      RUNNER_TEMP: '/t',
+      PATH: '/usr/bin',
+      HOME: '/home',
+      NOT_GITHUB_X: '1',
+    };
+    expect(jobEnvKeysToRemove(env).sort()).toEqual(['ACTIONS_RUNTIME_TOKEN', 'GITHUB_EVENT_PATH', 'GITHUB_TOKEN', 'RUNNER_TEMP']);
+  });
+});
+
+describe('publicSummary', () => {
+  it.each([
+    ['deployed', undefined, `auto-deploy: deployed ${MAIN}`],
+    ['paused', undefined, `auto-deploy: skipped (paused) ${MAIN}`],
+    ['superseded', undefined, `auto-deploy: skipped (superseded) ${MAIN}`],
+    ['up-to-date', undefined, `auto-deploy: skipped (up-to-date) ${MAIN}`],
+    ['known-failure', undefined, `auto-deploy: skipped (known-failure) ${MAIN}`],
+    ['ci-pending', undefined, `auto-deploy: skipped (ci-pending) ${MAIN}`],
+    ['ci-failed', undefined, `auto-deploy: skipped (ci-failed) ${MAIN}`],
+    ['failed', 'migrate', `auto-deploy: failed (migrate) ${MAIN}`],
+    ['failed', 'network', `auto-deploy: failed (network) ${MAIN}`],
+  ] as const)('%s %s', (outcome, stage, line) => {
+    expect(publicSummary(outcome, MAIN, stage)).toBe(line);
+  });
+
+  it('has no SHA for a config failure without one', () => {
+    expect(publicSummary('failed', undefined, 'config')).toBe('auto-deploy: failed (config)');
+  });
+});
+
+function jobHarness(
+  overrides: Partial<JobDeps> = {},
+  initial: Partial<AutoDeployState> = {},
+  input: { sha?: string; attempt?: string } = {},
+) {
+  const fake = fakeDeps(overrides, initial);
+  const out: string[] = [];
+  const removed: string[][] = [];
+  const order: string[] = [];
+  const env: Record<string, string | undefined> = {
+    GITHUB_EVENT_PATH: '/event.json',
+    GITHUB_RUN_ID: RUN_ID,
+    GITHUB_RUN_ATTEMPT: input.attempt ?? '1',
+    GITHUB_TOKEN: 'secret-token',
+    PATH: '/usr/bin',
+  };
+  const deps: JobDeps = {
+    ...fake.deps,
+    env,
+    readFile: () => eventJson(input.sha ?? MAIN),
+    removeEnv: (keys) => {
+      order.push('removeEnv');
+      removed.push(keys);
+    },
+    stdout: (text) => out.push(text),
+    ...overrides,
+  };
+  const innerFetch = deps.fetchMain;
+  deps.fetchMain = vi.fn(() => {
+    order.push('fetchMain');
+    return innerFetch();
+  });
+  return { ...fake, deps, out, removed, order, env, summary: () => out.join('') };
+}
+
+describe('check with a target (superseded, up-to-date)', () => {
+  it('does nothing for a commit that is no longer the head of main (FR-002)', async () => {
+    const { deps, logs, notices } = fakeDeps();
+    await expect(check(deps, { target: HEAD })).resolves.toBe('superseded');
+    expect(deps.isAncestor).not.toHaveBeenCalled();
+    expect(deps.ciResult).not.toHaveBeenCalled();
+    expect(deps.runDeploy).not.toHaveBeenCalled();
+    expect(notices).toEqual([]);
+    expect(logs).toEqual([`skipped (superseded): ${HEAD}`]);
+  });
+
+  it('logs up-to-date when the target is the head of main and the production version', async () => {
+    const { deps, logs } = fakeDeps({ mainHead: () => Promise.resolve(HEAD) });
+    await expect(check(deps, { target: HEAD })).resolves.toBe('up-to-date');
+    expect(deps.runDeploy).not.toHaveBeenCalled();
+    expect(logs).toEqual([`up-to-date: ${HEAD}`]);
+  });
+
+  it('updates normally when the target is the head of main', async () => {
+    const { deps, logs } = fakeDeps();
+    await expect(check(deps, { target: MAIN })).resolves.toBe('deployed');
+    expect(logs).toEqual([`deployed ${MAIN}. backup before the update: ${BACKUP}`]);
+  });
+});
+
+describe('check waiting for the lock (FR-010)', () => {
+  it('waits 15 seconds between tries and continues once the lock is taken', async () => {
+    let tries = 0;
+    const { deps } = fakeDeps({
+      acquireLock: vi.fn(() => {
+        tries += 1;
+        return tries < 4 ? { acquired: false as const } : { acquired: true as const, stale: false };
+      }),
+    });
+    await expect(check(deps, { target: MAIN, waitForLock: true })).resolves.toBe('deployed');
+    expect(deps.sleep).toHaveBeenCalledTimes(3);
+    expect(deps.sleep).toHaveBeenCalledWith(15_000);
+  });
+
+  it('fails at the lock stage after waiting 60 minutes (240 times)', async () => {
+    const { deps, notices, state, logs } = fakeDeps({ acquireLock: vi.fn(() => ({ acquired: false as const })) });
+    const result = await checkWithStage(deps, { target: MAIN, waitForLock: true });
+    expect(result).toMatchObject({ outcome: 'failed', stage: 'lock' });
+    expect(deps.sleep).toHaveBeenCalledTimes(240);
+    expect(deps.fetchMain).not.toHaveBeenCalled();
+    expect(deps.releaseLock).not.toHaveBeenCalled();
+    expect(state.writes).toEqual([{ lastFailure: { commit: MAIN, stage: 'lock', at: NOW.toISOString() } }]);
+    expect(notices).toEqual([`自動デプロイに失敗しました(lock、${MAIN.slice(0, 7)})`]);
+    expect(logs).toContain(`auto-deploy failed: lock ${MAIN}`);
+  });
+
+  it('does not wait without the option (retry, resume): busy', async () => {
+    const { deps } = fakeDeps({ acquireLock: vi.fn(() => ({ acquired: false as const })) });
+    await expect(check(deps)).resolves.toBe('busy');
+    expect(deps.sleep).not.toHaveBeenCalled();
+  });
+});
+
+describe('runJob (US1)', () => {
+  it('prints only the one line summary and exits 0 when deployed', async () => {
+    const h = jobHarness({
+      runDeploy: () =>
+        Promise.resolve({ code: 0, stdout: `building /Users/someone\n${deployedLine('diary-20261219-000000.dump.age')}\n` }),
+    });
+    await expect(runJob(h.deps)).resolves.toBe(0);
+    expect(h.summary()).toBe(`auto-deploy: deployed ${MAIN}\n`);
+    expect(h.summary()).not.toContain('dump.age');
+    expect(h.summary()).not.toContain('/Users/someone');
+    expect(h.logs.join('\n')).toContain(`deployed ${MAIN}. backup before the update: diary-20261219-000000.dump.age`);
+  });
+
+  it('removes the GitHub, Actions and Runner variables after reading the input and before checking', async () => {
+    const h = jobHarness();
+    await runJob(h.deps);
+    expect(h.removed).toEqual([['GITHUB_EVENT_PATH', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT', 'GITHUB_TOKEN']]);
+    expect(h.order.indexOf('removeEnv')).toBeLessThan(h.order.indexOf('fetchMain'));
+  });
+
+  it('adds run and attempt to every log line', async () => {
+    const h = jobHarness({}, {}, { attempt: '1' });
+    await runJob(h.deps);
+    expect(h.logs.length).toBeGreaterThan(0);
+    for (const line of h.logs) expect(line).toContain(`run=${RUN_ID} attempt=1`);
+  });
+
+  it('fails as config without a SHA when the input cannot be read', async () => {
+    const h = jobHarness({ readFile: () => 'nope' });
+    await expect(runJob(h.deps)).resolves.toBe(1);
+    expect(h.summary()).toBe('auto-deploy: failed (config)\n');
+    expect(h.notices).toEqual(['自動デプロイの設定を確かめてください(config)']);
+    expect(h.deps.fetchMain).not.toHaveBeenCalled();
+  });
+
+  it('reports an unexpected exception by its name only', async () => {
+    const h = jobHarness({ isClean: () => Promise.reject(new TypeError(`boom ${SECRET}`)) });
+    await expect(runJob(h.deps)).resolves.toBe(1);
+    expect(h.summary()).toBe(`auto-deploy: failed (deploy) ${MAIN}\n`);
+    expect(h.logs.join('\n')).toContain('error: TypeError');
+    expect(h.logs.join('\n')).not.toContain(SECRET);
+    expect(h.deps.releaseLock).toHaveBeenCalledTimes(1);
+  });
+
+  it('never prints the deploy output, the logs or the backup name (FR-021, SC-009)', async () => {
+    const h = jobHarness({
+      runDeploy: () => Promise.resolve({ code: 1, stdout: `${SECRET} /Users/someone\n${failedLine('migrate')}\n` }),
+    });
+    await expect(runJob(h.deps)).resolves.toBe(1);
+    expect(h.summary()).toBe(`auto-deploy: failed (migrate) ${MAIN}\n`);
+    expect(h.notices.join('\n')).not.toContain(SECRET);
+    expect(h.logs.join('\n')).not.toContain(SECRET);
+  });
+
+  it('reports superseded without calling anything else', async () => {
+    const h = jobHarness({}, {}, { sha: HEAD });
+    await expect(runJob(h.deps)).resolves.toBe(0);
+    expect(h.summary()).toBe(`auto-deploy: skipped (superseded) ${HEAD}\n`);
+    expect(h.deps.ciResult).not.toHaveBeenCalled();
+    expect(h.notices).toEqual([]);
+  });
+});
+
+describe('runJob failures and re-runs (US3)', () => {
+  it.each(['build', 'db', 'backup', 'migrate', 'restart'] as const)(
+    'notifies once, records and reports the %s stage',
+    async (stage) => {
+      const h = jobHarness({ runDeploy: () => Promise.resolve({ code: 1, stdout: `${failedLine(stage)}\n` }) });
+      await expect(runJob(h.deps)).resolves.toBe(1);
+      expect(h.summary()).toBe(`auto-deploy: failed (${stage}) ${MAIN}\n`);
+      expect(h.notices).toEqual([`自動デプロイに失敗しました(${stage}、${MAIN.slice(0, 7)})`]);
+      expect(h.state.value.lastFailure).toEqual({ commit: MAIN, stage, at: NOW.toISOString() });
+    },
+  );
+
+  it('fails at the network stage when the fetch fails, with a record and one notification (FR-013)', async () => {
+    const h = jobHarness({ fetchMain: () => Promise.resolve('transient' as const) });
+    await expect(runJob(h.deps)).resolves.toBe(1);
+    expect(h.summary()).toBe(`auto-deploy: failed (network) ${MAIN}\n`);
+    expect(h.notices).toEqual([`自動デプロイに失敗しました(network、${MAIN.slice(0, 7)})`]);
+    expect(h.state.value.lastFailure).toEqual({ commit: MAIN, stage: 'network', at: NOW.toISOString() });
+    expect(h.deps.runDeploy).not.toHaveBeenCalled();
+  });
+
+  it('fails at the network stage when the CI lookup cannot reach GitHub', async () => {
+    const h = jobHarness({ ciResult: () => Promise.resolve('transient' as const) });
+    await expect(runJob(h.deps)).resolves.toBe(1);
+    expect(h.summary()).toBe(`auto-deploy: failed (network) ${MAIN}\n`);
+    expect(h.state.value.lastFailure).toMatchObject({ commit: MAIN, stage: 'network' });
+    expect(h.deps.runDeploy).not.toHaveBeenCalled();
+  });
+
+  it('fails at the lock stage when the lock is not taken in 60 minutes', async () => {
+    const h = jobHarness({ acquireLock: vi.fn(() => ({ acquired: false as const })) });
+    await expect(runJob(h.deps)).resolves.toBe(1);
+    expect(h.summary()).toBe(`auto-deploy: failed (lock) ${MAIN}\n`);
+    expect(h.deps.sleep).toHaveBeenCalledTimes(240);
+  });
+
+  it('does not repeat the commit that failed last time on the first attempt (US3-2, FR-007)', async () => {
+    const h = jobHarness({}, { lastFailure: { commit: MAIN, stage: 'build', at: NOW.toISOString() } });
+    await expect(runJob(h.deps)).resolves.toBe(0);
+    expect(h.summary()).toBe(`auto-deploy: skipped (known-failure) ${MAIN}\n`);
+    for (const fn of [h.deps.isAncestor, h.deps.ciResult, h.deps.runDeploy]) expect(fn).not.toHaveBeenCalled();
+    expect(h.notices).toEqual([]);
+    expect(h.logs.join('\n')).toContain(`skipped (known failure): ${MAIN}`);
+  });
+
+  it('tries a new commit after a failed one (US3-3)', async () => {
+    const h = jobHarness({}, { lastFailure: { commit: HEAD, stage: 'build', at: NOW.toISOString() } });
+    await expect(runJob(h.deps)).resolves.toBe(0);
+    expect(h.summary()).toBe(`auto-deploy: deployed ${MAIN}\n`);
+  });
+
+  it('clears the record and tries again on a re-run of the same commit (US3-4, FR-008)', async () => {
+    const h = jobHarness({}, { lastFailure: { commit: MAIN, stage: 'build', at: NOW.toISOString() } }, { attempt: '2' });
+    await expect(runJob(h.deps)).resolves.toBe(0);
+    expect(h.state.writes[0]).toEqual({ lastFailure: null });
+    expect(h.summary()).toBe(`auto-deploy: deployed ${MAIN}\n`);
+    expect(h.deps.runDeploy).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not clear the record on a re-run of another commit', async () => {
+    const h = jobHarness(
+      { runDeploy: () => Promise.resolve({ code: 1, stdout: `${failedLine('build')}\n` }) },
+      { lastFailure: { commit: HEAD, stage: 'migrate', at: NOW.toISOString() } },
+      { attempt: '2' },
+    );
+    await runJob(h.deps);
+    // 記録を消す書き込みはなく、新しい失敗で置き換わるだけ
+    expect(h.state.writes).toEqual([{ lastFailure: { commit: MAIN, stage: 'build', at: NOW.toISOString() } }]);
+  });
+
+  const rollback = { commit: MAIN, stage: 'rollback' as const, failedStage: 'migrate' as const, previous: HEAD, at: NOW.toISOString() };
+
+  it('keeps skipping while a rollback record exists on the first attempt', async () => {
+    const h = jobHarness({}, { lastFailure: rollback });
+    await expect(runJob(h.deps)).resolves.toBe(0);
+    expect(h.summary()).toBe(`auto-deploy: skipped (known-failure) ${MAIN}\n`);
+    expect(h.deps.runDeploy).not.toHaveBeenCalled();
+  });
+
+  it('clears a rollback record on a re-run only when HEAD is the previous version', async () => {
+    const h = jobHarness({}, { lastFailure: rollback }, { attempt: '2' });
+    await expect(runJob(h.deps)).resolves.toBe(0);
+    expect(h.state.writes[0]).toEqual({ lastFailure: null });
+    expect(h.summary()).toBe(`auto-deploy: deployed ${MAIN}\n`);
+  });
+
+  it('fails as rollback without notifying when the re-run cannot clear the record', async () => {
+    const h = jobHarness({ head: () => Promise.resolve(MAIN) }, { lastFailure: rollback }, { attempt: '2' });
+    await expect(runJob(h.deps)).resolves.toBe(1);
+    expect(h.summary()).toBe(`auto-deploy: failed (rollback) ${MAIN}\n`);
+    expect(h.notices).toEqual([]);
+    expect(h.state.writes).toEqual([]);
+    expect(h.deps.runDeploy).not.toHaveBeenCalled();
+  });
+
+  it('fails as config when the state file is broken, without recording', async () => {
+    const h = jobHarness();
+    h.state.broken = true;
+    await expect(runJob(h.deps)).resolves.toBe(1);
+    expect(h.summary()).toBe(`auto-deploy: failed (config) ${MAIN}\n`);
+    expect(h.notices).toEqual(['自動デプロイの設定を確かめてください(config)']);
+    expect(h.state.writes).toEqual([]);
+  });
+
+  it('fails as config when the origin URL is not accepted', async () => {
+    const h = jobHarness({ originUrl: () => Promise.resolve('https://example.com/x.git') });
+    await expect(runJob(h.deps)).resolves.toBe(1);
+    expect(h.summary()).toBe(`auto-deploy: failed (config) ${MAIN}\n`);
+    expect(h.state.writes).toEqual([]);
+  });
+});
+
+describe('network failure without a target (retry, resume)', () => {
+  it('only notifies and logs when the head of main is unknown', async () => {
+    const { deps, notices, state, logs } = fakeDeps({ fetchMain: () => Promise.resolve('transient' as const) });
+    await expect(check(deps)).resolves.toBe('failed');
+    expect(state.writes).toEqual([]);
+    expect(notices).toEqual(['自動デプロイに失敗しました(network)']);
+    expect(logs).toContain('auto-deploy failed: network');
+  });
+});
+
+describe('pause in a job (US4-1)', () => {
+  it('skips without taking the lock, fetching or writing, as a success', async () => {
+    const h = jobHarness({}, { paused: true });
+    await expect(runJob(h.deps)).resolves.toBe(0);
+    expect(h.summary()).toBe(`auto-deploy: skipped (paused) ${MAIN}\n`);
+    expect(h.deps.acquireLock).not.toHaveBeenCalled();
+    expect(h.deps.fetchMain).not.toHaveBeenCalled();
+    expect(h.state.writes).toEqual([]);
+    expect(h.logs.join('\n')).toContain(`skipped (paused): ${MAIN}`);
+  });
+});
+
+describe('resume (US4-2)', () => {
+  const resumeDeps = (overrides: Partial<CheckDeps> = {}, initial: Partial<AutoDeployState> = {}) => {
+    const fake = fakeDeps(overrides, { paused: true, ...initial });
+    const warnings: string[] = [];
+    return { ...fake, warnings, deps: { ...fake.deps, warn: (m: string) => warnings.push(m), statePath: '/state.json' } };
+  };
+
+  it('writes paused false and then checks once, updating to the head of main with one deploy', async () => {
+    const { deps, state } = resumeDeps();
+    await expect(resume(deps)).resolves.toBe(0);
+    expect(state.writes[0]).toEqual({ paused: false });
+    expect(deps.runDeploy).toHaveBeenCalledTimes(1);
+    expect(deps.ciResult).toHaveBeenCalledTimes(1);
+    expect(deps.ciResult).toHaveBeenCalledWith(expect.anything(), MAIN);
+    expect(deps.fastForward).toHaveBeenCalledWith(MAIN);
+  });
+
+  it('exits 1 when the check failed', async () => {
+    const { deps } = resumeDeps({ runDeploy: () => Promise.resolve({ code: 1, stdout: `${failedLine('build')}\n` }) });
+    await expect(resume(deps)).resolves.toBe(1);
+  });
+
+  it('exits 0 and skips when another update holds the lock (busy)', async () => {
+    const { deps, logs } = resumeDeps({ acquireLock: vi.fn(() => ({ acquired: false as const })) });
+    await expect(resume(deps)).resolves.toBe(0);
+    expect(logs).toContain('skipped: another run in progress');
+    expect(deps.sleep).not.toHaveBeenCalled();
+  });
+
+  it('exits 1 without writing when the state file is broken', async () => {
+    const { deps, state, warnings } = resumeDeps();
+    state.broken = true;
+    await expect(resume(deps)).resolves.toBe(1);
+    expect(state.writes).toEqual([]);
+    expect(warnings).toEqual([expect.stringContaining('state file is invalid: /state.json')]);
+    expect(deps.fetchMain).not.toHaveBeenCalled();
   });
 });
