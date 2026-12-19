@@ -1,7 +1,7 @@
 // 022: 記入画面のタグ欄(contracts/ui.md の TagInput)
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type SyntheticEvent } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { TagInput, type TagInputHandle } from '../src/features/diary/TagInput.tsx';
 import { tagColor } from '../src/lib/tag-color.ts';
@@ -327,7 +327,7 @@ describe('TagInput add button (037 US2, US3)', () => {
   });
 
   it('does not submit a surrounding form (plan.md T4)', async () => {
-    const onSubmit = vi.fn((event: FormEvent) => {
+    const onSubmit = vi.fn((event: SyntheticEvent) => {
       event.preventDefault();
     });
     render(
