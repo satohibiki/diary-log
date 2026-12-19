@@ -67,7 +67,7 @@ description: "ダークテーマの主ボタンの文字コントラストを基
 
 ### Implementation for User Story 1
 
-- [ ] T005 [US1] `apps/web/src/styles.css` で、`:root` に `--on-accent: #ffffff;`、`@media (prefers-color-scheme: dark)` の `:root` に `--on-accent: #1d1a16;` を追加し(`--accent` の隣。値の根拠のコメントを既存の 013 のコメントと同じ書き方で添える: 「036: アクセント色の上の文字。--accent との対比はライト 5.35:1、ダーク 7.05:1(WCAG 2.1 AA)」)、`button.primary` の `color` を `var(--on-accent)` にする。`--accent` とほかの規則は変えない。T002〜T004 の US1・US3 のテストが成功することを確かめ、T003・T004 と一緒に push する
+- [x] T005 [US1] `apps/web/src/styles.css` で、`:root` に `--on-accent: #ffffff;`、`@media (prefers-color-scheme: dark)` の `:root` に `--on-accent: #1d1a16;` を追加し(`--accent` の隣。値の根拠のコメントを既存の 013 のコメントと同じ書き方で添える: 「036: アクセント色の上の文字。--accent との対比はライト 5.35:1、ダーク 7.05:1(WCAG 2.1 AA)」)、`button.primary` の `color` を `var(--on-accent)` にする。`--accent` とほかの規則は変えない。T002〜T004 の US1・US3 のテストが成功することを確かめ、T003・T004 と一緒に push する
 
 **Checkpoint**: ダークの主ボタンが 7.05:1 になり、US1 と US3 の検査が成功する
 
