@@ -24,8 +24,9 @@ test.beforeEach(async ({ context }) => {
   await signInAs(context, owner);
 });
 
+/** 付箋の文字の比を確かめる。付箋の外(既存の画面の部品)の比は 037 の対象外なので、付箋の一覧だけを調べる */
 async function expectNoColorContrastViolations(page: Page) {
-  const results = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
+  const results = await new AxeBuilder({ page }).include('.tag-chips, .diary-tags').withRules(['color-contrast']).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([]);
 }
 
