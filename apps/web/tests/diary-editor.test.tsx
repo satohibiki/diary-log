@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1164,6 +1164,26 @@ describe('DiaryEditor add tag button (037)', () => {
     await userEvent.type(tagField(), '家族');
     await userEvent.click(addButton());
     expect(within(group).queryByRole('alert')).toBeNull();
+  });
+
+  it('does nothing when the button is pressed with an empty field: no draft, and the 422 error stays (FR-012)', async () => {
+    renderEditor();
+    await waitLoaded();
+    await userEvent.click(addButton());
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(await loadNewDraft('alice', todayLocal())).toBeNull();
+    cleanup();
+    mockFetch({
+      'POST /api/v1/me/diaries': { status: 422, body: { type: 'validation', title: '入力内容を確認してください', status: 422, errors: [{ field: 'tags', code: 'too_many' }] } },
+    });
+    renderEditor();
+    await fillAll();
+    await userEvent.type(tagField(), '旅行{Enter}');
+    await userEvent.click(saveButton());
+    const group = await screen.findByRole('group', { name: /タグ/ });
+    expect((await within(group).findByRole('alert')).textContent).toBe('タグは10個までです。');
+    await userEvent.click(addButton());
+    expect(within(group).getByRole('alert').textContent).toBe('タグは10個までです。');
   });
 
   it('sends the added tag when the diary is saved afterwards', async () => {

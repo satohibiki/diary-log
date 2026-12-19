@@ -12,7 +12,7 @@ npm run verify                                   # 型・lint・vitest・audit�
 npx playwright test e2e/tag-sticky-notes.spec.ts e2e/diary-tags-search.spec.ts e2e/accessibility.spec.ts
 ```
 
-期待: すべて成功。`diary-tags-search.spec.ts`・`accessibility.spec.ts` は変更なしで通る(SC-007)。
+期待: すべて成功。`diary-tags-search.spec.ts` は変更なしで通る。`accessibility.spec.ts` は E1 の1か所(Tab の順に「タグを追加」が入る。plan.md)を除いて変更なしで通る(SC-007)。
 
 ## 手動確認
 

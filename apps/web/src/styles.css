@@ -1243,7 +1243,8 @@ fieldset.visibility legend {
 .tag-chip button {
   min-width: 2rem;
   min-height: 2rem;
-  border: 0;
+  /* 透明の枠: 強制カラー(ハイコントラスト)では影と背景が消えるため、枠として見えて付箋の境目とボタンであることが分かる */
+  border: 1px solid transparent;
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -1296,10 +1297,9 @@ fieldset.visibility legend {
 :is(.tag-chips, .diary-tags) > li:nth-child(4n+4) {
   rotate: 1.5deg;
 }
-/* 閲覧画面の付箋は押せる。ホバー・フォーカスで浮き上がり、下線が付く(色だけに頼らない) */
+/* 閲覧画面の付箋は押せる。ホバー・フォーカスで影が濃くなり、下線が付く。付箋自身は動かさない(押せる範囲が動いてちらつかないため)(色だけに頼らない) */
 .diary-tags .sticky-note:is(:hover, :focus-visible) {
   box-shadow: var(--note-shadow-raised);
-  translate: 0 -1px;
   text-decoration: underline;
 }
 .tag-suggestions {

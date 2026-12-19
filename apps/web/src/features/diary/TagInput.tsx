@@ -104,7 +104,16 @@ export function TagInput({ value, onChange, suggestions, suggestionsFailed = fal
   };
 
   // Enter・「+」・保存時の確定はこの1か所(037 SC-005)。経路で結果が食い違わないようにする
-  const commitField = () => commitTokens(splitTagInput(text), value);
+  // 空(空白だけを含む)なら何もしない(FR-012)。onChange・メッセージを触らない: 呼ぶと記入画面が「変更あり」と扱って書きかけを保存し、
+  // 保存失敗(422)のエラーやタグ欄のメッセージも消えてしまう
+  const commitField = () => {
+    const tokens = splitTagInput(text);
+    if (tokens.length === 0) {
+      if (text !== '') setText('');
+      return { tags: value, rest: [], message: null } satisfies Added;
+    }
+    return commitTokens(tokens, value);
+  };
 
   useImperativeHandle(handleRef, () => ({
     commit: () => {

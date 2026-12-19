@@ -377,3 +377,19 @@ describe('TagInput add button (037 US2, US3)', () => {
     expect(screen.getByRole('alert')).toBeTruthy();
   });
 });
+
+describe('TagInput add button with an empty field (037 FR-012)', () => {
+  it('does not call onChange or clear the message when the field is empty or only spaces', async () => {
+    const onChange = vi.fn();
+    render(<TagInput value={['旅行']} onChange={onChange} suggestions={[]} error="既存のエラー" />);
+    const field = screen.getByRole('combobox', { name: /タグ/ });
+    await userEvent.click(screen.getByRole('button', { name: 'タグを追加' }));
+    expect(onChange).not.toHaveBeenCalled();
+    await userEvent.type(field, '   ');
+    onChange.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'タグを追加' }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect((field as HTMLInputElement).value).toBe('');
+    expect(screen.getByRole('alert').textContent).toBe('既存のエラー');
+  });
+});
