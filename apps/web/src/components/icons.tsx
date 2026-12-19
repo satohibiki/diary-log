@@ -158,3 +158,10 @@ export const ShareIcon = () => (
     <path d="M5 12v7h14v-7" />
   </Icon>
 );
+
+/** タグを追加(プラス。037) */
+export const PlusIcon = () => (
+  <Icon>
+    <path d="M12 5v14M5 12h14" />
+  </Icon>
+);

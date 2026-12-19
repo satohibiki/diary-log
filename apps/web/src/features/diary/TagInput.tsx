@@ -2,6 +2,8 @@
 // 037: チップは付箋の見た目。色の番号だけを data-color に出す(色は styles.css。タグの文字を属性・CSS に入れない)
 import { useId, useImperativeHandle, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type Ref } from 'react';
 import { TAG_MAX_COUNT, TAG_MAX_LENGTH, graphemeLength, normalizeTag, splitTagInput, tagKey } from '@diary/shared';
+import { PlusIcon } from '../../components/icons.tsx';
+import { useDismissibleNames } from '../../components/use-dismissible-names.ts';
 import { suggestTags } from '../../lib/own-tags.ts';
 import { tagColor } from '../../lib/tag-color.ts';
 
@@ -85,6 +87,7 @@ export function TagInput({ value, onChange, suggestions, suggestionsFailed = fal
   const [active, setActive] = useState(-1);
   const [message, setMessage] = useState<Message | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const nameHandlers = useDismissibleNames();
 
   const options = open ? suggestTags(suggestions, text, value) : [];
   const expanded = options.length > 0;
@@ -220,25 +223,41 @@ export function TagInput({ value, onChange, suggestions, suggestionsFailed = fal
           ))}
         </ul>
       )}
-      <input
-        ref={inputRef}
-        id={inputId}
-        type="text"
-        role="combobox"
-        autoComplete="off"
-        aria-autocomplete="list"
-        aria-expanded={expanded}
-        aria-controls={expanded ? listId : undefined}
-        aria-activedescendant={expanded && active >= 0 ? `${id}-option-${String(active)}` : undefined}
-        aria-describedby={[describedBy, messageId].filter((v) => v !== undefined).join(' ')}
-        value={text}
-        onChange={onInput}
-        onKeyDown={onKeyDown}
-        onPaste={onPaste}
-        onBlur={() => {
-          setOpen(false);
-        }}
-      />
+      <div className="tag-input__row">
+        <input
+          ref={inputRef}
+          id={inputId}
+          type="text"
+          role="combobox"
+          autoComplete="off"
+          aria-autocomplete="list"
+          aria-expanded={expanded}
+          aria-controls={expanded ? listId : undefined}
+          aria-activedescendant={expanded && active >= 0 ? `${id}-option-${String(active)}` : undefined}
+          aria-describedby={[describedBy, messageId].filter((v) => v !== undefined).join(' ')}
+          value={text}
+          onChange={onInput}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+          onBlur={() => {
+            setOpen(false);
+          }}
+        />
+        <button
+          type="button"
+          className="icon-link"
+          // mousedown を止めない: 押すと入力欄のフォーカスが外れ、ブラウザーが変換中の文字を確定してから click が来る。
+          // 止めると変換中の文字が残ったまま確定され、後で変換の確定が二重に入るおそれがある(037 research.md §6)
+          onClick={() => {
+            commitField();
+            inputRef.current?.focus();
+          }}
+          {...nameHandlers}
+        >
+          <PlusIcon />
+          <span className="icon-link__name">タグを追加</span>
+        </button>
+      </div>
       {expanded && (
         <ul role="listbox" id={listId} className="tag-suggestions">
           {options.map((tag, index) => (

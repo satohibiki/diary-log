@@ -1211,6 +1211,15 @@ fieldset.visibility legend {
   width: 100%;
   box-sizing: border-box;
 }
+.tag-input__row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.tag-input__row input[role='combobox'] {
+  flex: 1;
+  min-width: 0;
+}
 .tag-chips,
 .diary-tags {
   display: flex;
