@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { backupDate, backupName, tokyoDate } from './backup-name.ts';
 import { checkEnvFile, composeArgs, readEnvFile } from './env.ts';
-import { defaultEnvFile, output, pipe, run, stat } from './process.ts';
+import { defaultEnvFile, notify, output, pipe, run, stat } from './process.ts';
 
 export type BackupStage = 'list' | 'dump' | 'encrypt' | 'upload';
 
@@ -134,9 +134,7 @@ export function backupDeps(envFile: string): BackupDeps {
       if (process.stdout.isTTY) process.stdout.write(`${line}\n`);
     },
     notify: (message) => {
-      void run('osascript', ['-e', `display notification "${message}" with title "diary-log"`]).then((code) => {
-        if (code !== 0) process.stderr.write('macOS の通知を出せませんでした\n');
-      });
+      void notify(message);
     },
   };
 }
@@ -149,7 +147,7 @@ if (import.meta.main) {
     if (!(error instanceof BackupError)) {
       // 設定のファイルの不備など、BackupDeps を作る前の失敗も、運営者が気付けるよう通知する
       process.stderr.write(`backup failed: config ${error instanceof Error ? error.message : String(error)}\n`);
-      await run('osascript', ['-e', 'display notification "バックアップに失敗しました(config)" with title "diary-log"']);
+      await notify('バックアップに失敗しました(config)');
     }
     process.exitCode = 1;
   }
