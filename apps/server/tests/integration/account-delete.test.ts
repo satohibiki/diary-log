@@ -42,6 +42,18 @@ describe('DELETE /me', () => {
     expect(await ctx.deps.db.select().from(coverDecorations)).toHaveLength(0);
   });
 
+  // 038 FR-016: 退会すると表紙・裏表紙の両方の飾りの行が残らない(ON DELETE CASCADE は変わらないため、書いた時点で通る)
+  it('removes both the front and the back cover decorations together with the account', async () => {
+    const { client } = await registerUser(ctx, 'alice');
+    const decorations = [{ kind: 'text', text: 'ひみつ', x: 0.5, y: 0.5, size: 0.1 }];
+    expect((await client.put('/api/v1/me/cover', { decorations })).status).toBe(200);
+    expect((await client.put('/api/v1/me/back-cover', { decorations })).status).toBe(200);
+    expect(await ctx.deps.db.select().from(coverDecorations)).toHaveLength(2);
+    await stepUpWithPassword(client);
+    expect((await client.delete('/api/v1/me')).status).toBe(204);
+    expect(await ctx.deps.db.select().from(coverDecorations)).toHaveLength(0);
+  });
+
   // 022 FR-024: 退会するとタグ付きの日記の行(タグを含む暗号文)が残らない
   it('removes diaries with tags together with the account', async () => {
     const { client } = await registerUser(ctx, 'alice');

@@ -186,3 +186,19 @@ describe('PrivacyPage about cover decorations (035)', () => {
     expect(document.body.querySelector('li')?.parentElement?.textContent).toContain('表紙の飾り');
   });
 });
+
+// 038 research.md §12: 保存するデータの説明が、表紙・裏表紙の飾りになる
+describe('PrivacyPage about back cover decorations (038)', () => {
+  it('lists 表紙・裏表紙の飾り as stored data and explains both sides in the cover decorations section', () => {
+    render(
+      <MemoryRouter>
+        <PrivacyPage />
+      </MemoryRouter>,
+    );
+    const stored = [...document.body.querySelectorAll('li')].map((li) => li.textContent);
+    expect(stored.some((t) => t.startsWith('表紙・裏表紙の飾り(テキスト・絵文字と、その位置・大きさ。ノートの表紙・裏表紙に置いたもの)'))).toBe(true);
+    const text = document.body.textContent;
+    expect(text).toContain('表紙・裏表紙の飾りもエクスポートに含め、退会するとすぐに削除します。');
+    expect(text).toContain('編集中の内容は、保存するまでこの端末にだけ一時的に残し');
+  });
+});

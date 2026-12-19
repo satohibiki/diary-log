@@ -3,6 +3,8 @@
 // 実行: npm run verify:encryption
 import pg from 'pg';
 import { loadConfig } from '../apps/server/src/platform/config.ts';
+import type { CoverSide } from '../packages/shared/src/cover.ts';
+import { COVER_AAD_KINDS } from '../apps/server/src/cover/repository.ts';
 import { aad, createCipherBox } from '../apps/server/src/platform/crypto.ts';
 
 const config = loadConfig(process.env);
@@ -43,12 +45,12 @@ for (const c of comments.rows) {
   if (content.body.length >= 8) secrets.add(content.body);
 }
 
-// 035: 表紙の飾りのテキスト(テキストの飾りで、2文字以上のもの。1文字の飾りは DB の他の値に偶然含まれるため調べない。タグと同じ理由)
-const covers = await client.query<{ user_id: string; content_enc: Buffer; key_version: number }>(
-  'select user_id, content_enc, key_version from cover_decorations',
+// 035・038: 表紙・裏表紙の飾りのテキスト(テキストの飾りで、2文字以上のもの。1文字の飾りは DB の他の値に偶然含まれるため調べない。タグと同じ理由)
+const covers = await client.query<{ user_id: string; side: CoverSide; content_enc: Buffer; key_version: number }>(
+  'select user_id, side, content_enc, key_version from cover_decorations',
 );
 for (const c of covers.rows) {
-  const content = JSON.parse(cipher.decrypt(c.content_enc, c.key_version, aad('cover.decorations', c.user_id)).toString('utf8')) as {
+  const content = JSON.parse(cipher.decrypt(c.content_enc, c.key_version, aad(COVER_AAD_KINDS[c.side], c.user_id)).toString('utf8')) as {
     decorations: { kind: 'text' | 'emoji'; text: string }[];
   };
   // 絵文字の飾りは調べない(他の人のニックネームなどに同じ絵文字が含まれて誤検出になるため)。テキストの飾りだけを、2文字(書記素)以上のものについて調べる

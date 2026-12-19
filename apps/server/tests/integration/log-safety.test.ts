@@ -1,6 +1,6 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { users } from '../../src/platform/db/schema.ts';
+import { coverDecorations, users } from '../../src/platform/db/schema.ts';
 import { backfillEmailLookup, emailLookupOf } from '../../src/profile/email-lookup.ts';
 import { buildTestContext, lastOtp } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
@@ -70,6 +70,33 @@ describe('log safety', () => {
     expect(logs).not.toContain(secret);
     expect(logs).not.toContain(emoji);
     expect(logs).not.toContain('cover-log@example.com');
+  });
+
+  // 038 FR-017: 裏表紙の飾りの保存・422・ノート・エクスポート・不正な暗号文でノートが失敗する経路でも、飾りの文字をログに出さない
+  it('never writes back cover decoration text to logs', async () => {
+    const { client, userId } = await registerUser(ctx, 'alice', 'back-log@example.com');
+    await createDiary(client, '2020-12-24', 'ふつうの ぶん');
+    const secret = 'うらに でない かざり';
+    const emoji = '🫨';
+    const decorations = [
+      { kind: 'text', text: secret, x: 0.5, y: 0.5, size: 0.1 },
+      { kind: 'emoji', text: emoji, x: 0.2, y: 0.2, size: 0.1 },
+    ];
+    expect((await client.put('/api/v1/me/back-cover', { decorations })).status).toBe(200);
+    expect((await client.put('/api/v1/me/back-cover', { decorations: [{ ...decorations[0], x: 9 }] })).status).toBe(422);
+    await client.get('/api/v1/me/back-cover');
+    await client.get('/api/v1/users/alice/notebook');
+    await client.get('/api/v1/me/export');
+    // 不正な暗号文(規則違反)でノートの応答が失敗しても、内容を出さない
+    const sealed = ctx.deps.cipher.encrypt(Buffer.from(JSON.stringify({ decorations: [{ kind: 'text', text: secret, x: 9, y: 0.5, size: 0.1 }] })), `cover.back.decorations:${userId}`);
+    await ctx.deps.db.update(coverDecorations).set({ contentEnc: sealed.ciphertext, keyVersion: sealed.keyVersion }).where(eq(coverDecorations.userId, userId));
+    expect((await client.get('/api/v1/users/alice/notebook')).status).toBe(500);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(3);
+    expect(logs).not.toContain(secret);
+    expect(logs).not.toContain(emoji);
+    expect(logs).not.toContain('back-log@example.com');
   });
 
   // 006 FR-016: 共有用の画像の取得でも、文章・画像のバイト列・メールアドレスをログに出さない

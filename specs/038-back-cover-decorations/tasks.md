@@ -187,12 +187,12 @@ description: "ノートの裏表紙にも、表紙と同じようにテキスト
 
 **Purpose**: 退会・ログ・運用の確認・プライバシーポリシー・文書・品質ゲート
 
-- [ ] T040 [P] `apps/server/tests/integration/account-delete.test.ts` に、表紙・裏表紙の両方の飾りを持つ利用者の退会で `cover_decorations` の両方の行が消えることを確かめるテストを加える(CASCADE は変わらないため書いた時点で通ってよい。その旨をコミットメッセージに書く)(FR-016、plan T12)
-- [ ] T041 [P] `apps/server/tests/integration/log-safety.test.ts` に、`/me/back-cover` の保存・422・ノートの応答の失敗で、裏表紙の飾りの文字がログ・エラーの本文に出ないことを確かめるテストを加える。失敗した場合は該当箇所を直す(FR-017、plan T9)
-- [ ] T042 [P] `apps/server/tests/integration/verify-restore.test.ts` に、裏表紙の行(`cover.back.decorations` の AAD)を含む DB で復元の確認が成功し、表紙の AAD で封印した暗号文を裏表紙の行に入れると `failed` が数えられることを確かめるテストを加える。失敗を確かめる
-- [ ] T043 `apps/server/src/platform/db/verify-restore.ts` と `scripts/verify-encryption.ts` で、行の `side` から repository の面と AAD の表を使って AAD を選び、裏表紙の飾りの文字も平文の検査の対象にして T042 を通す(スクリプトから表を import できない場合は、理由をコードに書く)
-- [ ] T044 [P] `apps/web/tests/privacy.test.tsx` に、保存するデータの説明が「表紙・裏表紙の飾り」になっていることを確かめるテストを加え、失敗を確かめる
-- [ ] T045 `apps/web/src/features/legal/PrivacyPage.tsx` の「表紙の飾り」の記述を「表紙・裏表紙の飾り」にして T044 を通す(research.md §12)
+- [x] T040 [P] `apps/server/tests/integration/account-delete.test.ts` に、表紙・裏表紙の両方の飾りを持つ利用者の退会で `cover_decorations` の両方の行が消えることを確かめるテストを加える(CASCADE は変わらないため書いた時点で通ってよい。その旨をコミットメッセージに書く)(FR-016、plan T12)
+- [x] T041 [P] `apps/server/tests/integration/log-safety.test.ts` に、`/me/back-cover` の保存・422・ノートの応答の失敗で、裏表紙の飾りの文字がログ・エラーの本文に出ないことを確かめるテストを加える。失敗した場合は該当箇所を直す(FR-017、plan T9)
+- [x] T042 [P] `apps/server/tests/integration/verify-restore.test.ts` に、裏表紙の行(`cover.back.decorations` の AAD)を含む DB で復元の確認が成功し、表紙の AAD で封印した暗号文を裏表紙の行に入れると `failed` が数えられることを確かめるテストを加える。失敗を確かめる
+- [x] T043 `apps/server/src/platform/db/verify-restore.ts` と `scripts/verify-encryption.ts` で、行の `side` から repository の面と AAD の表を使って AAD を選び、裏表紙の飾りの文字も平文の検査の対象にして T042 を通す(スクリプトから表を import できない場合は、理由をコードに書く)
+- [x] T044 [P] `apps/web/tests/privacy.test.tsx` に、保存するデータの説明が「表紙・裏表紙の飾り」になっていることを確かめるテストを加え、失敗を確かめる
+- [x] T045 `apps/web/src/features/legal/PrivacyPage.tsx` の「表紙の飾り」の記述を「表紙・裏表紙の飾り」にして T044 を通す(research.md §12)
 - [ ] T046 `apps/server/tests/perf/notebook.perf.test.ts` を変えずに通ることを確かめ、quickstart.md の手順 2(既存データでのマイグレーション)と手順 3 を開発用の使い捨て DB で実行し、結果を `docs/adr/0025-back-cover-decorations.md` の末尾に「実装結果」として追記する(本番には触れない)
 - [ ] T047 `npm run verify`(テスト・lint・型検査・`npm audit`・秘密情報の検査)と `npm run test:e2e` がすべて成功することを確かめ、035 の `e2e/cover-decorations.spec.ts` と既存のノートの e2e(`notebook-covers`・`notebook-cover-jump` など)が変わらず通ることを確かめる(FR-019)
 
