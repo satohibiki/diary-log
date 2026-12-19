@@ -68,3 +68,12 @@
   `docs/export-format.md`。
 - `npm run verify:encryption` と `verify-restore` は、行の `side` で AAD を選ぶ。
 - 端末の下書きは、裏表紙に新しいキー `<user>:back-cover` を使う。表紙の `<user>:cover` は変えない(既存の下書きを失わない)。
+
+## 実装結果
+
+実装日: 2026-12-20(`038-back-cover-decorations`)。確認は開発用の使い捨て DB(本番には触れていない)で行った。
+
+- **マイグレーション 0006**: `back-cover-migration.test.ts` で、0005 までの DB に 035 の形式・AAD で封印した表紙の飾りを入れ、すべてのマイグレーションを適用しても、行が `side = 'front'` になり、暗号文(AAD `cover.decorations:<user_id>`)が変わらず同じ値・順番で読めること、裏表紙の行がないこと、主キーが `(user_id, side)` で `side` に既定値がないこと、`users` の削除で両方の行が消えること、既存の利用者・日記が変わらないことを確かめた(quickstart 手順 2 に相当)。
+- **復元・暗号化の確認**: 表紙・裏表紙の両方の行を持つ開発用 DB(表紙 16 行、裏表紙 59 行)で `npm run verify:encryption` が成功した(「平文は見つかりませんでした」)。`verify-restore` は面と AAD の対応表(`COVER_AAD_KINDS`)を使い、表紙の AAD で封印した暗号文を裏表紙の行に入れると失敗として数えることをテストで確かめた(quickstart 手順 3 の一部)。
+- **性能**: `apps/server/tests/perf/notebook.perf.test.ts` を変えずに `npm run test:perf` で実行し、すべて成功した(ノートの応答は最大 31 ms、`/feed/notebooks` は最大 26 ms。裏表紙の飾りはノートの応答に1回の読み取りを加えるだけで、一覧には加えていない)。
+- **未確認**: SC-001(初めて使う人が、案内なしに3分以内で飾りを置いて保存できること)は、人の目での確認が必要で、この実装では確認していない。

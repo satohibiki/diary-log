@@ -486,3 +486,37 @@ test.describe('US6: export and import', () => {
     await expect(backBoard(page).locator('.cover-decorations')).toHaveCount(0);
   });
 });
+
+test.describe('polish', () => {
+  test('keeps back decoration text readable in dark mode, and applies drags immediately with reduced motion (Edge Cases)', async ({ browser, context }) => {
+    const user = await writer(context);
+    await put(context, 'back-cover', [decoration(TEXT)]);
+    const dark = await browser.newContext({ ignoreHTTPSErrors: true, colorScheme: 'dark', reducedMotion: 'reduce' });
+    try {
+      await signInAs(dark, user);
+      const page = await dark.newPage();
+      await page.goto(`/users/${user.handle}?cover=back`);
+      await expect(backBoard(page).locator('.cover-decoration')).toBeVisible();
+      const results = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
+      expect(results.violations.map((v) => v.id)).toEqual([]);
+      await openEditor(page, user);
+      await add(page, 'うごく');
+      await page.getByRole('button', { name: '右へ' }).click();
+      const transition = await editorItem(page, 'テキストの飾り: うごく').evaluate((el) => getComputedStyle(el).transitionDuration);
+      expect(transition).toBe('0s');
+    } finally {
+      await dark.close();
+    }
+  });
+
+  test('shows a markup-like text as plain text and creates no element (FR-008)', async ({ page, context }) => {
+    const report = await watch(page);
+    const user = await writer(context);
+    const markup = '<img src=x onerror=alert(1)>';
+    await put(context, 'back-cover', [decoration(markup)]);
+    await page.goto(`/users/${user.handle}?cover=back`);
+    await expect(backBoard(page).locator('.cover-decoration')).toHaveText([markup]);
+    await expect(backBoard(page).locator('img')).toHaveCount(0);
+    expect(report.csp).toEqual([]);
+  });
+});
