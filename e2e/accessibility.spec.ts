@@ -538,3 +538,26 @@ test('036: the primary button stays readable in every state in dark mode', async
   expect(light.color).toBe('rgb(255, 255, 255)');
   expect(light.background).toBe('rgb(181, 72, 43)');
 });
+
+test('036: the selected style tab is readable in dark mode', async ({ page, context }) => {
+  await signInAs(context, await seedUser(uniqueHandle('a11yt6')));
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/diaries/new?date=2026-10-09');
+  await expect(page.getByRole('button', { name: '保存する' })).toBeEnabled();
+  const names = ['絵日記', 'テキスト日記', '1行日記'];
+  for (const name of names) {
+    await page.getByRole('tab', { name }).click();
+    await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+    await expectNoSeriousViolations(page);
+    const colors = (tabName: string) =>
+      page.getByRole('tab', { name: tabName }).evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { color: s.color, background: s.backgroundColor };
+      });
+    const selected = await colors(name);
+    expect(contrastRatio(selected.color, selected.background), `${name}(選択中)の文字と背景の比`).toBeGreaterThanOrEqual(4.5);
+    for (const other of names.filter((n) => n !== name)) {
+      expect((await colors(other)).background, `${other}(未選択)は選択中と背景が違う`).not.toBe(selected.background);
+    }
+  }
+});

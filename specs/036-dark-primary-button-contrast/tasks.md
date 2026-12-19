@@ -81,7 +81,7 @@ description: "ダークテーマの主ボタンの文字コントラストを基
 
 ### Tests for User Story 2(先に書き、失敗を確かめる)⚠️
 
-- [ ] T006 [US2] テストを追加する。(1) `apps/web/tests/accent-contrast.test.ts` に、`.style-tabs__tab[aria-selected='true']` の規則が `background: var(--accent)`・`border-color: var(--accent)`・`color: var(--on-accent)` であること、`.style-tabs__tab:focus-visible` が `outline: 3px solid var(--fg)` のままで `contrast(--fg, --bg) >= 3`(ライト・ダーク)であることを追加する。(2) `e2e/accessibility.spec.ts` に `test('036: the selected style tab is readable in dark mode')` を追加し、ダークで `/diaries/new` を開き、`絵日記`・`テキスト日記`・`1行日記` のそれぞれを選んで `aria-selected="true"` を待ってから `expectNoSeriousViolations` を実行し、選択中のタブの `color` と `background-color` の比が 4.5 以上、選択していないタブの `background-color` と選択中のタブの `background-color` が異なることを確かめる。この axe は同じ画面の主ボタン「保存する」(`保存する` が有効になるのを待つ)も対象にする。**修正前に (1)(2) が失敗すること**(`color: #fff`、比 2.46)を確かめ、コミットメッセージに書く
+- [x] T006 [US2] テストを追加する。(1) `apps/web/tests/accent-contrast.test.ts` に、`.style-tabs__tab[aria-selected='true']` の規則が `background: var(--accent)`・`border-color: var(--accent)`・`color: var(--on-accent)` であること、`.style-tabs__tab:focus-visible` が `outline: 3px solid var(--fg)` のままで `contrast(--fg, --bg) >= 3`(ライト・ダーク)であることを追加する。(2) `e2e/accessibility.spec.ts` に `test('036: the selected style tab is readable in dark mode')` を追加し、ダークで `/diaries/new` を開き、`絵日記`・`テキスト日記`・`1行日記` のそれぞれを選んで `aria-selected="true"` を待ってから `expectNoSeriousViolations` を実行し、選択中のタブの `color` と `background-color` の比が 4.5 以上、選択していないタブの `background-color` と選択中のタブの `background-color` が異なることを確かめる。この axe は同じ画面の主ボタン「保存する」(`保存する` が有効になるのを待つ)も対象にする。**修正前に (1)(2) が失敗すること**(`color: #fff`、比 2.46)を確かめ、コミットメッセージに書く
 
 ### Implementation for User Story 2
 

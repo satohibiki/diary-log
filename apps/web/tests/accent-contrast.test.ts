@@ -57,3 +57,18 @@ describe('主ボタンの文字色(FR-001、FR-002、FR-008)', () => {
     expect(css).not.toMatch(/button\.primary:(hover|active|focus|focus-visible)\s*\{/);
   });
 });
+
+describe('選択中のスタイルのタブ(FR-009、FR-007)', () => {
+  it("選択中のタブは背景・枠にアクセント色、文字に --on-accent を使う", () => {
+    const body = ruleBody(css, "\\.style-tabs__tab\\[aria-selected='true'\\]");
+    expect(body).toMatch(/background:\s*var\(--accent\)\s*;/);
+    expect(body).toMatch(/border-color:\s*var\(--accent\)\s*;/);
+    expect(body).toMatch(/color:\s*var\(--on-accent\)\s*;/);
+  });
+
+  it('タブのフォーカスの枠は --fg の 3px のままで、背景と 3:1 以上', () => {
+    expect(ruleBody(css, '\\.style-tabs__tab:focus-visible')).toMatch(/outline:\s*3px solid var\(--fg\)\s*;/);
+    expect(contrast(lightToken('--fg'), lightToken('--bg'))).toBeGreaterThanOrEqual(3);
+    expect(contrast(darkToken('--fg'), darkToken('--bg'))).toBeGreaterThanOrEqual(3);
+  });
+});
