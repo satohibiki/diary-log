@@ -291,6 +291,8 @@ test.describe('US1 (031): today is already written', () => {
     await expect(page.locator('textarea')).toHaveValue(bodyOf(TODAY));
     await page.locator('textarea').fill('なおした にっき');
     await saveButton(page).click();
+    // 保存が終わると、閲覧画面へ移る。保存の完了を待たずに「自分の日記」を押すと、ノートが保存前の内容を読み込むことがある
+    await expect(page).toHaveURL(`/users/${a.handle}/diaries/${TODAY}`);
     await mine(page).click();
     await shows(page, 'なおした にっき');
     await expect(page.getByText(bodyOf(TODAY), { exact: true })).toHaveCount(0);

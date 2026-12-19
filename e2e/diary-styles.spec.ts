@@ -38,6 +38,38 @@ function recordCreateRequests(page: Page) {
   return bodies;
 }
 
+/** 端末の下書き(IndexedDB の diary-drafts)のキーを読む */
+function draftKeys(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<string[]>((resolve, reject) => {
+        const request = indexedDB.open('diary-drafts', 1);
+        // まだ作られていないときは、空の DB を作ってしまわないよう作成を取り消し、下書きなし([])として答える(待つ側が繰り返す)
+        let absent = false;
+        request.onupgradeneeded = () => {
+          absent = true;
+          request.transaction?.abort();
+        };
+        request.onsuccess = () => {
+          const db = request.result;
+          const all = db.transaction('drafts').objectStore('drafts').getAllKeys();
+          all.onsuccess = () => {
+            db.close();
+            resolve(all.result.map(String));
+          };
+          all.onerror = () => {
+            db.close();
+            reject(new Error('read failed'));
+          };
+        };
+        request.onerror = () => {
+          if (absent) resolve([]);
+          else reject(new Error('open failed'));
+        };
+      }),
+  );
+}
+
 /** プロフィール画面からエクスポートし、ZIP の中身を返す */
 async function exportArchive(page: Page) {
   await page.goto('/profile');
@@ -143,7 +175,8 @@ test.describe('US2: switching styles keeps what was written', () => {
     await page.goto('/diaries/new?date=2026-11-06');
     await page.getByRole('tab', { name: '1行日記' }).click();
     await page.getByLabel('文章').fill('かきかけの いちぎょう');
-    await page.waitForTimeout(800);
+    // 下書きは入力の 0.5 秒後に書かれる。固定の時間ではなく、書かれた状態(この日付の新規の下書きのキー)を待つ
+    await expect.poll(async () => (await draftKeys(page)).some((k) => k.endsWith(':new:2026-11-06'))).toBe(true);
     await page.reload();
     await expect(page.getByRole('tab', { name: '1行日記' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByLabel('文章')).toHaveValue('かきかけの いちぎょう');
@@ -151,24 +184,7 @@ test.describe('US2: switching styles keeps what was written', () => {
     await page.getByRole('button', { name: '保存する' }).click();
     await expect(page).toHaveURL(new RegExp(`/users/${handle}/diaries/2026-11-06$`));
     await expect(page.getByText('かきかけの いちぎょう')).toBeVisible();
-    const keys = await page.evaluate(
-      () =>
-        new Promise<string[]>((resolve, reject) => {
-          const request = indexedDB.open('diary-drafts', 1);
-          request.onsuccess = () => {
-            const all = request.result.transaction('drafts').objectStore('drafts').getAllKeys();
-            all.onsuccess = () => {
-              resolve(all.result.map(String)); 
-            };
-            all.onerror = () => {
-              reject(new Error('read failed'));
-            };
-          };
-          request.onerror = () => {
-            reject(new Error('open failed'));
-          };
-        }),
-    );
+    const keys = await draftKeys(page);
     expect(keys.filter((k) => k.endsWith(':new:2026-11-06'))).toEqual([]);
   });
 

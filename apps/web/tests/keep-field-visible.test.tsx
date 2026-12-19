@@ -1,6 +1,6 @@
 // 026: 本文の 1 行の入力欄にフォーカスしたとき、ツールバーの裏に隠れていれば、ツールバーの上まで見える位置へ動かす。
 // jsdom には配置がないため、getBoundingClientRect と scrollIntoView を差し替えて確かめる
-import { fireEvent, render } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Layout } from '../src/components/Layout.tsx';
@@ -84,6 +84,8 @@ describe('revealFieldAboveToolbar (026 FR-010)', () => {
 describe('Layout focusin (026 FR-010)', () => {
   it('registers a focusin listener on mount and removes it on unmount', async () => {
     mockFetch({ '/api/v1/me': { status: 200, body: me }, '/api/v1/me/reactions/unread-count': { status: 200, body: { count: 0 } } });
+    const addListener = vi.spyOn(document, 'addEventListener');
+    const removeListener = vi.spyOn(document, 'removeEventListener');
     const view = render(
       <MemoryRouter initialEntries={['/']}>
         <Routes>
@@ -94,6 +96,11 @@ describe('Layout focusin (026 FR-010)', () => {
       </MemoryRouter>,
     );
     const field = (await view.findByLabelText('タグ')) as HTMLInputElement;
+    // findBy は入力欄が DOM に現れた直後に解決するが、focusin の受け手の登録(useEffect)は、その後のスケジューラーのタスクで行われる。
+    // 登録されるのを待ってから focusIn を送る(時間ではなく、登録された状態を待つ)
+    await waitFor(() => {
+      expect(addListener).toHaveBeenCalledWith('focusin', expect.any(Function));
+    });
     vi.spyOn(field, 'getBoundingClientRect').mockReturnValue(rect(TOOLBAR_TOP + 20));
     const bar = document.querySelector('nav[aria-label="ツールバー"]') as HTMLElement;
     vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(rect(TOOLBAR_TOP + 100, TOOLBAR_TOP));
@@ -101,7 +108,10 @@ describe('Layout focusin (026 FR-010)', () => {
     fireEvent.focusIn(field);
     expect(scroll).toHaveBeenCalledTimes(1);
 
+    // アンマウントでは、登録した受け手そのものを解除する(ツールバーも消えるため、後の確認だけでは解除し忘れを見つけられない)
+    const registered = addListener.mock.calls.find(([type]) => type === 'focusin')?.[1];
     view.unmount();
+    expect(removeListener).toHaveBeenCalledWith('focusin', registered);
     // アンマウントの後は、同じ入力欄にフォーカスしても呼ばれない
     document.body.append(field);
     fireEvent.focusIn(field);
