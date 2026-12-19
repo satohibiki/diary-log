@@ -225,3 +225,52 @@ describe('GET/PUT /me/back-cover (038)', () => {
     expect(await loadCover(ctx.deps, bob.id, 'back')).toEqual(backSample);
   });
 });
+
+// 038 FR-003・FR-004・SC-005: 表紙と裏表紙は互いに影響しない。Phase 2 の行の分離で既に満たされるため、書いた時点で通る
+describe('front and back covers are independent (038)', () => {
+  const twenty = (label: string): CoverDecoration[] => Array.from({ length: 20 }, (_, i) => ({ kind: 'text', text: `${label}${String(i)}`, x: 0.5, y: 0.5, size: 0.12 }));
+
+  it('accepts 20 on each side but 21 on the back is 422 even when the front holds 20', async () => {
+    const { client, user } = await alice();
+    expect((await client.put('/api/v1/me/cover', { decorations: twenty('表') })).status).toBe(200);
+    expect((await client.put('/api/v1/me/back-cover', { decorations: twenty('裏') })).status).toBe(200);
+    const res = await client.put('/api/v1/me/back-cover', { decorations: [...twenty('裏'), text('あ')] });
+    expect(res.status).toBe(422);
+    expect(await problemOf(res)).toEqual([{ field: 'decorations', code: 'too_many' }]);
+    expect(await loadCover(ctx.deps, user.id, 'front')).toEqual(twenty('表'));
+    expect(await loadCover(ctx.deps, user.id, 'back')).toEqual(twenty('裏'));
+  });
+
+  it('clearing one side leaves the other, in both directions', async () => {
+    const { client } = await alice();
+    await client.put('/api/v1/me/cover', { decorations: sample });
+    await client.put('/api/v1/me/back-cover', { decorations: sample.slice(1) });
+    await client.put('/api/v1/me/back-cover', { decorations: [] });
+    expect(await (await client.get('/api/v1/me/cover')).json()).toEqual({ decorations: sample });
+    await client.put('/api/v1/me/back-cover', { decorations: sample.slice(1) });
+    await client.put('/api/v1/me/cover', { decorations: [] });
+    expect(await (await client.get('/api/v1/me/back-cover')).json()).toEqual({ decorations: sample.slice(1) });
+  });
+
+  it('rewriting one side never changes the other', async () => {
+    const { client } = await alice();
+    await client.put('/api/v1/me/back-cover', { decorations: sample });
+    await client.put('/api/v1/me/cover', { decorations: sample.slice(1) });
+    expect(await (await client.get('/api/v1/me/back-cover')).json()).toEqual({ decorations: sample });
+    expect(await (await client.get('/api/v1/me/cover')).json()).toEqual({ decorations: sample.slice(1) });
+  });
+
+  it('keeps both when the two sides are saved at the same time, and the later save of the same side wins', async () => {
+    const { client, user } = await alice();
+    const [a, b] = await Promise.all([
+      client.put('/api/v1/me/cover', { decorations: sample }),
+      client.put('/api/v1/me/back-cover', { decorations: sample.slice(1) }),
+    ]);
+    expect([a.status, b.status]).toEqual([200, 200]);
+    expect(await loadCover(ctx.deps, user.id, 'front')).toEqual(sample);
+    expect(await loadCover(ctx.deps, user.id, 'back')).toEqual(sample.slice(1));
+    await client.put('/api/v1/me/back-cover', { decorations: sample });
+    await client.put('/api/v1/me/back-cover', { decorations: sample.slice(1) });
+    expect(await loadCover(ctx.deps, user.id, 'back')).toEqual(sample.slice(1));
+  });
+});

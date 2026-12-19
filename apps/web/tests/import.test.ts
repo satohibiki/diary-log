@@ -72,7 +72,7 @@ describe('importDiaries', () => {
     await expect(importDiaries(new Blob([new Uint8Array(zipSync({ 'x.txt': strToU8('x') }))]))).rejects.toBeInstanceOf(UserFacingError);
     // 010: schemaVersion 3 を受け付けるようにしたため、対応していない版の例を 4 にした(contracts/export-format.md)
     // 035 contracts/export-format.md による仕様変更: schemaVersion 5 が対応する版になったため、対応していない版の例を 6 にした
-    await expect(importDiaries(archive({ schemaVersion: 6, diaries: [] }))).rejects.toThrow('形式');
+    await expect(importDiaries(archive({ schemaVersion: 7, diaries: [] }))).rejects.toThrow('形式');
     await expect(importDiaries(archive({ schemaVersion: 1, diaries: [{ date: 'x' }] }))).rejects.toBeInstanceOf(UserFacingError);
   });
 
@@ -176,7 +176,7 @@ describe('importDiaries with diary styles', () => {
       importDiaries(archive({ schemaVersion: 2, diaries: [{ date: '2026-11-01', style: 'picture', body: 'x', weather: 'sunny', image: '../etc/passwd' }] })),
     ).rejects.toBeInstanceOf(UserFacingError);
     // 035 contracts/export-format.md による仕様変更: schemaVersion 5 が対応する版になったため、対応していない版の例を 6 にした
-    await expect(importDiaries(archive({ schemaVersion: 6, diaries: [] }))).rejects.toBeInstanceOf(UserFacingError);
+    await expect(importDiaries(archive({ schemaVersion: 7, diaries: [] }))).rejects.toBeInstanceOf(UserFacingError);
     expect(posted).toHaveLength(0);
   });
 });
@@ -227,7 +227,7 @@ describe('importDiaries with favorites', () => {
   it('imports nothing for schemaVersion 5', async () => {
     const posted = stubServer({});
     // 035 contracts/export-format.md による仕様変更: schemaVersion 5 が対応する版になったため、対応していない版の例を 6 にした
-    await expect(importDiaries(archive({ schemaVersion: 6, diaries: [] }))).rejects.toBeInstanceOf(UserFacingError);
+    await expect(importDiaries(archive({ schemaVersion: 7, diaries: [] }))).rejects.toBeInstanceOf(UserFacingError);
     expect(posted).toHaveLength(0);
   });
 });
@@ -415,5 +415,136 @@ describe('importDiaries cover decorations (035)', () => {
     expect(result.cover?.imported).toBe(0);
     expect(result.cover?.failed).toEqual([{ index: 0, reason: '入力内容を確認してください' }]);
     expect(result.created).toBe(1);
+  });
+});
+
+// 038 FR-015、SC-008、contracts/export-format.md: schemaVersion 6 の裏表紙の飾り
+describe('importDiaries back cover decorations (038)', () => {
+  const front = [{ kind: 'text', text: '2027年の日記', x: 0.5, y: 0.3, size: 0.12 }];
+  const back = [
+    { kind: 'text', text: 'おしまい', x: 0.5, y: 0.5, size: 0.12 },
+    { kind: 'emoji', text: '🌙', x: 0.7, y: 0.8, size: 0.2 },
+  ];
+  const diary = { date: '2026-11-01', style: 'text', body: 'ぶん', weather: 'sunny', favorite: false, tags: [] };
+  const v6 = (coverDecorations: unknown, backCoverDecorations: unknown, diaries: unknown[] = []) =>
+    archive({ schemaVersion: 6, ...(coverDecorations === undefined ? {} : { coverDecorations }), ...(backCoverDecorations === undefined ? {} : { backCoverDecorations }), diaries });
+
+  type Call = { url: string; method: string; body: unknown };
+  /** 面ごとに、すでにある飾り(existing)・PUT の結果を決める。日記の作成は 201 */
+  function stub(options: { existing?: { front?: unknown[]; back?: unknown[] }; putStatus?: { front?: number; back?: number }; backGetStatus?: number } = {}) {
+    const calls: Call[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init: RequestInit) => {
+        const method = init.method ?? 'GET';
+        calls.push({ url, method, body: typeof init.body === 'string' ? (JSON.parse(init.body) as unknown) : init.body });
+        const json = (status: number, body: unknown) =>
+          Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': status >= 400 ? 'application/problem+json' : 'application/json' } }));
+        const side = url === '/api/v1/me/cover' ? 'front' : url === '/api/v1/me/back-cover' ? 'back' : null;
+        if (side) {
+          if (method === 'GET') {
+            if (side === 'back' && options.backGetStatus) return json(options.backGetStatus, { type: 'x', title: '読み込めません', status: options.backGetStatus });
+            return json(200, { decorations: options.existing?.[side] ?? [] });
+          }
+          const status = options.putStatus?.[side] ?? 200;
+          return status === 200 ? json(200, { decorations: [] }) : json(status, { type: 'validation', title: '入力内容を確認してください', status });
+        }
+        return json(201, {});
+      }),
+    );
+    return calls;
+  }
+  const on = (calls: Call[], url: string) => calls.filter((c) => c.url === url);
+  const FRONT = '/api/v1/me/cover';
+  const BACK = '/api/v1/me/back-cover';
+
+  it('imports the front and back decorations separately, each with its own PUT (no mix-up)', async () => {
+    const calls = stub();
+    const result = await importDiaries(v6(front, back));
+    expect(result.cover).toEqual({ imported: 1, skippedExisting: false, failed: [] });
+    expect(result.backCover).toEqual({ imported: 2, skippedExisting: false, failed: [] });
+    expect(on(calls, FRONT).find((c) => c.method === 'PUT')?.body).toEqual({ decorations: front });
+    expect(on(calls, BACK).find((c) => c.method === 'PUT')?.body).toEqual({ decorations: back });
+  });
+
+  it('imports in the order front cover, back cover, diaries', async () => {
+    const calls = stub();
+    await importDiaries(v6(front, back, [diary]));
+    const order = calls.map((c) => (c.url === FRONT ? `front ${c.method}` : c.url === BACK ? `back ${c.method}` : 'diary'));
+    expect(order).toEqual(['front GET', 'front PUT', 'back GET', 'back PUT', 'diary']);
+  });
+
+  it('does not import or touch the back cover for schemaVersion 5 (FR-015)', async () => {
+    const calls = stub({ existing: { back } });
+    const result = await importDiaries(archive({ schemaVersion: 5, coverDecorations: front, diaries: [] }));
+    expect(result.backCover ?? null).toBeNull();
+    expect(on(calls, BACK)).toEqual([]);
+  });
+
+  it('does not touch either cover for schemaVersion 1 to 4', async () => {
+    const calls = stub();
+    for (const schemaVersion of [1, 2, 3, 4]) {
+      const result = await importDiaries(archive({ schemaVersion, diaries: [] }));
+      expect(result.backCover ?? null).toBeNull();
+    }
+    expect(on(calls, FRONT)).toEqual([]);
+    expect(on(calls, BACK)).toEqual([]);
+  });
+
+  it.each([
+    ['missing', undefined, '裏表紙の飾りの形式が正しくありません'],
+    ['not an array', { a: 1 }, '裏表紙の飾りの形式が正しくありません'],
+    ['21 decorations', Array.from({ length: 21 }, () => back[0]), '裏表紙の飾りが多すぎます(20 個まで)'],
+  ])('rejects all back decorations when backCoverDecorations is %s, and keeps the front and the diaries', async (_n, value, reason) => {
+    const calls = stub();
+    const result = await importDiaries(v6(front, value, [diary]));
+    expect(result.backCover).toEqual({ imported: 0, skippedExisting: false, failed: [{ index: 0, reason }] });
+    expect(on(calls, BACK)).toEqual([]);
+    expect(result.cover?.imported).toBe(1);
+    expect(result.created).toBe(1);
+  });
+
+  const base = back[0] as Record<string, unknown>;
+  it.each([
+    ['unknown kind', { ...base, kind: 'image' }, '種類が正しくありません'],
+    ['blank text', { ...base, text: '   ' }, '文字が空か、長すぎます(50 文字まで)'],
+    ['51 graphemes', { ...base, text: 'あ'.repeat(51) }, '文字が空か、長すぎます(50 文字まで)'],
+    ['line break', { ...base, text: 'a\nb' }, '改行など使えない文字があります'],
+    ['two emoji', { ...base, kind: 'emoji', text: '🌙🌙' }, '絵文字が1つではありません'],
+    ['x out of range', { ...base, x: 1.5 }, '位置の値が正しくありません'],
+    ['size out of range', { ...base, size: 0.01 }, '大きさの値が正しくありません'],
+  ])('skips only the invalid back decoration (%s), reports it as N番目 and keeps the order of the rest', async (_n, bad, reason) => {
+    const calls = stub();
+    const result = await importDiaries(v6([], [back[0], bad, back[1]]));
+    expect(result.backCover).toEqual({ imported: 2, skippedExisting: false, failed: [{ index: 2, reason }] });
+    expect(on(calls, BACK).find((c) => c.method === 'PUT')?.body).toEqual({ decorations: [back[0], back[1]] });
+  });
+
+  it('does not overwrite existing back decorations, and does not PUT', async () => {
+    const calls = stub({ existing: { back: [back[1]] } });
+    const result = await importDiaries(v6(front, back));
+    expect(result.backCover).toEqual({ imported: 0, skippedExisting: true, failed: [] });
+    expect(on(calls, BACK).map((c) => c.method)).toEqual(['GET']);
+  });
+
+  it('is not stopped by existing front decorations (each side decides on its own)', async () => {
+    stub({ existing: { front: [front[0]] } });
+    const result = await importDiaries(v6(front, back));
+    expect(result.cover?.skippedExisting).toBe(true);
+    expect(result.backCover?.imported).toBe(2);
+  });
+
+  it('keeps importing diaries when the back cover request fails with another error, and reports it', async () => {
+    stub({ putStatus: { back: 500 } });
+    const result = await importDiaries(v6(front, back, [diary]));
+    expect(result.cover?.imported).toBe(1);
+    expect(result.backCover?.imported).toBe(0);
+    expect(result.backCover?.failed).toEqual([{ index: 0, reason: '入力内容を確認してください' }]);
+    expect(result.created).toBe(1);
+  });
+
+  it('aborts on 401 of the back cover request', async () => {
+    stub({ backGetStatus: 401 });
+    await expect(importDiaries(v6(front, back))).rejects.toMatchObject({ status: 401 });
   });
 });

@@ -7,8 +7,8 @@ import { loadCover } from '../cover/repository.ts';
 import { diaries } from '../platform/db/schema.ts';
 import { readImage, readStored } from './repository.ts';
 
-/** 010: お気に入りの印を加えたため 3、022: タグを加えたため 4、035: 表紙の飾りを加えたため 5(contracts/export-format.md)。インポートは 1〜5 を受け付ける */
-export const EXPORT_SCHEMA_VERSION = 5;
+/** 010: お気に入りの印を加えたため 3、022: タグを加えたため 4、035: 表紙の飾りを加えたため 5、038: 裏表紙の飾りを加えたため 6(contracts/export-format.md)。インポートは 1〜6 を受け付ける */
+export const EXPORT_SCHEMA_VERSION = 6;
 
 /** manifest の日記。画像は絵日記だけ、天気のない1行日記は weather のキーを持たない */
 type ManifestEntry = { date: string; style: string; body: string; weather?: string; image?: string; favorite: boolean; tags: string[] };
@@ -35,6 +35,8 @@ export function exportRoutes(api: ApiApp, deps: AppDeps): void {
         try {
           // 035: 表紙の飾り(本人のものだけ。飾りがなければ [])
           const coverDecorations = await loadCover(deps, userId, 'front');
+          // 038: 裏表紙の飾り(本人のものだけ。飾りがなければ [])。表紙の飾りとは別の項目
+          const backCoverDecorations = await loadCover(deps, userId, 'back');
           const entries: ManifestEntry[] = [];
           // 1件ずつ読み込み、メモリの使用量を抑える
           for (const { id } of dates) {
@@ -54,7 +56,7 @@ export function exportRoutes(api: ApiApp, deps: AppDeps): void {
           const manifest = new ZipDeflate('manifest.json');
           zip.add(manifest);
           manifest.push(
-            strToU8(JSON.stringify({ schemaVersion: EXPORT_SCHEMA_VERSION, exportedAt: deps.now().toISOString(), coverDecorations, diaries: entries }, null, 2)),
+            strToU8(JSON.stringify({ schemaVersion: EXPORT_SCHEMA_VERSION, exportedAt: deps.now().toISOString(), coverDecorations, backCoverDecorations, diaries: entries }, null, 2)),
             true,
           );
           zip.end();

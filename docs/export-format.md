@@ -1,11 +1,11 @@
-# エクスポート形式(schemaVersion 5)
+# エクスポート形式(schemaVersion 6)
 
 プロフィール画面の「すべての絵日記をエクスポート」で取得できる ZIP ファイルの公開仕様です。憲章の原則 IV
 に基づき、利用者がいつでも自分のデータを持ち出し、同じ形式から取り込めるようにします。
 
-schemaVersion 5 で、ノートの表紙の飾り(`coverDecorations`)を最上位に加えました(035)。schemaVersion 4 で、日記ごとのタグ(`tags`)を加えました(022)。schemaVersion 3 で、日記ごとのお気に入りの印(`favorite`)を加えました(010)。schemaVersion 2 で、日記の
+schemaVersion 6 で、ノートの裏表紙の飾り(`backCoverDecorations`)を最上位に加えました(038)。schemaVersion 5 で、ノートの表紙の飾り(`coverDecorations`)を最上位に加えました(035)。schemaVersion 4 で、日記ごとのタグ(`tags`)を加えました(022)。schemaVersion 3 で、日記ごとのお気に入りの印(`favorite`)を加えました(010)。schemaVersion 2 で、日記の
 スタイル(絵日記・テキスト日記・1行日記)を加えました(008)。以前の形式は最後の節に残しています。
-schemaVersion 1・2・3・4 のファイルも取り込めます。
+schemaVersion 1・2・3・4・5 のファイルも取り込めます。
 
 ## ファイル構成
 
@@ -22,11 +22,15 @@ diary-export-YYYYMMDD.zip
 
 ```json
 {
-  "schemaVersion": 5,
+  "schemaVersion": 6,
   "exportedAt": "2026-12-06T09:00:00.000Z",
   "coverDecorations": [
     { "kind": "text", "text": "2027年の日記", "x": 0.5, "y": 0.3, "size": 0.12 },
     { "kind": "emoji", "text": "🌸", "x": 0.8, "y": 0.15, "size": 0.2 }
+  ],
+  "backCoverDecorations": [
+    { "kind": "text", "text": "おしまい", "x": 0.5, "y": 0.5, "size": 0.12 },
+    { "kind": "emoji", "text": "🌙", "x": 0.7, "y": 0.8, "size": 0.2 }
   ],
   "diaries": [
     { "date": "2026-12-01", "style": "picture", "body": "こうえんで あそびました。", "weather": "sunny", "image": "images/2026-12-01.webp", "favorite": true, "tags": ["公園", "家族"] },
@@ -39,7 +43,7 @@ diary-export-YYYYMMDD.zip
 
 | 項目 | 型 | 説明 |
 |---|---|---|
-| `schemaVersion` | 数値 | 形式のバージョン。現在は `5` |
+| `schemaVersion` | 数値 | 形式のバージョン。現在は `6` |
 | `exportedAt` | 文字列 | エクスポートした日時(ISO 8601、UTC) |
 | `coverDecorations` | 配列 | ノートの表紙の飾り。0〜20 個。必ず持つ(飾りがなければ `[]`)。配列の順番が重なり順(先頭が最も奥、末尾が最も手前) |
 | `coverDecorations[].kind` | 文字列 | `text`(テキスト)または `emoji`(絵文字) |
@@ -47,6 +51,7 @@ diary-export-YYYYMMDD.zip
 | `coverDecorations[].x` | 数値 | 飾りの中心の横の位置。表紙の幅に対する割合(0 = 左端、1 = 右端) |
 | `coverDecorations[].y` | 数値 | 飾りの中心の縦の位置。表紙の高さに対する割合(0 = 上端、1 = 下端) |
 | `coverDecorations[].size` | 数値 | 文字の大きさ。表紙の幅に対する割合(0.05〜1) |
+| `backCoverDecorations` | 配列 | ノートの裏表紙の飾り。0〜20 個。必ず持つ(飾りがなければ `[]`)。配列の順番が重なり順(先頭が最も奥、末尾が最も手前)。各項目は `coverDecorations[]` と同じ5つの項目・同じ規則(`kind`・`text`・`x`・`y`・`size`)で、`x`・`y`・`size` は裏表紙の幅・高さに対する割合。表紙の `coverDecorations` とは別の項目で、取り違えない |
 | `diaries` | 配列 | 日記。日付の古い順 |
 | `diaries[].date` | 文字列 | 日付(`YYYY-MM-DD`) |
 | `diaries[].style` | 文字列 | `picture`(絵日記)、`text`(テキスト日記)、`line`(1行日記) |
@@ -56,7 +61,7 @@ diary-export-YYYYMMDD.zip
 | `diaries[].favorite` | 真偽 | お気に入りなら `true`、そうでなければ `false`。すべての日記が必ず持つ |
 | `diaries[].tags` | 文字列の配列 | 日記のタグ。0〜10 個。すべての日記が必ず持つ(タグがなければ `[]`)。各タグは正規化後の表記(NFKC、先頭の `#` なし)で、1〜20 文字(書記素単位)、空白・改行・制御文字を含まない。同じ日記の中に、英字の大文字・小文字を区別せずに同じになるタグを重ねて持たない |
 
-お気に入りの登録日時・件数、タグの作成日時・使用回数・タグの一覧、表紙の飾りの作成日時・変更の履歴は含みません(保存していません)。
+お気に入りの登録日時・件数、タグの作成日時・使用回数・タグの一覧、表紙・裏表紙の飾りの作成日時・変更の履歴は含みません(保存していません)。
 
 画像は WebP 形式で、位置情報などのメタデータは含みません。プロフィールやフォロー関係は含みません。
 
@@ -64,7 +69,7 @@ diary-export-YYYYMMDD.zip
 
 - 画面上で ZIP を展開し、通常の作成と同じ検証(サーバー側を含む)を通して1件ずつ取り込みます。
 - 同じ日付の日記が既にある場合は、スタイルにかかわらず上書きせずスキップし、件数を表示します。
-- `schemaVersion` が `1`、`2`、`3`、`4`、`5` のファイルを取り込めます。それ以外は何も取り込みません(対応していない版の例は `6`)。
+- `schemaVersion` が `1`、`2`、`3`、`4`、`5`、`6` のファイルを取り込めます。それ以外は何も取り込みません(対応していない版の例は `7`)。
 - `manifest.json` の構造(`diaries` が配列でない、`date` が正しい日付でない、`image` のパスが
   `images/<名前>.webp` の形でない、日記が 20,000 件を超えるなど)が正しくない場合は、何も取り込みません。
 - **schemaVersion 1**: 各日記を絵日記(`style: "picture"`)として取り込みます。項目の規則は以前と同じです
@@ -74,8 +79,13 @@ diary-export-YYYYMMDD.zip
 - **schemaVersion 3**: schemaVersion 2 と同じ確かめに加えて、`favorite` を日記ごとに確かめます。すべての日記をタグなしで取り込みます。
   `favorite` がない、または `true` / `false` 以外(`"true"`、`1`、`null` を含む)の日記は取り込まず、
   理由「お気に入りの値が正しくありません」を表示して、残りの日記の取り込みを続けます。
+- **schemaVersion 6**: schemaVersion 5 と同じ扱い(表紙の飾り)に加えて、裏表紙の飾りを、表紙の飾りの**次**、日記より前に取り込みます(表紙 → 裏表紙 → 日記の順)。どれかの失敗は、ほかの取り込みを止めません。
+  裏表紙の飾りの扱いは、下の schemaVersion 5 の表と同じ条件で、表示する理由の「表紙の飾り」を「裏表紙の飾り」に替えます(`backCoverDecorations` がない・配列でない場合は「裏表紙の飾りの形式が正しくありません」、21 個以上は「裏表紙の飾りが多すぎます(20 個まで)」)。
+  取り込まない飾りは「裏表紙の飾り N 番目」(1 から数える)と理由を結果に表示し、自動で直しません。残りの飾りは順番を保って取り込みます。
+  取り込む飾りが1つ以上あり、すでに裏表紙の飾りを保存している場合は、**上書きせずに**飛ばし、「裏表紙の飾りはすでにあるため取り込みませんでした」と表示します。
+  表紙の飾りと裏表紙の飾りは、それぞれの面だけに取り込み、取り違えません。
 - **schemaVersion 5**: schemaVersion 4 と同じ扱いに加えて、表紙の飾りを**日記より前に**取り込みます。飾りの結果にかかわらず、日記の取り込みは続けます。
-  schemaVersion 1〜4 のファイルは表紙の飾りを取り込まず、保存済みの飾りも変えません。
+  schemaVersion 1〜4 のファイルは表紙の飾りを取り込まず、保存済みの飾りも変えません。schemaVersion 5 のファイルは裏表紙の飾りを取り込まず、保存済みの裏表紙の飾りも変えません。
 
   | 条件 | 扱い | 表示する理由 |
   |---|---|---|
@@ -123,9 +133,14 @@ diary-export-YYYYMMDD.zip
   スキップした場合は、既存の日記のお気に入りの状態も変えません。
 - 画像は取り込み時に再エンコードされるため、元のファイルとバイト単位では一致しません。
 
+## schemaVersion 5(以前の形式)
+
+038 より前のエクスポートの形式です。最上位の `backCoverDecorations` を持たないほかは、上の schemaVersion 6 と同じです(`schemaVersion` は `5`)。
+取り込むと、表紙の飾りは取り込みますが、裏表紙の飾りは取り込まず、保存済みの裏表紙の飾りも変えません。`backCoverDecorations` を知らない古いインポーターが裏表紙の飾りを黙って捨てないよう、バージョンを `6` に上げました。
+
 ## schemaVersion 4(以前の形式)
 
-035 より前のエクスポートの形式です。最上位の `coverDecorations` を持たないほかは、上の schemaVersion 5 と同じです(`schemaVersion` は `4`)。
+035 より前のエクスポートの形式です。最上位の `coverDecorations`(と `backCoverDecorations`)を持たないほかは、上の schemaVersion 6 と同じです(`schemaVersion` は `4`)。
 取り込むと、表紙の飾りは取り込まず、保存済みの飾りも変えません。`coverDecorations` を知らない古いインポーターが飾りを黙って捨てないよう、バージョンを `5` に上げました。
 
 ## schemaVersion 3(以前の形式)

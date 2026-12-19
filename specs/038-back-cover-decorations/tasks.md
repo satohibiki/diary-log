@@ -96,7 +96,7 @@ description: "ノートの裏表紙にも、表紙と同じようにテキスト
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T019 [P] [US2] `apps/server/tests/integration/cover.test.ts` に、表紙に 20 個保存した利用者が `PUT /me/back-cover` で 20 個保存でき、21 個は 422(FR-004)、`PUT /me/back-cover` の `[]` で表紙の飾りが残る、`PUT /me/cover` の書き換えで裏表紙の飾りが変わらない、表紙と裏表紙の `PUT` を同時に送ると両方が残る(spec Edge Cases)、同じ面を2回送ると後が残る、を確かめるテストを加える。Phase 2 の行の分離で既に通る見込みのため、通った場合はその旨をコミットメッセージに書く(FR-003、FR-004、SC-005)
+- [x] T019 [P] [US2] `apps/server/tests/integration/cover.test.ts` に、表紙に 20 個保存した利用者が `PUT /me/back-cover` で 20 個保存でき、21 個は 422(FR-004)、`PUT /me/back-cover` の `[]` で表紙の飾りが残る、`PUT /me/cover` の書き換えで裏表紙の飾りが変わらない、表紙と裏表紙の `PUT` を同時に送ると両方が残る(spec Edge Cases)、同じ面を2回送ると後が残る、を確かめるテストを加える。Phase 2 の行の分離で既に通る見込みのため、通った場合はその旨をコミットメッセージに書く(FR-003、FR-004、SC-005)
 - [x] T020 [P] [US2] `apps/web/tests/notebook.test.tsx` に、裏表紙の飾りがあるとき裏表紙の下に「すべての飾りを消す」が出て、確認の文言が「裏表紙の飾りをすべて消します。元に戻せません。消しますか?」、了承で `PUT /me/back-cover` に `{ decorations: [] }` を送り、裏表紙が飾りなしになり表紙の飾りは残る、取り消しで何も送らない、失敗は裏表紙の下に示して裏表紙を変えない、表紙の全消去が裏表紙の飾りの反映を止めない(面ごとの通し番号)、裏表紙の全消去より前に出した要求の古い応答で消した裏表紙の飾りを描き直さない、を確かめるテストを加える。失敗を確かめる(US2-2、FR-003、contracts/ui.md §2)
 - [ ] T021 [US2] `e2e/back-cover-decorations.spec.ts` に US2-1〜US2-4 を加え、失敗を確かめる(SC-005)
 
@@ -169,16 +169,16 @@ description: "ノートの裏表紙にも、表紙と同じようにテキスト
 
 ### Tests for User Story 6 ⚠️
 
-- [ ] T032 [P] [US6] `apps/server/tests/integration/export.test.ts` に、manifest が schemaVersion 6 で、`coverDecorations` と `backCoverDecorations` がそれぞれ保存した値・順番であること、裏表紙の飾りがなければ `backCoverDecorations: []` を必ず含むこと、他人の飾りを含まないことを確かめ、既存の版の期待値を「既存テストの変更の記録」のとおり直す。失敗を確かめる(FR-014)
-- [ ] T033 [P] [US6] `apps/web/tests/import.test.ts` に、contracts/export-format.md の各行を確かめるテストを加える: schemaVersion 6 で表紙・裏表紙の飾りをそれぞれ `PUT /me/cover`・`PUT /me/back-cover` で取り違えずに取り込む(US6-1)、5 で裏表紙の飾りを取り込まず `PUT /me/back-cover` を呼ばない(US6-2)、6 で `backCoverDecorations` がない・配列でない・21 個以上・飾りごとの違反(種類・文字・絵文字・位置・大きさ)で「裏表紙の飾り N 番目」と理由を示し、表紙の飾りと日記の取り込みが続く(US6-3)、既存の裏表紙の飾りがあれば上書きせず「裏表紙の飾りはすでにあるため取り込みませんでした」、取り込みの順番が表紙 → 裏表紙 → 日記。「対応していない版」の例を「既存テストの変更の記録」のとおり直す。失敗を確かめる(FR-015、SC-008、plan T8)
-- [ ] T034 [P] [US6] `apps/web/tests/profile.test.tsx` に、インポートの結果に裏表紙の飾りの結果(取り込んだ数・すでにあるため飛ばした・失敗の一覧)が表紙の結果と別の見出し・文言で表示されることを確かめるテストを加える。失敗を確かめる(US6-3)
+- [x] T032 [P] [US6] `apps/server/tests/integration/export.test.ts` に、manifest が schemaVersion 6 で、`coverDecorations` と `backCoverDecorations` がそれぞれ保存した値・順番であること、裏表紙の飾りがなければ `backCoverDecorations: []` を必ず含むこと、他人の飾りを含まないことを確かめ、既存の版の期待値を「既存テストの変更の記録」のとおり直す。失敗を確かめる(FR-014)
+- [x] T033 [P] [US6] `apps/web/tests/import.test.ts` に、contracts/export-format.md の各行を確かめるテストを加える: schemaVersion 6 で表紙・裏表紙の飾りをそれぞれ `PUT /me/cover`・`PUT /me/back-cover` で取り違えずに取り込む(US6-1)、5 で裏表紙の飾りを取り込まず `PUT /me/back-cover` を呼ばない(US6-2)、6 で `backCoverDecorations` がない・配列でない・21 個以上・飾りごとの違反(種類・文字・絵文字・位置・大きさ)で「裏表紙の飾り N 番目」と理由を示し、表紙の飾りと日記の取り込みが続く(US6-3)、既存の裏表紙の飾りがあれば上書きせず「裏表紙の飾りはすでにあるため取り込みませんでした」、取り込みの順番が表紙 → 裏表紙 → 日記。「対応していない版」の例を「既存テストの変更の記録」のとおり直す。失敗を確かめる(FR-015、SC-008、plan T8)
+- [x] T034 [P] [US6] `apps/web/tests/profile.test.tsx` に、インポートの結果に裏表紙の飾りの結果(取り込んだ数・すでにあるため飛ばした・失敗の一覧)が表紙の結果と別の見出し・文言で表示されることを確かめるテストを加える。失敗を確かめる(US6-3)
 
 ### Implementation for User Story 6
 
-- [ ] T035 [US6] `apps/server/src/diaries/export.ts` の `EXPORT_SCHEMA_VERSION` を 6 にし、`loadCover(deps, userId, 'back')` の値を `backCoverDecorations` として manifest に加えて T032 を通す
-- [ ] T036 [US6] `apps/web/src/features/profile/import.ts` に `manifestV6Schema`(`backCoverDecorations: z.unknown().optional()`)を加え、`checkCoverDecorations`・`importCover` を面の引数で共有して(理由の文言の「表紙の飾り」/「裏表紙の飾り」を面で切り替え、経路は `COVER_API_PATHS`)、`ImportResult.backCover` を加えて T033 を通す
-- [ ] T037 [US6] `apps/web/src/features/profile/ProfilePage.tsx` の `CoverImportSummary` を面の名前を引数に取る形にし、裏表紙の結果を表示して T034 を通す
-- [ ] T038 [P] [US6] `docs/export-format.md` を contracts/export-format.md のとおり schemaVersion 6 に改訂する(5 の節は「以前の形式」として残す)。文書のみのため TDD の対象外
+- [x] T035 [US6] `apps/server/src/diaries/export.ts` の `EXPORT_SCHEMA_VERSION` を 6 にし、`loadCover(deps, userId, 'back')` の値を `backCoverDecorations` として manifest に加えて T032 を通す
+- [x] T036 [US6] `apps/web/src/features/profile/import.ts` に `manifestV6Schema`(`backCoverDecorations: z.unknown().optional()`)を加え、`checkCoverDecorations`・`importCover` を面の引数で共有して(理由の文言の「表紙の飾り」/「裏表紙の飾り」を面で切り替え、経路は `COVER_API_PATHS`)、`ImportResult.backCover` を加えて T033 を通す
+- [x] T037 [US6] `apps/web/src/features/profile/ProfilePage.tsx` の `CoverImportSummary` を面の名前を引数に取る形にし、裏表紙の結果を表示して T034 を通す
+- [x] T038 [P] [US6] `docs/export-format.md` を contracts/export-format.md のとおり schemaVersion 6 に改訂する(5 の節は「以前の形式」として残す)。文書のみのため TDD の対象外
 - [ ] T039 [US6] `e2e/back-cover-decorations.spec.ts` に US6-1(表紙・裏表紙に飾りがある利用者のエクスポートを別の利用者でインポートして両方が復元)と US6-2(schemaVersion 5 のファイルがエラーなく取り込まれ裏表紙は飾りなし)を加えて通す
 
 ---

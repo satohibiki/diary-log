@@ -10,7 +10,7 @@ import { UserFacingError } from '../../lib/errors.ts';
 import { useStepUp } from '../auth/StepUpDialog.tsx';
 import { useAction } from '../../lib/use-action.ts';
 import { logout } from '../auth/logout.ts';
-import { importDiaries, type CoverImportResult, type ImportResult } from './import.ts';
+import { COVER_IMPORT_LABELS, importDiaries, type CoverImportResult, type ImportResult } from './import.ts';
 
 export function ProfilePage() {
   const { me, setMe } = useMeState();
@@ -192,7 +192,8 @@ export function ProfilePage() {
           <p>
             取り込み: {importResult.created} 件、スキップ(同じ日付があるため): {importResult.skipped} 件、失敗: {importResult.failed.length} 件
           </p>
-          {importResult.cover && <CoverImportSummary cover={importResult.cover} />}
+          {importResult.cover && <CoverImportSummary label={COVER_IMPORT_LABELS.front} cover={importResult.cover} />}
+          {importResult.backCover && <CoverImportSummary label={COVER_IMPORT_LABELS.back} cover={importResult.backCover} />}
           {importResult.failed.length > 0 && (
             <ul>
               {importResult.failed.map((f) => (
@@ -231,16 +232,16 @@ export function ProfilePage() {
   );
 }
 
-/** 035: インポートの結果のうち、表紙の飾り。取り込まなかった飾りは「N 番目」と理由を示す(自動で直さない) */
-function CoverImportSummary({ cover }: { cover: CoverImportResult }) {
+/** 035・038: インポートの結果のうち、表紙・裏表紙の飾り(label が面の名前)。取り込まなかった飾りは「N 番目」と理由を示す(自動で直さない) */
+function CoverImportSummary({ label, cover }: { label: string; cover: CoverImportResult }) {
   return (
     <>
-      {cover.imported > 0 && <p>表紙の飾り: {cover.imported} 個を取り込みました</p>}
-      {cover.skippedExisting && <p>表紙の飾りはすでにあるため取り込みませんでした</p>}
+      {cover.imported > 0 && <p>{label}: {cover.imported} 個を取り込みました</p>}
+      {cover.skippedExisting && <p>{label}はすでにあるため取り込みませんでした</p>}
       {cover.failed.length > 0 && (
         <ul>
           {cover.failed.map((f) => (
-            <li key={f.index}>{f.index === 0 ? `表紙の飾り: ${f.reason}` : `表紙の飾り ${String(f.index)} 番目: ${f.reason}`}</li>
+            <li key={f.index}>{f.index === 0 ? `${label}: ${f.reason}` : `${label} ${String(f.index)} 番目: ${f.reason}`}</li>
           ))}
         </ul>
       )}

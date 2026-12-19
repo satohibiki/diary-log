@@ -5,6 +5,7 @@ import { z } from 'zod';
 import {
   STYLE_RULES,
   TAG_MAX_COUNT,
+  COVER_API_PATHS,
   COVER_DECORATION_MAX,
   TAG_MAX_LENGTH,
   bodySchema,
@@ -18,6 +19,7 @@ import {
   weatherSchema,
   type CoverDecoration,
   type CoverDecorations,
+  type CoverSide,
   type DiaryContent,
 } from '@diary/shared';
 import { api, ApiError } from '../../lib/api-client.ts';
@@ -75,7 +77,18 @@ const manifestV5Schema = z.object({
   diaries: z.array(rawEntrySchema.extend({ favorite: z.unknown().optional(), tags: z.unknown().optional() })).max(MAX_DIARIES),
 });
 
-const manifestSchema = z.discriminatedUnion('schemaVersion', [manifestV1Schema, manifestV2Schema, manifestV3Schema, manifestV4Schema, manifestV5Schema]);
+/**
+ * 038 schemaVersion 6: 最上位に backCoverDecorations を加えた。値は表紙の飾りと同じ規則で飾りごとに確かめる。
+ * 古いインポーターが裏表紙の飾りを黙って捨てないように、5 とは別のバージョンにしている
+ */
+const manifestV6Schema = z.object({
+  schemaVersion: z.literal(6),
+  coverDecorations: z.unknown().optional(),
+  backCoverDecorations: z.unknown().optional(),
+  diaries: z.array(rawEntrySchema.extend({ favorite: z.unknown().optional(), tags: z.unknown().optional() })).max(MAX_DIARIES),
+});
+
+const manifestSchema = z.discriminatedUnion('schemaVersion', [manifestV1Schema, manifestV2Schema, manifestV3Schema, manifestV4Schema, manifestV5Schema, manifestV6Schema]);
 
 type RawEntry = { date: string; style: unknown; body: unknown; weather?: unknown; image?: string | undefined; favorite?: unknown; tags?: unknown };
 type CheckedEntry = { content: DiaryContent; image: Uint8Array | null } | { reason: string };
@@ -133,12 +146,21 @@ function checkTags(entry: RawEntry): { tags: string[] } | { reason: string } {
   return { tags };
 }
 
-/** 035: 表紙の飾りの取り込みの結果(schemaVersion 5 のときだけ)。index は「N 番目」の N(1 から)で、0 は飾り全体 */
+/** 035・038: 表紙・裏表紙の飾りの取り込みの結果(表紙は schemaVersion 5・6、裏表紙は 6 のときだけ)。index は「N 番目」の N(1 から)で、0 は飾り全体 */
 export type CoverImportResult = { imported: number; skippedExisting: boolean; failed: { index: number; reason: string }[] };
 
-export type ImportResult = { created: number; skipped: number; failed: { date: string; reason: string }[]; cover?: CoverImportResult };
+export type ImportResult = {
+  created: number;
+  skipped: number;
+  failed: { date: string; reason: string }[];
+  cover?: CoverImportResult;
+  /** 038: schemaVersion 6 だけ */
+  backCover?: CoverImportResult;
+};
 
-const COVER_FORMAT = '表紙の飾りの形式が正しくありません';
+/** 面ごとの文言(理由の「表紙の飾り」/「裏表紙の飾り」。画面の結果の見出しも同じ表を使う) */
+export const COVER_IMPORT_LABELS = { front: '表紙の飾り', back: '裏表紙の飾り' } as const satisfies Record<CoverSide, string>;
+
 const COVER_TEXT = `文字が空か、長すぎます(50 文字まで)`;
 
 /** 飾り1つを、画面・サーバーと同じ規則(coverDecorationSchema)で確かめ、取り込まない理由を返す。満たしていれば null */
@@ -158,9 +180,10 @@ function coverReason(value: unknown): string | null {
 }
 
 /** 取り込める飾りと、取り込まない飾りの理由。配列でない・21 個以上は、飾りをすべて取り込まない */
-function checkCoverDecorations(raw: unknown): { decorations: CoverDecoration[]; failed: CoverImportResult['failed'] } {
-  if (!Array.isArray(raw)) return { decorations: [], failed: [{ index: 0, reason: COVER_FORMAT }] };
-  if (raw.length > COVER_DECORATION_MAX) return { decorations: [], failed: [{ index: 0, reason: `表紙の飾りが多すぎます(${String(COVER_DECORATION_MAX)} 個まで)` }] };
+function checkCoverDecorations(raw: unknown, side: CoverSide): { decorations: CoverDecoration[]; failed: CoverImportResult['failed'] } {
+  const label = COVER_IMPORT_LABELS[side];
+  if (!Array.isArray(raw)) return { decorations: [], failed: [{ index: 0, reason: `${label}の形式が正しくありません` }] };
+  if (raw.length > COVER_DECORATION_MAX) return { decorations: [], failed: [{ index: 0, reason: `${label}が多すぎます(${String(COVER_DECORATION_MAX)} 個まで)` }] };
   const decorations: CoverDecoration[] = [];
   const failed: CoverImportResult['failed'] = [];
   for (const [i, item] of (raw as unknown[]).entries()) {
@@ -172,17 +195,17 @@ function checkCoverDecorations(raw: unknown): { decorations: CoverDecoration[]; 
 }
 
 /**
- * 表紙の飾りを取り込む(日記より前)。すでに飾りがあれば上書きしない。
+ * 表紙・裏表紙の飾りを取り込む(日記より前)。面ごとに、すでに飾りがあれば上書きしない。
  * 接続の切断・ログインの失効は中断して伝え、ほかの失敗は結果に記録して日記の取り込みを続ける
  */
-async function importCover(raw: unknown): Promise<CoverImportResult> {
-  const { decorations, failed } = checkCoverDecorations(raw);
+async function importCover(raw: unknown, side: CoverSide): Promise<CoverImportResult> {
+  const { decorations, failed } = checkCoverDecorations(raw, side);
   const result: CoverImportResult = { imported: 0, skippedExisting: false, failed };
   if (decorations.length === 0) return result;
   try {
-    const existing = await api<CoverDecorations>('/me/cover');
+    const existing = await api<CoverDecorations>(COVER_API_PATHS[side]);
     if (existing.decorations.length > 0) return { ...result, skippedExisting: true };
-    await api<CoverDecorations>('/me/cover', { method: 'PUT', json: { decorations } });
+    await api<CoverDecorations>(COVER_API_PATHS[side], { method: 'PUT', json: { decorations } });
     return { ...result, imported: decorations.length };
   } catch (error) {
     if (error instanceof ApiError && error.status !== 0 && error.status !== 401) {
@@ -221,8 +244,9 @@ export async function importDiaries(file: Blob, onProgress?: (done: number, tota
       : manifest.data.diaries;
 
   const result: ImportResult = { created: 0, skipped: 0, failed: [] };
-  // 035: 表紙の飾りは日記より前に取り込む(schemaVersion 5 だけ)。飾りの失敗があっても日記の取り込みは続ける
-  if (manifest.data.schemaVersion === 5) result.cover = await importCover(manifest.data.coverDecorations);
+  // 035・038: 表紙 → 裏表紙の飾りを、日記より前に取り込む(表紙は schemaVersion 5・6、裏表紙は 6 だけ)。飾りの失敗があっても日記の取り込みは続ける
+  if (manifest.data.schemaVersion === 5 || manifest.data.schemaVersion === 6) result.cover = await importCover(manifest.data.coverDecorations, 'front');
+  if (manifest.data.schemaVersion === 6) result.backCover = await importCover(manifest.data.backCoverDecorations, 'back');
   const hasFavorite = manifest.data.schemaVersion >= 3;
   const hasTags = manifest.data.schemaVersion >= 4;
   for (const [index, entry] of entries.entries()) {
