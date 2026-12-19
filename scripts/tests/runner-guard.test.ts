@@ -573,7 +573,7 @@ describe('job-started.sh (real execution)', () => {
     },
   );
 
-  it('sets the taint flag even when a dangerous variable comes with a very large one (pipefail, SIGPIPE)', async () => {
+  it('sets the taint flag even when a dangerous variable comes with very large variables (pipefail, SIGPIPE)', async () => {
     const s = setup();
     // grep -q が最初の一致で終わると env が SIGPIPE で失敗し、pipefail で TAINTED=0 になっていた(レビュー R1)
     for (let i = 0; i < 3; i++) {
@@ -581,7 +581,11 @@ describe('job-started.sh (real execution)', () => {
         ...github,
         PATH: '/usr/bin:/bin',
         NODE_OPTIONS: '--max-old-space-size=100',
-        ZZ_BIG: 'x'.repeat(200 * 1024),
+        // Linux は1つの変数を 128 KiB までしか許さない(E2BIG)ため、100 KB を4つにして env の出力をパイプの上限より大きくする
+        ZZ_BIG1: 'x'.repeat(100 * 1000),
+        ZZ_BIG2: 'x'.repeat(100 * 1000),
+        ZZ_BIG3: 'x'.repeat(100 * 1000),
+        ZZ_BIG4: 'x'.repeat(100 * 1000),
       });
       const received = JSON.parse(readFileSync(s.probeOut, 'utf8')) as Record<string, string>;
       expect(received['DIARY_LOG_GUARD_TAINTED']).toBe('1');
