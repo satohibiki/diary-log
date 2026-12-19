@@ -98,9 +98,12 @@ export function TagInput({ value, onChange, suggestions, suggestionsFailed = fal
     return added;
   };
 
+  // Enter・「+」・保存時の確定はこの1か所(037 SC-005)。経路で結果が食い違わないようにする
+  const commitField = () => commitTokens(splitTagInput(text), value);
+
   useImperativeHandle(handleRef, () => ({
     commit: () => {
-      const added = commitTokens(splitTagInput(text), value);
+      const added = commitField();
       if (added.message?.kind === 'alert') return { error: added.message.text };
       return { tags: added.tags };
     },
@@ -155,7 +158,7 @@ export function TagInput({ value, onChange, suggestions, suggestionsFailed = fal
         event.preventDefault();
         const picked = open && active >= 0 ? options[active] : undefined;
         if (picked !== undefined) select(picked);
-        else commitTokens(splitTagInput(text), value);
+        else commitField();
         break;
       }
       case 'ArrowDown':
