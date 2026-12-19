@@ -184,3 +184,94 @@ test.describe('US1: tags look like sticky notes (037)', () => {
     expect(after.line).toBe('underline');
   });
 });
+
+test.describe('US2/US3: add button (037)', () => {
+  const addButton = (page: Page) => page.getByRole('button', { name: 'タグを追加' });
+
+  test('adds sticky notes with the button without saving the diary, keeps them across a reload, and saves them with the diary (US2-1, US2-2, FR-015, SC-004)', async ({ page }) => {
+    const date = pastDate(1);
+    const writes: string[] = [];
+    page.on('request', (request) => {
+      if (/\/api\/v1\/me\/diaries/.test(request.url()) && ['POST', 'PUT'].includes(request.method())) writes.push(`${request.method()} ${request.url()}`);
+    });
+    await page.goto(`/diaries/new?date=${date}`);
+    await page.getByRole('tab', { name: '1行日記' }).click();
+    await page.getByLabel('文章').fill('ぷらすで ついかする にっき');
+    const field = page.getByRole('combobox', { name: 'タグ' });
+    await field.fill('旅行 ごはん');
+    await addButton(page).click();
+    await expect(page.locator('li.tag-chip')).toHaveCount(2);
+    await expect(field).toHaveValue('');
+    await expect(field).toBeFocused();
+    expect(writes).toEqual([]);
+
+    // 書きかけが保持されるのを待ってから、再読み込みする(憲章 IV)
+    await page.waitForTimeout(1200);
+    await page.reload();
+    await expect(page.locator('li.tag-chip')).toHaveCount(2);
+    expect(writes).toEqual([]);
+
+    await page.getByRole('button', { name: '保存する' }).click();
+    await expect(page).toHaveURL(new RegExp(`/users/${handle}/diaries/${date}$`));
+    await expect(page.getByRole('button', { name: /のタグで検索$/ })).toHaveCount(2);
+  });
+
+  test('adds a chip on the search page and the search button finds the diary (US2-9)', async ({ page }) => {
+    const date = pastDate(1);
+    await seedStyledDiary(owner, date, { style: 'line', body: 'けんさくの にっき' }, ['旅行']);
+    await page.goto('/search');
+    await page.getByRole('combobox', { name: /タグ/ }).fill('旅行');
+    await addButton(page).click();
+    await expect(page.locator('li.tag-chip')).toHaveCount(1);
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    await expect(page.getByText('けんさくの にっき')).toBeVisible();
+  });
+
+  test('works with the keyboard alone: Tab to the button, Enter adds and the focus returns to the field; the focus is visible and the name bubble shows (US3-1〜US3-3)', async ({ page }) => {
+    await page.goto(`/diaries/new?date=${pastDate(1)}`);
+    await page.getByRole('tab', { name: '1行日記' }).click();
+    await tabTo(page, /タグ/, 'combobox');
+    await page.keyboard.type('旅行');
+    await tabTo(page, 'タグを追加', 'button');
+    const button = addButton(page);
+    await expect(button).toBeFocused();
+    expect(await button.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
+    const bubble = button.locator('.icon-link__name');
+    await expect(bubble).toHaveText('タグを追加');
+    expect((await bubble.boundingBox())?.width ?? 0).toBeGreaterThan(20);
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'タグ「旅行」を外す' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'タグ' })).toBeFocused();
+  });
+
+  test('at 360px the button and the field fit on the screen without horizontal scroll (FR-007)', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto(`/diaries/new?date=${pastDate(1)}`);
+    await page.getByRole('tab', { name: '1行日記' }).click();
+    const button = addButton(page);
+    await expect(button).toBeVisible();
+    const box = await button.boundingBox();
+    expect(box?.width).toBe(44);
+    expect(box?.height).toBe(44);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(360);
+    const field = await page.getByRole('combobox', { name: 'タグ' }).boundingBox();
+    expect((field?.x ?? 0) + (field?.width ?? 0)).toBeLessThanOrEqual(360);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  });
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`the editor with tags and the button has no serious axe violations (${scheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto(`/diaries/new?date=${pastDate(1)}`);
+      await page.getByRole('tab', { name: '1行日記' }).click();
+      await page.getByRole('combobox', { name: 'タグ' }).fill('旅行 ごはん ');
+      await expect(page.locator('li.tag-chip')).toHaveCount(2);
+      const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+      // 付箋の一覧と「タグを追加」だけを対象にする(ほかの部品の比は 037 の対象外)
+      const mine = results.violations
+        .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+        .filter((v) => v.nodes.some((n) => /tag-chip|tag-input|タグを追加|icon-link/.test(n.html)));
+      expect(mine.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([]);
+    });
+  }
+});
