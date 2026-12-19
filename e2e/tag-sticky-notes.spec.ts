@@ -17,6 +17,7 @@ const LIGHT = ['#fff1a6', '#ffd5df', '#cfe6fb', '#d6efc7', '#ffdcbc', '#e5dbfa']
 const DARK = ['#5a4f1c', '#5c2c3a', '#21405b', '#2c4d2d', '#5e3a1c', '#41345c'];
 const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => String(parseInt(hex.slice(i, i + 2), 16))).join(', ')})`;
 
+const addButtonOf = (page: Page) => page.getByRole('button', { name: 'タグを追加' });
 let handle: string;
 let owner: SeededUser;
 test.beforeEach(async ({ context }) => {
@@ -275,4 +276,22 @@ test.describe('US2/US3: add button (037)', () => {
       expect(mine.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' | ')}`)).toEqual([]);
     });
   }
+});
+
+// 037 Edge Cases(IME): 変換の途中で「タグを追加」を押しても、同じ文字が二重に加わらない。
+// CDP の Input.imeSetComposition で本物の変換イベントを起こせるのは Chromium だけ(Firefox・WebKit は qa.md の手動の確認)
+test('does not add the same tag twice when the add button is clicked during IME composition (Chromium only)', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'CDP の IME 操作は Chromium だけ');
+  await page.goto(`/diaries/new?date=${pastDate(1)}`);
+  await page.getByRole('tab', { name: '1行日記' }).click();
+  const field = page.getByRole('combobox', { name: 'タグ' });
+  await field.focus();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition', { text: 'りょこう', selectionStart: 4, selectionEnd: 4 });
+  await addButtonOf(page).click();
+  // 変換中の文字は、ボタンを押したときにブラウザーが確定する。加わるのは1つだけ
+  const chips = page.locator('li.tag-chip');
+  await expect(chips).toHaveCount(1);
+  await expect(chips.first()).toContainText('りょこう');
+  await expect(field).toHaveValue('');
 });

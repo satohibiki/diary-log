@@ -115,7 +115,7 @@ US3 の振る舞いは US2 の実装(T012)で満たされ、テストは T009 (7
 ## Phase 6: Polish & Cross-Cutting Concerns
 
 - [ ] T014 quickstart.md の手順 1〜10(特に 8 の IME と 4 のダークモードを Chrome・Safari・Firefox で)を行い、結果を `specs/037-tag-sticky-note-style/qa.md` に追記する。手順 8 の IME の結果(加わった付箋の数と文字)は、ブラウザーごとに分けて書く。不具合を見つけたら、再現する失敗するテストを先に追加してから直す(憲章 V)
-- [ ] T015 `npm run verify` と `npx playwright test`(全件。テスト DB・E2E が空いていることを確かめてから)を実行し、すべて成功することを確かめる。`e2e/diary-tags-search.spec.ts` を含む既存のテストが変更なしで通ること、`e2e/accessibility.spec.ts` は E1 の1か所(Tab の順に「タグを追加」が入る)だけを変えて通ること(SC-007)を qa.md に記録する
+- [x] T015 `npm run verify` と `npx playwright test`(全件。テスト DB・E2E が空いていることを確かめてから)を実行し、すべて成功することを確かめる。`e2e/diary-tags-search.spec.ts` を含む既存のテストが変更なしで通ること、`e2e/accessibility.spec.ts` は E1 の1か所(Tab の順に「タグを追加」が入る)だけを変えて通ること(SC-007)を qa.md に記録する
 
 **Checkpoint**: push の区切り 4。
 
