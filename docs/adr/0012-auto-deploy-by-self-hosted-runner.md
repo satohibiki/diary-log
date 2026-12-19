@@ -32,7 +32,9 @@ GitHub Actions の self-hosted runner を本番の Mac に置き、main への�
    リポジトリには置かない(リポジトリの変更で条件を緩められないようにするため)。条件が読めない場合はすべて拒否する。
    runner の job started のフック(`ACTIONS_RUNNER_HOOK_JOB_STARTED`)で、Mac に置いたガード(`scripts/private/runner-guard.ts` を
    運営者が差分を確かめてから `/usr/local/libexec/diary-log-runner/` にコピーしたもの。root の所有)を実行する。条件の設定は
-   `/usr/local/etc/diary-log-runner/guard.json`(root の所有)に置く(007 の research.md §3、§4)。
+   `/usr/local/etc/diary-log-runner/guard.json`(root の所有)に置く(007 の research.md §3、§4)。フックの入口は、ジョブ側の
+   環境変数(`NODE_OPTIONS` など)がガードに届かないよう、空の環境からガードを起動し、きっかけの条件は runner が書いた
+   イベントの内容で判定する。
 2. **デプロイ専用の runner**: runner はこのリポジトリにだけ登録し、デプロイ専用のラベルを付ける。CI など、ほかの
    ワークフローは GitHub が用意する実行環境で動かし、この runner を指定しない。
 3. **きっかけの制限**: デプロイのワークフローのきっかけは、main の更新と CI の成功だけにする。PR、手での起動、
@@ -98,4 +100,7 @@ GitHub Actions の self-hosted runner を本番の Mac に置き、main への�
 - ガードを通ったジョブ(main の `deploy.yml`)は運営者の権限で動き、runner の `.env` を書き換えてフックを外すこともできる。
   「main にマージされたコードは運営者の権限で動く」という ADR-0011 からの前提と同じリスクとして受け入れ、`deploy.yml` の
   変更を特に注意して確かめる運用のルールで守る。
+- フックがジョブ側の環境変数を受け取るかは確かめられていない。Node の段階は空の環境で防ぐが、シェルが先に評価する
+  `BASH_ENV` などは防げない。runner の登録の直後に、それらを書いたワークフローで届かないことを確かめ(007 の quickstart.md
+  V-5 g)、届けば runner を止めて方式を見直す。runner の更新の後も確かめ直す。
 - ジョブのログには、runner が自動で Mac の名前を出す。runner の登録の前に、個人の情報を含まないことを確かめる。

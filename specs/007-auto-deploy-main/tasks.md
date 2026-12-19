@@ -126,8 +126,13 @@ research.md §15 のとおり、次は実装済みで、テストも通ってい
 ### Tests for User Story 2 ⚠️
 
 - [ ] T012 [US2] `scripts/tests/runner-guard.test.ts` を書く(失敗を確かめる)。contracts/runner-guard.md のとおりに検証する。
-  - `parseGuardConfig(text)`: data-model.md の「ガードの設定」の制約。合う場合は設定を、合わない場合(JSON でない、`version` が 1 でない、項目がない、形が違う)は `undefined` を返す。
+  - `parseGuardConfig(text)`: data-model.md の「ガードの設定」の制約。合う場合は設定を、合わない場合(JSON でない、`version` が 1 でない、項目がない、形が違う)は `undefined` を返す。`ciWorkflow` は `.github/workflows/ci.yml` と `.github/workflows/ci.yml@refs/heads/main` だけを受け付け、ほかの ref(`@refs/heads/feature` など)や形は拒否する(監査 L1)。`eventPathRoot` は `/` で始まり `..` を含まないこと。
   - `evaluateJob(env, event, config)`: contracts/runner-guard.md の「単体テストで確かめる例」の表の**すべての行**を、1行につき1つのテストにする(受け付けは2行、拒否は残りのすべて)。拒否の場合は、合わなかった条件の名前の集合が表のとおりであること(`config` と `input` はその1つだけ)。比較は完全な一致で、大文字と小文字、前後の空白を同一視しないこと。
+  - **フックの環境(監査 C1)**:
+    - `DIARY_LOG_GUARD_TAINTED=1` なら、ほかがすべて正しくても `environment` だけで拒否する。ないとき、`0`、`1` 以外は `input`。
+    - `GITHUB_EVENT_PATH` の `realpath`(`deps.realpath`)が `eventPathRoot` の `realpath` の直下の `event.json` で、`deps.isFile` が真の場合だけ読む。外(`/tmp/event.json`、`..` を含むパス、外を指すシンボリックリンクを模した `realpath` の結果)、ファイル名が違う、ディレクトリなら、`readFile` を呼ばずに `input` で拒否する。
+    - 環境変数の `GITHUB_EVENT_NAME`、`GITHUB_REF`、`GITHUB_WORKFLOW_REF` を `workflow_run` のものに偽っても、イベントの内容が PR のもの(`workflow_run` のキーがない)なら `trigger` で拒否する。
+    - ガードは `env.HOME` を読まない(`env` に `HOME=/tmp/x` を入れても、`appendLog` に渡るパスが `deps.homedir` から決まる)。
   - `sanitizeForLog(value)`: 制御文字(改行、`\u0000`、`\u007f` など)を `?` にし、200文字で切る。
   - `runGuard(deps)`(`deps`: `env`、`readFile(path, maxBytes)`、`appendLog`、`notify`、`stdout`、`now`):
     - 受け付け: `stdout` に `runner-guard: accepted` だけ、ログに `accepted run=… attempt=… sha=…`、通知なし、終了コード 0。
@@ -140,11 +145,12 @@ research.md §15 のとおり、次は実装済みで、テストも通ってい
 
 ### Implementation for User Story 2
 
-- [ ] T013 [US2] `scripts/private/runner-guard.ts` を実装し、T012 を通す。冒頭のコメントに、Mac にコピーして使うためほかのモジュールを import しないこと、SHA の形などを `github-ci.ts` と重複して持つのは意図したものであること(plan.md の Constitution Check の VII)を書く。`import.meta.main` で、実際の `process.env`、大きさの上限つきの読み込み、`~/Library/Logs/diary-log/runner-guard.log`(ディレクトリは 700 で作る)への追記、`osascript` による通知(配列の引数)、`process.stdout.write` を組み立て、`process.exitCode` に終了コードを入れる。標準エラーには何も出さない。
-- [ ] T014 [P] [US2] runner の雛形を `deploy/private/runner/` に加える: `job-started.sh`(contracts/runner-guard.md の形。`<Node の絶対パス>` を置き換える前提のコメント)、`guard.example.json`(data-model.md の例)、`runner.env.example`(`ACTIONS_RUNNER_HOOK_JOB_STARTED` と `DIARY_LOG_DEPLOY_DIR`)。`sh -n deploy/private/runner/job-started.sh` で構文を確かめる。`guard.example.json` が `parseGuardConfig` で受け付けられる(`<owner>/<repo>` を置き換えた場合)ことを T012 のテストに1つ加えてよい。
+- [ ] T013 [US2] `scripts/private/runner-guard.ts` を実装し、T012 を通す。ログの場所は `os.userInfo().homedir` から決め、`process.env.HOME` を使わない。`GITHUB_EVENT_PATH` の場所の確認は `fs.realpathSync` と `fs.statSync` で行う。冒頭のコメントに、Mac にコピーして使うためほかのモジュールを import しないこと、SHA の形などを `github-ci.ts` と重複して持つのは意図したものであること(plan.md の Constitution Check の VII)を書く。`import.meta.main` で、実際の `process.env`、大きさの上限つきの読み込み、`~/Library/Logs/diary-log/runner-guard.log`(ディレクトリは 700 で作る)への追記、`osascript` による通知(配列の引数)、`process.stdout.write` を組み立て、`process.exitCode` に終了コードを入れる。標準エラーには何も出さない。
+- [ ] T014 [P] [US2] runner の雛形を `deploy/private/runner/` に加える: `job-started.sh`(contracts/runner-guard.md の形そのまま: `exec 2>/dev/null`、危険な環境変数の確認と `DIARY_LOG_GUARD_TAINTED`、`/usr/bin/env -i PATH=/usr/bin:/bin` と7つの `GITHUB_*` だけを渡す `exec`、コマンドはすべて絶対パス。`<Node の絶対パス>` はホームの外の Node に置き換える前提のコメント)、`guard.example.json`(data-model.md の例。`eventPathRoot` の値は `<eventPathRoot>` の置き換え用の文字列)、`runner.env.example`(`ACTIONS_RUNNER_HOOK_JOB_STARTED` と `DIARY_LOG_DEPLOY_DIR`)。`sh -n deploy/private/runner/job-started.sh` で構文を確かめる。
+  - **`job-started.sh` の実際の動作の確認(監査 C1)**: `scripts/tests/runner-guard.test.ts` に、`job-started.sh` の `<Node の絶対パス>` を `process.execPath` に、ガードのパスを、受け取った環境変数を JSON で一時のファイルに書くだけの小さなスクリプトに置き換えた写しを一時のディレクトリに作り、`child_process` で実行するテストを加える。親の環境に `NODE_OPTIONS`(一時のファイルを作るもの)、`HOME=/tmp/x`、`FOO=bar`、`GITHUB_TOKEN=x` を入れて実行し、(1) 受け取った環境が `PATH`、7つの `GITHUB_*`、`DIARY_LOG_GUARD_TAINTED` だけであること、(2) `DIARY_LOG_GUARD_TAINTED` が `1` になること、(3) `NODE_OPTIONS` の一時のファイルが作られないこと、(4) 危険な環境変数がない場合は `0` になること、(5) 標準エラーに何も出ないこと、を確かめる(テストを先に書き、雛形を加えて通す)。`guard.example.json` が `parseGuardConfig` で受け付けられる(`<owner>/<repo>` を置き換えた場合)ことを T012 のテストに1つ加えてよい。
 - [ ] T015 [US2] `docs/operations/private-hosting.md` に「7.3 本番の Mac の runner とガード」を加える(FR-014、FR-016、FR-017、FR-019、FR-022)。
-  - 順番: ガードの導入(quickstart.md の S-4。root の所有、コピーして置くこと、リポジトリのファイルを参照しないこと)→ 手元での模擬(S-4)→ Mac の名前の確認(S-5。Tailscale のマシンの名前を先に固定する理由)→ runner の取得、SHA-256 とセキュリティ勧告の確認、登録(S-6 のオプション: このリポジトリだけ、名前、ラベル、`--no-default-labels`、`_work`)→ `.env` と `.path` → `svc.sh install`、`start` → V-5 で拒否を確かめる。
-  - **ガードを更新する手順**: リポジトリの `runner-guard.ts` の差分を運営者が確かめてから、S-4 の `install` をやり直す。自動では更新されないこと。runner を入れ直した後は V-5 をやり直すこと。
+  - 順番: ガードの導入(quickstart.md の S-4。root の所有、コピーして置くこと、リポジトリのファイルを参照しないこと、ホームの外の Node を使うこと、`eventPathRoot`)→ 手元での模擬(S-4。`NODE_OPTIONS` の例を含む)→ Mac の名前の確認(S-5。Tailscale のマシンの名前を先に固定する理由)→ runner の取得、SHA-256 とセキュリティ勧告の確認、登録(S-6 のオプション: このリポジトリだけ、名前、ラベル、`--no-default-labels`、`_work`)→ `.env` と `.path` → `svc.sh install`、`start` → **直後に V-5 g**(ジョブ側の環境変数がフックに届かないこと。届けばすぐに止めて登録を外し、人間に相談する。g が終わるまで PR のワークフローを承認しない。research.md §3、§18)→ V-5 の残りのきっかけ。
+  - **ガードを更新する手順**: リポジトリの `runner-guard.ts` の差分を運営者が確かめてから、S-4 の `install` をやり直す。自動では更新されないこと。runner を入れ直した後、更新された後は V-5(特に g)をやり直すこと。`ciWorkflow` と `eventPathRoot` を変えるのは、実際の値を確かめ人間が承認した後に、完全一致の値でだけ(監査 L1)。
   - **拒否されたジョブを見つけたときの対処**: `runner-guard.log` の条件と値を確かめる。外部の人のジョブなら PR を閉じる、フォークの承認の設定(S-1)を確かめる。正しいはずのデプロイのジョブが拒否された場合は、条件を緩めずに原因(`GITHUB_WORKFLOW_REF`、`workflow_run.path` の形など。research.md §3)を確かめる。
   - **止める、登録を外す**(FR-022): `./svc.sh stop`、`./svc.sh uninstall`、GitHub の画面のトークンで `./config.sh remove`、フックとガードの削除(`sudo rm -r /usr/local/libexec/diary-log-runner /usr/local/etc/diary-log-runner`)。runner の安全が疑わしいときはまず止めること。
   - runner の自動の更新を止めないこと。
@@ -204,10 +210,10 @@ research.md §15 のとおり、次は実装済みで、テストも通ってい
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T022 [P] `docs/operations/release-checklist.md` の「007 自動デプロイ」の節を、quickstart.md の S-1〜S-7 と V-1〜V-14 の表(確かめること、日付、結果、備考)に作り直す。V-5 は a〜f のきっかけごとに行を分ける。
+- [ ] T022 [P] `docs/operations/release-checklist.md` の「007 自動デプロイ」の節を、quickstart.md の S-1〜S-7 と V-1〜V-14 の表(確かめること、日付、結果、備考)に作り直す。V-5 は a〜g のきっかけごとに行を分け、g を最初の行にして「S-6 の直後に行う。`environment` が出たら止めて相談」と書く。c と f の行には「試せなかった場合は理由と代わりに確かめたもの(T012、S-1)を書く」欄を設ける(監査 L3)。
 - [ ] T023 リポジトリ全体から、方式 A の名残(`com.diary-log.auto-deploy`、「5分ごと」、`StartInterval`、引数なしの `private:auto-deploy`、`transient`)を `grep` で探し、`specs/007-auto-deploy-main/` の履歴の説明と ADR-0011 以外にあれば直す。
 - [ ] T024 `npm run verify`(型検査、lint、テスト、脆弱性検査、秘密情報の検査)を実行し、すべて成功することを確かめる。`scripts/private/runner-guard.ts` と新しいテストが型検査と lint の対象に含まれることを確かめる。問題があれば修正してコミットする。
-- [ ] T025 (運営者) この機能が main にマージされた後、quickstart.md の S-1〜S-7 と V-1〜V-14 を行い、結果を `docs/operations/release-checklist.md` に記録する。V-1 や V-5 でガードの条件が実際のイベントと合わない場合は、条件を緩めずに作業を止めて相談する。
+- [ ] T025 (運営者) この機能が main にマージされた後、quickstart.md の S-1〜S-7 と V-1〜V-14 を行い、結果を `docs/operations/release-checklist.md` に記録する。S-6 の直後に V-5 g を行い、ジョブ側の環境変数がフックに届いた証拠があれば runner を止めて相談する。V-1 や V-5 でガードの条件が実際のイベントと合わない場合は、条件を緩めずに作業を止めて相談し、承認を得た場合だけ実際の値に完全一致で合わせる。
 
 ---
 
@@ -252,7 +258,7 @@ research.md §15 のとおり、次は実装済みで、テストも通ってい
 | FR-014 運営者向けの文書 | — | T011、T015、T018、T021、T022 | S-1〜S-7 |
 | FR-015 手での更新 | — | T011、T021 | V-11 |
 | FR-016 runner をこのリポジトリのデプロイ専用に | T008(W4、W7) | T009、T015 | V-7 |
-| FR-017 Mac 側で手順の前にジョブを確かめる、条件と処理は Mac に | T012 | T013、T014、T015 | S-4、V-5、V-6 |
+| FR-017 Mac 側で手順の前にジョブを確かめる、条件と処理は Mac に(ジョブ側の環境変数で緩められないことを含む) | T012、T014(`job-started.sh` の環境) | T013、T014、T015 | S-4、V-5(g を含む)、V-6 |
 | FR-018 きっかけは main の更新と CI の成功だけ | T008(W1、W5) | T009 | V-5 |
 | FR-019 フォークの PR の承認、Actions の PR の作成と承認を無効に | — | T011、T015 | S-1、V-5 f |
 | FR-020 外部の action を使わない | T008(W3) | T009 | V-7 |
@@ -263,7 +269,7 @@ research.md §15 のとおり、次は実装済みで、テストも通ってい
 | SC-004 1つのコミットについて通知1回 | T016 | T017 | V-8 |
 | SC-005 開発用の作業ディレクトリの変更0件 | T005(構造) | T007 | V-2 |
 | SC-006 一時停止の間の更新0回 | T019 | T020 | V-11 |
-| SC-007 マージ以外のきっかけで手順の実行0回 | T012 | T013 | V-5 |
+| SC-007 マージ以外のきっかけで手順の実行0回 | T012、T014 | T013、T014 | V-5 a〜g |
 | SC-008 マージがない間に確かめに行った回数0回 | T005、T008 | T009、T010 | V-4 |
 | SC-009 公開されるログに秘密やパスが出た件数0件 | T005、T012 | T007、T013 | V-13 |
 | Edge: スリープ、停止中のマージ、複数のジョブ | T005(superseded) | T009(`concurrency`) | V-14 |

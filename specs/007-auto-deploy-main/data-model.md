@@ -14,11 +14,14 @@ DB のスキーマは変えない。この機能が扱うのは、本番の Mac 
 | `GITHUB_EVENT_NAME` | 環境変数 | ガード | `workflow_run` と完全に一致 |
 | `GITHUB_REF` | 環境変数 | ガード | `refs/heads/main` と完全に一致 |
 | `GITHUB_WORKFLOW_REF` | 環境変数 | ガード | `<repository>/<deployWorkflow>@refs/heads/main` と完全に一致 |
-| `GITHUB_EVENT_PATH` | 環境変数(ファイルのパス) | ガード、`auto-deploy.ts job` | ファイルが読め、JSON のオブジェクトである。大きさは 1 MiB まで |
+| `GITHUB_EVENT_PATH` | 環境変数(ファイルのパス) | ガード、`auto-deploy.ts job` | ファイルが読め、JSON のオブジェクトである。大きさは 1 MiB まで。ガードは、`realpath` が設定の `eventPathRoot` の直下の `event.json`(通常のファイル)であることも確かめる |
+| `DIARY_LOG_GUARD_TAINTED` | `job-started.sh` が渡す(`0` か `1`) | ガード | `1` なら条件 `environment` で拒否。`0`、`1` 以外やないときは `input` |
 | `GITHUB_RUN_ATTEMPT` | 環境変数 | `auto-deploy.ts job` | `^[1-9][0-9]{0,3}$` |
 | `GITHUB_RUN_ID` | 環境変数 | Mac のログの対応付けだけ | `^[0-9]{1,20}$`。合わなければ `unknown` と書く |
 
-イベントの内容(`GITHUB_EVENT_PATH` の JSON)から使う項目:
+ガードの Node には、`job-started.sh` が `env -i` で空にした環境に、上の `GITHUB_*` の7つと `DIARY_LOG_GUARD_TAINTED` だけが渡る(監査 C1。contracts/runner-guard.md)。`auto-deploy.ts job` はジョブの手順として、runner の環境で動く。
+
+イベントの内容(`GITHUB_EVENT_PATH` の JSON)から使う項目。きっかけの条件(`trigger`)はこの内容だけで判定する(環境変数より信用できる正本):
 
 | 項目 | ガードの条件 |
 |---|---|
@@ -39,7 +42,8 @@ DB のスキーマは変えない。この機能が扱うのは、本番の Mac 
   "version": 1,
   "repository": "<owner>/<repo>",
   "deployWorkflow": ".github/workflows/deploy.yml",
-  "ciWorkflow": ".github/workflows/ci.yml"
+  "ciWorkflow": ".github/workflows/ci.yml",
+  "eventPathRoot": "/Users/<運営者>/actions-runner-diary-log/_work/_temp/_github_workflow"
 }
 ```
 
@@ -48,7 +52,8 @@ DB のスキーマは変えない。この機能が扱うのは、本番の Mac 
 | `version` | number | `1` だけ |
 | `repository` | string | `^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$` |
 | `deployWorkflow` | string | `^\.github/workflows/[A-Za-z0-9._-]+\.ya?ml$` |
-| `ciWorkflow` | string | `^\.github/workflows/[A-Za-z0-9._-]+\.ya?ml(@[A-Za-z0-9/._-]+)?$`(研究 §3 の「確かめていないこと」) |
+| `ciWorkflow` | string | `.github/workflows/ci.yml` か `.github/workflows/ci.yml@refs/heads/main` のどちらかと完全に一致。既定は前者。後者に変えるのは、実際のイベントの `workflow_run.path` がその値だと確かめ、人間が承認した後だけ(研究 §3、監査 L1) |
+| `eventPathRoot` | string | `/` で始まる絶対パス。`..` を含まない。runner の `_work/_temp/_github_workflow` を `realpath` したもの。ガードは読み込みの時にもう一度 `realpath` して比べる |
 
 - ほかの項目があってもよいが読まない。ファイルがない、JSON でない、制約に合わない場合は、条件 `config` としてすべてのジョブを拒否する(仕様の Edge Cases)。
 
@@ -58,10 +63,10 @@ DB のスキーマは変えない。この機能が扱うのは、本番の Mac 
 type GuardDecision =
   | { accepted: true; sha: string }
   | { accepted: false; failed: GuardCondition[] };   // 1つ以上。重複なし
-type GuardCondition = 'config' | 'input' | 'repository' | 'event' | 'branch' | 'workflow' | 'trigger';
+type GuardCondition = 'config' | 'input' | 'environment' | 'repository' | 'event' | 'branch' | 'workflow' | 'trigger';
 ```
 
-- `config` か `input` が合わない場合は、ほかの条件を確かめずに、その1つだけを返す。
+- `config`、`input`、`environment` の順に確かめ、合わないものがあれば、ほかの条件を確かめずに、その1つだけを返す。
 - それ以外は、すべての条件を確かめて、合わなかったものをすべて返す(Mac のログで原因がわかるようにするため)。
 
 ## ガードのログ(`~/Library/Logs/diary-log/runner-guard.log`)

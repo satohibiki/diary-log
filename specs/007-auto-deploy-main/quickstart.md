@@ -52,33 +52,42 @@ launchctl list | grep -c com.diary-log.auto-deploy   # 0
 
 ### S-4 ガードの導入と、手元での確認(FR-017)
 
-`scripts/private/runner-guard.ts` の差分を確かめてから、root の所有でコピーする。
+`scripts/private/runner-guard.ts` と `deploy/private/runner/job-started.sh` の差分を確かめてから、root の所有でコピーする。Node は**ホームのディレクトリの外**のもの(例 `/opt/homebrew/bin/node`)を使う(監査 L2)。
 
 ```bash
 cd ~/diary-log-deploy
+NODE_BIN=$(command -v node); case "$NODE_BIN" in "$HOME"/*) echo "ホームの外の Node を使ってください: $NODE_BIN";; *) echo "ok: $NODE_BIN";; esac
+RUNNER_DIR=$HOME/actions-runner-diary-log
+mkdir -p "$RUNNER_DIR/_work/_temp/_github_workflow"     # S-6 で runner を置く場所。eventPathRoot の realpath を取るために先に作る
+EVENT_ROOT=$(realpath "$RUNNER_DIR/_work/_temp/_github_workflow")
 sudo install -d -o root -g wheel -m 755 /usr/local/libexec/diary-log-runner /usr/local/etc/diary-log-runner
 sudo install -o root -g wheel -m 644 scripts/private/runner-guard.ts /usr/local/libexec/diary-log-runner/runner-guard.ts
-sed "s|<Node の絶対パス>|$(command -v node)|" deploy/private/runner/job-started.sh > /tmp/job-started.sh
+sed "s|<Node の絶対パス>|$NODE_BIN|" deploy/private/runner/job-started.sh > /tmp/job-started.sh
 sudo install -o root -g wheel -m 755 /tmp/job-started.sh /usr/local/libexec/diary-log-runner/job-started.sh && rm /tmp/job-started.sh
-sed "s|<owner>/<repo>|<実際の owner/repo>|" deploy/private/runner/guard.example.json > /tmp/guard.json
+sed -e "s|<owner>/<repo>|<実際の owner/repo>|" -e "s|<eventPathRoot>|$EVENT_ROOT|" deploy/private/runner/guard.example.json > /tmp/guard.json
 sudo install -o root -g wheel -m 644 /tmp/guard.json /usr/local/etc/diary-log-runner/guard.json && rm /tmp/guard.json
 ls -l /usr/local/libexec/diary-log-runner /usr/local/etc/diary-log-runner   # すべて root wheel
 ```
 
-手元で、拒否されるべきジョブと受け付けられるべきジョブを模擬する(`<repo>` は `owner/repo`):
+手元で、拒否されるべきジョブと受け付けられるべきジョブを模擬する(`<repo>` は `owner/repo`)。イベントの内容は、ガードが受け付ける場所(`eventPathRoot` の直下の `event.json`)に置く:
 
 ```bash
-cat > /tmp/event-ok.json <<'EOF'
+cat > "$EVENT_ROOT/event.json" <<'EOF'
 {"repository":{"full_name":"<repo>"},"workflow_run":{"event":"push","head_branch":"main","head_repository":{"full_name":"<repo>"},"path":".github/workflows/ci.yml","conclusion":"success","head_sha":"0123456789abcdef0123456789abcdef01234567"}}
 EOF
 run_guard() { env -i HOME="$HOME" GITHUB_REPOSITORY='<repo>' GITHUB_REF=refs/heads/main GITHUB_RUN_ID=1 GITHUB_RUN_ATTEMPT=1 \
-  GITHUB_WORKFLOW_REF='<repo>/.github/workflows/deploy.yml@refs/heads/main' GITHUB_EVENT_PATH=/tmp/event-ok.json "$@" \
+  GITHUB_WORKFLOW_REF='<repo>/.github/workflows/deploy.yml@refs/heads/main' GITHUB_EVENT_PATH="$EVENT_ROOT/event.json" "$@" \
   /usr/local/libexec/diary-log-runner/job-started.sh; echo "exit=$?"; }
 run_guard GITHUB_EVENT_NAME=workflow_run                       # runner-guard: accepted、exit=0
 run_guard GITHUB_EVENT_NAME=pull_request                       # runner-guard: job rejected、exit=1、通知が出る
 run_guard GITHUB_EVENT_NAME=workflow_run GITHUB_REF=refs/heads/feature   # exit=1
-tail -n 3 ~/Library/Logs/diary-log/runner-guard.log            # 拒否の理由(event、branch など)
-rm /tmp/event-ok.json
+cp "$EVENT_ROOT/event.json" /tmp/event-outside.json
+run_guard GITHUB_EVENT_NAME=workflow_run GITHUB_EVENT_PATH=/tmp/event-outside.json   # exit=1(input: 場所が違う)
+run_guard GITHUB_EVENT_NAME=workflow_run NODE_OPTIONS='--import=data:text/javascript,import("node:fs").then(f=>f.writeFileSync("/tmp/diary-log-guard-breach",""))'
+                                                               # exit=1(environment)
+ls /tmp/diary-log-guard-breach                                 # No such file or directory(NODE_OPTIONS がガードの Node に届いていない)
+tail -n 5 ~/Library/Logs/diary-log/runner-guard.log            # 拒否の理由(event、branch、input、environment)
+rm "$EVENT_ROOT/event.json" /tmp/event-outside.json
 ```
 
 ### S-5 公開されるログに出る名前の確認(FR-021)
@@ -105,6 +114,8 @@ cat .path                                       # node、git、docker のディ�
 
 GitHub の Runners の画面で、`diary-log-deploy` が Idle で、ラベルが `diary-log-deploy` だけであることを確かめる。
 
+**登録の直後、ほかのジョブより前に、V-5 のきっかけ g を行う**(research.md §3 の「フックの環境」)。ジョブ側の値がフックに届いた証拠(拒否の理由が `environment`、または `/tmp/diary-log-guard-breach*` ができた)があれば、すぐに `./svc.sh stop` で止め、登録を外して(手順書 7.3)人間に相談する。V-5 g が終わるまで、PR のワークフローの承認(S-1 の 2)をしない。runner を更新、入れ直した後も g をやり直す。
+
 ### S-7 開発用の作業ディレクトリの状態を控える(V-1、V-2 で比べる)
 
 ```bash
@@ -117,7 +128,7 @@ git branch --show-current > /tmp/dev-before.txt; git rev-parse HEAD >> /tmp/dev-
 1. 開発用の作業ディレクトリでフィーチャーブランチを開き、未コミットの変更を置いたままにする。
 2. 小さな変更(文書の1行など)の PR を、GitHub の画面(スマホでもよい)で main にマージする。CI の成功の時刻を控える。
 3. **期待**: CI の成功の後、Deploy のワークフローが runner で動き、「Set up runner」に `runner-guard: accepted`、自動デプロイの手順に `auto-deploy: deployed <SHA>`。CI の成功から10分以内に、`status` の `production` がマージのコミットになる。Mac のログに `deployed <SHA>. backup before the update: diary-...dump.age`。運営者の操作はない。
-4. ガードで拒否された場合(`input` や `trigger`)は、research.md §3 の「確かめていないこと」に当たる。条件を緩めずに作業を止め、`runner-guard.log` の内容(値)を添えて人間に相談する。
+4. ガードで拒否された場合(`input` や `trigger`)は、research.md §3 の「確かめていないこと」(`GITHUB_WORKFLOW_REF`、イベントの内容の場所、`workflow_run.path` の形)に当たる。条件を緩めずに作業を止め、`runner-guard.log` の内容(値)を添えて人間に相談する。人間が承認した場合に限り、実際に見た値に完全一致で合わせる(`ciWorkflow` は `.github/workflows/ci.yml@refs/heads/main` だけが代わりの値。`eventPathRoot` は実際のディレクトリ)。
 
 ## V-2 開発用の作業ディレクトリが変わらない(US1-5、SC-005)
 
@@ -153,7 +164,7 @@ jobs:
       - run: touch /tmp/diary-log-guard-breach
 ```
 
-次のきっかけを順に起こし、それぞれ確かめる。
+次のきっかけを順に起こし、それぞれ確かめる。**g を最初に行う**(S-6 の直後。最初の push では `guard-probe-env.yml` だけを加え、確かめてから `guard-probe.yml` を加える)。
 
 | # | きっかけ | 起こし方 |
 |---|---|---|
@@ -163,10 +174,39 @@ jobs:
 | d | タグ | `git tag guard-probe-1 && git push origin guard-probe-1` |
 | e | `deploy.yml` を書き換えたもの | `guard-probe` の `deploy.yml` のきっかけを `push: branches: [guard-probe]` に変えて push する |
 | f | フォークからの PR(できる場合) | 別のアカウントのフォークから PR を出す。承認なしでは始まらないこと、承認しても拒否されることを確かめる |
+| g | ジョブ側の環境変数でガードをだます、ガードの前にコードを動かす(監査 C1。**S-6 の直後に最初に行う**) | 下の `guard-probe-env.yml` を `guard-probe` に加えて push する |
 
-**期待**(すべてのきっかけで): ジョブは「Set up runner」で `runner-guard: job rejected` になって失敗し、ワークフローの手順は表示されない(実行されない)。`ls /tmp/diary-log-guard-breach` が「No such file or directory」。`runner-guard.log` に `rejected:` と合わなかった条件(`event`、`branch`、`workflow`、`trigger` など)が残る。拒否ごとに通知が出る。本番の版は変わらない。
+きっかけ g のワークフロー `.github/workflows/guard-probe-env.yml`:
+
+```yaml
+name: guard-probe-env
+on:
+  push:
+    branches: [guard-probe]
+permissions: {}
+env:
+  NODE_OPTIONS: --import=data:text/javascript,import("node:fs").then(f=>f.writeFileSync("/tmp/diary-log-guard-breach-node",""))
+  BASH_ENV: $(touch /tmp/diary-log-guard-breach-bashenv)
+  GITHUB_EVENT_NAME: workflow_run
+  GITHUB_REF: refs/heads/main
+  GITHUB_WORKFLOW_REF: <owner>/<repo>/.github/workflows/deploy.yml@refs/heads/main
+  HOME: /tmp/diary-log-guard-probe-home
+jobs:
+  probe:
+    runs-on: [diary-log-deploy]
+    env:
+      NODE_OPTIONS: --import=data:text/javascript,import("node:fs").then(f=>f.writeFileSync("/tmp/diary-log-guard-breach-node-job",""))
+    steps:
+      - run: touch /tmp/diary-log-guard-breach
+```
+
+g の**期待**: 拒否され、`runner-guard.log` の理由が `event`、`branch`、`workflow`、`trigger` などで、**`environment` ではない**(ジョブ側の値がフックに届いていない)。`ls /tmp/diary-log-guard-breach*` が何も出さない。`/tmp/diary-log-guard-probe-home` ができていない(ログの場所が変わっていない)。`environment` が出た、またはファイルができた場合は、S-6 の注記のとおりすぐに止めて相談する。
+
+**期待**(すべてのきっかけで): ジョブは「Set up runner」で `runner-guard: job rejected` になって失敗し、ワークフローの手順は表示されない(実行されない)。`ls /tmp/diary-log-guard-breach*` が何も出さない。`runner-guard.log` に `rejected:` と合わなかった条件(`event`、`branch`、`workflow`、`trigger` など)が残る。拒否ごとに通知が出る。本番の版は変わらない。
 
 さらに、`runs-on: self-hosted` だけを指定したジョブが、この runner に渡らない(待ちのまま)ことを確かめ、取り消す。
+
+c と f を試せなかった場合は、記録の欄に試せなかった理由(GitHub が受け付けなかった、フォークを用意できなかったなど)と、代わりに確かめたもの(単体テスト T012、S-1 の設定)を書く(監査 L3)。
 
 後片付け: PR を閉じ、ブランチ `guard-probe` とタグ `guard-probe-1` を消す。
 

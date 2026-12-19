@@ -47,7 +47,8 @@
   | `branch` | `GITHUB_REF` が `refs/heads/main` である |
   | `workflow` | `GITHUB_WORKFLOW_REF` が `<repository>/<設定の deployWorkflow>@refs/heads/main` と一致する |
   | `trigger` | イベントの内容の `workflow_run` が、`event == 'push'`、`head_branch == 'main'`、`head_repository.full_name == <repository>`、`path == <設定の ciWorkflow>`、`conclusion == 'success'`、`head_sha` が40桁の16進数 |
-  | `input` | 上の環境変数がない、`GITHUB_EVENT_PATH` のファイルが読めない、JSON でない |
+  | `input` | 上の環境変数がない、`GITHUB_EVENT_PATH` のファイルが読めない、JSON でない、`realpath` が設定の `eventPathRoot` の直下の `event.json` でない |
+| `environment` | フックの環境に、runner の運用では設定しない危険な環境変数(`NODE_*`、`BASH_ENV`、`ENV`、`SHELLOPTS`、`BASHOPTS`、`PS4`、`DYLD_*`、`LD_*`、`BASH_FUNC_*`)があった(`job-started.sh` が調べて渡す) |
   | `config` | ガードの設定のファイルがない、読めない、形が違う |
 
   拒否した場合は、Mac のログ(`~/Library/Logs/diary-log/runner-guard.log`)に、合わなかった条件の名前と、受け取った値(制御文字を除き、長さを切る)を書き、macOS の通知「本番の Mac で、条件に合わないジョブを拒否しました」を出し、公開されるログには `runner-guard: job rejected` だけを出して、終了コード 1 で終わる。受け付けた場合は `runner-guard: accepted` を出して 0 で終わる。
@@ -57,7 +58,17 @@
   - リポジトリは個人のアカウントのもので、runner のグループによるワークフローの制限が使えない(spec の Assumptions)。
   - 条件の不足や読めない値は、すべて拒否の側に倒す(仕様の Edge Cases)。
   - 再実行(`GITHUB_RUN_ATTEMPT` が 2 以上)は、同じ `workflow_run` のイベントで動くため、そのまま受け付ける(FR-017 の「運営者によるそのジョブの再実行」)。
-- **確かめていないこと**: フックの中で `GITHUB_WORKFLOW_REF` が使えることは、文書の「既定の環境変数が使える」から判断した。使えない場合、ガードは `input` で拒否するため安全な側に倒れ、quickstart.md の V-1 で必ず気付く。その場合は条件を緩めずに作業を止め、人間に相談する。`workflow_run.path` の正確な形(`.github/workflows/ci.yml` か、末尾に `@<ref>` が付くか)も実際のイベントで確かめていない。設定の `ciWorkflow` で合わせ、合わない間は拒否される(V-1 で気付く)。
+- **フックの環境(監査 C1)**: フックのプロセスが、ジョブやワークフローの `env:` に書かれた値を受け取るかどうかは、文書に書かれておらず、確かめていない。受け取る場合、`NODE_OPTIONS` などで、ガードが判定する前に任意のコードが動くおそれがある。確かめていない前提に「受け付ける側に倒れる」形で頼らないよう、次のようにする。
+  1. `job-started.sh` は、コマンドをすべて絶対パスで呼び、`exec /usr/bin/env -i PATH=/usr/bin:/bin <ガードが使う7つの GITHUB_*> DIARY_LOG_GUARD_TAINTED=<0|1> <Node> <ガード>` で、**空の環境から Node を起動する**。`NODE_OPTIONS` などの Node の動作を変える値、`HOME`、ほかのジョブの値はガードの Node に届かない。ガードはログの場所を `HOME` ではなく `os.userInfo()` から決める。
+  2. `job-started.sh` は、起動の前に、フックの環境に危険な環境変数(上の `environment` の表)があるかを調べ、あれば `DIARY_LOG_GUARD_TAINTED=1` を渡す。ガードは条件 `environment` で拒否し、通知する。これらは runner の運用では設定しないため、あればジョブ側の値が届いている証拠になる。
+  3. きっかけの条件(`trigger`)は、環境変数ではなく、runner がジョブのために書いたイベントの内容だけで判定する。`GITHUB_EVENT_PATH` は `realpath` が `eventPathRoot` の直下の `event.json` であることを確かめ、偽のファイルを読ませない。`workflow_run` のキーは `workflow_run` のイベントの内容にだけあり、PR の内容からは作れない。そのため、環境変数の `GITHUB_*` を偽られても、PR などのジョブは `trigger` で拒否される。
+  4. **シェルの段階の残るリスク**: runner はフックの `.sh` を bash などのシェルで起動する。ジョブ側の環境変数がフックに届く場合、`BASH_ENV` などはシェルが `job-started.sh` を読む前に評価されるため、1〜3 では防げない(2 で検出して拒否するが、そのときには既に評価されている)。そこで、**runner を登録した直後、ほかのジョブより前に、quickstart.md の V-5 のきっかけ g**(`env:` に `NODE_OPTIONS`、`BASH_ENV`、偽の `GITHUB_*`、`HOME` を書いたワークフロー)で、ジョブ側の値がフックに届かないことを確かめる。届いた証拠(拒否の理由が `environment`、または `/tmp/diary-log-guard-breach*` ができる)があれば、すぐに runner を止めて登録を外し、方式を見直すために人間に相談する(この方式のままでは FR-017 を満たせないため)。V-5 g を終えるまで、ほかの PR のワークフローの承認(FR-019)をしない。
+- **確かめていないこと(合わなければ拒否の側に倒れるもの)**:
+  - フックの中で `GITHUB_WORKFLOW_REF` が使えること(文書の「既定の環境変数が使える」から判断した)。使えなければ `input` で拒否する。
+  - イベントの内容のファイルが `_work/_temp/_github_workflow/event.json` にあること。違えば `input` で拒否する。
+  - `workflow_run.path` の正確な形。設定の `ciWorkflow` の既定は `.github/workflows/ci.yml` で、ほかに受け付けるのは `.github/workflows/ci.yml@refs/heads/main` だけにする(data-model.md)。合わなければ `trigger` で拒否する。
+  
+  どれも quickstart.md の V-1 で必ず気付く。合わなかった場合は、条件を緩めずに作業を止め、`runner-guard.log` の値を添えて人間に相談する。人間が承認した場合に限り、実際に見た値に**完全一致で**合わせる(`ciWorkflow` は上の2つの値のどちらか、`eventPathRoot` は実際のディレクトリ)。正規表現や前方一致で緩めることはしない(監査 L1)。
 - **検討した代替案**:
   - ワークフローの中の最初の手順で確かめる: その手順自体がワークフローのファイルにあり、フォークのワークフローでは書き換えられる。FR-017 の「リポジトリではなく本番の Mac に置く」に反する。
   - job completed のフックで後から確かめる: 手順が実行された後になる。
@@ -67,7 +78,7 @@
 
 - **決定**:
   - ガードの本体は、リポジトリの `scripts/private/runner-guard.ts` で開発し、単体テストする。**Node の標準のモジュールだけを import し、ほかのファイルに依存しない**(1つのファイルをコピーすれば動く)。
-  - 本番の Mac には、運営者がそのファイルを `/usr/local/libexec/diary-log-runner/runner-guard.ts` に**コピーして**置き、`/usr/local/libexec/diary-log-runner/job-started.sh`(Node の絶対パスでガードを `exec` するだけのシェルスクリプト)をフックに登録する。条件の設定は `/usr/local/etc/diary-log-runner/guard.json` に置く。3つとも所有者を `root:wheel`、権限を `755`(ディレクトリとシェルスクリプト)と `644`(ガードと設定)にする。
+  - 本番の Mac には、運営者がそのファイルを `/usr/local/libexec/diary-log-runner/runner-guard.ts` に**コピーして**置き、`/usr/local/libexec/diary-log-runner/job-started.sh`(環境を空にして、ホームの外の Node の絶対パスでガードを `exec` するシェルスクリプト。§3 の「フックの環境」)をフックに登録する。条件の設定は `/usr/local/etc/diary-log-runner/guard.json` に置く。3つとも所有者を `root:wheel`、権限を `755`(ディレクトリとシェルスクリプト)と `644`(ガードと設定)にする。
   - ガードを更新するのは、運営者がリポジトリの変更の差分を確かめてから、手でコピーし直したときだけにする(手順書)。デプロイ専用のチェックアウトのファイルを直接参照しない。
 - **理由**:
   - コピーして置くことで、main にマージされた変更や自動デプロイがガードを書き換えても、本番の Mac の条件は変わらない(FR-017)。
@@ -117,10 +128,11 @@
 ## §9 公開されるログの最小化(FR-021)
 
 - **決定**:
-  - デプロイのワークフローの手順は1つだけにし、`cd "${DIARY_LOG_DEPLOY_DIR:?}" && exec node scripts/private/auto-deploy.ts job 2>/dev/null` を実行する。
+  - デプロイのワークフローの手順は1つだけにし、`exec 2>/dev/null; cd "${DIARY_LOG_DEPLOY_DIR:?}" && exec node scripts/private/auto-deploy.ts job` を実行する。最初に手順のシェル全体の標準エラーを捨てるため、`cd` の失敗の説明(Mac のパスを含む)も公開されない(監査 M1)。
   - `auto-deploy.ts job` は、標準出力に**1行の要約だけ**を出す(`auto-deploy: deployed <SHA>`、`auto-deploy: skipped (<理由>) <SHA>`、`auto-deploy: failed (<段階>) <SHA>`。contracts/deploy-workflow.md)。判定の詳細、git の出力、`private:deploy` の出力、バックアップの名前は、Mac のログ(`~/Library/Logs/diary-log/auto-deploy.log`)にだけ書く。
-  - 標準エラーは `/dev/null` に捨てる。想定外の例外は `auto-deploy.ts` の中で受け止め、Mac のログに例外の名前を書き、要約は `failed (deploy)` にする。Node が起動できない場合などは、終了コードだけが GitHub に出る。
-  - ガードの公開される出力は `runner-guard: accepted` か `runner-guard: job rejected` だけにする。拒否の理由は Mac のログにだけ書く。
+  - 想定外の例外は `auto-deploy.ts` の中で受け止め、Mac のログに例外の名前を書き、要約は `failed (deploy)` にする。Node が起動できない場合などは、終了コードだけが GitHub に出る。
+  - ガードの公開される出力は `runner-guard: accepted` か `runner-guard: job rejected` だけにする。拒否の理由は Mac のログにだけ書く。`job-started.sh` も最初に標準エラーを捨て、Node の警告や起動の失敗の説明を「Set up runner」に出さない。
+  - `job-started.sh` に書く Node の絶対パスは、ホームのディレクトリの外のものにする(ユーザー名を含まないため。監査 L2)。
   - フックのパスは `/usr/local/libexec/...`(ユーザー名を含まない。§4)。runner の名前は `diary-log-deploy`。
   - ジョブのログの「Set up job」には、runner が自動で runner の名前と **Mac のコンピュータの名前(Machine name)** を出す(と理解している)。登録の前に `hostname` を確かめ、ユーザーの名前などの個人の情報を含む場合は、手順書のとおり Mac の名前を一般的な名前に変える。Tailscale のマシンの名前が Mac の名前から自動で付いている場合は、本番の URL が変わらないよう、先に Tailscale の管理画面でマシンの名前を固定する(手順書)。実際に出る内容は quickstart.md の V-13 で、公開されるログを取り込んで確かめる。
 - **理由**: 公開リポジトリのワークフローのログは誰でも読める(憲章 III、SC-009)。要約の形を固定し、単体テストで確かめる。
@@ -214,5 +226,6 @@ ADR-0012 の「影響」に記録する。
 - エージェントは運営者の GitHub の認証情報を使うため、技術的にはマージでき、ブランチの保護や FR-019 の設定も変えられる(spec の Clarifications、Q1: a で運用のルールで受け入れる)。
 - ガードを通ったジョブ(main にマージされた `deploy.yml` の手順)は、運営者の権限で動き、runner の `.env` を書き換えてフックを外すこともできる。これは「main にマージされたコードは運営者の権限で動く」という ADR-0011 からの前提と同じで、`deploy.yml` の変更を特に注意して確かめる運用のルールで守る(FR-014)。
 - runner のソフトウェア自体の脆弱性、GitHub 自体の侵害。runner を最新に保ち、疑わしいときは止めて登録を外す(FR-022)。
-- フックの中で使える環境変数と、イベントの内容の形(§3 の「確かめていないこと」)。ガードは安全な側に倒れるため、誤って受け付けることはなく、誤って拒否する場合は V-1 で気付く。
+- フックの中で使える環境変数、イベントの内容の場所と形(§3 の「確かめていないこと」)。ガードは安全な側に倒れるため、誤って受け付けることはなく、誤って拒否する場合は V-1 で気付く。
+- **フックがジョブ側の環境変数を受け取る場合のシェルの段階(§3 の「フックの環境」の 4)**。Node の段階は `env -i` で防ぎ、偽の `GITHUB_*` はイベントの内容の確認で防ぐが、`BASH_ENV` などシェルが `job-started.sh` より前に評価するものは防げない。この前提だけは外れると受け付ける側に倒れるため、runner の登録の直後に V-5 g で確かめ、届いていれば runner を止めて相談する。runner を更新、入れ直した後も V-5 g をやり直す(runner の更新で挙動が変わりうるため)。
 - 公開されるログに Mac の名前が出る(§9)。登録の前の確認と V-13 で扱う。

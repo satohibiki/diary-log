@@ -27,7 +27,7 @@ jobs:
     runs-on: [diary-log-deploy]
     steps:
       - name: 自動デプロイ
-        run: cd "${DIARY_LOG_DEPLOY_DIR:?}" && exec node scripts/private/auto-deploy.ts job 2>/dev/null
+        run: exec 2>/dev/null; cd "${DIARY_LOG_DEPLOY_DIR:?}" && exec node scripts/private/auto-deploy.ts job
 ```
 
 `runs-on` は専用のラベル `diary-log-deploy` だけにする。runner には既定のラベル(`self-hosted`、`macOS`、`ARM64`)を付けない(`--no-default-labels`)ため、フォークのワークフローによくある `runs-on: self-hosted` ではこの runner にジョブが渡らない(ガードの手前の層。research.md §5)。実際にジョブが渡ることを quickstart.md の V-1 で確かめる。渡らない場合は、既定のラベルを付けて条件を緩めるのではなく、作業を止めて人間に相談する。
@@ -44,7 +44,7 @@ jobs:
 | W6 | `concurrency` があり、`cancel-in-progress: false` | FR-010 |
 | W7 | `.github/workflows/` のほかのファイルは、`self-hosted` と `diary-log-deploy` を含まない | FR-016 |
 | W8 | `ci.yml` の `runs-on` は GitHub が用意する実行環境(`ubuntu-latest`)のまま | spec の Assumptions |
-| W9 | `run:` の手順は、標準エラーを `/dev/null` に捨て、Mac のパスを含まない(`$DIARY_LOG_DEPLOY_DIR` を参照する) | FR-021 |
+| W9 | `run:` の手順は `exec 2>/dev/null;` で始まり(手順のシェル全体の標準エラーを捨てる。`cd` の失敗の説明も含む。監査 M1)、Mac のパスを含まない(`$DIARY_LOG_DEPLOY_DIR` を参照する) | FR-021 |
 
 YAML の解釈のために依存を加えない。テストはファイルを文字列として読み、行の内容で確かめる(この契約のファイルは形が決まっているため)。
 
