@@ -5,6 +5,8 @@
   --muted: #6d6458;
   --line: #d8cdb8;
   --accent: #b5482b;
+  /* 036: アクセント色の上の文字。--accent との対比はライト 5.35:1、ダーク 7.05:1(WCAG 2.1 AA) */
+  --on-accent: #ffffff;
   --paper: #fffdf7;
   --grid: #e6d9c0;
   --error: #b00020;
@@ -23,6 +25,7 @@
     --muted: #b3a894;
     --line: #4b4337;
     --accent: #f08a68;
+    --on-accent: #1d1a16;
     --paper: #26221c;
     --grid: #3d3529;
     --error: #ff8a80;
@@ -253,7 +256,7 @@ button {
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 button:disabled {
@@ -1060,7 +1063,7 @@ fieldset.visibility legend {
 .style-tabs__tab[aria-selected='true'] {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 600;
 }
 

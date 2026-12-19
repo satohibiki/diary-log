@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { seedDiary, seedFollow, seedStyledDiary, seedTextDiaries, seedUser, signInAs } from './helpers/seed-session.ts';
 import { uniqueHandle } from './helpers/auth.ts';
+import { contrastRatio } from './helpers/contrast.ts';
 
 const PUBLIC_PAGES = ['/login', '/signup', '/recover', '/privacy'];
 const PRIVATE_PAGES = ['/calendar', '/favorites', '/reactions', '/diaries/new', '/feed', '/connections', '/profile', '/settings/security'];
@@ -451,4 +452,112 @@ test('the cover editor and a decorated cover have no serious accessibility viola
   await page.goto('/cover/edit');
   await page.getByRole('button', { name: 'テキストの飾り: かざり', exact: true }).click();
   await expectNoSeriousViolations(page);
+});
+
+// 036 FR-005: ライトテーマの主ボタンと選択中のタブの色は、修正の前後で変わらない
+test('036: the light theme keeps the primary button and the selected style tab colors', async ({ page, context }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  const expectLightAccent = async (locator: import('@playwright/test').Locator) => {
+    const styles = await locator.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { color: s.color, background: s.backgroundColor, border: s.borderTopColor };
+    });
+    expect(styles).toEqual({ color: 'rgb(255, 255, 255)', background: 'rgb(181, 72, 43)', border: 'rgb(181, 72, 43)' });
+  };
+
+  await page.goto('/login');
+  await expectLightAccent(page.getByRole('button', { name: 'ログイン', exact: true }));
+
+  const owner = await seedUser(uniqueHandle('a11yl'));
+  await signInAs(context, owner);
+  await page.goto('/diaries/new?date=2026-10-08');
+  await expect(page.getByRole('button', { name: '保存する' })).toBeEnabled();
+  await expectLightAccent(page.getByRole('button', { name: '保存する' }));
+  await expectLightAccent(page.getByRole('tab', { selected: true }));
+});
+
+// 036: ダークテーマで、主ボタンの文字が読める
+for (const path of ['/login', '/signup', '/recover']) {
+  test(`036: ${path} has no serious violations in dark mode, including color contrast`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(path);
+    await page.getByRole('main').waitFor();
+    await expectNoSeriousViolations(page);
+  });
+}
+
+test('036: /search has no serious violations in dark mode, including color contrast', async ({ page, context }) => {
+  await signInAs(context, await seedUser(uniqueHandle('a11yk')));
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/search');
+  await page.getByRole('main').waitFor();
+  await expectNoSeriousViolations(page);
+});
+
+test('036: the primary button stays readable in every state in dark mode', async ({ page, browserName }) => {
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/login');
+  const button = page.getByRole('button', { name: 'ログイン', exact: true });
+  const colors = () =>
+    button.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { color: s.color, background: s.backgroundColor, outlineStyle: s.outlineStyle, outlineWidth: s.outlineWidth, outlineColor: s.outlineColor };
+    });
+  const expectReadable = async (state: string) => {
+    const c = await colors();
+    expect(contrastRatio(c.color, c.background), `${state}の文字と背景の比`).toBeGreaterThanOrEqual(4.5);
+    return c;
+  };
+
+  await expectReadable('通常');
+
+  await button.hover();
+  await expectReadable('ホバー');
+  await page.mouse.move(0, 0);
+
+  // キーボードのフォーカス(前の要素から Tab)
+  await page.getByRole('button', { name: 'パスワードを表示' }).focus();
+  await page.keyboard.press(tab);
+  await expect(button).toBeFocused();
+  const focused = await expectReadable('フォーカス');
+  expect(focused.outlineStyle).toBe('solid');
+  expect(focused.outlineWidth).toBe('3px');
+  const bodyBackground = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(contrastRatio(focused.outlineColor, bodyBackground), 'フォーカスの枠と背景の比').toBeGreaterThanOrEqual(3);
+
+  // 押下中
+  await button.hover();
+  await page.mouse.down();
+  await expectReadable('押下中');
+  await page.mouse.up();
+
+  // 開いたままライトに切り替えると、ライトの値になる(US3)
+  await page.emulateMedia({ colorScheme: 'light' });
+  const light = await colors();
+  expect(light.color).toBe('rgb(255, 255, 255)');
+  expect(light.background).toBe('rgb(181, 72, 43)');
+});
+
+test('036: the selected style tab is readable in dark mode', async ({ page, context }) => {
+  await signInAs(context, await seedUser(uniqueHandle('a11yt6')));
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/diaries/new?date=2026-10-09');
+  await expect(page.getByRole('button', { name: '保存する' })).toBeEnabled();
+  const names = ['絵日記', 'テキスト日記', '1行日記'];
+  for (const name of names) {
+    await page.getByRole('tab', { name }).click();
+    await expect(page.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true');
+    await expectNoSeriousViolations(page);
+    const colors = (tabName: string) =>
+      page.getByRole('tab', { name: tabName }).evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { color: s.color, background: s.backgroundColor };
+      });
+    const selected = await colors(name);
+    expect(contrastRatio(selected.color, selected.background), `${name}(選択中)の文字と背景の比`).toBeGreaterThanOrEqual(4.5);
+    for (const other of names.filter((n) => n !== name)) {
+      expect((await colors(other)).background, `${other}(未選択)は選択中と背景が違う`).not.toBe(selected.background);
+    }
+  }
 });
