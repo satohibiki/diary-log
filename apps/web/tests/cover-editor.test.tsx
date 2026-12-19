@@ -27,7 +27,7 @@ afterEach(() => {
 const deco = (text: string, over: Partial<CoverDecoration> = {}): CoverDecoration => ({ kind: 'text', text, x: 0.5, y: 0.5, size: 0.12, ...over });
 const COVER = '/api/v1/me/cover';
 const routes = [
-  { path: '/cover/edit', element: signedIn(<CoverEditorPage />) },
+  { path: '/cover/edit', element: signedIn(<CoverEditorPage side="front" />) },
   { path: '/users/:handle', element: <p>ノート画面</p> },
 ];
 
@@ -529,3 +529,151 @@ describe('draft (US5)', () => {
   });
 });
 
+// 038 contracts/ui.md §3: 裏表紙の編集画面(同じ部品を面の引数で切り替える)
+describe('back cover editor (038)', () => {
+  const BACK = '/api/v1/me/back-cover';
+  const backRoutes = [
+    { path: '/back-cover/edit', element: signedIn(<CoverEditorPage side="back" />) },
+    { path: '/users/:handle', element: <p>ノート画面</p> },
+    { path: '/other', element: <p>ほかの画面</p> },
+  ];
+
+  async function openBack(saved: CoverDecoration[] = [], extra: Parameters<typeof mockFetch>[0] = {}) {
+    const calls = mockFetch({ [BACK]: { status: 200, body: { decorations: saved } }, ...extra });
+    const view = renderRoutes(backRoutes, ['/back-cover/edit']);
+    await ready();
+    return { calls, ...view };
+  }
+
+  it('has the heading 裏表紙を編集 and a back cover board without a label (FR-001)', async () => {
+    await openBack([deco('おしまい')]);
+    expect(screen.getByRole('heading', { name: '裏表紙を編集', level: 1 })).toBeTruthy();
+    expect(document.querySelector('.cover-editor__board .cover-board--back')).not.toBeNull();
+    expect(document.querySelector('.cover-editor__board .cover-board--front')).toBeNull();
+    expect(document.querySelector('.cover-editor__board .cover-board__label')).toBeNull();
+    expect(decorations().map((e) => e.getAttribute('aria-label'))).toEqual(['テキストの飾り: おしまい']);
+  });
+
+  it('reads GET /me/back-cover and never touches /me/cover', async () => {
+    const { calls } = await openBack([deco('a')]);
+    const urls = calls.map((c) => c.url);
+    expect(urls).toContain(BACK);
+    expect(urls).not.toContain(COVER);
+  });
+
+  it('PUTs /me/back-cover on save and moves to the own back cover', async () => {
+    const { calls, router } = await openBack([deco('a')], { [`PUT ${BACK}`]: { status: 200, body: { decorations: [deco('a')] } } });
+    await add('b');
+    await userEvent.click(button('保存'));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/users/alice');
+    });
+    expect(router.state.location.search).toBe('?cover=back');
+    expect(puts(calls).map((c) => c.url)).toEqual([BACK]);
+    expect(sentBody(calls).decorations.map((d) => d.text)).toEqual(['a', 'b']);
+  });
+
+  it('moves to the own back cover on cancel, without a PUT', async () => {
+    const { calls, router } = await openBack([deco('a')]);
+    await add('b');
+    await userEvent.click(button('キャンセル'));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/users/alice');
+    });
+    expect(router.state.location.search).toBe('?cover=back');
+    expect(puts(calls)).toHaveLength(0);
+  });
+
+  it('names the link 裏表紙を見る after blank decorations were dropped', async () => {
+    await openBack([deco('   '), deco('a')], { [`PUT ${BACK}`]: { status: 200, body: { decorations: [deco('a')] } } });
+    await userEvent.click(button('保存'));
+    const link = await screen.findByRole('link', { name: '裏表紙を見る' });
+    expect(link.getAttribute('href')).toBe('/users/alice?cover=back');
+  });
+
+  it('shows the failure and no editing board when GET fails', async () => {
+    mockFetch({ [BACK]: { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } } });
+    renderRoutes(backRoutes, ['/back-cover/edit']);
+    expect((await screen.findByRole('alert')).textContent).toBe('サーバーでエラーが発生しました');
+    expect(document.querySelector('.cover-editor__board')).toBeNull();
+  });
+
+  // 038 US5: 下書きは面ごと。文言も裏表紙になる
+  describe('drafts (US5)', () => {
+    it('offers only the back cover draft, with the back cover wording', async () => {
+      await saveCoverDraft('alice', 'back', [deco('下書き')]);
+      await openBack([deco('保存済み')]);
+      await screen.findByRole('button', { name: '復元する' });
+      expect(screen.getByText(/保存していない裏表紙の編集があります。/)).toBeTruthy();
+    });
+
+    it('does not offer a front cover draft on the back cover editor', async () => {
+      await saveCoverDraft('alice', 'front', [deco('表紙の下書き')]);
+      await openBack([deco('保存済み')]);
+      expect(screen.queryByRole('button', { name: '復元する' })).toBeNull();
+      expect(decorations().map((e) => e.textContent)).toEqual(['保存済み']);
+    });
+
+    it('does not offer a back cover draft on the front cover editor', async () => {
+      await saveCoverDraft('alice', 'back', [deco('裏表紙の下書き')]);
+      await open([deco('保存済み')]);
+      expect(screen.queryByRole('button', { name: '復元する' })).toBeNull();
+    });
+
+    it('writes the draft for the back side only, and clears only the back draft on cancel', async () => {
+      await saveCoverDraft('alice', 'front', [deco('表紙の下書き')]);
+      await openBack([deco('a')]);
+      await add('b');
+      await waitFor(async () => {
+        expect(await loadCoverDraft('alice', 'back')).not.toBeNull();
+      });
+      expect(vi.mocked(saveCoverDraft).mock.calls.every((c) => c[1] === 'back' || c[2][0]?.text === '表紙の下書き')).toBe(true);
+      await userEvent.click(button('キャンセル'));
+      await waitFor(async () => {
+        expect(await loadCoverDraft('alice', 'back')).toBeNull();
+      });
+      expect(vi.mocked(clearCoverDraft).mock.calls.every((c) => c[1] === 'back')).toBe(true);
+      expect(await loadCoverDraft('alice', 'front')).toEqual([deco('表紙の下書き')]);
+    });
+
+    it('clears only the back draft on save and on discard', async () => {
+      await saveCoverDraft('alice', 'front', [deco('表紙の下書き')]);
+      await saveCoverDraft('alice', 'back', [deco('下書き')]);
+      await openBack([deco('保存済み')]);
+      await userEvent.click(await screen.findByRole('button', { name: '破棄する' }));
+      await waitFor(async () => {
+        expect(await loadCoverDraft('alice', 'back')).toBeNull();
+      });
+      expect(await loadCoverDraft('alice', 'front')).toEqual([deco('表紙の下書き')]);
+    });
+
+    it('asks to confirm leaving with the back cover wording', async () => {
+      const { router } = await openBack([deco('a')]);
+      await add('b');
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      await act(async () => {
+        await router.navigate('/other');
+      });
+      expect(confirm).toHaveBeenCalledWith('保存していない裏表紙の編集があります。この画面を離れますか?');
+    });
+
+    it('says to connect when saving without a connection, keeping the content and the draft', async () => {
+      await openBack([deco('a')]);
+      await add('b');
+      await waitFor(async () => {
+        expect(await loadCoverDraft('alice', 'back')).not.toBeNull();
+      });
+      const original = globalThis.fetch;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+          init?.method === 'PUT' ? Promise.reject(new TypeError('Failed to fetch')) : original(input, init),
+        ),
+      );
+      await userEvent.click(button('保存'));
+      expect((await screen.findByRole('alert')).textContent).toBe('インターネットに接続してから、もう一度保存してください');
+      expect(decorations().map((e) => e.textContent)).toEqual(['a', 'b']);
+      expect(await loadCoverDraft('alice', 'back')).not.toBeNull();
+    });
+  });
+});

@@ -1,7 +1,8 @@
-// 035 contracts/ui.md §3: 表紙の編集画面。飾りの追加・移動・大きさ・重なり順・削除を、ドラッグ・ピンチ・キーボード・ボタンのどれでもできる
+// 035・038 contracts/ui.md §3: 表紙・裏表紙の編集画面(面の引数で切り替える。同じ部品・同じ規則)。飾りの追加・移動・大きさ・重なり順・削除を、ドラッグ・ピンチ・キーボード・ボタンのどれでもできる
 import { useCallback, useEffect, useReducer, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import {
+  COVER_API_PATHS,
   COVER_DECORATION_MAX,
   COVER_MOVE_STEP,
   COVER_MOVE_STEP_LARGE,
@@ -10,20 +11,35 @@ import {
   graphemeLength,
   type CoverDecoration,
   type CoverDecorations,
+  type CoverSide,
 } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { useMe } from '../../components/RequireAuth.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
 import { clearCoverDraft, loadCoverDraft, saveCoverDraft } from '../../lib/draft-store.ts';
 import { useLeaveGuard } from '../../lib/use-leave-guard.ts';
-import { FrontCover } from '../notebook/Covers.tsx';
+import { BackCover, FrontCover } from '../notebook/Covers.tsx';
 import { dirty, editorReducer, initialEditorState, prepareSave, type EditorNotice } from './cover-editor-state.ts';
 import { useCoverGestures } from './use-cover-gestures.ts';
 
 /** 下書きの書き込みの間引き(ボタン・キー・文字の変更)。ドラッグ・ピンチは操作の終わりで書く */
 const DRAFT_DEBOUNCE_MS = 300;
 
-const LEAVE_MESSAGE = '保存していない表紙の編集があります。この画面を離れますか?';
+/** 面ごとの文言(1か所にまとめる。038 FR-013) */
+const SIDE_TEXT = {
+  front: {
+    heading: '表紙を編集',
+    leave: '保存していない表紙の編集があります。この画面を離れますか?',
+    draft: '保存していない表紙の編集があります。',
+    view: '表紙を見る',
+  },
+  back: {
+    heading: '裏表紙を編集',
+    leave: '保存していない裏表紙の編集があります。この画面を離れますか?',
+    draft: '保存していない裏表紙の編集があります。',
+    view: '裏表紙を見る',
+  },
+} as const satisfies Record<CoverSide, { heading: string; leave: string; draft: string; view: string }>;
 
 type Load = { kind: 'loading' } | { kind: 'failed'; error: unknown } | { kind: 'ready'; saved: CoverDecorations['decorations'] };
 
@@ -44,11 +60,11 @@ function noticeText(notice: EditorNotice, input: string): string {
   }
 }
 
-export function CoverEditorPage() {
+export function CoverEditorPage({ side }: { side: CoverSide }) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   useEffect(() => {
     const controller = new AbortController();
-    api<CoverDecorations>('/me/cover', { signal: controller.signal }).then(
+    api<CoverDecorations>(COVER_API_PATHS[side], { signal: controller.signal }).then(
       (cover) => {
         setLoad({ kind: 'ready', saved: cover.decorations });
       },
@@ -59,19 +75,19 @@ export function CoverEditorPage() {
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [side]);
 
   return (
     <section className="cover-editor">
-      <h1>表紙を編集</h1>
+      <h1>{SIDE_TEXT[side].heading}</h1>
       {load.kind === 'failed' && <ErrorMessage error={load.error} />}
       {load.kind === 'loading' && <p>読み込んでいます</p>}
-      {load.kind === 'ready' && <Editor saved={load.saved} />}
+      {load.kind === 'ready' && <Editor side={side} saved={load.saved} />}
     </section>
   );
 }
 
-function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
+function Editor({ side, saved }: { side: CoverSide; saved: CoverDecorations['decorations'] }) {
   const me = useMe();
   const navigate = useNavigate();
   const [state, dispatch] = useReducer(editorReducer, saved, initialEditorState);
@@ -110,7 +126,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
 
   useEffect(() => {
     let cancelled = false;
-    loadCoverDraft(me.handle, 'front').then(
+    loadCoverDraft(me.handle, side).then(
       (draft) => {
         if (cancelled) return;
         if (draft) setDraftPrompt(draft);
@@ -125,13 +141,13 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
     return () => {
       cancelled = true;
     };
-  }, [me.handle]);
+  }, [me.handle, side]);
 
   const isDirty = dirty(state);
   const writeDraft = useCallback(
     (items: CoverDecoration[]) => {
       if (closingRef.current) return;
-      enqueueDraftOp(() => saveCoverDraft(me.handle, 'front', items)).then(
+      enqueueDraftOp(() => saveCoverDraft(me.handle, side, items)).then(
         () => {
           setDraftError(false);
         },
@@ -140,14 +156,14 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
         },
       );
     },
-    [me.handle, enqueueDraftOp],
+    [me.handle, side, enqueueDraftOp],
   );
   const writable = draftChecked && draftPrompt === null && !draftBroken && leaving === null;
   // 変更があれば、最後の変更から 300ms 後に1回書く。保存済みと同じに戻ったら消す
   useEffect(() => {
     if (!writable || gesturingRef.current) return;
     if (!isDirty) {
-      enqueueDraftOp(() => clearCoverDraft(me.handle, 'front')).catch(() => {
+      enqueueDraftOp(() => clearCoverDraft(me.handle, side)).catch(() => {
         setDraftError(true);
       });
       return;
@@ -160,7 +176,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
       if (pendingWriteRef.current) clearTimeout(pendingWriteRef.current);
       pendingWriteRef.current = null;
     };
-  }, [state.items, isDirty, writable, me.handle, writeDraft, enqueueDraftOp]);
+  }, [state.items, isDirty, writable, me.handle, side, writeDraft, enqueueDraftOp]);
   // 画面を離れる前(pagehide)は、間引きの待ちを待たずに書く
   useEffect(() => {
     const onPageHide = () => {
@@ -172,10 +188,10 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
     };
   }, [writable, isDirty, writeDraft]);
 
-  useLeaveGuard(dirty(state) && leaving === null, LEAVE_MESSAGE);
+  useLeaveGuard(dirty(state) && leaving === null, SIDE_TEXT[side].leave);
   useEffect(() => {
-    if (leaving !== null && removedCount === 0) void navigate(`/users/${me.handle}?cover=front`);
-  }, [leaving, removedCount, me.handle, navigate]);
+    if (leaving !== null && removedCount === 0) void navigate(`/users/${me.handle}?cover=${side}`);
+  }, [leaving, removedCount, me.handle, side, navigate]);
 
   const dirtyRef = useRef(false);
   dirtyRef.current = isDirty;
@@ -246,11 +262,11 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
     setSaving(true);
     setSaveError(null);
     try {
-      await api<CoverDecorations>('/me/cover', { method: 'PUT', json: { decorations } });
+      await api<CoverDecorations>(COVER_API_PATHS[side], { method: 'PUT', json: { decorations } });
       // 保存できたら、端末の下書きを消す(US5-4)。消せなくても保存は成功している
       closingRef.current = true;
       stopPendingWrite();
-      await enqueueDraftOp(() => clearCoverDraft(me.handle, 'front')).catch(() => {
+      await enqueueDraftOp(() => clearCoverDraft(me.handle, side)).catch(() => {
         setDraftError(true);
       });
       dispatch({ type: 'saved', decorations });
@@ -267,7 +283,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
   const cancel = async () => {
     closingRef.current = true;
     stopPendingWrite();
-    await enqueueDraftOp(() => clearCoverDraft(me.handle, 'front')).catch(() => {
+    await enqueueDraftOp(() => clearCoverDraft(me.handle, side)).catch(() => {
       setDraftError(true);
     });
     setLeaving('cancelled');
@@ -281,7 +297,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
   const discardDraft = () => {
     setDraftPrompt(null);
     dispatch({ type: 'discard' });
-    enqueueDraftOp(() => clearCoverDraft(me.handle, 'front')).catch(() => {
+    enqueueDraftOp(() => clearCoverDraft(me.handle, side)).catch(() => {
       setDraftError(true);
     });
   };
@@ -308,6 +324,13 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
           ? noticeText('limit', text)
           : '';
 
+  const editing = {
+    selected: state.selected,
+    onSelect: (index: number) => {
+      dispatch({ type: 'select', index });
+    },
+  };
+
   const moveButton = (label: string, dx: number, dy: number) => (
     <button type="button" disabled={none} onClick={() => { dispatch({ type: 'moveBy', dx, dy }); }}>
       {label}
@@ -318,7 +341,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
     <div onKeyDown={onKeyDown}>
       {draftPrompt && (
         <p className="cover-editor__draft">
-          保存していない表紙の編集があります。
+          {SIDE_TEXT[side].draft}
           <button type="button" onClick={restoreDraft}>
             復元する
           </button>
@@ -336,17 +359,11 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
         onPointerUp={gestures.onPointerUp}
         onPointerCancel={gestures.onPointerCancel}
       >
-        <FrontCover
-          owner={me}
-          avatarVersion={0}
-          decorations={state.items}
-          editing={{
-            selected: state.selected,
-            onSelect: (index) => {
-              dispatch({ type: 'select', index });
-            },
-          }}
-        />
+        {side === 'front' ? (
+          <FrontCover owner={me} avatarVersion={0} decorations={state.items} editing={editing} />
+        ) : (
+          <BackCover decorations={state.items} editing={editing} />
+        )}
       </div>
       <div className="cover-editor__controls">
         <label className="cover-editor__input">
@@ -389,7 +406,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
         </button>
       </div>
       <p role="status">{message}</p>
-      {leaving === 'saved' && removedCount > 0 && <Link to={`/users/${me.handle}?cover=front`}>表紙を見る</Link>}
+      {leaving === 'saved' && removedCount > 0 && <Link to={`/users/${me.handle}?cover=${side}`}>{SIDE_TEXT[side].view}</Link>}
       {saveError && (
         <p role="alert" className="error">
           {saveError}

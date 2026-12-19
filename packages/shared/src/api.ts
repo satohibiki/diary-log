@@ -75,7 +75,15 @@ export type CoverDecorations = { decorations: CoverDecoration[] };
 export type NotebookCover = { author: UserSummary; latestDate: string; coverDecorations: CoverDecoration[] };
 export type NotebookCoverPage = { items: NotebookCover[]; nextCursor: string | null };
 /** 023: ノートのページのまとまり。items は日付の古い順 */
-export type NotebookSlice = { items: ListedDiary[]; hasOlder: boolean; hasNewer: boolean; latestDate: string | null; coverDecorations: CoverDecoration[] };
+/** 038: backCoverDecorations は裏表紙の飾り(一覧 NotebookCover には含めない) */
+export type NotebookSlice = {
+  items: ListedDiary[];
+  hasOlder: boolean;
+  hasNewer: boolean;
+  latestDate: string | null;
+  coverDecorations: CoverDecoration[];
+  backCoverDecorations: CoverDecoration[];
+};
 
 export type FollowList = { approved: UserSummary[]; pending: UserSummary[] };
 

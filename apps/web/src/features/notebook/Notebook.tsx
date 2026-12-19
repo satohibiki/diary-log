@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { coverDecorationsSchema, diaryDateSchema, type CoverDecoration, type CoverDecorations, type LikeState, type NotebookSlice, type UserSummary } from '@diary/shared';
+import { COVER_API_PATHS, coverDecorationsSchema, diaryDateSchema, type CoverDecoration, type CoverDecorations, type CoverSide, type LikeState, type NotebookSlice, type UserSummary } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { ArrowLeftIcon, ArrowRightIcon, ArrowToEndIcon, ArrowToStartIcon } from '../../components/icons.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
@@ -115,13 +115,20 @@ function toItems(slice: NotebookSlice): NotebookItem[] {
 }
 
 /**
- * 035: 応答の表紙の飾り。規則を満たさない応答は、飾りのない表紙として補わず読み込みの失敗にする(憲章 VIII)
+ * 035・038: 応答の表紙・裏表紙の飾り。規則を満たさない応答は、飾りのない表紙として補わず読み込みの失敗にする(憲章 VIII)
  */
-function toCover(slice: NotebookSlice): CoverDecoration[] {
-  const parsed = coverDecorationsSchema.safeParse(slice.coverDecorations);
-  if (!parsed.success) throw new UserFacingError(LOAD_FAILED);
-  return parsed.data;
+function toCovers(slice: NotebookSlice): Record<CoverSide, CoverDecoration[]> {
+  const front = coverDecorationsSchema.safeParse(slice.coverDecorations);
+  const back = coverDecorationsSchema.safeParse(slice.backCoverDecorations);
+  if (!front.success || !back.success) throw new UserFacingError(LOAD_FAILED);
+  return { front: front.data, back: back.data };
 }
+
+/** 面ごとの「すべての飾りを消す」の確認の文言 */
+const CLEAR_CONFIRM = {
+  front: '表紙の飾りをすべて消します。元に戻せません。消しますか?',
+  back: '裏表紙の飾りをすべて消します。元に戻せません。消しますか?',
+} as const satisfies Record<CoverSide, string>;
 
 /**
  * 1人のノート(023)。読み込んだ日記を1ページずつ表示し、ボタン・矢印キー・スワイプでめくる。
@@ -160,10 +167,17 @@ export function Notebook({
   const [coverAvatarVersion] = useState(nextAvatarVersion);
   /** 035: 最後に受け取った応答の coverDecorations(表紙の飾り。持ち主が置いたもの) */
   const [coverDecorations, setCoverDecorations] = useState<CoverDecoration[]>([]);
-  /** 035: 「すべての飾りを消す」の失敗(表紙は変えない) */
-  const [clearError, setClearError] = useState<unknown>(null);
-  /** 035: 飾りを消した時点で進める。それより前に出した要求の coverDecorations は、古いので反映しない(消した飾りを描き直さない) */
-  const coverEpochRef = useRef(0);
+  /** 038: 最後に受け取った応答の backCoverDecorations(裏表紙の飾り) */
+  const [backCoverDecorations, setBackCoverDecorations] = useState<CoverDecoration[]>([]);
+  /** 035・038: 「すべての飾りを消す」の失敗(その面は変えない)。面ごとに、その面の下に示す */
+  const [clearErrors, setClearErrors] = useState<Record<CoverSide, unknown>>({ front: null, back: null });
+  /** 035・038: 面の飾りを消した時点で、その面の分を進める。それより前に出した要求のその面の飾りは、古いので反映しない(消した飾りを描き直さない。もう一方の面の反映は止めない) */
+  const coverEpochRef = useRef<Record<CoverSide, number>>({ front: 0, back: 0 });
+  /** 応答の飾りを、面ごとに、要求を出した時点から消されていなければ反映する */
+  const applyCovers = (covers: Record<CoverSide, CoverDecoration[]>, epoch: Record<CoverSide, number>) => {
+    if (coverEpochRef.current.front === epoch.front) setCoverDecorations(covers.front);
+    if (coverEpochRef.current.back === epoch.back) setBackCoverDecorations(covers.back);
+  };
   const [openError, setOpenError] = useState<unknown>(null);
   const [edgeErrors, setEdgeErrors] = useState<Partial<Record<Side, unknown>>>({});
   const stateRef = useRef<NotebookState | null>(null);
@@ -208,18 +222,19 @@ export function Notebook({
   /** 026: 自分が URL へ書いて、まだ反映されていない位置(`date=…`・`cover=…`。書いた順)。メモリだけに置く。外からの URL の変更と区別するため */
   const ownWritesRef = useRef<string[]>([]);
 
-  /** 035 FR-008: 確認のうえ、表紙の飾りをすべて消す。失敗したら理由を示し、表紙は変えない */
-  const clearDecorations = () => {
-    if (!window.confirm('表紙の飾りをすべて消します。元に戻せません。消しますか?')) return;
-    setClearError(null);
-    coverEpochRef.current += 1;
-    api<CoverDecorations>('/me/cover', { method: 'PUT', json: { decorations: [] } }).then(
+  /** 035 FR-008・038 FR-003: 確認のうえ、その面の飾りをすべて消す。失敗したら理由を示し、その面は変えない。もう一方の面には触れない */
+  const clearDecorations = (side: CoverSide) => {
+    if (!window.confirm(CLEAR_CONFIRM[side])) return;
+    setClearErrors((prev) => ({ ...prev, [side]: null }));
+    coverEpochRef.current[side] += 1;
+    api<CoverDecorations>(COVER_API_PATHS[side], { method: 'PUT', json: { decorations: [] } }).then(
       () => {
-        coverEpochRef.current += 1;
-        setCoverDecorations([]);
+        coverEpochRef.current[side] += 1;
+        if (side === 'front') setCoverDecorations([]);
+        else setBackCoverDecorations([]);
       },
       (error: unknown) => {
-        setClearError(error);
+        setClearErrors((prev) => ({ ...prev, [side]: error }));
       },
     );
   };
@@ -250,12 +265,12 @@ export function Notebook({
     inflightRef.current = { older: false, newer: false };
     interactedRef.current = false;
     openingRef.current = true;
-    const epoch = coverEpochRef.current;
+    const epoch = { ...coverEpochRef.current };
     api<NotebookSlice>(`/users/${encodeURIComponent(handle)}/notebook?${openQuery(location)}`)
       .then((slice) => {
         if (generationRef.current !== mine) return;
         const items = toItems(slice);
-        const cover = toCover(slice);
+        const covers = toCovers(slice);
         // 029: 自分のノートでだけ、開いた時点の端末の日付を今日として固定する
         const todayDate = ownRef.current ? todayLocal() : null;
         const at = openIndex(location, items, slice.hasNewer, todayDate);
@@ -264,7 +279,7 @@ export function Notebook({
         if (location.kind === 'today' && sheetAt(next, next.index) !== 'today') interactedRef.current = true;
         stateRef.current = next;
         openingRef.current = false;
-        if (coverEpochRef.current === epoch) setCoverDecorations(cover);
+        applyCovers(covers, epoch);
         setState(next);
         setOpenedCount((n) => n + 1);
         setGone(null);
@@ -300,7 +315,7 @@ export function Notebook({
       if (!edge) return;
       inflightRef.current[side] = true;
       const mine = generationRef.current;
-      const epoch = coverEpochRef.current;
+      const epoch = { ...coverEpochRef.current };
       update((s) => retry(s, side));
       setEdgeErrors((prev) => ({ ...prev, [side]: undefined }));
       const key = side === 'older' ? 'before' : 'after';
@@ -308,13 +323,13 @@ export function Notebook({
         .then((slice) => {
           if (generationRef.current !== mine) return;
           const added = toItems(slice);
-          const cover = toCover(slice);
+          const covers = toCovers(slice);
           // 要求した端の日付が今の端と同じときだけ足す(違えば、範囲が入れ替わっているため捨てる。日記が飛ばないように)
           update((s) => {
             const nowEdge = side === 'older' ? s.items[0] : s.items.at(-1);
             return nowEdge?.date === edge.date ? loaded(s, side, added, side === 'older' ? slice.hasOlder : slice.hasNewer, slice.latestDate) : s;
           });
-          if (coverEpochRef.current === epoch) setCoverDecorations(cover);
+          applyCovers(covers, epoch);
         })
         .catch((error: unknown) => {
           if (generationRef.current !== mine) return;
@@ -340,15 +355,15 @@ export function Notebook({
     (side: Side) => {
       const mine = generationRef.current;
       const token = ++jumpTokenRef.current;
-      const epoch = coverEpochRef.current;
+      const epoch = { ...coverEpochRef.current };
       setEdgeErrors((prev) => ({ ...prev, [side]: undefined }));
       const stale = () => generationRef.current !== mine || jumpTokenRef.current !== token;
       api<NotebookSlice>(`/users/${encodeURIComponent(handle)}/notebook?${openQuery({ kind: side === 'older' ? 'front' : 'back' })}`)
         .then((slice) => {
           if (stale()) return;
           const items = toItems(slice);
-          const cover = toCover(slice);
-          if (coverEpochRef.current === epoch) setCoverDecorations(cover);
+          const covers = toCovers(slice);
+          applyCovers(covers, epoch);
           update((s) => jumpLoaded(s, side, items, slice.hasOlder, slice.hasNewer, slice.latestDate));
           setOpenedCount((n) => n + 1);
         })
@@ -693,7 +708,7 @@ export function Notebook({
                 <p className="notebook__placeholder">{LOAD_FAILED}</p>
               )
             ) : sheet === 'back' ? (
-              <BackCover decorations={[]} />
+              <BackCover decorations={backCoverDecorations} />
             ) : (
               <DiaryListItem item={sheet} likes onLikeChange={likeFor(sheet.date)} />
             )}
@@ -726,7 +741,7 @@ export function Notebook({
                 {layers.under === 'today' ? (
                   <div className="notebook__under-blank" />
                 ) : (
-                  <SheetCopy sheet={layers.under} owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} decorations={coverDecorations} />
+                  <SheetCopy sheet={layers.under} owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} decorations={coverDecorations} backDecorations={backCoverDecorations} />
                 )}
               </div>
             )}
@@ -744,25 +759,30 @@ export function Notebook({
                     : undefined
                 }
               >
-                <SheetCopy sheet={leaf} owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} decorations={coverDecorations} />
+                <SheetCopy sheet={leaf} owner={owner} latestDate={state.latestDate} avatarVersion={coverAvatarVersion} decorations={coverDecorations} backDecorations={backCoverDecorations} />
               </div>
             ))}
           </div>
         )}
       </div>
-      {own && sheet === 'front' && (
+      {own && (sheet === 'front' || sheet === 'back') && (
         <p className="notebook__cover-actions">
-          <Link className="notebook__cover-edit" to="/cover/edit">
-            表紙を編集
+          <Link className="notebook__cover-edit" to={sheet === 'front' ? '/cover/edit' : '/back-cover/edit'}>
+            {sheet === 'front' ? '表紙を編集' : '裏表紙を編集'}
           </Link>
-          {coverDecorations.length > 0 && (
-            <button type="button" onClick={clearDecorations}>
+          {(sheet === 'front' ? coverDecorations : backCoverDecorations).length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                clearDecorations(sheet);
+              }}
+            >
               すべての飾りを消す
             </button>
           )}
         </p>
       )}
-      {own && sheet === 'front' && <ErrorMessage error={clearError} />}
+      {own && (sheet === 'front' || sheet === 'back') && <ErrorMessage error={clearErrors[sheet]} />}
       <p className="visually-hidden" aria-live="polite">
         {announcement}
       </p>
@@ -811,16 +831,20 @@ function SheetCopy({
   latestDate,
   avatarVersion,
   decorations,
+  backDecorations,
 }: {
   sheet: Sheet;
   owner: UserSummary;
   latestDate: string | null;
   avatarVersion: number;
+  /** 表紙の飾り */
   decorations: CoverDecoration[];
+  /** 裏表紙の飾り(038) */
+  backDecorations: CoverDecoration[];
 }) {
   // 029: 今日のページの写しは白紙(入力欄・入力内容・日付を描かない。research.md §7)
   if (sheet === 'blank' || sheet === 'today') return null;
-  if (sheet === 'back') return <BackCover decorations={[]} />;
+  if (sheet === 'back') return <BackCover decorations={backDecorations} />;
   if (sheet === 'front') return latestDate ? <FrontCover owner={owner} latestDate={latestDate} avatarVersion={avatarVersion} decorations={decorations} /> : <FrontCover owner={owner} avatarVersion={avatarVersion} decorations={decorations} />;
   return <DiaryCard diary={sheet} avatarVersion={sheet.avatarVersion} />;
 }

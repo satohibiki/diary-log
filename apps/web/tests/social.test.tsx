@@ -57,7 +57,7 @@ const NOTEBOOK = '/api/v1/users/carol/notebook?limit=10';
 // 027 contracts/api.md: 応答に latestDate が加わった(最新の日付。items は日付の古い順なので最後の日記の日付)。期待値の変更ではなく応答の型への追従
 const slice = (items: unknown[], hasOlder = false, hasNewer = false) => ({
   status: 200,
-  body: { items, hasOlder, hasNewer, latestDate: (items.at(-1) as { date?: string } | undefined)?.date ?? null, coverDecorations: [] },
+  body: { items, hasOlder, hasNewer, latestDate: (items.at(-1) as { date?: string } | undefined)?.date ?? null, coverDecorations: [], backCoverDecorations: [] },
 });
 
 const emptyLists = {

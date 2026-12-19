@@ -174,11 +174,14 @@ export function notebookRoutes(api: ApiApp, deps: AppDeps): void {
           .where(where);
         // 035: 表紙の飾り。items・latestDate と同じトランザクション・同じ閲覧条件で、持ち主の1人分だけ読む
         const covers = await coversFor(deps, tx, where, [owner.id], 'front');
+        // 038: 裏表紙の飾り。表紙と同じトランザクション・同じ閲覧条件で読む(一覧には含めない)
+        const backCovers = await coversFor(deps, tx, where, [owner.id], 'back');
         return {
           ...read,
           items: await toListedItems(deps, tx, userId, read.items),
           latestDate: latest?.latestDate ?? null,
           coverDecorations: covers.get(owner.id) ?? [],
+          backCoverDecorations: backCovers.get(owner.id) ?? [],
         };
       },
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
