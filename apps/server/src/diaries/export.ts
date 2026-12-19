@@ -34,7 +34,7 @@ export function exportRoutes(api: ApiApp, deps: AppDeps): void {
         });
         try {
           // 035: 表紙の飾り(本人のものだけ。飾りがなければ [])
-          const coverDecorations = await loadCover(deps, userId);
+          const coverDecorations = await loadCover(deps, userId, 'front');
           const entries: ManifestEntry[] = [];
           // 1件ずつ読み込み、メモリの使用量を抑える
           for (const { id } of dates) {

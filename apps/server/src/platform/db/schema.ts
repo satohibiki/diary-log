@@ -15,6 +15,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { COVER_SIDES } from '@diary/shared';
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType: () => 'bytea',
@@ -220,9 +221,17 @@ export const diaryComments = pgTable(
   ],
 );
 
-// 035: 表紙の飾り。1人1行で、飾りの集まり全体を暗号化して持つ。日時の列は持たない(憲章 II)
-export const coverDecorations = pgTable('cover_decorations', {
-  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
-  contentEnc: bytea('content_enc').notNull(),
-  keyVersion: integer('key_version').notNull(),
-});
+// 035・038: 表紙・裏表紙の飾り。1人につき面ごとに1行で、飾りの集まり全体を暗号化して持つ。日時の列は持たない(憲章 II)
+export const coverSide = pgEnum('cover_side', COVER_SIDES);
+export const coverDecorations = pgTable(
+  'cover_decorations',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    side: coverSide('side').notNull(),
+    contentEnc: bytea('content_enc').notNull(),
+    keyVersion: integer('key_version').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.side] })],
+);

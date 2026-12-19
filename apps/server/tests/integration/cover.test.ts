@@ -56,7 +56,7 @@ describe('PUT /me/cover', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ decorations: sample });
     expect(await (await client.get('/api/v1/me/cover')).json()).toEqual({ decorations: sample });
-    expect(await loadCover(ctx.deps, user.id)).toEqual(sample);
+    expect(await loadCover(ctx.deps, user.id, 'front')).toEqual(sample);
   });
 
   it('replaces the whole set: the later save stays, and 0 decorations clears it', async () => {
@@ -90,7 +90,7 @@ describe('PUT /me/cover', () => {
       expect(res.status).toBe(422);
       expect(await problemOf(res)).toEqual(expected);
       // 何も保存されない(前の値のまま)
-      expect(await loadCover(ctx.deps, user.id)).toEqual(sample);
+      expect(await loadCover(ctx.deps, user.id, 'front')).toEqual(sample);
     });
 
     it('not JSON', async () => {
@@ -98,7 +98,7 @@ describe('PUT /me/cover', () => {
       const res = await putRaw(client, '{not json');
       expect(res.status).toBe(422);
       expect(await problemOf(res)).toEqual([{ field: 'decorations', code: 'invalid' }]);
-      expect(await loadCover(ctx.deps, user.id)).toEqual([]);
+      expect(await loadCover(ctx.deps, user.id, 'front')).toEqual([]);
     });
 
     it('a body over 64 KiB is too_large', async () => {
@@ -106,7 +106,7 @@ describe('PUT /me/cover', () => {
       const res = await putRaw(client, JSON.stringify({ decorations: [], pad: 'a'.repeat(65 * 1024) }));
       expect(res.status).toBe(422);
       expect(await problemOf(res)).toEqual([{ field: 'decorations', code: 'too_large' }]);
-      expect(await loadCover(ctx.deps, user.id)).toEqual([]);
+      expect(await loadCover(ctx.deps, user.id, 'front')).toEqual([]);
     });
 
     it('does not echo the decoration values in the response', async () => {
@@ -126,6 +126,6 @@ describe('no write route for other users (FR-002)', () => {
     await bobClient.put('/api/v1/me/cover', { decorations: sample });
     const res = await a.client.request(method, '/api/v1/users/bobby/cover', { json: { decorations: [] } });
     expect(res.status).toBe(404);
-    expect(await loadCover(ctx.deps, bob.id)).toEqual(sample);
+    expect(await loadCover(ctx.deps, bob.id, 'front')).toEqual(sample);
   });
 });

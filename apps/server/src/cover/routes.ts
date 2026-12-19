@@ -30,7 +30,7 @@ export function coverFieldErrors(error: z.ZodError): { field: string; code: stri
 export function coverRoutes(api: ApiApp, deps: AppDeps): void {
   const full = requireAuth('full');
 
-  api.get('/me/cover', full, async (c) => c.json({ decorations: await loadCover(deps, c.get('session').userId) }));
+  api.get('/me/cover', full, async (c) => c.json({ decorations: await loadCover(deps, c.get('session').userId, 'front') }));
 
   api.put(
     '/me/cover',
@@ -48,7 +48,7 @@ export function coverRoutes(api: ApiApp, deps: AppDeps): void {
       }
       const parsed = bodySchema.safeParse(body);
       if (!parsed.success) throw errors.validation(coverFieldErrors(parsed.error));
-      await saveCover(deps, c.get('session').userId, parsed.data.decorations);
+      await saveCover(deps, c.get('session').userId, 'front', parsed.data.decorations);
       return c.json({ decorations: parsed.data.decorations });
     },
   );

@@ -67,7 +67,7 @@ async function coverPage(deps: AppDeps, viewerId: string, query: z.infer<typeof 
         .orderBy(sql`${latest} desc`, asc(users.handle))
         .limit(query.limit + 1);
       // 返す所有者の飾りだけを、一覧と同じ閲覧条件で1回で読む(閲覧できない所有者の飾りは読まない)
-      const shown = await coversFor(deps, tx, feedOwnerCondition(viewerId), found.slice(0, query.limit).map((r) => r.owner.id));
+      const shown = await coversFor(deps, tx, feedOwnerCondition(viewerId), found.slice(0, query.limit).map((r) => r.owner.id), 'front');
       return { rows: found, covers: shown };
     },
     { isolationLevel: 'repeatable read', accessMode: 'read only' },
@@ -173,7 +173,7 @@ export function notebookRoutes(api: ApiApp, deps: AppDeps): void {
           .innerJoin(users, eq(users.id, diaries.userId))
           .where(where);
         // 035: 表紙の飾り。items・latestDate と同じトランザクション・同じ閲覧条件で、持ち主の1人分だけ読む
-        const covers = await coversFor(deps, tx, where, [owner.id]);
+        const covers = await coversFor(deps, tx, where, [owner.id], 'front');
         return {
           ...read,
           items: await toListedItems(deps, tx, userId, read.items),

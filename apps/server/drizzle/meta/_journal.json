@@ -43,6 +43,13 @@
       "when": 1797598747442,
       "tag": "0005_cover_decorations",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797720893772,
+      "tag": "0006_back_cover_decorations",
+      "breakpoints": true
     }
   ]
 }
