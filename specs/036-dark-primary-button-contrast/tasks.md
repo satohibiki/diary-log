@@ -93,7 +93,7 @@ description: "ダークテーマの主ボタンの文字コントラストを基
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T008 quickstart.md の §1〜§3 を実行して記録する。`npm run verify` と、`npx playwright test e2e/accessibility.spec.ts`(chromium・firefox・webkit・mobile-360 のすべてのプロジェクト)が成功すること、既存のダーク・ライトの検査(023 の表紙とノート、各画面)が修正後も成功すること(US3-3、SC-005)を確かめる。差分に外部の資源(`@import`・外部の `url()`)がないことを確かめる(plan.md T1)。コードの変更がなければコミットは不要。修正が必要なら、そのタスクに戻る
+- [x] T008 quickstart.md の §1〜§3 を実行して記録する。`npm run verify` と、`npx playwright test e2e/accessibility.spec.ts`(chromium・firefox・webkit・mobile-360 のすべてのプロジェクト)が成功すること、既存のダーク・ライトの検査(023 の表紙とノート、各画面)が修正後も成功すること(US3-3、SC-005)を確かめる。差分に外部の資源(`@import`・外部の `url()`)がないことを確かめる(plan.md T1)。コードの変更がなければコミットは不要。修正が必要なら、そのタスクに戻る
 
 ---
 
