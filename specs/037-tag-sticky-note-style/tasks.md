@@ -51,9 +51,9 @@ pre-push フックは `npm run verify`(vitest を含む)を実行する。E2E �
 
 **Purpose**: 色の番号の関数と、確定の関数の共通化を先に用意する。
 
-- [ ] T001 [P] `apps/web/tests/tag-color.test.ts` を新しく作り、`apps/web/src/lib/tag-color.ts` の `TAG_COLOR_COUNT` と `tagColor()` を確かめる(contracts/ui.md §1): (1) `TAG_COLOR_COUNT` が 6、(2) 期待値 `誕生日`→0、`travel`→1、`読書`→2、`ごはん`→3、`旅行`→4、`散歩`→5(6色すべてが出る。SC-002)、(3) `Travel`・`ｔｒａｖｅｌ`・`#travel`・`##travel` が `travel` と同じ番号(tagKey が等しいタグは同じ色。FR-005)、(4) 同じ入力に 100 回呼んで同じ値、(5) 絵文字・20 文字・`<script>` を含む文字でも `0 ≤ n < 6` の整数(`Number.isInteger`)。モジュールがないため失敗することを確かめる
-- [ ] T002 `apps/web/src/lib/tag-color.ts` を新しく作り、`TAG_COLOR_COUNT = 6` と `tagColor(tag)` = FNV-1a 32bit(初期値 `0x811c9dc5`、UTF-16 のコード単位ごとに `h ^= code; h = Math.imul(h, 0x01000193) >>> 0`)を `tagKey(tag)`(`@diary/shared`)に適用して `% TAG_COLOR_COUNT` を返す(research.md §2)。ファイルの先頭に、色を保存しないこと(Q1 = A、憲章 II)とタグの文字をログに出さないこと(FR-019)をコメントで書く。T001 が通ることを確かめる
-- [ ] T003 `apps/web/src/features/diary/TagInput.tsx` に `const commitField = () => commitTokens(splitTagInput(text), value);` を置き、Enter で候補を選んでいないときの分岐と `useImperativeHandle` の `commit()` をこの関数の呼び出しに置き換える(振る舞いは変えないリファクタリング。research.md §6、contracts/ui.md §4)。関数の上に「Enter・+・保存時の確定はこの1か所(037 SC-005)」とコメントを書く。既存の `apps/web/tests/tag-input.test.tsx`・`diary-editor.test.tsx`・`search-page.test.tsx` が変更なしで通ることを確かめる
+- [x] T001 [P] `apps/web/tests/tag-color.test.ts` を新しく作り、`apps/web/src/lib/tag-color.ts` の `TAG_COLOR_COUNT` と `tagColor()` を確かめる(contracts/ui.md §1): (1) `TAG_COLOR_COUNT` が 6、(2) 期待値 `誕生日`→0、`travel`→1、`読書`→2、`ごはん`→3、`旅行`→4、`散歩`→5(6色すべてが出る。SC-002)、(3) `Travel`・`ｔｒａｖｅｌ`・`#travel`・`##travel` が `travel` と同じ番号(tagKey が等しいタグは同じ色。FR-005)、(4) 同じ入力に 100 回呼んで同じ値、(5) 絵文字・20 文字・`<script>` を含む文字でも `0 ≤ n < 6` の整数(`Number.isInteger`)。モジュールがないため失敗することを確かめる
+- [x] T002 `apps/web/src/lib/tag-color.ts` を新しく作り、`TAG_COLOR_COUNT = 6` と `tagColor(tag)` = FNV-1a 32bit(初期値 `0x811c9dc5`、UTF-16 のコード単位ごとに `h ^= code; h = Math.imul(h, 0x01000193) >>> 0`)を `tagKey(tag)`(`@diary/shared`)に適用して `% TAG_COLOR_COUNT` を返す(research.md §2)。ファイルの先頭に、色を保存しないこと(Q1 = A、憲章 II)とタグの文字をログに出さないこと(FR-019)をコメントで書く。T001 が通ることを確かめる
+- [x] T003 `apps/web/src/features/diary/TagInput.tsx` に `const commitField = () => commitTokens(splitTagInput(text), value);` を置き、Enter で候補を選んでいないときの分岐と `useImperativeHandle` の `commit()` をこの関数の呼び出しに置き換える(振る舞いは変えないリファクタリング。research.md §6、contracts/ui.md §4)。関数の上に「Enter・+・保存時の確定はこの1か所(037 SC-005)」とコメントを書く。既存の `apps/web/tests/tag-input.test.tsx`・`diary-editor.test.tsx`・`search-page.test.tsx` が変更なしで通ることを確かめる
 
 **Checkpoint**: push の区切り 1。
 
