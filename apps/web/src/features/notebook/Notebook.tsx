@@ -693,7 +693,7 @@ export function Notebook({
                 <p className="notebook__placeholder">{LOAD_FAILED}</p>
               )
             ) : sheet === 'back' ? (
-              <BackCover />
+              <BackCover decorations={[]} />
             ) : (
               <DiaryListItem item={sheet} likes onLikeChange={likeFor(sheet.date)} />
             )}
@@ -820,7 +820,7 @@ function SheetCopy({
 }) {
   // 029: 今日のページの写しは白紙(入力欄・入力内容・日付を描かない。research.md §7)
   if (sheet === 'blank' || sheet === 'today') return null;
-  if (sheet === 'back') return <BackCover />;
+  if (sheet === 'back') return <BackCover decorations={[]} />;
   if (sheet === 'front') return latestDate ? <FrontCover owner={owner} latestDate={latestDate} avatarVersion={avatarVersion} decorations={decorations} /> : <FrontCover owner={owner} avatarVersion={avatarVersion} decorations={decorations} />;
   return <DiaryCard diary={sheet} avatarVersion={sheet.avatarVersion} />;
 }

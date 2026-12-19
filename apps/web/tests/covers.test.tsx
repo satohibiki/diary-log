@@ -55,7 +55,7 @@ describe('FrontCover (FR-003〜FR-005、FR-027)', () => {
 
 describe('BackCover (FR-005)', () => {
   it('has no text and no image: only the board', () => {
-    const { container } = render(<BackCover />);
+    const { container } = render(<BackCover decorations={[]} />);
     const board = container.querySelector('.cover-board.cover-board--back');
     expect(board).not.toBeNull();
     expect(board?.textContent).toBe('');
@@ -124,5 +124,58 @@ describe('FrontCover decorations (035 FR-006、FR-007a、FR-016、FR-017)', () =
   it('has no focusable element inside the cover (027 contract)', () => {
     const { container } = render(<FrontCover owner={owner('ビー')} latestDate="2026-01-05" avatarVersion={1} decorations={decorations} />);
     expect(container.querySelector('a, button, input, select, textarea, [tabindex], [contenteditable]')).toBeNull();
+  });
+});
+
+// 038 contracts/ui.md §1: 飾りのある裏表紙
+describe('BackCover decorations (038 FR-008、FR-010、FR-019)', () => {
+  const decorations = [
+    { kind: 'text' as const, text: 'おしまい', x: 0.5, y: 0.8, size: 0.12 },
+    { kind: 'emoji' as const, text: '🌙', x: 0.2, y: 0.1, size: 0.2 },
+  ];
+
+  it('draws the decorations in array order inside a group named for the back cover, with numeric style values', () => {
+    const { container } = render(<BackCover decorations={decorations} />);
+    const layer = container.querySelector('.cover-board--back > .cover-decorations');
+    expect(layer?.getAttribute('role')).toBe('group');
+    expect(layer?.getAttribute('aria-label')).toBe('裏表紙の飾り');
+    const items = [...(layer?.querySelectorAll('.cover-decoration') ?? [])] as HTMLElement[];
+    expect(items.map((e) => e.textContent)).toEqual(['おしまい', '🌙']);
+    expect(items[1]?.classList.contains('cover-decoration--emoji')).toBe(true);
+    for (const [i, el] of items.entries()) {
+      expect(el.style.getPropertyValue('--x')).toBe(String(decorations[i]?.x));
+      expect(el.style.getPropertyValue('--y')).toBe(String(decorations[i]?.y));
+      expect(el.style.getPropertyValue('--size')).toBe(String(decorations[i]?.size));
+    }
+  });
+
+  it('renders markup-like text as plain text without creating elements', () => {
+    const text = '<img src=x onerror=alert(1)>';
+    const { container } = render(<BackCover decorations={[{ kind: 'text', text, x: 0.5, y: 0.5, size: 0.1 }]} />);
+    expect(container.querySelector('.cover-decoration')?.textContent).toBe(text);
+    expect(container.querySelector('.cover-decorations img, .cover-decorations b')).toBeNull();
+  });
+
+  it('is the same DOM as 027 when there are no decorations', () => {
+    const { container } = render(<BackCover decorations={[]} />);
+    expect(container.querySelector('.cover-decorations')).toBeNull();
+    expect(container.querySelector('.cover-board--back')?.children).toHaveLength(0);
+  });
+
+  it('has no focusable element, no label and no date', () => {
+    const { container } = render(<BackCover decorations={decorations} />);
+    expect(container.querySelector('a, button, input, select, textarea, [tabindex], [contenteditable]')).toBeNull();
+    expect(container.querySelector('.cover-board__label, .cover-board__name, .cover-board__latest')).toBeNull();
+    expect(container.textContent).toBe('おしまい🌙');
+  });
+
+  it('draws the decorations as buttons when editing', () => {
+    render(<BackCover decorations={decorations} editing={{ selected: 0, onSelect: () => undefined }} />);
+    expect(screen.getByRole('button', { name: 'テキストの飾り: おしまい' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('keeps the front cover layer name as 表紙の飾り', () => {
+    const { container } = render(<FrontCover owner={owner('ビー')} avatarVersion={1} decorations={decorations} />);
+    expect(container.querySelector('.cover-decorations')?.getAttribute('aria-label')).toBe('表紙の飾り');
   });
 });

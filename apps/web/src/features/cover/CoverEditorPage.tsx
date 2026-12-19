@@ -110,7 +110,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
 
   useEffect(() => {
     let cancelled = false;
-    loadCoverDraft(me.handle).then(
+    loadCoverDraft(me.handle, 'front').then(
       (draft) => {
         if (cancelled) return;
         if (draft) setDraftPrompt(draft);
@@ -131,7 +131,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
   const writeDraft = useCallback(
     (items: CoverDecoration[]) => {
       if (closingRef.current) return;
-      enqueueDraftOp(() => saveCoverDraft(me.handle, items)).then(
+      enqueueDraftOp(() => saveCoverDraft(me.handle, 'front', items)).then(
         () => {
           setDraftError(false);
         },
@@ -147,7 +147,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
   useEffect(() => {
     if (!writable || gesturingRef.current) return;
     if (!isDirty) {
-      enqueueDraftOp(() => clearCoverDraft(me.handle)).catch(() => {
+      enqueueDraftOp(() => clearCoverDraft(me.handle, 'front')).catch(() => {
         setDraftError(true);
       });
       return;
@@ -250,7 +250,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
       // 保存できたら、端末の下書きを消す(US5-4)。消せなくても保存は成功している
       closingRef.current = true;
       stopPendingWrite();
-      await enqueueDraftOp(() => clearCoverDraft(me.handle)).catch(() => {
+      await enqueueDraftOp(() => clearCoverDraft(me.handle, 'front')).catch(() => {
         setDraftError(true);
       });
       dispatch({ type: 'saved', decorations });
@@ -267,7 +267,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
   const cancel = async () => {
     closingRef.current = true;
     stopPendingWrite();
-    await enqueueDraftOp(() => clearCoverDraft(me.handle)).catch(() => {
+    await enqueueDraftOp(() => clearCoverDraft(me.handle, 'front')).catch(() => {
       setDraftError(true);
     });
     setLeaving('cancelled');
@@ -281,7 +281,7 @@ function Editor({ saved }: { saved: CoverDecorations['decorations'] }) {
   const discardDraft = () => {
     setDraftPrompt(null);
     dispatch({ type: 'discard' });
-    enqueueDraftOp(() => clearCoverDraft(me.handle)).catch(() => {
+    enqueueDraftOp(() => clearCoverDraft(me.handle, 'front')).catch(() => {
       setDraftError(true);
     });
   };

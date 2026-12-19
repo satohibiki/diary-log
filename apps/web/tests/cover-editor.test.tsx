@@ -296,7 +296,7 @@ describe('keyboard (US3, FR-013)', () => {
 
 // 035 US5、FR-021、FR-022、data-model.md §3
 describe('draft (US5)', () => {
-  const draftOf = () => loadCoverDraft('alice');
+  const draftOf = () => loadCoverDraft('alice', 'front');
 
   it('keeps a draft while the editing set differs from the saved one, and removes it when it matches again', async () => {
     await open([deco('a')]);
@@ -312,7 +312,7 @@ describe('draft (US5)', () => {
   });
 
   it('offers to restore or discard a draft when opening, and restores its content', async () => {
-    await saveCoverDraft('alice', [deco('下書き')]);
+    await saveCoverDraft('alice', 'front', [deco('下書き')]);
     await open([deco('保存済み')]);
     await screen.findByRole('button', { name: '復元する' });
     expect(decorations().map((e) => e.textContent)).toEqual(['保存済み']);
@@ -324,7 +324,7 @@ describe('draft (US5)', () => {
   });
 
   it('discards the draft: the saved content is shown and the draft is gone', async () => {
-    await saveCoverDraft('alice', [deco('下書き')]);
+    await saveCoverDraft('alice', 'front', [deco('下書き')]);
     await open([deco('保存済み')]);
     await userEvent.click(await screen.findByRole('button', { name: '破棄する' }));
     expect(decorations().map((e) => e.textContent)).toEqual(['保存済み']);
@@ -341,7 +341,7 @@ describe('draft (US5)', () => {
     });
     expect(screen.queryByRole('button', { name: '復元する' })).toBeNull();
     expect(decorations().map((e) => e.textContent)).toEqual(['保存済み']);
-    await expect(loadCoverDraft('alice')).rejects.toThrow();
+    await expect(loadCoverDraft('alice', 'front')).rejects.toThrow();
   });
 
   it('removes the draft after a successful save and after cancelling', async () => {
@@ -371,8 +371,8 @@ describe('draft (US5)', () => {
   // レビュー指摘(PR #43): キャンセルと 300ms の待ちの競合で、キャンセルの後に下書きが書き戻されない
   it('does not write the draft back after cancelling, even if the debounce timer would fire during the deletion', async () => {
     const original = (await vi.importActual<typeof import('../src/lib/draft-store.ts')>('../src/lib/draft-store.ts')).clearCoverDraft;
-    vi.mocked(clearCoverDraft).mockImplementation(async (user: string) => {
-      await original(user);
+    vi.mocked(clearCoverDraft).mockImplementation(async (user: string, side: 'front' | 'back') => {
+      await original(user, side);
       await new Promise((resolve) => setTimeout(resolve, 500));
     });
     await open([deco('a')]);
@@ -384,7 +384,7 @@ describe('draft (US5)', () => {
 
   // レビュー指摘(PR #43): 復元を問いかけている間は編集できない(編集が失われない)
   it('cannot be edited while asking to restore, and the choice does not lose an edit', async () => {
-    await saveCoverDraft('alice', [deco('下書き')]);
+    await saveCoverDraft('alice', 'front', [deco('下書き')]);
     await open([deco('保存済み')]);
     await screen.findByRole('button', { name: '復元する' });
     expect(input().disabled).toBe(true);

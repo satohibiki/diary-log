@@ -232,44 +232,115 @@ describe('cover draft (035)', () => {
   ];
 
   it('saves, loads and clears a draft, keeping the order', async () => {
-    expect(await loadCoverDraft('alice')).toBeNull();
-    await saveCoverDraft('alice', decorations);
-    expect(await loadCoverDraft('alice')).toEqual(decorations);
-    await clearCoverDraft('alice');
-    expect(await loadCoverDraft('alice')).toBeNull();
+    expect(await loadCoverDraft('alice', 'front')).toBeNull();
+    await saveCoverDraft('alice', 'front', decorations);
+    expect(await loadCoverDraft('alice', 'front')).toEqual(decorations);
+    await clearCoverDraft('alice', 'front');
+    expect(await loadCoverDraft('alice', 'front')).toBeNull();
   });
 
   it('keeps an empty set too (a draft that removes every decoration)', async () => {
-    await saveCoverDraft('alice', []);
-    expect(await loadCoverDraft('alice')).toEqual([]);
+    await saveCoverDraft('alice', 'front', []);
+    expect(await loadCoverDraft('alice', 'front')).toEqual([]);
   });
 
   it('is separate per user, and does not touch diary drafts', async () => {
-    await saveCoverDraft('alice', decorations);
+    await saveCoverDraft('alice', 'front', decorations);
     await saveNewDraft('alice', text('2026-11-07', 'a'));
-    expect(await loadCoverDraft('bobby')).toBeNull();
+    expect(await loadCoverDraft('bobby', 'front')).toBeNull();
     expect((await loadNewDraft('alice', '2026-11-07'))?.body).toBe('a');
-    await clearCoverDraft('alice');
+    await clearCoverDraft('alice', 'front');
     expect((await loadNewDraft('alice', '2026-11-07'))?.body).toBe('a');
   });
 
   it('does not appear in the list of new diary drafts', async () => {
-    await saveCoverDraft('alice', decorations);
+    await saveCoverDraft('alice', 'front', decorations);
     await saveNewDraft('alice', text('2026-11-07'));
     expect(await listNewDraftDates('alice')).toEqual(['2026-11-07']);
   });
 
   it('is removed by clearAllDrafts (logout)', async () => {
-    await saveCoverDraft('alice', decorations);
+    await saveCoverDraft('alice', 'front', decorations);
     await clearAllDrafts();
-    expect(await loadCoverDraft('alice')).toBeNull();
+    expect(await loadCoverDraft('alice', 'front')).toBeNull();
   });
 
   it('throws on a stored value that breaks the rules, and does not delete it', async () => {
     const broken = [{ kind: 'text', text: 'ひみつ', x: 5, y: 0.5, size: 0.1 }];
     await saveDraft('alice', 'cover', broken as never);
-    await expect(loadCoverDraft('alice')).rejects.toThrow();
+    await expect(loadCoverDraft('alice', 'front')).rejects.toThrow();
     // 消えていない(同じ値で、もう一度読んでも失敗する)
-    await expect(loadCoverDraft('alice')).rejects.toThrow();
+    await expect(loadCoverDraft('alice', 'front')).rejects.toThrow();
+  });
+});
+
+// 038 data-model.md §4: 面ごとの下書き。表紙のキー `<user>:cover` は 035 のまま、裏表紙は `<user>:back-cover`
+describe('cover draft per side (038)', () => {
+  const decorations = [{ kind: 'text' as const, text: 'おしまい', x: 0.5, y: 0.8, size: 0.12 }];
+  const front = [{ kind: 'emoji' as const, text: '🌸', x: 0.8, y: 0.15, size: 0.2 }];
+
+  it('writes the back cover to <user>:back-cover and keeps the front cover draft separate', async () => {
+    await saveCoverDraft('alice', 'back', decorations);
+    expect(await loadCoverDraft('alice', 'back')).toEqual(decorations);
+    expect(await loadCoverDraft('alice', 'front')).toBeNull();
+    await saveCoverDraft('alice', 'front', front);
+    expect(await loadCoverDraft('alice', 'front')).toEqual(front);
+    expect(await loadCoverDraft('alice', 'back')).toEqual(decorations);
+  });
+
+  it('keeps the front cover draft under the 035 key <user>:cover', async () => {
+    await saveCoverDraft('alice', 'front', front);
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open('diary-drafts');
+      req.onsuccess = () => {
+        resolve(req.result);
+      };
+      req.onerror = () => {
+        reject(req.error ?? new Error('open'));
+      };
+    });
+    const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
+      const req = db.transaction('drafts', 'readonly').objectStore('drafts').getAllKeys();
+      req.onsuccess = () => {
+        resolve(req.result);
+      };
+      req.onerror = () => {
+        reject(req.error ?? new Error('keys'));
+      };
+    });
+    db.close();
+    expect(keys).toEqual(['alice:cover']);
+  });
+
+  it('clearCoverDraft clears only that side', async () => {
+    await saveCoverDraft('alice', 'front', front);
+    await saveCoverDraft('alice', 'back', decorations);
+    await clearCoverDraft('alice', 'back');
+    expect(await loadCoverDraft('alice', 'back')).toBeNull();
+    expect(await loadCoverDraft('alice', 'front')).toEqual(front);
+    await saveCoverDraft('alice', 'back', decorations);
+    await clearCoverDraft('alice', 'front');
+    expect(await loadCoverDraft('alice', 'front')).toBeNull();
+    expect(await loadCoverDraft('alice', 'back')).toEqual(decorations);
+  });
+
+  it('throws a back-cover message on an invalid back draft, and does not delete it', async () => {
+    await saveDraft('alice', 'back-cover', [{ kind: 'text', text: 'ひみつ', x: 5, y: 0.5, size: 0.1 }] as never);
+    await expect(loadCoverDraft('alice', 'back')).rejects.toThrow('保存していない裏表紙の編集を読み込めませんでした');
+    await expect(loadCoverDraft('alice', 'back')).rejects.toThrow('保存していない裏表紙の編集を読み込めませんでした');
+  });
+
+  it('keeps the front message on an invalid front draft', async () => {
+    await saveDraft('alice', 'cover', [{ kind: 'text', text: 'ひみつ', x: 5, y: 0.5, size: 0.1 }] as never);
+    await expect(loadCoverDraft('alice', 'front')).rejects.toThrow('保存していない表紙の編集を読み込めませんでした');
+  });
+
+  it('clearAllDrafts removes both sides, and neither appears in the new diary drafts', async () => {
+    await saveCoverDraft('alice', 'front', front);
+    await saveCoverDraft('alice', 'back', decorations);
+    expect(await listNewDraftDates('alice')).toEqual([]);
+    await clearAllDrafts();
+    expect(await loadCoverDraft('alice', 'front')).toBeNull();
+    expect(await loadCoverDraft('alice', 'back')).toBeNull();
   });
 });

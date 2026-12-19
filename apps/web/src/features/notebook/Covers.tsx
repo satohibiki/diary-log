@@ -20,7 +20,7 @@ export type DecorationEditing = {
 export const DECORATION_INDEX_ATTRIBUTE = 'data-cover-index';
 
 /**
- * 035: 表紙の飾りの層。表示(一覧・ノート・めくりの写し)と編集画面で同じものを使う(憲章 VII)。
+ * 035・038: 表紙・裏表紙の飾りの層。表示(一覧・ノート・めくりの写し)と編集画面で同じものを使う(憲章 VII)。
  * 配列の順番が重なり順。0 個のときは何も描かない。文字は React の文字列として描く(FR-017)。
  * editing を渡すと、飾りを選べるボタンとして描く
  */
@@ -28,15 +28,18 @@ export function CoverDecorationLayer({
   decorations,
   editing,
   hidden = false,
+  label,
 }: {
   decorations: CoverDecoration[];
+  /** 読み上げの層の名前(表紙は「表紙の飾り」、裏表紙は「裏表紙の飾り」) */
+  label: string;
   editing?: DecorationEditing;
   /** 読み上げの対象にしない(一覧のリンクの中。名前は 027 のままにし、飾りは aria-describedby の補足で伝える) */
   hidden?: boolean;
 }) {
   if (decorations.length === 0) return null;
   return (
-    <div className="cover-decorations" {...(hidden ? { 'aria-hidden': true } : { role: 'group', 'aria-label': '表紙の飾り' })}>
+    <div className="cover-decorations" {...(hidden ? { 'aria-hidden': true } : { role: 'group', 'aria-label': label })}>
       {decorations.map((d, i) =>
         editing ? (
           // 順番が識別子(並べ替えは保存の集まり全体の置き換え)
@@ -93,7 +96,7 @@ export function FrontCover({
 }) {
   return (
     <div className="cover-board cover-board--front">
-      <CoverDecorationLayer decorations={decorations} hidden={decorationsHidden} {...(editing ? { editing } : {})} />
+      <CoverDecorationLayer decorations={decorations} label="表紙の飾り" hidden={decorationsHidden} {...(editing ? { editing } : {})} />
       <div className="cover-board__label">
         <AuthorIcon author={owner} version={avatarVersion} />
         <span className="cover-board__name">{owner.nickname}さんのノート</span>
@@ -108,7 +111,14 @@ export function FrontCover({
   );
 }
 
-/** 裏表紙。利用者の情報・日記の内容を置かない(FR-005)。板とリングは CSS だけで描く */
-export function BackCover() {
-  return <div className="cover-board cover-board--back" />;
+/**
+ * 裏表紙。利用者の情報・日記の内容を置かない(027 FR-005)。板とリングは CSS だけで描く。
+ * 038: 飾りだけを描く。ラベルがないので、板全体に飾りを置ける。editing を渡すと編集画面の板になる
+ */
+export function BackCover({ decorations, editing }: { decorations: CoverDecoration[]; editing?: DecorationEditing }) {
+  return (
+    <div className="cover-board cover-board--back">
+      <CoverDecorationLayer decorations={decorations} label="裏表紙の飾り" {...(editing ? { editing } : {})} />
+    </div>
+  );
 }
