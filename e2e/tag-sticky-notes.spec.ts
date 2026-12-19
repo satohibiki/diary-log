@@ -2,6 +2,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
+import { tabTo } from './helpers/keyboard.ts';
 import { seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 
 /** 今日から daysAgo 日前の日付(未来にならない) */
