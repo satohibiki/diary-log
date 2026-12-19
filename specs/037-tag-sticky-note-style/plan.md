@@ -27,7 +27,7 @@
 
 **Testing**:
 - Vitest(jsdom): 新規 `apps/web/tests/tag-color.test.ts`(関数の決定性・範囲・正規化・全色の出現)、新規 `apps/web/tests/sticky-note-look.test.ts`(styles.css の配色のコントラスト・色の数・傾きの上限。`cover-look.test.ts` と同じ読み方)、既存 `tag-input.test.tsx`・`diary-tags.test.tsx`・`diary-editor.test.tsx`・`search-page.test.tsx` に追加
-- Playwright: 新規 `e2e/tag-sticky-notes.spec.ts`。既存 `e2e/diary-tags-search.spec.ts`・`e2e/accessibility.spec.ts` を変えずに通す(SC-007)
+- Playwright: 新規 `e2e/tag-sticky-notes.spec.ts`。既存 `e2e/diary-tags-search.spec.ts` を変えずに通し、`e2e/accessibility.spec.ts` は Tab の順の1か所(E1)だけを直して通す(SC-007、下の「既存テストの扱い」)
 
 **Target Platform**: Chrome、Edge、Firefox、Safari の最新安定版。幅 360px 以上
 
@@ -77,7 +77,7 @@
 | II. サーバー保存とデータの最小化 | PASS | 色は保存しない(人間の回答 Q1 = A)。保存形式・エクスポート・マイグレーションは変えない |
 | III. プライバシー保護 | PASS | タグの文字を外部へ送らず、ログに出さない(T3)。アイコン・CSS は同じ配信元(バンドル)。タグを閲覧できる人の範囲は変えない(FR-020) |
 | IV. データの保全と可搬性 | PASS | 「+」で確定したタグは既存の書きかけの一時保持の対象(T5)。保存は日記の保存ボタン(Q2 = A) |
-| V. TDD | PASS | tasks.md で各実装タスクの前に失敗するテストのタスクを置く。見た目だけの CSS は TDD の対象外だが、配色の値・傾きの上限は単体で、付箋の4特徴・幅は E2E で確かめる。既存テストの期待値は変えない(下の「既存テストの扱い」) |
+| V. TDD | PASS | tasks.md で各実装タスクの前に失敗するテストのタスクを置く。見た目だけの CSS は TDD の対象外だが、配色の値・傾きの上限は単体で、付箋の4特徴・幅は E2E で確かめる。既存テストの期待値は、仕様変更(FR-014)による E1 の1か所を除いて変えない。E1 は確認を足す変更で、理由を記録した(下の「既存テストの扱い」) |
 | VI. KISS・YAGNI | PASS | 依存なし。色の番号は1つの関数、傾きは CSS の位置だけ。色の選択・設定項目・汎用の付箋部品は作らない |
 | VII. DRY | PASS | 色の決め方は `tagColor()` の1か所、色の値は `:root` の1か所。付箋の見た目は `.sticky-note` の1つの規則を両方の部品が使う。確定の規則は `commitField()` の1か所。吹き出しは 032 の `.icon-link` と `useDismissibleNames()` を再利用 |
 | VIII. 明示的なエラー処理 | PASS | 「+」の失敗(上限など)は 022 と同じ `role="alert"` のメッセージを示し、入力欄に残す。`tagColor()` は失敗しない純粋な関数で、既定値でエラーを隠す箇所はない |
@@ -99,12 +99,25 @@
 
 ## 既存テストの扱い(憲章 V)
 
-既存のテストの期待値は変えない。次は変えずに通すことを tasks.md の各区切りで確かめる。
+既存のテストの期待値は、下の例外1件を除いて変えない。次は変えずに通すことを tasks.md の各区切りで確かめる。
 
-- `apps/web/tests/tag-input.test.tsx`(022 の確定・候補・キーボード操作)
+- `apps/web/tests/tag-input.test.tsx`(022 の確定・候補・キーボード操作。キーボード操作のテストは Shift+Tab で戻るため「+」の影響を受けない)
 - `apps/web/tests/diary-tags.test.tsx`(名前・`#` の `aria-hidden`・`'#旅行'` の文字)
 - `apps/web/tests/diary-editor.test.tsx`・`apps/web/tests/search-page.test.tsx`(タグ欄)
-- `e2e/diary-tags-search.spec.ts`・`e2e/accessibility.spec.ts`
+- `e2e/diary-tags-search.spec.ts`(`tabTo` は目的の要素まで Tab を繰り返すため影響を受けない)
+- `e2e/accessibility.spec.ts`(下の例外の1か所を除く)
+
+Backspace でチップの「外す」へ移る処理(`.tag-chip button`)は「+」を拾わないため、変更しない。
+
+### 例外: 仕様変更で期待値を変える既存テスト(憲章 V の記録)
+
+| # | ファイル・テスト | 今の期待値 | 新しい期待値 | 理由 |
+|---|---|---|---|---|
+| E1 | `e2e/accessibility.spec.ts` の `writes a diary using only the keyboard`(「022: 文章の次にタグの欄があり、その次が保存ボタン」の箇所) | タグ欄から Tab 1回で「保存する」にフォーカス | タグ欄 → Tab → 「タグを追加」(`getByRole('button', { name: 'タグを追加' })`)にフォーカス → Tab → 「保存する」にフォーカス | 037 FR-014・US3-1 による仕様変更: 「+」はキーボードで移動して押せなければならず、タブの順は入力欄の次になる(contracts/ui.md §3)。`tabindex="-1"` で順から外すと FR-014 に反するため、テストを直す |
+
+- E1 は**確認を1つ足す変更**で、既存の確認(タグ欄のフォーカス、「保存する」のフォーカスと Enter での保存)はすべて残す。削除・無効化・期待値の緩和ではない(憲章 V)。
+- コメントを「022・037: 文章の次にタグの欄、その次に「タグを追加」、その次が保存ボタン」に改め、コミットメッセージにも「037 FR-014・US3-1 による仕様変更」と書く。
+- 「+」がない間は失敗するため、テストを先に書くタスク(tasks.md T011)に入れる。
 
 上にない既存テストが失敗した場合は、実装を止めて、この節に理由を追記してから進める。
 

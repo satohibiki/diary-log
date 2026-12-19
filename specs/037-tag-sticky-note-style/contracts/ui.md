@@ -63,10 +63,17 @@ export function tagColor(tag: string): number;
 |---|---|---|
 | `--note-0`〜`--note-5` | `:root`(明)と `@media (prefers-color-scheme: dark) { :root }`(暗)に各1回 | research.md §3 の表。`#rrggbb` で書く |
 | `--note-shadow`・`--note-shadow-raised` | 同上 | research.md §4 |
-| `.sticky-note` | 1つの規則 | `color: var(--fg)`、`border-radius: 0`、`box-shadow: var(--note-shadow)`、糊の帯、`max-width: 100%`、`overflow-wrap: anywhere` |
+| `.sticky-note` | 1つの規則 | `color: var(--fg)`、`border: 0`、`border-radius: 0`、`padding: 0.25rem 0.625rem`、`box-shadow: var(--note-shadow)`、糊の帯(`background-image` だけで書く)、`max-width: 100%`、`overflow-wrap: anywhere` |
+| `.tag-chip.sticky-note` | 1つの規則 | `padding-inline-end: 0.125rem`(「外す」ボタンの分。下の詳細度の注) |
 | `.sticky-note[data-color='N']` | N = 0〜5 の6つ(それ以外の番号の規則は作らない) | `background-color: var(--note-N)` |
 | 傾き | `:is(.tag-chips, .diary-tags) > li:nth-child(4n+k)`(k = 1〜4) | −1.5°、1°、−0.75°、1.5°。絶対値は 2° 以下 |
 | `.diary-tags .sticky-note:is(:hover, :focus-visible)` | 1つの規則 | `box-shadow: var(--note-shadow-raised)`、`translate: 0 -1px`、`text-decoration: underline` |
 | `.tag-input__row` | 1つの規則 | `display: flex; align-items: center; gap: 0.25rem`。入力欄は `flex: 1; min-width: 0` |
 
 022 の `.tag-chip` の `border`・`border-radius: 999px`・`background: var(--paper)` と、`.diary-tags li` の `color: var(--muted)` は取り除く(付箋の規則に置き換える)。`.tag-chip button` の押せる大きさ(2rem 以上)は残す。
+
+### 詳細度と順番の注
+
+- `.tag-chip` と `.sticky-note` はどちらも詳細度 (0,1,0) で、同じなら後に書いた規則が効く。順番に頼らないよう、`.tag-chip` には並び(`display: inline-flex`・`align-items`・`gap`)だけを残し、`padding`・`border`・`border-radius`・`background` を持たせない。付箋の余白は `.sticky-note`、チップだけの右の余白は `.tag-chip.sticky-note`((0,2,0))で書く。
+- 閲覧画面の付箋は `<button>` なので、全体の `button` の規則((0,0,1): `padding`・`border`・`border-radius`・`background: var(--paper)`)がかかる。`.sticky-note`((0,1,0))の `border: 0`・`border-radius: 0`・`padding` がこれに勝つので、`.diary-tags .sticky-note` に打ち消しの規則は**作らない**。
+- 付箋の規則では `background` の一括指定を使わない。色は `.sticky-note[data-color='N']`((0,2,0))の `background-color`、糊の帯は `.sticky-note` の `background-image` で書く(一括指定を使うと、より詳細度の高い規則以外で色が消える)。`button` の `background: var(--paper)` は (0,0,1) なので、どちらにも負ける。
