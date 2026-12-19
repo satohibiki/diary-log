@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
   GUARD_CONFIG_PATH,
@@ -509,7 +510,8 @@ describe('job-started.sh (real execution)', () => {
 
   const runHook = (script: string, env: Record<string, string>) =>
     new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
-      execFile('/bin/sh', [script], { env }, (error, stdout, stderr) => {
+      // runner はフックの .sh を shebang ではなく、この引数の bash で起動する(pipefail を含む。レビュー R1、R2)
+      execFile('/bin/bash', ['--noprofile', '--norc', '-e', '-o', 'pipefail', script], { env, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
         resolve({ code: error ? ((error as { code?: number }).code ?? 1) : 0, stdout, stderr });
       });
     });
@@ -571,6 +573,21 @@ describe('job-started.sh (real execution)', () => {
     },
   );
 
+  it('sets the taint flag even when a dangerous variable comes with a very large one (pipefail, SIGPIPE)', async () => {
+    const s = setup();
+    // grep -q が最初の一致で終わると env が SIGPIPE で失敗し、pipefail で TAINTED=0 になっていた(レビュー R1)
+    for (let i = 0; i < 3; i++) {
+      await runHook(s.script, {
+        ...github,
+        PATH: '/usr/bin:/bin',
+        NODE_OPTIONS: '--max-old-space-size=100',
+        ZZ_BIG: 'x'.repeat(200 * 1024),
+      });
+      const received = JSON.parse(readFileSync(s.probeOut, 'utf8')) as Record<string, string>;
+      expect(received['DIARY_LOG_GUARD_TAINTED']).toBe('1');
+    }
+  });
+
   it('prints nothing to the standard error even when the guard cannot be started', async () => {
     const s = setup();
     writeFileSync(s.script, readFileSync(s.script, 'utf8').replace(process.execPath, '/nonexistent/node'));
@@ -579,10 +596,18 @@ describe('job-started.sh (real execution)', () => {
     expect(result.code).not.toBe(0);
   });
 
-  it('is valid shell syntax and uses only absolute commands', () => {
+  it('is valid bash syntax (bash -n) and uses only absolute commands', async () => {
     const text = readFileSync(template, 'utf8');
+    const syntax = await new Promise<{ error: boolean; stderr: string }>((resolve) => {
+      execFile('/bin/bash', ['-n', fileURLToPath(template)], (error, _stdout, stderr) => {
+        resolve({ error: error !== null, stderr });
+      });
+    });
+    expect(syntax).toEqual({ error: false, stderr: '' });
     expect(text.startsWith('#!/bin/sh\n')).toBe(true);
     expect(text).toContain('exec 2>/dev/null');
     expect(text).toContain('/usr/bin/env -i PATH=/usr/bin:/bin');
+    const code = text.split('\n').filter((line) => !line.startsWith('#')).join('\n');
+    expect(code).not.toMatch(/grep -[A-Za-z]*q/);
   });
 });
