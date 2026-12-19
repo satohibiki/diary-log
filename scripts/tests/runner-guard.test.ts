@@ -286,8 +286,8 @@ function harness(options: {
   const logs: string[] = [];
   const out: string[] = [];
   const notifications: string[] = [];
-  const readFile = vi.fn((path: string, maxBytes: number): string => {
-    void maxBytes;
+  const readFile = vi.fn((path: string, ...rest: [number]): string => {
+    expect(rest[0]).toBeGreaterThan(0);
     const value = path === GUARD_CONFIG_PATH ? (options.config ?? JSON.stringify(config)) : (options.event ?? JSON.stringify(goodEvent()));
     if (value instanceof Error) throw value;
     return value;
