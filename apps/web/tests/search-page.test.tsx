@@ -228,3 +228,18 @@ describe('SearchPage keywords', () => {
     expect(calls.filter((c) => c.url === '/api/v1/search')).toHaveLength(0);
   });
 });
+
+// 037 T010: 検索画面の「タグを追加」。タグのチップを加えるだけで、検索を実行しない
+describe('SearchPage add tag button (037 US2-9)', () => {
+  it('adds a chip without searching, and the search button then sends the tag', async () => {
+    const calls = mockFetch({ ...OWN_TAGS, [SEARCH]: page([item('2026-12-01', 'やま')]) });
+    renderSearch();
+    await userEvent.type(tagField(), '旅行');
+    await userEvent.click(screen.getByRole('button', { name: 'タグを追加' }));
+    expect(screen.getByRole('button', { name: 'タグ「旅行」を外す' })).toBeTruthy();
+    expect(calls.filter((c) => c.url === '/api/v1/search')).toHaveLength(0);
+    await userEvent.click(searchButton());
+    expect(await screen.findByText('やま')).toBeTruthy();
+    expect(bodyOf(calls)).toEqual({ tags: ['旅行'], keywords: [] });
+  });
+});

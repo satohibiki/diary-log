@@ -1,9 +1,10 @@
 // 022: 記入画面のタグ欄(contracts/ui.md の TagInput)
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useRef, useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { useRef, useState, type SyntheticEvent } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 import { TagInput, type TagInputHandle } from '../src/features/diary/TagInput.tsx';
+import { tagColor } from '../src/lib/tag-color.ts';
 
 const OWN = ['旅行', '旅館', '家族', 'Travel', '旅1', '旅2', '旅3', '旅4', '旅5', '旅6'];
 
@@ -179,5 +180,216 @@ describe('TagInput', () => {
     expect(results).toEqual([{ error: 'タグは20文字までです(1文字超えています)。' }]);
     expect(screen.getByRole('alert').textContent).toBe('タグは20文字までです(1文字超えています)。');
     expect(chips()).toEqual(['旅行']);
+  });
+});
+
+// 037 US1: チップは付箋の見た目(クラスと色の番号。色そのものは styles.css で決める)
+describe('TagInput sticky notes (037 US1)', () => {
+  it('gives each chip the sticky-note class and the color number, without a style attribute (FR-001、FR-005、FR-018)', () => {
+    render(<Harness initial={['旅行', 'Travel', '散歩']} />);
+    const items = [...document.querySelectorAll<HTMLElement>('li.tag-chip')];
+    expect(items).toHaveLength(3);
+    for (const li of items) {
+      expect(li.classList.contains('sticky-note')).toBe(true);
+      expect(li.hasAttribute('style')).toBe(false);
+    }
+    expect(items.map((li) => li.dataset.color)).toEqual([tagColor('旅行'), tagColor('Travel'), tagColor('散歩')].map(String));
+  });
+
+  it('keeps the remove button name and shows hostile text only as text (FR-017)', () => {
+    const hostile = '<img src=x onerror=alert(1)>';
+    render(<Harness initial={[hostile]} />);
+    expect(document.querySelector('.tag-chip img')).toBeNull();
+    expect(screen.getByRole('button', { name: `タグ「${hostile}」を外す` })).toBeTruthy();
+    expect(document.querySelector<HTMLElement>('li.tag-chip')?.dataset.color).toMatch(/^[0-5]$/);
+  });
+});
+
+// 037 US2・US3: 「+」(タグを追加)。確定の規則は Enter と同じ(SC-005)
+describe('TagInput add button (037 US2, US3)', () => {
+  const addButton = () => screen.getByRole('button', { name: 'タグを追加' });
+  const field = () => input() as HTMLInputElement;
+  const messages = () => screen.queryAllByRole('status').concat(screen.queryAllByRole('alert')).map((el) => el.textContent);
+
+  it('has one add button with a type of button, enabled, and a name from the text (no aria-label or title) (FR-009, FR-014)', () => {
+    render(<Harness />);
+    expect(screen.getAllByRole('button', { name: 'タグを追加' })).toHaveLength(1);
+    const button = addButton();
+    expect(button.getAttribute('type')).toBe('button');
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    expect(button.hasAttribute('aria-label')).toBe(false);
+    expect(button.hasAttribute('title')).toBe(false);
+  });
+
+  const OVER = 'あ'.repeat(21);
+  const TEN = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9', 'a10'];
+  it.each<[string, string, string[]]>([
+    ['one word', '旅行', []],
+    ['two words', '旅行 ごはん', []],
+    ['a word with #', '#カフェ', []],
+    ['an already attached tag', '旅行', ['旅行']],
+    ['a word over the limit', OVER, []],
+    ['ten tags already attached', '仕事', TEN],
+    ['a good word, an over-limit word, a good word', `旅行 ${OVER} ごはん`, []],
+    ['empty', '', []],
+    ['only spaces', '   ', []],
+  ])('gives the same result with the add button as with Enter: %s (SC-005, FR-010〜FR-012)', async (_name, typed, initial) => {
+    const run = async (press: () => Promise<void>) => {
+      const view = render(<Harness initial={initial} />);
+      if (typed !== '') await userEvent.type(input(), typed);
+      await press();
+      const result = { chips: chips(), messages: messages(), rest: field().value };
+      view.unmount();
+      return result;
+    };
+    // 空白を打つとその時点でそこまでの語が確定する。どちらの経路も同じ入力の仕方(打鍵)にそろえ、最後に押すものだけを変える
+    const viaEnter = await run(async () => {
+      await userEvent.keyboard('{Enter}');
+    });
+    const viaPlus = await run(async () => {
+      await userEvent.click(addButton());
+    });
+    expect(viaPlus).toEqual(viaEnter);
+  });
+
+  it('adds the typed word and shows the exact messages for the main cases', async () => {
+    render(<Harness initial={['旅行']} />);
+    await userEvent.type(input(), '旅行');
+    await userEvent.click(addButton());
+    expect(screen.getByRole('status').textContent).toBe('「旅行」は既に付いています。同じタグとしてまとめました。');
+    expect(chips()).toEqual(['旅行']);
+    await userEvent.type(input(), 'あ'.repeat(21));
+    await userEvent.click(addButton());
+    expect(screen.getByRole('alert').textContent).toBe('タグは20文字までです(1文字超えています)。');
+    expect(field().value).toBe('あ'.repeat(21));
+  });
+
+  it('says the limit and keeps the text when ten tags are already attached', async () => {
+    render(<Harness initial={TEN} />);
+    await userEvent.type(input(), '仕事');
+    await userEvent.click(addButton());
+    expect(screen.getByRole('alert').textContent).toBe('タグは10個までです。');
+    expect(field().value).toBe('仕事');
+    expect(chips()).toEqual(TEN);
+  });
+
+  it('adds only the good word before an over-limit word and leaves the rest in the field (US2-5)', async () => {
+    render(<Harness />);
+    const over = 'あ'.repeat(21);
+    await userEvent.click(input());
+    await userEvent.paste(`旅行 ${over} ごはん`);
+    // 貼り付けは、最後の語まで確定を試みる(Enter と同じ規則)
+    expect(chips()).toEqual(['旅行']);
+    expect(field().value).toBe(`${over} ごはん`);
+    await userEvent.click(addButton());
+    expect(chips()).toEqual(['旅行']);
+    expect(field().value).toBe(`${over} ごはん`);
+  });
+
+  it('does nothing and shows no message when the field is empty or only spaces (FR-012)', async () => {
+    render(<Harness />);
+    await userEvent.click(addButton());
+    expect(chips()).toEqual([]);
+    expect(messages()).toEqual([]);
+    await userEvent.type(input(), '   ');
+    await userEvent.click(addButton());
+    expect(chips()).toEqual([]);
+    expect(messages()).toEqual([]);
+  });
+
+  it('moves the focus back to the field after adding (US2-1, FR-013)', async () => {
+    render(<Harness />);
+    await userEvent.type(input(), '旅行');
+    await userEvent.click(addButton());
+    expect(document.activeElement).toBe(input());
+  });
+
+  it('closes the suggestions and commits the typed text, not a suggestion (US2-8)', async () => {
+    render(<Harness />);
+    await userEvent.type(input(), '旅');
+    expect(screen.getAllByRole('option').length).toBeGreaterThan(0);
+    await userEvent.click(addButton());
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+    expect(chips()).toEqual(['旅']);
+  });
+
+  it('adds one tag only when the IME composition is finished before pressing the button (Edge Cases, plan.md T7)', async () => {
+    render(<Harness />);
+    const el = input();
+    el.focus();
+    fireEvent.compositionStart(el);
+    fireEvent.change(el, { target: { value: 'りょこう' }, nativeEvent: { isComposing: true } });
+    fireEvent.compositionEnd(el);
+    fireEvent.change(el, { target: { value: '旅行' } });
+    await userEvent.click(addButton());
+    expect(chips()).toEqual(['旅行']);
+    expect(field().value).toBe('');
+  });
+
+  it('does not submit a surrounding form (plan.md T4)', async () => {
+    const onSubmit = vi.fn((event: SyntheticEvent) => {
+      event.preventDefault();
+    });
+    render(
+      <form onSubmit={onSubmit}>
+        <Harness />
+      </form>,
+    );
+    await userEvent.type(input(), '旅行');
+    await userEvent.click(addButton());
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('is next in the tab order after the field and works with Enter and Space (US3-1)', async () => {
+    render(<Harness />);
+    await userEvent.click(input());
+    await userEvent.keyboard('旅行');
+    await userEvent.tab();
+    expect(document.activeElement).toBe(addButton());
+    await userEvent.keyboard('{Enter}');
+    expect(chips()).toEqual(['旅行']);
+    expect(document.activeElement).toBe(input());
+    await userEvent.keyboard('ごはん');
+    await userEvent.tab();
+    expect(document.activeElement).toBe(addButton());
+    await userEvent.keyboard(' ');
+    expect(chips()).toEqual(['旅行', 'ごはん']);
+    expect(document.activeElement).toBe(input());
+  });
+
+  it('can have its name bubble dismissed with Esc while focused (FR-014)', async () => {
+    render(<Harness />);
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(addButton());
+    expect(addButton().hasAttribute('data-name-dismissed')).toBe(false);
+    await userEvent.keyboard('{Escape}');
+    expect(addButton().hasAttribute('data-name-dismissed')).toBe(true);
+  });
+
+  it('shows the result message of the button as status or alert (US3-4)', async () => {
+    render(<Harness initial={['旅行']} />);
+    await userEvent.type(input(), '旅行');
+    await userEvent.click(addButton());
+    expect(screen.getByRole('status').textContent).toContain('既に付いています');
+    await userEvent.type(input(), 'あ'.repeat(21));
+    await userEvent.click(addButton());
+    expect(screen.getByRole('alert')).toBeTruthy();
+  });
+});
+
+describe('TagInput add button with an empty field (037 FR-012)', () => {
+  it('does not call onChange or clear the message when the field is empty or only spaces', async () => {
+    const onChange = vi.fn();
+    render(<TagInput value={['旅行']} onChange={onChange} suggestions={[]} error="既存のエラー" />);
+    const field = screen.getByRole('combobox', { name: /タグ/ });
+    await userEvent.click(screen.getByRole('button', { name: 'タグを追加' }));
+    expect(onChange).not.toHaveBeenCalled();
+    await userEvent.type(field, '   ');
+    onChange.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'タグを追加' }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect((field as HTMLInputElement).value).toBe('');
+    expect(screen.getByRole('alert').textContent).toBe('既存のエラー');
   });
 });
