@@ -1063,7 +1063,7 @@ fieldset.visibility legend {
 .style-tabs__tab[aria-selected='true'] {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 600;
 }
 

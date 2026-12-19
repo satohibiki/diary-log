@@ -85,7 +85,7 @@ description: "ダークテーマの主ボタンの文字コントラストを基
 
 ### Implementation for User Story 2
 
-- [ ] T007 [US2] `apps/web/src/styles.css` の `.style-tabs__tab[aria-selected='true']` の `color` を `var(--on-accent)` にする。ほかの宣言(枠・背景・太字)は変えない。T006 が成功することを確かめ、T006 と一緒に push する
+- [x] T007 [US2] `apps/web/src/styles.css` の `.style-tabs__tab[aria-selected='true']` の `color` を `var(--on-accent)` にする。ほかの宣言(枠・背景・太字)は変えない。T006 が成功することを確かめ、T006 と一緒に push する
 
 **Checkpoint**: 選択中のタブもダークで 7.05:1 になり、すべてのストーリーの検査が成功する
 
