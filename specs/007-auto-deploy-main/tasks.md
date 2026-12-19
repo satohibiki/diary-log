@@ -56,13 +56,13 @@ research.md §15 のとおり、次は実装済みで、テストも通ってい
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T001 [P] `scripts/tests/process.test.ts` に、`runCapture` の出力の行き先のテストを加える(失敗を確かめる)。実際の子のプロセス(`process.execPath` と `-e`)で検証する。
+- [x] T001 [P] `scripts/tests/process.test.ts` に、`runCapture` の出力の行き先のテストを加える(失敗を確かめる)。実際の子のプロセス(`process.execPath` と `-e`)で検証する。
   - `output: (chunk: string) => void` を渡すと、子の標準出力と標準エラーの両方がそれに渡り、親の標準出力と標準エラー(`process.stdout.write`、`process.stderr.write` を spy)には何も書かれない。戻り値の `stdout` は従来どおり子の標準出力だけ。
   - 起動に失敗した場合の説明(`<command> を起動できませんでした`)も `output` に渡る。
   - `output` を渡さない場合は従来どおり(既存のテストが通り続ける)。
-- [ ] T002 `scripts/private/process.ts` の `CaptureOptions` に `output` を加えて T001 を通す。既存の呼び出しの動作は変えない。
-- [ ] T003 [P] `scripts/tests/auto-deploy-state.test.ts` に、段階 `network` と `lock` のテストを加える(失敗を確かめる)。`readState` が `lastFailure.stage` に `network`、`lock` を受け付け、`rollback` の `failedStage` には受け付けない(data-model.md の「失敗の段階」)。`config` は従来どおり記録できない。
-- [ ] T004 `scripts/private/auto-deploy-state.ts` の `FailureStage` と記録できる段階に `network`、`lock` を加え、T003 を通す。
+- [x] T002 `scripts/private/process.ts` の `CaptureOptions` に `output` を加えて T001 を通す。既存の呼び出しの動作は変えない。
+- [x] T003 [P] `scripts/tests/auto-deploy-state.test.ts` に、段階 `network` と `lock` のテストを加える(失敗を確かめる)。`readState` が `lastFailure.stage` に `network`、`lock` を受け付け、`rollback` の `failedStage` には受け付けない(data-model.md の「失敗の段階」)。`config` は従来どおり記録できない。
+- [x] T004 `scripts/private/auto-deploy-state.ts` の `FailureStage` と記録できる段階に `network`、`lock` を加え、T003 を通す。
 
 **Checkpoint**: `npm run test -- --project scripts` が通る。既存の動作は変わらない
 
@@ -76,7 +76,7 @@ research.md §15 のとおり、次は実装済みで、テストも通ってい
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T005 [US1] `scripts/tests/auto-deploy.test.ts` に、サブコマンド `job` の判定と入出力のテストを加える(失敗を確かめる)。既存のテストのうち、引数なしの確認と `transient` を前提にしたものは、この方式に合わせて書き換える(何を書き換えたかをコミットメッセージの本文に書く)。
+- [x] T005 [US1] `scripts/tests/auto-deploy.test.ts` に、サブコマンド `job` の判定と入出力のテストを加える(失敗を確かめる)。既存のテストのうち、引数なしの確認と `transient` を前提にしたものは、この方式に合わせて書き換える(何を書き換えたかをコミットメッセージの本文に書く)。
   - `parseCommand(argv)`: `['job']`、`['status']`、`['pause']`、`['resume']`、`['retry']` → それぞれ。`[]`(引数なし)、ほかの引数、2つ以上 → `undefined`(使い方を出して終了コード 2)。
   - `jobInput(env, readFile)`: `GITHUB_EVENT_PATH` の JSON の `workflow_run.head_sha` と `GITHUB_RUN_ATTEMPT`、`GITHUB_RUN_ID` を data-model.md の「ジョブの入力」の形で検証して `{ sha, attempt, runId }` を返す。ファイルがない、1 MiB を超える、JSON でない、`head_sha` が40桁の16進数でない、`GITHUB_RUN_ATTEMPT` が正の整数でない → `undefined`。`GITHUB_RUN_ID` が形に合わなければ `runId: 'unknown'`。
   - `jobEnvKeysToRemove(env)`: `GITHUB_`、`ACTIONS_`、`RUNNER_` で始まるキーだけを返す(`PATH`、`HOME` などを含まない)。
@@ -97,16 +97,16 @@ research.md §15 のとおり、次は実装済みで、テストも通ってい
 
 ### Implementation for User Story 1
 
-- [ ] T006 [US1] `scripts/private/auto-deploy.ts` に `parseCommand` の変更、`jobInput`、`jobEnvKeysToRemove`、`check(deps, target)`(`superseded`、ロックの待ちの選択)、`publicSummary`、`runJob` を実装し、T005 を通す。`check` の既存の判定の流れは共有し、重複させない(憲章 VII)。T017 までの間、既存の結果 `transient` は、`job` では要約 `auto-deploy: failed (network) <SHA>`、終了コード 1 として扱う(記録と通知は T017 で加える)。
-- [ ] T007 [US1] `scripts/private/auto-deploy.ts` の `if (import.meta.main)` に `job` を加え、実際の依存で組み立てる。
+- [x] T006 [US1] `scripts/private/auto-deploy.ts` に `parseCommand` の変更、`jobInput`、`jobEnvKeysToRemove`、`check(deps, target)`(`superseded`、ロックの待ちの選択)、`publicSummary`、`runJob` を実装し、T005 を通す。`check` の既存の判定の流れは共有し、重複させない(憲章 VII)。T017 までの間、既存の結果 `transient` は、`job` では要約 `auto-deploy: failed (network) <SHA>`、終了コード 1 として扱う(記録と通知は T017 で加える)。
+- [x] T007 [US1] `scripts/private/auto-deploy.ts` の `if (import.meta.main)` に `job` を加え、実際の依存で組み立てる。
   - `log` は Mac のログ(`~/Library/Logs/diary-log/auto-deploy.log`)にだけ書く(`job` では標準出力に書かない)。git と `runDeploy` の `runCapture` には `output` に Mac のログへの追記を渡す(T002)。
   - `removeEnv` は `delete process.env[key]`。`stdout` は `process.stdout.write`。
   - 想定外の例外も標準エラーに出さない(ワークフローでは `2>/dev/null` だが、ここでも受け止める)。
   - 終了コードは contracts/operator-commands.md の「確認の終了コード」。使い方の文言 `USAGE` を `job` を含む形に改める。
-- [ ] T008 [P] [US1] `scripts/tests/workflows.test.ts` を書く(失敗を確かめる)。contracts/deploy-workflow.md の規則 W1〜W9 を、`.github/workflows/*.yml` を文字列として読んで確かめる(YAML の依存を加えない)。W7 は、`deploy.yml` 以外のすべてのファイルについて確かめる。
-- [ ] T009 [US1] `.github/workflows/deploy.yml` を contracts/deploy-workflow.md の内容で加え、T008 を通す。`ci.yml` は変えない。
-- [ ] T010 [P] [US1] `deploy/private/com.diary-log.auto-deploy.plist` を削除する(SC-008、research.md §16)。ほかのファイルからの参照(`README.md`、`docs/operations/private-hosting.md`)は T011 で直す。
-- [ ] T011 [US1] `docs/operations/private-hosting.md` の「7. 自動デプロイ」を方式 B に書き直し、`README.md` を更新する(FR-014、FR-015)。
+- [x] T008 [P] [US1] `scripts/tests/workflows.test.ts` を書く(失敗を確かめる)。contracts/deploy-workflow.md の規則 W1〜W9 を、`.github/workflows/*.yml` を文字列として読んで確かめる(YAML の依存を加えない)。W7 は、`deploy.yml` 以外のすべてのファイルについて確かめる。
+- [x] T009 [US1] `.github/workflows/deploy.yml` を contracts/deploy-workflow.md の内容で加え、T008 を通す。`ci.yml` は変えない。
+- [x] T010 [P] [US1] `deploy/private/com.diary-log.auto-deploy.plist` を削除する(SC-008、research.md §16)。ほかのファイルからの参照(`README.md`、`docs/operations/private-hosting.md`)は T011 で直す。
+- [x] T011 [US1] `docs/operations/private-hosting.md` の「7. 自動デプロイ」を方式 B に書き直し、`README.md` を更新する(FR-014、FR-015)。
   - 7.1 仕組みの説明(GitHub の画面でのマージ → CI → Deploy のワークフロー → 本番の Mac の runner → ガード → `auto-deploy.ts job`)。マージがない間は何もしないこと。公開されるログに出るもの(contracts/deploy-workflow.md)。
   - 7.2 準備: マージの運用のルール(main へのマージは運営者だけが内容を確かめてから行い、エージェントはマージしない。`deploy.yml` の変更は本番の Mac で動くコードの変更として特に注意して確かめる)。GitHub の設定(quickstart.md の S-1: ブランチの保護、フォークの承認、ワークフローの権限)。デプロイ専用のチェックアウト(S-2)と、本番の操作とバックアップのジョブの移行(既存の記述を残す)。古い launchd のジョブの解除(S-3)。
   - runner の登録は 7.3(T015)で書き、**ガードの導入より前に runner を登録、起動しない**ことを 7.2 の冒頭に書く。
@@ -125,7 +125,7 @@ research.md §15 のとおり、次は実装済みで、テストも通ってい
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T012 [US2] `scripts/tests/runner-guard.test.ts` を書く(失敗を確かめる)。contracts/runner-guard.md のとおりに検証する。
+- [x] T012 [US2] `scripts/tests/runner-guard.test.ts` を書く(失敗を確かめる)。contracts/runner-guard.md のとおりに検証する。
   - `parseGuardConfig(text)`: data-model.md の「ガードの設定」の制約。合う場合は設定を、合わない場合(JSON でない、`version` が 1 でない、項目がない、形が違う)は `undefined` を返す。`ciWorkflow` は `.github/workflows/ci.yml` と `.github/workflows/ci.yml@refs/heads/main` だけを受け付け、ほかの ref(`@refs/heads/feature` など)や形は拒否する(監査 L1)。`eventPathRoot` は `/` で始まり `..` を含まないこと。
   - `evaluateJob(env, event, config)`: contracts/runner-guard.md の「単体テストで確かめる例」の表の**すべての行**を、1行につき1つのテストにする(受け付けは2行、拒否は残りのすべて)。拒否の場合は、合わなかった条件の名前の集合が表のとおりであること(`config` と `input` はその1つだけ)。比較は完全な一致で、大文字と小文字、前後の空白を同一視しないこと。
   - **フックの環境(監査 C1)**:
@@ -145,10 +145,10 @@ research.md §15 のとおり、次は実装済みで、テストも通ってい
 
 ### Implementation for User Story 2
 
-- [ ] T013 [US2] `scripts/private/runner-guard.ts` を実装し、T012 を通す。ログの場所は `os.userInfo().homedir` から決め、`process.env.HOME` を使わない。`GITHUB_EVENT_PATH` の場所の確認は `fs.realpathSync` と `fs.statSync` で行う。冒頭のコメントに、Mac にコピーして使うためほかのモジュールを import しないこと、SHA の形などを `github-ci.ts` と重複して持つのは意図したものであること(plan.md の Constitution Check の VII)を書く。`import.meta.main` で、実際の `process.env`、大きさの上限つきの読み込み、`~/Library/Logs/diary-log/runner-guard.log`(ディレクトリは 700 で作る)への追記、`osascript` による通知(配列の引数)、`process.stdout.write` を組み立て、`process.exitCode` に終了コードを入れる。標準エラーには何も出さない。
-- [ ] T014 [P] [US2] runner の雛形を `deploy/private/runner/` に加える: `job-started.sh`(contracts/runner-guard.md の形そのまま: `exec 2>/dev/null`、危険な環境変数の確認と `DIARY_LOG_GUARD_TAINTED`、`/usr/bin/env -i PATH=/usr/bin:/bin` と7つの `GITHUB_*` だけを渡す `exec`、コマンドはすべて絶対パス。`<Node の絶対パス>` はホームの外の Node に置き換える前提のコメント)、`guard.example.json`(data-model.md の例。`eventPathRoot` の値は `<eventPathRoot>` の置き換え用の文字列)、`runner.env.example`(`ACTIONS_RUNNER_HOOK_JOB_STARTED` と `DIARY_LOG_DEPLOY_DIR`)。`sh -n deploy/private/runner/job-started.sh` で構文を確かめる。
+- [x] T013 [US2] `scripts/private/runner-guard.ts` を実装し、T012 を通す。ログの場所は `os.userInfo().homedir` から決め、`process.env.HOME` を使わない。`GITHUB_EVENT_PATH` の場所の確認は `fs.realpathSync` と `fs.statSync` で行う。冒頭のコメントに、Mac にコピーして使うためほかのモジュールを import しないこと、SHA の形などを `github-ci.ts` と重複して持つのは意図したものであること(plan.md の Constitution Check の VII)を書く。`import.meta.main` で、実際の `process.env`、大きさの上限つきの読み込み、`~/Library/Logs/diary-log/runner-guard.log`(ディレクトリは 700 で作る)への追記、`osascript` による通知(配列の引数)、`process.stdout.write` を組み立て、`process.exitCode` に終了コードを入れる。標準エラーには何も出さない。
+- [x] T014 [P] [US2] runner の雛形を `deploy/private/runner/` に加える: `job-started.sh`(contracts/runner-guard.md の形そのまま: `exec 2>/dev/null`、危険な環境変数の確認と `DIARY_LOG_GUARD_TAINTED`、`/usr/bin/env -i PATH=/usr/bin:/bin` と7つの `GITHUB_*` だけを渡す `exec`、コマンドはすべて絶対パス。`<Node の絶対パス>` はホームの外の Node に置き換える前提のコメント)、`guard.example.json`(data-model.md の例。`eventPathRoot` の値は `<eventPathRoot>` の置き換え用の文字列)、`runner.env.example`(`ACTIONS_RUNNER_HOOK_JOB_STARTED` と `DIARY_LOG_DEPLOY_DIR`)。`sh -n deploy/private/runner/job-started.sh` で構文を確かめる。
   - **`job-started.sh` の実際の動作の確認(監査 C1)**: `scripts/tests/runner-guard.test.ts` に、`job-started.sh` の `<Node の絶対パス>` を `process.execPath` に、ガードのパスを、受け取った環境変数を JSON で一時のファイルに書くだけの小さなスクリプトに置き換えた写しを一時のディレクトリに作り、`child_process` で実行するテストを加える。親の環境に `NODE_OPTIONS`(一時のファイルを作るもの)、`HOME=/tmp/x`、`FOO=bar`、`GITHUB_TOKEN=x` を入れて実行し、(1) 受け取った環境が `PATH`、7つの `GITHUB_*`、`DIARY_LOG_GUARD_TAINTED` だけであること、(2) `DIARY_LOG_GUARD_TAINTED` が `1` になること、(3) `NODE_OPTIONS` の一時のファイルが作られないこと、(4) 危険な環境変数がない場合は `0` になること、(5) 標準エラーに何も出ないこと、を確かめる(テストを先に書き、雛形を加えて通す)。`guard.example.json` が `parseGuardConfig` で受け付けられる(`<owner>/<repo>` を置き換えた場合)ことを T012 のテストに1つ加えてよい。
-- [ ] T015 [US2] `docs/operations/private-hosting.md` に「7.3 本番の Mac の runner とガード」を加える(FR-014、FR-016、FR-017、FR-019、FR-022)。
+- [x] T015 [US2] `docs/operations/private-hosting.md` に「7.3 本番の Mac の runner とガード」を加える(FR-014、FR-016、FR-017、FR-019、FR-022)。
   - 順番: ガードの導入(quickstart.md の S-4。root の所有、コピーして置くこと、リポジトリのファイルを参照しないこと、ホームの外の Node を使うこと、`eventPathRoot`)→ 手元での模擬(S-4。`NODE_OPTIONS` の例を含む)→ Mac の名前の確認(S-5。Tailscale のマシンの名前を先に固定する理由)→ runner の取得、SHA-256 とセキュリティ勧告の確認、登録(S-6 のオプション: このリポジトリだけ、名前、ラベル、`--no-default-labels`、`_work`、`--disableupdate`)→ `.env` と `.path` → `svc.sh install`、`start` → **直後に V-5 g**(ジョブ側の環境変数がフックに届かないこと。届けばすぐに止めて登録を外し、人間に相談する。g が終わるまで PR のワークフローを承認しない。research.md §3、§18)→ V-5 の残りのきっかけ。
   - **ガードを更新する手順**: リポジトリの `runner-guard.ts` の差分を運営者が確かめてから、S-4 の `install` をやり直す。自動では更新されないこと。runner を入れ直した後、更新された後は V-5(特に g)をやり直すこと。`ciWorkflow` と `eventPathRoot` を変えるのは、実際の値を確かめ人間が承認した後に、完全一致の値でだけ(監査 L1)。
   - **拒否されたジョブを見つけたときの対処**: `runner-guard.log` の条件と値を確かめる。外部の人のジョブなら PR を閉じる、フォークの承認の設定(S-1)を確かめる。正しいはずのデプロイのジョブが拒否された場合は、条件を緩めずに原因(`GITHUB_WORKFLOW_REF`、`workflow_run.path` の形など。research.md §3)を確かめる。
@@ -168,7 +168,7 @@ research.md §15 のとおり、次は実装済みで、テストも通ってい
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T016 [US3] `scripts/tests/auto-deploy.test.ts` に、ジョブの失敗とやり直しのテストを加える(失敗を確かめる)。
+- [x] T016 [US3] `scripts/tests/auto-deploy.test.ts` に、ジョブの失敗とやり直しのテストを加える(失敗を確かめる)。
   - **deploy の段階の失敗**(US3-1、US3-5): 既存の段階ごとのテストを `job` の経路でも確かめる。通知1回、記録、ログ、要約 `auto-deploy: failed (<段階>) <SHA>`、終了コード 1。
   - **network**(FR-013): `fetchMain` が失敗、または `ciResult` が `transient` なら、更新せず、`lastFailure = { commit: <target>, stage: 'network', at }` を記録し、通知 `自動デプロイに失敗しました(network、<SHA の先頭7文字>)` を1回、要約 `failed (network)`、終了コード 1。`retry`、`resume` で `target` がなく fetch に失敗した場合は、記録せずに通知とログだけ(data-model.md)。結果 `transient` を返す経路が残っていないこと。
   - **lock**: ロックを60分(240回)待っても取れなければ、`lock` の失敗として記録と通知(`sleep` の回数で確かめる)。`retry`、`resume` は待たずに `busy`。
@@ -177,8 +177,8 @@ research.md §15 のとおり、次は実装済みで、テストも通ってい
   - **GitHub の画面での再実行**(US3-4、FR-008): 試行2回目以上で `target == lastFailure.commit` なら、`updateState({ lastFailure: null })` を呼んでから判定して更新する。`rollback` の記録は、`head == previous` の場合だけ消して続け、そうでなければ通知せずに要約 `failed (rollback)`、終了コード 1。試行2回目以上でも `target` が `lastFailure.commit` と異なれば、記録を消さない。
   - **config**: `job` で状態のファイルが壊れている、`origin` の URL が不正 → 通知、要約 `failed (config)`、終了コード 1。記録しない。
   - 失敗の結果の通知、ログ、要約に、`runDeploy` の出力の本文が含まれないこと。
-- [ ] T017 [US3] `scripts/private/auto-deploy.ts` に、T016 の失敗とやり直しの経路を実装し、T016 を通す。`transient` の結果と、それを扱う分岐を消す。
-- [ ] T018 [US3] `docs/operations/private-hosting.md` の「失敗に気付く、やり直す」の節を方式 B に合わせて直す。
+- [x] T017 [US3] `scripts/private/auto-deploy.ts` に、T016 の失敗とやり直しの経路を実装し、T016 を通す。`transient` の結果と、それを扱う分岐を消す。
+- [x] T018 [US3] `docs/operations/private-hosting.md` の「失敗に気付く、やり直す」の節を方式 B に合わせて直す。
   - 失敗に気付く場所: Mac の通知、Mac のログ、GitHub の Deploy の結果(公開されるのは段階の名前だけ)。GitHub からのメールの通知が別に届く場合があること。
   - やり直し: 原因を直してから、GitHub の画面で Deploy のジョブを再実行する、または Mac で `retry`。
   - 失敗の段階ごとの表に `network`(GitHub に到達できない。接続が戻ってから再実行)と `lock`(別の更新が60分以上続いている。`status` の `running` を確かめる)を加え、`config` の通知が「5分ごと」ではなく「ジョブのたび」になったことに直す。一時的な失敗が通知されないという記述を消す。
@@ -197,13 +197,13 @@ research.md §15 のとおり、次は実装済みで、テストも通ってい
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T019 [US4] `scripts/tests/auto-deploy.test.ts` に、一時停止と再開のテストを加える(失敗を確かめる)。
+- [x] T019 [US4] `scripts/tests/auto-deploy.test.ts` に、一時停止と再開のテストを加える(失敗を確かめる)。
   - **一時停止中のジョブ**(US4-1、FR-009): `paused` なら、`acquireLock`、`fetchMain` を呼ばず、状態を書かず、ログ `skipped (paused): <SHA>`、要約 `auto-deploy: skipped (paused) <SHA>`、終了コード 0。
   - **resume**(US4-2): `updateState({ paused: false })` を呼んでから、`target` なしで `check` を1回行う。一時停止の間に複数のコミットが入っていても、main の先頭の1つだけで判定し、`runDeploy` は1回だけ。状態のファイルが壊れていれば書かずに終了コード 1。ロックが取れなければ `busy`。
   - `pause` は従来どおり `paused` だけを書く。`status`(US4-3)は従来の出力に `guard log: ~/Library/Logs/diary-log/runner-guard.log` の行を加える(contracts/operator-commands.md)。
   - 一時停止が更新の途中で消えないこと(既存のテスト)が、`job` の経路でも成り立つ。
-- [ ] T020 [US4] `scripts/private/auto-deploy.ts` に、一時停止中のジョブの扱い、`resume` の確認、`status` の行を実装し、T019 を通す。
-- [ ] T021 [US4] `docs/operations/private-hosting.md` の「一時停止と再開」を直す。一時停止の間のジョブは成功の扱いで `skipped (paused)` になること、`resume` で必要なら最新に更新されること(定期的な確認がないため)、復元(5)と手での更新(6)の前後の手順(`pause` → `running: no` → 作業 → `resume`)、一時停止は再起動の後も保たれること(US4-3、US4-4)。
+- [x] T020 [US4] `scripts/private/auto-deploy.ts` に、一時停止中のジョブの扱い、`resume` の確認、`status` の行を実装し、T019 を通す。
+- [x] T021 [US4] `docs/operations/private-hosting.md` の「一時停止と再開」を直す。一時停止の間のジョブは成功の扱いで `skipped (paused)` になること、`resume` で必要なら最新に更新されること(定期的な確認がないため)、復元(5)と手での更新(6)の前後の手順(`pause` → `running: no` → 作業 → `resume`)、一時停止は再起動の後も保たれること(US4-3、US4-4)。
 
 **Checkpoint**: すべての単体テストが通り、quickstart.md の V-11 を実施できる
 
@@ -211,9 +211,9 @@ research.md §15 のとおり、次は実装済みで、テストも通ってい
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T022 [P] `docs/operations/release-checklist.md` の「007 自動デプロイ」の節を、quickstart.md の S-1〜S-7 と V-1〜V-14 の表(確かめること、日付、結果、備考)に作り直す。V-5 は a〜g のきっかけごとに行を分け、g を最初の行にして「S-6 の直後と、runner を手で更新するたびに行う。`environment` が出たら止めて相談」と書く。g の行には**確かめた runner の版**(`./config.sh --version`)の欄を設け、更新のたびに行を足して記録できるようにする(監査 H1)。c と f の行には「試せなかった場合は理由と代わりに確かめたもの(T012、S-1)を書く」欄を設ける(監査 L3)。
-- [ ] T023 リポジトリ全体から、方式 A の名残(`com.diary-log.auto-deploy`、「5分ごと」、`StartInterval`、引数なしの `private:auto-deploy`、`transient`)を `grep` で探し、`specs/007-auto-deploy-main/` の履歴の説明と ADR-0011 以外にあれば直す。
-- [ ] T024 `npm run verify`(型検査、lint、テスト、脆弱性検査、秘密情報の検査)を実行し、すべて成功することを確かめる。`scripts/private/runner-guard.ts` と新しいテストが型検査と lint の対象に含まれることを確かめる。問題があれば修正してコミットする。
+- [x] T022 [P] `docs/operations/release-checklist.md` の「007 自動デプロイ」の節を、quickstart.md の S-1〜S-7 と V-1〜V-14 の表(確かめること、日付、結果、備考)に作り直す。V-5 は a〜g のきっかけごとに行を分け、g を最初の行にして「S-6 の直後と、runner を手で更新するたびに行う。`environment` が出たら止めて相談」と書く。g の行には**確かめた runner の版**(`./config.sh --version`)の欄を設け、更新のたびに行を足して記録できるようにする(監査 H1)。c と f の行には「試せなかった場合は理由と代わりに確かめたもの(T012、S-1)を書く」欄を設ける(監査 L3)。
+- [x] T023 リポジトリ全体から、方式 A の名残(`com.diary-log.auto-deploy`、「5分ごと」、`StartInterval`、引数なしの `private:auto-deploy`、`transient`)を `grep` で探し、`specs/007-auto-deploy-main/` の履歴の説明と ADR-0011 以外にあれば直す。
+- [x] T024 `npm run verify`(型検査、lint、テスト、脆弱性検査、秘密情報の検査)を実行し、すべて成功することを確かめる。`scripts/private/runner-guard.ts` と新しいテストが型検査と lint の対象に含まれることを確かめる。問題があれば修正してコミットする。
 - [ ] T025 (運営者) この機能が main にマージされた後、quickstart.md の S-1〜S-7 と V-1〜V-14 を行い、結果を `docs/operations/release-checklist.md` に記録する。S-6 の直後に V-5 g を行い、ジョブ側の環境変数がフックに届いた証拠があれば runner を止めて相談する。V-1 や V-5 でガードの条件が実際のイベントと合わない場合は、条件を緩めずに作業を止めて相談し、承認を得た場合だけ実際の値に完全一致で合わせる。
 
 ---

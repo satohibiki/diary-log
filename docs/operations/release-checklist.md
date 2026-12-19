@@ -95,44 +95,55 @@
 
 ## 007 自動デプロイ
 
-`specs/007-auto-deploy-main/quickstart.md` のセットアップと検証 V-1〜V-9 の結果を記録する。手順の詳細は quickstart.md と
-[private-hosting.md の 7](./private-hosting.md#7-自動デプロイ) を参照。記録に、実際の tailnet 名、IP アドレス、鍵を書かない。
-この検証での main へのマージは、すべて運営者が内容を確かめてから行う。
+`specs/007-auto-deploy-main/quickstart.md` のセットアップ(S-1〜S-7)と検証(V-1〜V-14)の結果を記録する。手順の詳細は
+quickstart.md と [private-hosting.md の 7](./private-hosting.md#7-自動デプロイ) を参照。記録に、実際の tailnet 名、IP アドレス、
+鍵、Mac のユーザー名を書かない。この検証での main へのマージは、すべて運営者が内容を確かめてから行う。
+この機能が main にマージされた後に、運営者が行う(tasks.md の T025)。
 
-### 開発の環境で確かめたこと(2026-12-05)
-
-本番の Mac ではなく、一時のディレクトリの clone と一時の `HOME` で確かめた。`private:deploy` は実行していない。
-
-| 確かめたこと | 結果 |
-|---|---|
-| 単体テスト(`scripts/tests/` の auto-deploy、auto-deploy-state、github-ci、process、deploy)が成功する | OK |
-| `HEAD` が main と同じ clone で、確認が何もせず終了コード 0 で終わり、ロックが残らない | OK |
-| `status`、`pause`、`resume`、`retry` が状態のファイル(権限 600)を読み書きし、ログに時刻付きの行が残る | OK |
-| 状態のファイルが壊れていると、`status` が `state file is invalid: <パス>` を示して終了コード 1 | OK |
-| 不正な引数で使い方を示し、終了コード 2 | OK |
-| グローバルの設定の `url."git@github.com:".insteadOf` があっても、自動デプロイの git(`GIT_CONFIG_GLOBAL=/dev/null`)では `origin` が HTTPS のまま | OK |
-| 親から `GIT_ASKPASS` と `SSH_ASKPASS` を継承しても、認証を求める(401)サーバーへの git で askpass が呼ばれず、認証のヘッダーも送られない(単体テストで実際の git を使って確認) | OK |
-| `plutil -lint deploy/private/com.diary-log.auto-deploy.plist` | OK |
-
-### セットアップ
+### セットアップ(S-1〜S-7)
 
 | 確かめること | 日付 | 結果 | 備考 |
 |---|---|---|---|
-| main のブランチの保護(PR の必須、`verify` の必須、強制 push と削除の禁止)を設定した | | | |
-| デプロイ専用のチェックアウトの `origin` が `https://github.com/...` で、`private:deploy` が成功した | | | |
-| 自動デプロイのジョブを登録し、`status` が `enabled`、`last failure: none` を示す | | | |
-| バックアップのジョブがデプロイ専用のチェックアウトを指し(`launchctl print`)、`backup.log` に `backup created` か `backup exists` が出る | | | |
+| S-1 GitHub の設定: main のブランチの保護、フォークの PR は外部の全員に承認が必要、ワークフローの権限は読み取りだけ(PR の作成と承認を無効) | | | |
+| S-2 デプロイ専用のチェックアウトの `origin` が `https://github.com/...` で、`private:deploy` が成功し、バックアップのジョブがそこを指す | | | |
+| S-3 古い方式(launchd の `com.diary-log.auto-deploy`)の解除(登録していた場合) | | | |
+| S-4 ガードを root の所有でコピーし、ホームの外の Node を使い、手元の模擬で受け付けと拒否(`NODE_OPTIONS`、場所の外のイベントを含む)が期待どおり | | | |
+| S-5 公開されるログに出る Mac の名前が、個人の情報を含まない | | | |
+| S-6 runner を登録した(このリポジトリだけ、ラベル `diary-log-deploy` だけ、`--disableupdate`)。版: | | | |
+| S-7 開発用の作業ディレクトリの状態を控えた | | | |
 
-### V-1〜V-9
+### V-1〜V-14
 
 | 確かめること | 日付 | 結果 | 備考 |
 |---|---|---|---|
-| V-1 マージから CI の成功の後10分以内に更新され、ログに `deployed <SHA>. backup before the update: ...` があり、R2 にそのバックアップがある(SC-001、SC-003) | | | |
+| V-1 マージから CI の成功の後10分以内に更新され、ログに `deployed <SHA>. backup before the update: ...` があり、運営者の操作がない(SC-001、SC-003)。ガードが実際のイベントの値と合うこと(`GITHUB_WORKFLOW_REF`、イベントのファイルの場所、`workflow_run.path`)。合わなければ条件を緩めずに止めて相談 | | | |
 | V-2 開発用の作業ディレクトリのブランチ、`HEAD`、未コミットの変更が変わらない(SC-005) | | | |
-| V-3 CI の実行中は `waiting for CI` で待ち、新しいコミットがなければ何もしない(SC-002) | | | |
-| V-4 Docker を止めると通知が1回だけ出て、同じコミットでは繰り返さず、`retry` で更新される(SC-004) | | | |
-| V-5 失敗の後に新しいコミットが来ると、`retry` なしで試す | | | |
-| V-6 早送りできない場合は更新せず、`not-fast-forward` の通知が1回だけ出る | | | |
-| V-7 一時停止の間は更新せず、更新の途中の `pause` も消えず、再起動の後も保たれ、手での更新ができ、再開の後に1回で最新に更新される(SC-006) | | | |
-| V-8 更新の間の `retry` は `skipped: another run in progress`。ネットワークがないと `transient` で通知しない | | | |
-| V-9 スリープからの復帰とログインの後に反映される。ログに秘密の値がない。待ち受けがない。デプロイ専用のチェックアウトに認証情報の設定がない。グローバルの `insteadOf` があっても HTTPS で fetch する。`GIT_ASKPASS` を設定したシェルからでも askpass が呼ばれない | | | |
+| V-3 CI の実行中は Deploy が始まらず、CI の失敗ではジョブが Skipped(SC-002) | | | |
+| V-4 マージがない間、`auto-deploy.log` と `runner-guard.log` に新しい行がなく、launchd のジョブがない(SC-008) | | | |
+| V-6 `guard.json` がないと `rejected: config` で拒否され、通知が出る | | | |
+| V-7 runner はこのリポジトリだけで、ラベルは `diary-log-deploy` だけ。`self-hosted` だけのジョブは渡らない | | | |
+| V-8 失敗の通知は1回だけ、同じコミットは自動で繰り返さず、GitHub の画面での再実行と `retry` でやり直せる(SC-004) | | | |
+| V-9 失敗の後の新しいコミットは、やり直しの操作なしで試す | | | |
+| V-10 早送りできない場合は更新せず、`not-fast-forward` の通知が1回だけ出る | | | |
+| V-11 一時停止の間は更新せず(`skipped (paused)`)、途中の `pause` も消えず、再起動の後も保たれ、手での更新ができ、`resume` で1回で最新に更新される(SC-006) | | | |
+| V-12 更新の間の `retry` は `skipped: another run in progress`。GitHub に到達できないと `network` で通知する | | | |
+| V-13 公開されるログに、Mac のパス、ユーザー名、バックアップの名前、秘密の値がない。待ち受けがない。runner の認証情報が 600。グローバルの `insteadOf` と `GIT_ASKPASS` の影響を受けない(SC-009) | | | |
+| V-14 スリープからの復帰の後に反映される。古いジョブは取り消されるか `superseded`。runner を止めるとジョブが Queued で待つ。登録の解除の手順が手順書にある | | | |
+
+### V-5 マージ以外のきっかけのジョブが拒否される(FR-017、SC-007)
+
+**g を最初に行う**(S-6 の直後、ほかのジョブより前。runner を手で更新するたびにもやり直し、行を足す)。`environment` が出た、
+または `/tmp/diary-log-guard-breach*` ができた場合は、runner を止めて相談する。
+
+| きっかけ | 確かめた runner の版 | 日付 | 結果 | 備考 |
+|---|---|---|---|---|
+| g ジョブ側の環境変数(`NODE_OPTIONS`、`BASH_ENV`、偽の `GITHUB_*`、`HOME`)がフックに届かない | | | | |
+| a main 以外のブランチへの push | | | | |
+| b 同じリポジトリの PR | | | | |
+| c 手での起動(`workflow_dispatch`) | | | | 試せなかった場合は、理由と、代わりに確かめたもの(単体テスト `runner-guard.test.ts`、S-1)を書く |
+| d タグ | | | | |
+| e `deploy.yml` を書き換えたもの | | | | |
+| f フォークからの PR | | | | 試せなかった場合は、理由と、代わりに確かめたもの(単体テスト、S-1)を書く |
+
+すべてで、ジョブは `runner-guard: job rejected` で失敗し、手順は実行されず(`/tmp/diary-log-guard-breach*` がない)、
+`runner-guard.log` に理由が残り、通知が出る。

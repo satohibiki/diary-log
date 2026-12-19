@@ -101,7 +101,7 @@ tailscale funnel status                                       # インターネ�
 ```
 
 バックアップのジョブ(launchd)の登録は、手順書の [3.1](docs/operations/private-hosting.md#31-launchd-のジョブの登録) を参照。
-自動デプロイ(デプロイ専用のチェックアウト、main のブランチの保護、マージの運用のルール)は、手順書の
+自動デプロイ(runner とガード、デプロイ専用のチェックアウト、main のブランチの保護、マージの運用のルール)は、手順書の
 [7. 自動デプロイ](docs/operations/private-hosting.md#7-自動デプロイ) を参照。
 
 ### 2回目以降
@@ -112,7 +112,7 @@ tailscale funnel status                                       # インターネ�
 | したいこと | コマンド |
 |---|---|
 | 手で止めた本番を起動し直す | `npm run private:up` |
-| 新しい版に更新する | 通常は自動(main にマージされ CI に成功すると、5分ごとの確認で反映される)。手で行う場合は手順書の [6. 更新](docs/operations/private-hosting.md#6-更新) |
+| 新しい版に更新する | 通常は自動(GitHub の画面で main にマージし、CI に成功すると、本番の Mac の runner で自動で更新される)。手で行う場合は手順書の [6. 更新](docs/operations/private-hosting.md#6-更新) |
 | 自動デプロイの状態を見る | `npm run private:auto-deploy -- status` |
 | 動いているかを確かめる | `docker ps --filter name=diary-prod`、`tailscale serve status` |
 

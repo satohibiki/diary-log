@@ -436,7 +436,7 @@ function setPaused(deps: CommandDeps, paused: boolean): number {
 }
 
 const STATE_FIX_HINT =
-  '直し方: docs/operations/private-hosting.md の「7.3 失敗に気付く、やり直す」の config の行を参照(ファイルを直すか消す)';
+  '直し方: docs/operations/private-hosting.md の「7.4 失敗に気付く、やり直す」の config の行を参照(ファイルを直すか消す)';
 
 /** 一時停止する。実行中の更新は止めないため、この後に status で running: no を待つ(FR-009) */
 export const pause = (deps: CommandDeps) => setPaused(deps, true);
