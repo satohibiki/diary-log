@@ -26,6 +26,7 @@ description: "ノートの裏表紙にも、表紙と同じようにテキスト
 | `apps/server/tests/integration/export.test.ts` の `schemaVersion` の期待値 `5` | `6` にし、`backCoverDecorations` を確かめる | FR-014、contracts/export-format.md | T032 |
 | `apps/web/tests/import.test.ts` の「対応していない版」の例 `schemaVersion: 6` | `7` にする | schemaVersion 6 が対応する版になる | T033 |
 | `apps/web/tests/` で `NotebookSlice` の値を作るテスト(`notebook.test.tsx`・`notebook-covers.test.tsx`・`notebook-today.test.tsx`・`notebook-state.test.ts` など)と、`BackCover` の呼び出し(`covers.test.tsx`) | 値に `backCoverDecorations: []`、`BackCover` に `decorations={[]}` を加える(既存の期待値は変えない) | 型の追加(data-model.md §5)。0 個の裏表紙は 027 と同じ表示(spec Edge Cases) | T007、T016 |
+| `e2e/notebook-covers.spec.ts` の「ノートの応答の項目」の `Object.keys(json)` の期待値 | `backCoverDecorations` を項目に加える(ほかの項目は増やさない確認は残す) | `NotebookSlice` に `backCoverDecorations` が加わる(FR-007)。T047 の e2e の実行で判明し、実装者が追記 | T047 |
 | `apps/web/tests/draft-store.test.ts`・`cover-editor.test.tsx` の `saveCoverDraft(user, …)` などの呼び出し | 面の引数 `'front'` を加える(期待値は変えない) | 下書きの関数に面の引数が加わる(data-model.md §4) | T009 |
 
 ## Format: `[ID] [P?] [Story] Description`
@@ -194,7 +195,7 @@ description: "ノートの裏表紙にも、表紙と同じようにテキスト
 - [x] T044 [P] `apps/web/tests/privacy.test.tsx` に、保存するデータの説明が「表紙・裏表紙の飾り」になっていることを確かめるテストを加え、失敗を確かめる
 - [x] T045 `apps/web/src/features/legal/PrivacyPage.tsx` の「表紙の飾り」の記述を「表紙・裏表紙の飾り」にして T044 を通す(research.md §12)
 - [x] T046 `apps/server/tests/perf/notebook.perf.test.ts` を変えずに通ることを確かめ、quickstart.md の手順 2(既存データでのマイグレーション)と手順 3 を開発用の使い捨て DB で実行し、結果を `docs/adr/0025-back-cover-decorations.md` の末尾に「実装結果」として追記する(本番には触れない)
-- [ ] T047 `npm run verify`(テスト・lint・型検査・`npm audit`・秘密情報の検査)と `npm run test:e2e` がすべて成功することを確かめ、035 の `e2e/cover-decorations.spec.ts` と既存のノートの e2e(`notebook-covers`・`notebook-cover-jump` など)が変わらず通ることを確かめる(FR-019)
+- [x] T047 `npm run verify`(テスト・lint・型検査・`npm audit`・秘密情報の検査)と `npm run test:e2e` がすべて成功することを確かめ、035 の `e2e/cover-decorations.spec.ts` と既存のノートの e2e(`notebook-covers`・`notebook-cover-jump` など)が変わらず通ることを確かめる(FR-019)
 
 ---
 
