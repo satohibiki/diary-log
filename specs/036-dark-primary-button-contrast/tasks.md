@@ -48,7 +48,7 @@ description: "ダークテーマの主ボタンの文字コントラストを基
 
 **Independent Test**: ライトテーマで主ボタンと選択中のタブの文字色・背景色・枠の色が、`rgb(255, 255, 255)`・`rgb(181, 72, 43)`・`rgb(181, 72, 43)` である
 
-- [ ] T002 [US3] ライトの値を固定するテストを追加する。(1) 新規の `apps/web/tests/accent-contrast.test.ts` に `describe('ライトテーマの値は変えない(FR-005)')` を作り、ライトの `--accent` が `#b5482b` であること、`button:disabled` の規則が `opacity: 0.6` のままであることを確かめる(ライトの `--on-accent` が `#ffffff` であることは T003 で `--on-accent` を検査するときに加える)。(2) `e2e/accessibility.spec.ts` に `test('036: the light theme keeps the primary button and the selected style tab colors')` を追加し、`page.emulateMedia({ colorScheme: 'light' })` で `/login` の「ログイン」ボタンと、ログイン後の `/diaries/new` の主ボタン「保存する」・選択中のタブ(`aria-selected="true"`)の `getComputedStyle` の `color` が `rgb(255, 255, 255)`、`background-color` と `border-top-color` が `rgb(181, 72, 43)` であることを確かめる。**このテストは修正前も成功する**(変えないことの検査のため。失敗の確認は不要)
+- [x] T002 [US3] ライトの値を固定するテストを追加する。(1) 新規の `apps/web/tests/accent-contrast.test.ts` に `describe('ライトテーマの値は変えない(FR-005)')` を作り、ライトの `--accent` が `#b5482b` であること、`button:disabled` の規則が `opacity: 0.6` のままであることを確かめる(ライトの `--on-accent` が `#ffffff` であることは T003 で `--on-accent` を検査するときに加える)。(2) `e2e/accessibility.spec.ts` に `test('036: the light theme keeps the primary button and the selected style tab colors')` を追加し、`page.emulateMedia({ colorScheme: 'light' })` で `/login` の「ログイン」ボタンと、ログイン後の `/diaries/new` の主ボタン「保存する」・選択中のタブ(`aria-selected="true"`)の `getComputedStyle` の `color` が `rgb(255, 255, 255)`、`background-color` と `border-top-color` が `rgb(181, 72, 43)` であることを確かめる。**このテストは修正前も成功する**(変えないことの検査のため。失敗の確認は不要)
 
 **Checkpoint**: ライトの今の値が検査で固定された
 

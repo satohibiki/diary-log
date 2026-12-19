@@ -452,3 +452,25 @@ test('the cover editor and a decorated cover have no serious accessibility viola
   await page.getByRole('button', { name: 'テキストの飾り: かざり', exact: true }).click();
   await expectNoSeriousViolations(page);
 });
+
+// 036 FR-005: ライトテーマの主ボタンと選択中のタブの色は、修正の前後で変わらない
+test('036: the light theme keeps the primary button and the selected style tab colors', async ({ page, context }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  const expectLightAccent = async (locator: import('@playwright/test').Locator) => {
+    const styles = await locator.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { color: s.color, background: s.backgroundColor, border: s.borderTopColor };
+    });
+    expect(styles).toEqual({ color: 'rgb(255, 255, 255)', background: 'rgb(181, 72, 43)', border: 'rgb(181, 72, 43)' });
+  };
+
+  await page.goto('/login');
+  await expectLightAccent(page.getByRole('button', { name: 'ログイン', exact: true }));
+
+  const owner = await seedUser(uniqueHandle('a11yl'));
+  await signInAs(context, owner);
+  await page.goto('/diaries/new?date=2026-10-08');
+  await expect(page.getByRole('button', { name: '保存する' })).toBeEnabled();
+  await expectLightAccent(page.getByRole('button', { name: '保存する' }));
+  await expectLightAccent(page.getByRole('tab', { selected: true }));
+});
