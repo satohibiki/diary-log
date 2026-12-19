@@ -2,137 +2,217 @@
 
 各項目は「決定」「理由」「検討した代替案」の順に書く。仕様に [NEEDS CLARIFICATION] は残っていない。
 
-## §1 main の変更を本番に伝える方法
+2026-12-19 に、起動のきっかけを「本番の Mac から5分ごとに確かめに行く(ADR-0011)」から「GitHub の画面での main へのマージと CI の成功を、self-hosted runner で本番の Mac に渡す(ADR-0012、方式 B)」に変えたため、全体を作り直した。ADR-0011 の方式で実装済みの部品のうち、方式 B でもそのまま使うものは §15 にまとめる。
 
-- **決定**: 本番の Mac の launchd の LaunchAgent が、定期的に `npm run private:auto-deploy` を実行し、本番の Mac から GitHub に取りに行く。
-- **理由**: 仕様の Clarifications で決まっている(外から本番の Mac に入る経路を作らない)。LaunchAgent は運営者がログインしている間だけ動き、FR-001 の「ログインしている間」に一致する。005 のバックアップのジョブと同じ仕組みで、新しいツールが要らない。
+## §1 GitHub の出来事を本番の Mac に伝える方法
+
+- **決定**: GitHub Actions の self-hosted runner を本番の Mac に1つ置き、デプロイのワークフロー(`.github/workflows/deploy.yml`)のジョブだけを受け取る。
+- **理由**: 仕様の Clarifications(Session 2026-12-19)で決まっている。runner は Mac から GitHub に接続してジョブを受け取るため、待ち受けのポートを作らない(FR-011)。マージがない間、自動デプロイのために main の状態を確かめに行くことはない(SC-008)。runner と GitHub の間の常時の接続は、ジョブを受け取るための runner 自身の通信で、main を確かめる処理ではない。
 - **検討した代替案**:
-  - GitHub Actions の self-hosted runner: 公開のリポジトリでは、フォークからの PR のジョブが本番の Mac で動くおそれがある。Clarifications で却下。
-  - Webhook の受け口(Tailscale Funnel など): 待ち受けのポートをインターネットに公開する。Clarifications で却下。
-  - 常駐のプロセス(Node のループ): launchd の再起動、スリープからの復帰の扱いを自分で作ることになる(憲章 VI)。
+  - 本番の Mac から5分ごとに確かめに行く(ADR-0011): 運営者の要望に合わない。
+  - Mac のコマンドでマージする: GitHub の画面やスマホからのマージで動かない。
+  - Webhook の受け口(Tailscale Funnel): 待ち受けのポートを公開し、受け口の認証を自分で作ることになる。
 
-## §2 確認の間隔とスリープ
+## §2 デプロイのワークフローのきっかけ
 
-- **決定**: plist に `StartInterval` 300(5分)と `RunAtLoad` true を設定する。
-- **理由**: FR-001(5分ごと、ログインの時に1回)。launchd は、スリープの間に過ぎた `StartInterval` の起動を、復帰の後にまとめて1回だけ行うため、スリープ中にマージされた変更も復帰の後の最初の確認で反映される(仕様の Edge Cases)。前の実行が終わっていない間は、launchd は同じジョブを重ねて起動しない。
-- **SC-001 の見積もり**: CI の成功から最大5分で確認が走り、その後の `private:deploy`(イメージの作成、バックアップ、マイグレーション、起動し直し)が5分以内に終われば満たす。イメージの作成は Docker のキャッシュが効くため、通常は数分で終わる見込み。実際の時間は quickstart.md の V-1 で測る。
-- **検討した代替案**: `StartCalendarInterval`(毎時の0、5、10分…): スリープの扱いは同じで、利点がない。間隔を設定項目にする: 仕様で5分と決まっており、YAGNI。
+- **決定**: `deploy.yml` のきっかけを次の1つだけにする(FR-018)。
 
-## §3 main の先頭の取得
+  ```yaml
+  on:
+    workflow_run:
+      workflows: [CI]
+      types: [completed]
+      branches: [main]
+  ```
 
-- **決定**: デプロイ専用のチェックアウトで `git fetch --quiet origin main` を実行し、`git rev-parse refs/remotes/origin/main` の値を main の先頭とする。リモートの URL は、`https://github.com/<owner>/<repo>` または末尾に `.git` が付いた形だけを受け付ける(`github-ci.ts` で検証)。自動デプロイが実行する `git` には、環境変数 `GIT_CONFIG_GLOBAL=/dev/null`、`GIT_CONFIG_NOSYSTEM=1`、`GIT_ASKPASS=`、`SSH_ASKPASS=`、`GIT_TERMINAL_PROMPT=0` を渡し、`-c credential.helper= -c core.askPass=` を付ける。askpass の3つは、親のシェル(VS Code のターミナルなど)から継承した askpass が認証を求められた時に呼ばれ、書き込みの権限を持つ開発用の認証情報が GitHub に送られるのを防ぐ(レビューの必須の指摘。`credential.helper=` だけでは askpass は止まらない)。
-- **理由**: 反映するコミットを、TLS で守られた Git の通信の結果から決める(脅威 T4)。公開のリポジトリは認証なしで fetch できる。`credential.helper` を空にすると、Mac のキーチェーンに GitHub のトークンが保存されていても使われない。さらに、運営者のグローバルの設定(`~/.gitconfig`)とシステムの設定を読ませないことで、`url.<base>.insteadOf` による HTTPS から SSH(書き込みの権限を持つ鍵)への書き換えや、グローバルに設定された認証情報の補助が効かない(FR-011、監査 M4)。デプロイ専用のチェックアウトのリポジトリの設定(`.git/config`)は読むため、`origin` と `main` の追跡はそのまま使える。`private:deploy` の子のプロセス(`git status` だけを使う)には渡さなくてよい。
-- **一時的な失敗**: fetch の失敗(ネットワーク、DNS、GitHub の障害)と60秒を超える応答の遅れは、一時的な失敗として扱う(FR-013、§9)。
-- **検討した代替案**: GitHub の API(`GET /repos/{owner}/{repo}/commits/main`)で SHA を取る: API の応答だけで反映するコミットが決まってしまう。どのみちビルドのために fetch が要る。
-
-## §4 CI の結果の取得と判定
-
-- **決定**: GitHub の REST API の「ワークフローの実行の一覧」を認証なしで呼ぶ。
-  `GET https://api.github.com/repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha={sha}&event=push&branch=main&per_page=100`
-  判定の規則([contracts/github-ci-status.md](./contracts/github-ci-status.md)):
-  - 実行が1件もない → `pending`(結果が見つからない。更新しない、通知しない)
-  - いずれかが `status != completed` → `pending`
-  - すべて `completed` で、すべての `conclusion == success` → `success`
-  - それ以外(`failure`、`cancelled`、`timed_out` など) → `failure`(更新しない、通知しない。ログに残す)
-  - 各実行の `head_sha` が問い合わせた SHA と一致しないもの、形が不正な応答 → 判定できない(`invalid`。更新しない。§9 の非一時的な失敗として通知する)
+  ジョブには `if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'` を付け、CI が成功していない場合と、PR の CI の完了では、runner にジョブを渡さない。ワークフロー全体に `concurrency: { group: deploy-production, cancel-in-progress: false }` を付ける。
 - **理由**:
-  - 仕様の前提で、CI は `.github/workflows/ci.yml` であり、main への push で実行される。PR の実行は別の SHA(マージのための仮のコミット)で動くため、`event=push` で絞る。
-  - 再実行(re-run)は同じ実行の `run_attempt` を増やし、一覧は最新の試行の `status` と `conclusion` を返すため、「CI を再実行して成功した」場合は次の確認で `success` になる(Edge Cases)。
-  - 認証なしの上限は IP アドレスごとに1時間に60回。API を呼ぶのは「main の先頭が本番の版と異なり、最後に失敗したコミットでもない」ときだけで、多くても5分ごとに1回(1時間に12回)。403 と 429(上限の超過)は一時的な失敗として扱う。
-  - 認証の情報を送らないため、書き込みの権限を持つトークンが要らない(FR-011)。
+  - `workflow_run` は、CI の完了を待ってから動く。`push` をきっかけにすると、ジョブの中で CI の終わりを待つ(GitHub に確かめに行き続ける)ことになり、定期的な確認と同じになる。
+  - `workflow_run` のワークフローは、**既定のブランチ(main)にあるファイル**で動く。フォークや main 以外のブランチで `deploy.yml` を書き換えても、そのファイルは使われない。
+  - `branches: [main]` は、CI の実行の `head_branch` の名前で絞るだけである。フォークの `main` という名前のブランチからの PR の CI でも名前が一致するため、`event == 'push'` を条件に加え、さらに本番の Mac 側で `head_repository` を確かめる(§3)。
+  - `concurrency` で、デプロイのジョブが同時に2つ動かないようにする。後から来たジョブが待っている間にさらに次のジョブが来ると、GitHub は待っている古い方を取り消す。取り消されたジョブは何も実行しないため、仕様の Edge Cases の「main の先頭でないコミットのジョブは何もせずに終わる」を満たす。実行中のジョブは取り消さない(マイグレーションの途中で止めないため)。
+  - `timeout-minutes` は既定(360分)のままにする。短くすると、更新の途中で止めるおそれがある(ADR-0011 の「`private:deploy` に時間切れを設けない」を引き継ぐ)。
 - **検討した代替案**:
-  - Check Runs の API(`/commits/{sha}/check-runs`): CI 以外のチェック(将来の外部のアプリ)も含まれ、仕様の「CI」より広い。
-  - Combined Status の API(`/commits/{sha}/status`): GitHub Actions の結果は Status ではなく Check として記録されるため、使えない。
-  - `gh` の CLI: Mac の `gh` には運営者の書き込みの権限を持つトークンが設定されていることが多く、FR-011 に反する。
+  - `push`(main)をきっかけにし、ジョブの中で CI を待つ: CI の終わりまで GitHub に確かめに行き続けることになり、SC-008 に反する。
+  - `workflow_dispatch` を残して手で起動できるようにする: FR-018 が禁止している。やり直しは GitHub の画面での再実行と、Mac の `retry` で行う(§11)。
 
-## §5 デプロイ専用のチェックアウト
+## §3 本番の Mac でのジョブの確認(FR-017)
 
-- **決定**: 開発用の作業ディレクトリとは別の場所(既定 `~/diary-log-deploy`。場所は運営者が選べる)に、`git clone https://github.com/<owner>/<repo>.git` で別の clone を作る。ローカルのブランチ `main` を使い、`origin/main` を追う。launchd のジョブはこのディレクトリで実行する。
-- **理由**: FR-004、SC-005。別の clone は `.git` も別のため、fetch、ブランチ、作業ツリー、stash のどれも開発用の作業ディレクトリと共有しない。`private:deploy` は `git status --porcelain` と `docker compose build` をカレントディレクトリで行うため、その場所がデプロイ専用のチェックアウトになる。Compose のプロジェクト名(`diary-prod`)とボリュームは場所に依存しないため、開発用の作業ディレクトリから作った本番の構成をそのまま引き継げる。
-- **npm の依存**: `scripts/private/*.ts` は Node の標準のモジュールだけを使うため、デプロイ専用のチェックアウトで `npm ci` は要らない(イメージの中の依存は Dockerfile が入れる)。
+- **決定**: runner の **job started のフック**(`ACTIONS_RUNNER_HOOK_JOB_STARTED`)に、ジョブを確かめる処理(以下「ガード」)を登録する。ガードは、ジョブの手順の前に runner が実行し、0 以外で終わるとジョブの手順は1つも実行されずにジョブが失敗する。ガードは次のすべてを確かめ、1つでも合わなければ拒否する。
+
+  | 条件の名前 | 確かめること |
+  |---|---|
+  | `repository` | `GITHUB_REPOSITORY` と、イベントの内容の `repository.full_name` が、設定の `repository` と一致する |
+  | `event` | `GITHUB_EVENT_NAME` が `workflow_run` である |
+  | `branch` | `GITHUB_REF` が `refs/heads/main` である |
+  | `workflow` | `GITHUB_WORKFLOW_REF` が `<repository>/<設定の deployWorkflow>@refs/heads/main` と一致する |
+  | `trigger` | イベントの内容の `workflow_run` が、`event == 'push'`、`head_branch == 'main'`、`head_repository.full_name == <repository>`、`path == <設定の ciWorkflow>`、`conclusion == 'success'`、`head_sha` が40桁の16進数 |
+  | `input` | 上の環境変数がない、`GITHUB_EVENT_PATH` のファイルが読めない、JSON でない |
+  | `config` | ガードの設定のファイルがない、読めない、形が違う |
+
+  拒否した場合は、Mac のログ(`~/Library/Logs/diary-log/runner-guard.log`)に、合わなかった条件の名前と、受け取った値(制御文字を除き、長さを切る)を書き、macOS の通知「本番の Mac で、条件に合わないジョブを拒否しました」を出し、公開されるログには `runner-guard: job rejected` だけを出して、終了コード 1 で終わる。受け付けた場合は `runner-guard: accepted` を出して 0 で終わる。
+- **理由**:
+  - GitHub の文書によると、job started のフックは「ジョブが runner に割り当てられた後、ジョブの手順が始まる前」に同期的に実行され、0 以外の終了コードではジョブは実行されずに失敗になる。フックの中では既定の環境変数が使え、イベントの内容の全体は `GITHUB_EVENT_PATH` にある。フックの出力は、ジョブのログの「Set up runner」の手順に出る(公開される。§9)。
+  - フックは runner の設定(runner のディレクトリの `.env`)で決まり、リポジトリのワークフローのファイルからは変えられない。フォークや main 以外のブランチのワークフローが runner を指定しても、手順の前に必ずガードが動く。
+  - リポジトリは個人のアカウントのもので、runner のグループによるワークフローの制限が使えない(spec の Assumptions)。
+  - 条件の不足や読めない値は、すべて拒否の側に倒す(仕様の Edge Cases)。
+  - 再実行(`GITHUB_RUN_ATTEMPT` が 2 以上)は、同じ `workflow_run` のイベントで動くため、そのまま受け付ける(FR-017 の「運営者によるそのジョブの再実行」)。
+- **確かめていないこと**: フックの中で `GITHUB_WORKFLOW_REF` が使えることは、文書の「既定の環境変数が使える」から判断した。使えない場合、ガードは `input` で拒否するため安全な側に倒れ、quickstart.md の V-1 で必ず気付く。その場合は条件を緩めずに作業を止め、人間に相談する。`workflow_run.path` の正確な形(`.github/workflows/ci.yml` か、末尾に `@<ref>` が付くか)も実際のイベントで確かめていない。設定の `ciWorkflow` で合わせ、合わない間は拒否される(V-1 で気付く)。
 - **検討した代替案**:
-  - `git worktree`: `.git` を開発用の作業ディレクトリと共有し、`origin/main` などの参照と stash を共有する。開発用の作業ディレクトリで `main` を開いていると、同じブランチを開けない。
-  - 開発用の作業ディレクトリで `git switch main && git pull` を自動で行う: 開発中の作業を壊す。仕様が禁止している。
+  - ワークフローの中の最初の手順で確かめる: その手順自体がワークフローのファイルにあり、フォークのワークフローでは書き換えられる。FR-017 の「リポジトリではなく本番の Mac に置く」に反する。
+  - job completed のフックで後から確かめる: 手順が実行された後になる。
+  - runner のラベルを秘密にする: ラベルは `deploy.yml` に書かれて公開される。
 
-## §6 本番の版と、失敗の後のチェックアウト
-
-- **決定**: 本番の版は、デプロイ専用のチェックアウトの `HEAD` とする(別に記録しない)。更新の前に `git merge --ff-only <SHA>` で早送りし、`private:deploy` が失敗したら `git reset --keep <前の HEAD>` で本番の版に戻す。
-- **理由**: `private:deploy` は作業ツリーからイメージを作るため、実行の前にチェックアウトを新しい版にする必要がある。失敗の後に戻すと、「チェックアウトは本番に反映したコミットを指す」(仕様の Key Entities)が保たれ、本番の版を別のファイルに記録しなくてよい(憲章 VI)。運営者が手で `git pull --ff-only && npm run private:deploy` を実行した場合も、そのまま本番の版になる(FR-015、US3-4)。`--keep` は、作業ツリーに変更がある場合に失敗するため、意図しない変更を消さない。
-- **戻すのに失敗した場合(監査 M3)**: `git reset --keep` が失敗すると、`HEAD` が失敗したコミットのまま残り、次の確認が `up-to-date` で黙って終わり、`status` が実際と違う版を示す。そこで、段階 `rollback` として `{ commit: <失敗したコミット>, stage: 'rollback', failedStage: <元の段階>, previous: <戻すはずだった版>, at }` を記録し、通知「自動デプロイの後に版を戻せませんでした(<元の段階>、<SHA>)」を出す。`rollback` の記録がある間、確認は fetch も更新もせずに `known-failure` で終わる(通知は繰り返さない)。`status` は `production: uncertain (rollback failed; expected <previous>)` を示す。運営者がデプロイ専用のチェックアウトで `git reset --keep <previous>` などで直してから `retry` する(手順書)。
-- **段階 `restart` の失敗**: マイグレーションが済んでから `app` の起動し直しに失敗した場合、DB は新しい版の形になっている。チェックアウトは前の版に戻すが、状態には失敗として記録し、運営者が原因を直して `retry` すれば同じコミットで更新し直す(マイグレーションは適用済みのものを飛ばす)。手順書の段階ごとの対処に書く。
-- **早送りの判定**: `git merge-base --is-ancestor HEAD <SHA>` が成功する場合だけ更新する(FR-003)。失敗した場合は段階 `not-fast-forward` の失敗として、通知と記録を1回だけ行う(§9)。
-- **検討した代替案**: 本番の版を状態のファイルに記録する: 手での更新との食い違いが起きる。`git checkout --detach`: 手での更新の手順(`git pull`)が使いにくくなる。
-
-## §7 更新の中身の実行
-
-- **決定**: チェックアウトを早送りした後、`node scripts/private/deploy.ts` を子のプロセスで実行する(`npm run private:deploy` と同じ中身)。標準出力を受け取りながらログにも流し、終了コードと出力の行から結果を判定する。
-  - 終了コード 0 と `deployed. backup before the update: <名前>` の行 → 成功。バックアップの名前をログに書く(FR-012)。
-  - 終了コード 0 以外と `deploy failed: <段階>` の行 → その段階の失敗。
-  - 終了コード 0 以外で段階の行がない → 段階 `deploy`(不明)の失敗。
-  - 行の形の定義と解釈の関数は `deploy.ts` から export する(憲章 VII)。
-- **理由**: 自動デプロイのスクリプト自身は、確認を始めた時点の(古い)版で動いている。新しい版の `deploy.ts` を新しいプロセスで実行することで、更新の手順そのものの変更も含めて「新しい版の既存の更新の手順」を使える(FR-005)。行の形が将来変わって解釈できない場合も、段階 `deploy` の失敗として必ず通知される。
-- **検討した代替案**: `deploy()` を同じプロセスで import して呼ぶ: 古い版の手順で新しい版を更新することになる。
-
-## §8 同時に実行しない
-
-- **決定**: `~/.config/diary-log/auto-deploy.lock` を `open(..., 'wx')`(排他的な作成)で作り、PID と作成の時刻を JSON で書く。作れない場合、ロックが Mac の起動(`Date.now() - os.uptime() * 1000`)より後に作られ、書かれた PID のプロセスが生きていれば(`process.kill(pid, 0)`)、何もせずに終わる(ログに `skipped: another run in progress`)。起動より前に作られた、PID のプロセスが生きていない、または中身が読めない場合は、古いロックとして消して作り直す(監査 L1: 再起動の後に PID が別のプロセスに使い回されても止まらない)。終了の時(成功、失敗、例外)に消す。ロックの対象は、確認(定期の実行と `retry`)だけとする。
-- **理由**: FR-010。launchd は同じジョブを重ねないが、`retry` を手で実行した場合や、launchd の実行と重なった場合に備える。PID を確かめることで、異常終了や再起動の後にロックが残っても止まらない。
-- **バックアップのジョブとの関係**: 毎時のバックアップ(`private:backup`)はロックを取らない。更新の前のバックアップは `force` で、その日のバックアップの有無にかかわらず作られ、名前は秒までの時刻で別になる。`pg_dump` は同時に実行しても互いに影響しない。仕様の Edge Cases のとおり、どちらも正しく完了する。
-- **手での `private:deploy` との関係**: 手での更新はロックを取らない(既存の手順を変えない)。手順書で、手で更新する前に一時停止するよう書く。
-- **`private:deploy` の時間切れ(監査 L3)**: 設けない。時間切れで子のプロセスを止めると、マイグレーションの途中で止めるおそれがあり、データを壊す危険の方が大きい。固まった場合は、`status` の `running: yes (since <時刻>)` で気付けるようにし、手順書に止め方(PID を確かめてから止める)を書く。launchd は同じジョブを重ねないため、固まっている間に2つ目の更新は始まらない。
-- **検討した代替案**: `flock`: macOS の標準のコマンドにない。ロックの時刻だけで古さを決める(例: 6時間): 固まった更新が動いたまま2つ目が始まり、FR-010 に反する。
-
-## §9 失敗の通知と、繰り返さない仕組み
+## §4 ガードと条件の置き場所
 
 - **決定**:
-  - 失敗の段階: `clean`、`docker`、`not-fast-forward`、`checkout`、`build`、`db`、`backup`、`migrate`、`restart`、`deploy`、`rollback`、`ci`、`config`([data-model.md](./data-model.md))。
-  - 失敗したら、状態のファイルに `{ commit, stage, at }` を記録し、macOS の通知「自動デプロイに失敗しました(<段階>、<SHA の先頭7文字>)」を出し、ログに `auto-deploy failed: <段階> <SHA>` を書く。終了コードは 1。
-  - 次の確認で、main の先頭が記録された失敗のコミットと同じなら、更新も通知もしない(FR-007)。main の先頭が変われば、新しいコミットで試す。
-  - 一時的な失敗(fetch の失敗、API に到達できない、API の 403、429、5xx、時間切れ)は、記録も通知もせず、ログに `transient: <理由>` を書いて終了コード 0 で終わる(FR-013)。
-  - 状態のファイルが壊れている場合と、`origin` の URL が受け付けられない形の場合(段階 `config`)は、コミットに結び付けられないため記録できない。直すまで確認のたびに(5分ごと、1時間に12回)通知とログで知らせる。運営者がすぐに直すべき設定の誤りであり、通知を抑えると気付けないため(監査 L4。手順書に明記する)。運営者が `status` で場所を確かめ、ファイルを直すか消す、または URL を直す(手順書に書く)。
-- **通知の仕組み**: 005 のバックアップの `osascript -e 'display notification ...'` を、`process.ts` の `notify` に移して共有する(憲章 VII)。文言は固定の文字列、段階の名前(列挙)、検証した SHA だけで組み立て、外部の値を AppleScript の文字列に入れない。
-- **SC-004**: spec の SC-004 のとおり、自動デプロイが1つのコミットについて出す通知は1回で、段階 `backup` の失敗では既存のバックアップの通知が別に1回出る。
-- **検討した代替案**: 失敗したコミットを複数記録する: main の先頭だけが対象のため、最後の1件で足りる(YAGNI)。
+  - ガードの本体は、リポジトリの `scripts/private/runner-guard.ts` で開発し、単体テストする。**Node の標準のモジュールだけを import し、ほかのファイルに依存しない**(1つのファイルをコピーすれば動く)。
+  - 本番の Mac には、運営者がそのファイルを `/usr/local/libexec/diary-log-runner/runner-guard.ts` に**コピーして**置き、`/usr/local/libexec/diary-log-runner/job-started.sh`(Node の絶対パスでガードを `exec` するだけのシェルスクリプト)をフックに登録する。条件の設定は `/usr/local/etc/diary-log-runner/guard.json` に置く。3つとも所有者を `root:wheel`、権限を `755`(ディレクトリとシェルスクリプト)と `644`(ガードと設定)にする。
+  - ガードを更新するのは、運営者がリポジトリの変更の差分を確かめてから、手でコピーし直したときだけにする(手順書)。デプロイ専用のチェックアウトのファイルを直接参照しない。
+- **理由**:
+  - コピーして置くことで、main にマージされた変更や自動デプロイがガードを書き換えても、本番の Mac の条件は変わらない(FR-017)。
+  - `root` の所有にすることで、runner のジョブ(運営者のユーザーの権限で動く)の中から、パスワードなしにガードと設定を書き換えられない(多層の防御)。
+  - フックのパスはジョブのログに出るため、ユーザー名を含むホームのディレクトリの下に置かない(FR-021。§9)。
+  - TypeScript のまま Node 26 で直接実行する(既存の `scripts/private/*.ts` と同じ)。テストとコピーするファイルが同じになる。
+- **検討した代替案**:
+  - シェルスクリプトで確かめる: JSON の解釈に `jq` などのツールが要り、単体テストもしにくい。
+  - デプロイ専用のチェックアウトのガードを参照する: main にマージされた変更で、条件を確かめる処理が自動で変わる。
+  - ホームのディレクトリの下(`~/.config/diary-log/`)に置く: ジョブの権限で書き換えられ、パスがログに出る。
 
-## §10 Docker の起動を待つ
+## §5 runner の登録と構成
 
-- **決定**: 更新を始める前に `docker info` が成功するかを確かめ、失敗したら15秒ごとに、最大3分まで待つ。それでも使えなければ、段階 `docker` の失敗として記録し、通知する。
-- **理由**: `RunAtLoad` により、ログインの直後(Docker Desktop が起動し終わる前)に確認が走る。Mac が止まっている間にマージされた変更があると、待たなければ毎回 `build` や `db` の失敗として記録され、自動で繰り返されない(FR-007)ため、運営者の操作が要ってしまう。一方、仕様の US2 の独立したテストは「Docker Desktop を止める」と失敗として通知されることを求めるため、待ち続けずに失敗にする。3分は Docker Desktop の通常の起動の時間を見込んだ値で、待っても SC-001(10分)にはログインの直後を除いて影響しない(Docker が動いていれば待たない)。
-- **検討した代替案**: Docker が使えないことを一時的な失敗にする: US2 の独立したテストと合わない。待たない: ログインの直後の誤った失敗が起きる。
+- **決定**:
+  - runner は、このリポジトリにだけ登録する(リポジトリの設定の Actions → Runners)。名前は `diary-log-deploy`、ラベルは `diary-log-deploy` だけにし、`--no-default-labels` で既定のラベル(`self-hosted`、`macOS`、`ARM64`)を付けない。
+  - 置き場所は、開発用の作業ディレクトリともデプロイ専用のチェックアウトとも別のディレクトリ(既定 `~/actions-runner-diary-log`)。ジョブの作業の場所はその下の `_work`(FR-004: そこに本番の設定と鍵を置かない)。
+  - runner のディレクトリの `.env` に、`ACTIONS_RUNNER_HOOK_JOB_STARTED=/usr/local/libexec/diary-log-runner/job-started.sh` と `DIARY_LOG_DEPLOY_DIR=<デプロイ専用のチェックアウトの絶対パス>` を書く。`.path` に、`node`、`git`、`docker` が見つかる `PATH` を入れる。
+  - `./svc.sh install` で LaunchAgent として登録し、運営者がログインしている間だけ動かす。止めるのは `./svc.sh stop`、登録を外すのは `./svc.sh uninstall` の後に `./config.sh remove`(FR-022)。
+  - runner の自動の更新は有効のままにする(§17)。
+  - 登録で作られる runner の認証情報(`.runner`、`.credentials`、`.credentials_rsaparams`)は runner のディレクトリにだけあり、リポジトリに含めない。権限を `600` にする(FR-011)。
+  - 登録の前に、ガードの導入と `.env` の設定を済ませる。**フックが設定されていない状態で runner を動かさない**(手順書の順番)。
+- **理由**: FR-011、FR-016、FR-022。既定のラベルを付けないことで、フォークのワークフローがよくある `runs-on: self-hosted` を書いても、この runner にジョブが渡らない(ガードの手前の層)。デプロイのワークフローの手順は、`DIARY_LOG_DEPLOY_DIR` を参照するだけにし、Mac のパスをリポジトリに書かない(FR-021)。
+- **検討した代替案**: runner をデプロイ専用のチェックアウトの中に置く: `private:deploy` の `clean` の確認に引っかかり、ジョブの作業の場所が本番の構成と近くなる。
 
-## §11 main を守る GitHub の設定
+## §6 runner を動かす macOS のユーザー
 
-- **決定**: 手順書に、(1) GitHub のリポジトリの設定で main のブランチの保護(PR を必須、CI の `verify` を必須、強制 push と削除の禁止)を有効にすること、(2) main へのマージは運営者だけが内容を確かめてから行い、エージェントはマージしないという運用のルールを書く(spec の FR-014)。コードでは強制しない(本番の Mac から設定を読むには認証が要るため)。
-- **理由**: 脅威 T3、T5。自動デプロイにより、main に入ったコードは人の操作なしで本番で動き、新しい版の `deploy.ts` は運営者の権限で `production.env` と鍵に届く。spec の前提(main に入るのは PR のマージだけ、マージは運営者だけが内容を確かめてから行う)を、GitHub の設定と運用のルールで支える。強制 push は FR-003 で防ぐが、設定でも防ぐ。
-- **残るリスク(監査 H1)**: エージェントは運営者の GitHub の認証情報でコミットと push をしているため、技術的には PR をマージでき、ブランチの保護(同じ人のトークン)でも止められない。運営者の回答(Q1: a)により、技術的に止める仕組みは範囲外とし、運用のルールで受け入れる。ADR-0011 の「影響」に記録する。技術的に止める場合の候補(エージェント用にマージの権限のない別の認証情報を使う)は、別の仕様として扱う。
-- **検討した代替案**: コミットの署名の検証: 鍵の管理が増え、仕様の範囲を超える。
+- **決定**: 本番を動かしている運営者のユーザーで runner を動かす。別の macOS のユーザーは作らない。
+- **理由**: `private:deploy` は、運営者のユーザーの Docker Desktop、`~/.config/diary-log/production.env`、鍵、バックアップの設定(rclone、age)を使い、macOS の通知は運営者のログインのセッションに出す。別のユーザーで動かすには、本番の設定と鍵を別のユーザーにも読ませ、Docker のソケットを共有する必要があり、秘密の値の置き場所が増える(憲章 I に対して逆効果)。ガードを通ったジョブで動くのは、運営者が確かめて main にマージしたコードだけで、ADR-0011 の方式でも同じコードが運営者の権限で動いていた。ガードの手前で外部のコードが動かないことが守りの中心であり、ユーザーを分けても、ガードを通ったコードの権限は本番の更新に必要な分から減らせない。
+- **検討した代替案**: 別の macOS のユーザーで runner を動かす: 上のとおり、秘密の値の共有が増える。
 
-## §12 本番の操作を行う場所
+## §7 使い捨て(ephemeral)の runner
 
-- **決定**: spec の FR-014 のとおり、手順書で、本番の操作(`private:up`、`private:deploy`、`private:backup`、`private:restore`)とバックアップの launchd のジョブを、デプロイ専用のチェックアウトで行うよう改める。既存のバックアップのジョブの plist の `<リポジトリの絶対パス>` を、デプロイ専用のチェックアウトの場所に置き換えて登録し直し、`launchctl kickstart` の後に `backup.log` に `backup created` または `backup exists` が出ることと、`launchctl print gui/$(id -u)/com.diary-log.backup` の引数がデプロイ専用のチェックアウトを指すことを確かめる手順を書く。
-- **理由**: 開発用の作業ディレクトリはフィーチャーブランチ(レビュー前のコード)を開いていることが多い。そこから本番の操作を行うと、main にない運用のスクリプトが本番の鍵と DB に触れる(脅威 T9)。デプロイ専用のチェックアウトは常に本番の版を指す。開発用の作業ディレクトリからの実行も、これまでどおり動く(FR-015)。
-- **検討した代替案**: 手順書を変えない: 自動デプロイと手での操作が別の版のスクリプトを使い、混乱と上の脅威が残る。
+- **決定**: 使わない。通常の(繰り返し使う)runner にする。
+- **理由**: 使い捨ての runner は、ジョブごとに登録し直す必要があり、そのためには登録のトークンを発行できる管理者の権限の認証情報を Mac に置くことになる(FR-011 に反する)。この runner はデプロイ専用で、ジョブの作業の場所に残るものはない(チェックアウトのための action を使わない。FR-020)ため、使い捨てにする効果も小さい。
+- **検討した代替案**: JIT の設定(`generate-jitconfig` の API): 同じく管理者の権限のトークンが要る。
 
-## §13 状態のファイルの場所
+## §8 GitHub 側の設定
 
-- **決定**: `~/.config/diary-log/auto-deploy.json`(権限 600)。書き込みは一時のファイルに書いてから `rename` で置き換える。
-- **理由**: 本番の設定と同じ、リポジトリの外の運営者のディレクトリで、Time Machine から除外済み(005 の手順書 1.6)。再起動の後も保たれる(FR-009)。`rename` で、書き込みの途中で止まっても壊れたファイルを残さない。
-- **検討した代替案**: デプロイ専用のチェックアウトの中: `private:deploy` の `clean` の確認に引っかかり、リポジトリに含めない要件(Key Entities)にも反しやすい。
+- **決定**: 手順書に、運営者が GitHub で行う次の設定と、確かめる方法を書く(FR-014、FR-019)。
+  1. main のブランチの保護: PR を必須、CI の `verify` を必須、強制 push と削除の禁止、管理者にも適用(ADR-0011 から引き継ぐ)。
+  2. Settings → Actions → General → 「Fork pull request workflows from outside collaborators」を **Require approval for all external contributors** にする(FR-019)。
+  3. 同じ画面の「Workflow permissions」を **Read repository contents and packages permissions** にし、**Allow GitHub Actions to create and approve pull requests** を外す(FR-011、FR-019)。
+  4. `deploy.yml` には `permissions: {}` を書き、ジョブの `GITHUB_TOKEN` に権限を与えない(読み取りより狭い。FR-011)。自動デプロイの処理はトークンを使わない(fetch と API は認証なし。§15)。
+- **理由**: GitHub 側の設定は、ガードの手前の層として、外部の人のジョブが runner に届く機会を減らす。設定は誤りや変更で外れうるため、ガード(§3)が最後の防御になる。
+- **検討した代替案**: 使える action を GitHub の作成したものだけに制限する: CI は `actions/checkout` と `actions/setup-node` だけを使っており、効果はあるが、spec の要件にない(YAGNI)。必要になれば別に扱う。
 
-## §14 依存とツール
+## §9 公開されるログの最小化(FR-021)
 
-- **決定**: npm の依存を加えない。GitHub の API は Node 26 の標準の `fetch`(`AbortSignal.timeout(30_000)`)で呼ぶ。git、Docker、`osascript` は既存。
-- **理由**: 憲章 VI、I(脆弱性の状況を確かめる依存が増えない)。
-- **検討した代替案**: Octokit: 1つの GET のために依存を加える理由がない。
+- **決定**:
+  - デプロイのワークフローの手順は1つだけにし、`cd "${DIARY_LOG_DEPLOY_DIR:?}" && exec node scripts/private/auto-deploy.ts job 2>/dev/null` を実行する。
+  - `auto-deploy.ts job` は、標準出力に**1行の要約だけ**を出す(`auto-deploy: deployed <SHA>`、`auto-deploy: skipped (<理由>) <SHA>`、`auto-deploy: failed (<段階>) <SHA>`。contracts/deploy-workflow.md)。判定の詳細、git の出力、`private:deploy` の出力、バックアップの名前は、Mac のログ(`~/Library/Logs/diary-log/auto-deploy.log`)にだけ書く。
+  - 標準エラーは `/dev/null` に捨てる。想定外の例外は `auto-deploy.ts` の中で受け止め、Mac のログに例外の名前を書き、要約は `failed (deploy)` にする。Node が起動できない場合などは、終了コードだけが GitHub に出る。
+  - ガードの公開される出力は `runner-guard: accepted` か `runner-guard: job rejected` だけにする。拒否の理由は Mac のログにだけ書く。
+  - フックのパスは `/usr/local/libexec/...`(ユーザー名を含まない。§4)。runner の名前は `diary-log-deploy`。
+  - ジョブのログの「Set up job」には、runner が自動で runner の名前と **Mac のコンピュータの名前(Machine name)** を出す(と理解している)。登録の前に `hostname` を確かめ、ユーザーの名前などの個人の情報を含む場合は、手順書のとおり Mac の名前を一般的な名前に変える。Tailscale のマシンの名前が Mac の名前から自動で付いている場合は、本番の URL が変わらないよう、先に Tailscale の管理画面でマシンの名前を固定する(手順書)。実際に出る内容は quickstart.md の V-13 で、公開されるログを取り込んで確かめる。
+- **理由**: 公開リポジトリのワークフローのログは誰でも読める(憲章 III、SC-009)。要約の形を固定し、単体テストで確かめる。
+- **検討した代替案**: `private:deploy` の出力をそのまま出す: バックアップの名前、Mac のパス、docker の出力が公開される。`$GITHUB_STEP_SUMMARY` に書く: 同じく公開され、出す内容が増えるだけである。
 
-## §15 状態の書き込みと一時停止(監査 H2)
+## §10 ジョブの中の処理(`private:auto-deploy job`)
 
-- **決定**: 状態のファイルへの書き込みは、`updateState(path, change)` の1つの関数だけで行う。この関数は、書く直前にファイルを読み直し、`change` が変える項目(`paused` だけ、または `lastFailure` だけ)を適用して、一時のファイルから `rename` で書く。`check()` は確認の最初に読んだ値を書き戻さない。`pause`、`resume` は `paused` だけを、確認の結果と `retry` は `lastFailure` だけを変える。
-- **理由**: 確認(更新を含めて数分かかる)の途中に運営者が `pause` しても、確認の終わりの `lastFailure` の書き込みで `paused: false` に戻らないようにする(脅威 T8)。読み直しから `rename` までは数ミリ秒で、運営者の手の操作と重なる確率は無視できる。ロックで守る方法は、`pause` が更新の終わり(数分)を待つことになり、復元の前にすぐ一時停止したい用途に合わない。
-- **手順の順番**: 一時停止は実行中の更新を止めないため、手順書は「`pause` → `status` で `running: no` になるまで待つ → 復元や手での更新 → `resume`」の順にする。`pause` の後に始まる確認は、最初に `paused` を読んで何もしない。
-- **検討した代替案**: 状態を2つのファイルに分ける(`paused` と `lastFailure`): 読み直しと同じ効果だが、ファイルと検証が増える。
+- **決定**: ADR-0011 の方式の確認の流れ(`check()`)を、**対象のコミットを受け取る**形に改めて使う。
+  1. 環境変数 `GITHUB_EVENT_PATH` のファイルから `workflow_run.head_sha`(対象のコミット)を、`GITHUB_RUN_ATTEMPT` から試行の回数を読み、形を確かめる(SHA は40桁の16進数、回数は正の整数)。読めなければ段階 `config` の失敗。読み終えたら、`GITHUB_`、`ACTIONS_`、`RUNNER_` で始まる環境変数を自分のプロセスから消す(§13)。
+  2. 状態を読み、一時停止中なら、更新せずに `skipped (paused)` として記録して成功で終わる(FR-009)。
+  3. ロックを取る。取れなければ15秒ごとに最大60分待つ(仕様の Edge Cases「後のジョブは前の更新が終わってから判定する」)。待っても取れなければ段階 `lock` の失敗。
+  4. `git fetch` で main の先頭を取る。対象のコミットが main の先頭でなければ `skipped (superseded)`。本番の版と同じなら `skipped (up-to-date)`。
+  5. 対象のコミットが最後に失敗したコミットと同じ場合: 再実行(試行が2回目以上)なら記録を消してやり直す(§11)。1回目なら `skipped (known-failure)`(通知しない。FR-007)。
+  6. 以降は ADR-0011 の方式と同じ: 早送りの確認、CI の結果(GitHub の API。認証なし)、Docker の待ち、`clean`、早送り、新しい版の `deploy.ts` の実行、失敗したら戻す。
+- **CI の結果を API でも確かめる理由**: FR-002 は「そのコミットの CI がすべて成功している」ことを求める。`workflow_run` のイベントは1つの実行の結果だけを表し、ガードも `conclusion == 'success'` を確かめるが、同じコミットの CI の実行が複数ある場合を含めて判定するため、既存の `github-ci.ts` をそのまま使う。運営者の `resume` と `retry`(§11、イベントがない)でも同じ判定を使う。API を呼ぶのはジョブと運営者の操作のときだけで、定期的には呼ばない(SC-008)。
+- **`resume` の変更**: 再開の操作では、`paused` を `false` にした後、確認を1回行い、CI に成功した main の先頭が本番の版と異なれば更新する(FR-009、US4-2)。定期的な確認がなくなったため、再開の後に誰も確認しないことを防ぐ。
+- **検討した代替案**: ジョブの中では対象のコミットを使わず、main の先頭だけで判定する: 古いコミットのジョブが新しいコミットを更新してしまい、そのコミットの CI の結果より前に動くおそれがある。FR-002 の「ジョブのコミットが main の先頭でない場合は更新せずに終わる」に反する。
 
-## §16 直さなかった監査の指摘
+## §11 やり直し(FR-008)
 
-- **L2(`transient` や `ci-pending` が長く続くと、通知なしで反映が止まる)**: spec の FR-013 と FR-002 のとおりの動作であり、長く続いた場合の通知は spec にない。`status` の `main (last fetched)` と `production` の違いと、ログの `transient`、`waiting for CI` で気付ける。必要になれば別の仕様として扱う。
-- **L3(`private:deploy` の時間切れ)**: §8 のとおり、時間切れで止めない。
+- **決定**:
+  - GitHub の画面での再実行: ジョブの試行の回数(`GITHUB_RUN_ATTEMPT`)が 2 以上で、対象のコミットが最後に失敗したコミットと同じなら、Mac の `retry` と同じく記録を消してから判定する。`rollback` の記録は、本番の版が戻すはずだった版に直っている場合だけ消す(既存の `retry` の規則。監査 M5)。直っていなければ、通知を繰り返さずに `failed (rollback)` で終わる。
+  - Mac でのやり直し: 既存の `npm run private:auto-deploy -- retry`。対象は CI に成功した main の先頭。
+- **理由**: 再実行だけが試行の回数を増やすため、自動の繰り返しと区別できる(FR-007)。CI を再実行して新しく起きたデプロイのジョブ(試行1回目)では、失敗したコミットの更新を繰り返さない。
+- **検討した代替案**: 再実行でも記録を消さない: GitHub の画面でやり直せず、FR-008 に反する。
+
+## §12 失敗と通知の扱いの変更
+
+- **決定**:
+  - 自動で再び試されないため、`git fetch` の失敗や GitHub の API に到達できないこと(ADR-0011 では「一時的な失敗」で通知しなかった)を、段階 `network` の失敗として記録し、通知する(FR-013)。結果 `transient` はなくなる。
+  - ロックを待っても取れない場合は、段階 `lock` の失敗として記録し、通知する。
+  - 段階 `config`(状態のファイルが壊れている、`origin` の URL が受け付けられない形、ジョブのイベントの内容が読めない)は、コミットに結び付けられないため記録せず、ジョブのたびに通知する。定期的な確認がないため、通知の回数はマージの回数を超えない。
+  - 失敗したジョブは、GitHub のワークフローの結果も失敗にする(終了コード 1。FR-006)。
+- **理由**: FR-006、FR-007、FR-013。SC-004 の「1つのコミットについて通知は1回」は、ジョブは1回のマージで1回だけ起き、試行1回目で失敗の記録があれば通知しないことで守る。
+- **GitHub からの通知**: 失敗したワークフローについて、GitHub が運営者にメールなどで知らせる場合がある。内容はワークフローの名前と成否だけで、自動デプロイが出す通知ではない(SC-004 の数に含めない)。
+
+## §13 子のプロセスに渡す環境変数
+
+- **決定**: `job` のサブコマンドは、イベントの内容を読み終えたら、`GITHUB_`、`ACTIONS_`、`RUNNER_` で始まる環境変数を自分のプロセスの環境から消し、その後に起動する `git`、`docker`、`deploy.ts` に渡さない。消す対象を決める関数(`jobEnvKeysToRemove`)を切り出して単体テストする。
+- **理由**: runner がジョブに渡す環境変数には、runner の内部の値やトークンが含まれうる。`deploy.ts` とその子(docker)には要らないため、渡さない(最小の権限、憲章 I)。`permissions: {}` で `GITHUB_TOKEN` に権限はないが、多層にする。
+- **検討した代替案**: ワークフローの `env:` で消す: ワークフローのファイルに依存し、runner の内部の値は消せない。
+
+## §14 Mac が止まっている間、runner が動いていない間
+
+- **決定**: 特別な処理はしない。ジョブは GitHub 側で runner を待ち、Mac が復帰して runner がつながった時に実行される。待っている間に新しいジョブが来ると、`concurrency` により古いジョブは取り消される(§2)。長く(GitHub の規定で、およそ24時間)runner が現れずにジョブが取り消された場合は、自動では反映されない。運営者は GitHub の画面での再実行か、Mac の `retry` で反映する(手順書)。
+- **ログインの直後**: runner の LaunchAgent が先に動き、Docker Desktop がまだ起動していない場合に備えて、既存の Docker の待ち(最大3分)を残す(ADR-0011 から引き継ぐ)。
+- **理由**: 仕様の Edge Cases と Assumptions のとおり。
+
+## §15 ADR-0011 の方式から引き継ぐもの(実装済み)
+
+次の決定と実装は、方式 B でもそのまま使う。根拠は旧版の research.md(このファイルの 2026-12-05 の版。git の履歴)と ADR-0011 にある。
+
+| 決定 | 実装 |
+|---|---|
+| デプロイ専用のチェックアウト(認証なしの HTTPS の別の clone、既定 `~/diary-log-deploy`) | 手順書 |
+| `origin` の URL の形の検証(`https://github.com/<owner>/<repo>(.git)`) | `github-ci.ts` の `parseRepoUrl` |
+| 自動デプロイが実行する git に、認証情報、askpass、グローバルとシステムの設定を使わせない(`gitInvocation`) | `auto-deploy.ts` |
+| 反映するコミットは `git fetch` の結果から決め、API は CI の成否だけに使う | `auto-deploy.ts`、`github-ci.ts` |
+| CI の結果の判定(`ci.yml` の `push` の実行がすべて成功) | `github-ci.ts`(contracts/github-ci-status.md) |
+| 本番の版はデプロイ専用のチェックアウトの `HEAD`。早送りだけ。失敗したら `git reset --keep` で戻す。戻せなければ `rollback` を記録 | `auto-deploy.ts` |
+| 新しい版の `deploy.ts` を子のプロセスで実行し、出力の行を解釈する。時間切れを設けない | `auto-deploy.ts`、`deploy.ts` の `parseDeployOutput` |
+| 状態のファイル(`~/.config/diary-log/auto-deploy.json`、600)。書き込みは `updateState` だけで、読み直して1項目だけ変える | `auto-deploy-state.ts` |
+| ロック(PID と作成の時刻。古いロックの判定) | `auto-deploy-state.ts` |
+| Docker の起動を最大3分待つ | `auto-deploy.ts` |
+| macOS の通知(`process.ts` の `notify`)。文言は固定の文字列、段階の名前、検証した SHA だけ | `process.ts` |
+| `status`、`pause`、`retry` のサブコマンド | `auto-deploy.ts` |
+| 本番の操作と毎時のバックアップのジョブをデプロイ専用のチェックアウトで行う | 手順書 |
+| main を守る設定(ブランチの保護)と運用のルール(マージは運営者だけ) | 手順書 |
+
+## §16 やめるもの
+
+- launchd のジョブ `com.diary-log.auto-deploy`(5分ごとの確認とログインの時の確認)と、その雛形 `deploy/private/com.diary-log.auto-deploy.plist`。手順書から登録の手順を消し、既に登録している場合の解除の手順(`launchctl bootout`)を書く(SC-008)。
+- 引数なしの `npm run private:auto-deploy`(定期の確認)。引数なしは使い方の誤りとして終了コード 2 にする。
+- 結果 `transient` と、一時的な失敗を通知しない扱い(§12)。
+- `resume` が確認をしない動作(§10)。
+
+## §17 依存とツール
+
+- **npm の依存**: 加えない。ガードは Node の標準のモジュールだけを使う。
+- **新しく本番の Mac に入れるツール**: GitHub Actions の runner(`actions/runner`)。必要な理由は §1。
+  - **脆弱性の状況**: GitHub のセキュリティ勧告には、過去に GHSA-2c6m-6gqh-6qg3(CVE-2022-39321、Docker の CLI に渡す環境変数の扱いによるコマンドの注入、High)がある。修正済みの版(2.296.2 など)より新しい版を使い、この機能はコンテナの action、ジョブのコンテナ、サービスのコンテナを使わないため、この種類の問題の影響を受けにくい。2026-12-19 の時点で、導入する版に未修正の既知の脆弱性がないことを、導入の時に `https://github.com/actions/runner/security/advisories` で確かめる手順を手順書に書く。
+  - **更新**: runner の自動の更新を有効のままにする(GitHub は古い runner を受け付けなくなるため、更新しないと動かなくなる。脆弱性の修正も届く)。
+  - **導入の確かめ**: runner の配布物は GitHub のリリースから取得し、リリースのページに示された SHA-256 で確かめる(GitHub の登録の画面の手順のとおり)。
+- **ホストの既存のツール**: git、Docker Desktop、`osascript`、Node 26。
+
+## §18 残るリスク
+
+ADR-0012 の「影響」に記録する。
+
+- 運営者の GitHub のアカウントが乗っ取られた場合、main へのマージやリポジトリの設定の変更で、本番の Mac でコードを動かせる(ADR-0011 でも同じ)。ガードの条件は Mac にあるため、リポジトリの設定を変えても、ガードは緩まない。
+- エージェントは運営者の GitHub の認証情報を使うため、技術的にはマージでき、ブランチの保護や FR-019 の設定も変えられる(spec の Clarifications、Q1: a で運用のルールで受け入れる)。
+- ガードを通ったジョブ(main にマージされた `deploy.yml` の手順)は、運営者の権限で動き、runner の `.env` を書き換えてフックを外すこともできる。これは「main にマージされたコードは運営者の権限で動く」という ADR-0011 からの前提と同じで、`deploy.yml` の変更を特に注意して確かめる運用のルールで守る(FR-014)。
+- runner のソフトウェア自体の脆弱性、GitHub 自体の侵害。runner を最新に保ち、疑わしいときは止めて登録を外す(FR-022)。
+- フックの中で使える環境変数と、イベントの内容の形(§3 の「確かめていないこと」)。ガードは安全な側に倒れるため、誤って受け付けることはなく、誤って拒否する場合は V-1 で気付く。
+- 公開されるログに Mac の名前が出る(§9)。登録の前の確認と V-13 で扱う。
