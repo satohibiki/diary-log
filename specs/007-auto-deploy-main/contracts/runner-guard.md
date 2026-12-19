@@ -21,7 +21,7 @@ runner の job started のフックで、ジョブの手順の前に実行し、
   # コマンドはすべて絶対パスで呼ぶ(PATH や関数の差し替えを受けないため)
   exec 2>/dev/null
   TAINTED=0
-  if /usr/bin/env | /usr/bin/grep -Eq '^(NODE_[A-Za-z0-9_]*|BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PS4|DYLD_[A-Za-z0-9_]*|LD_[A-Za-z0-9_]*|BASH_FUNC_[^=]*)='; then
+  if /usr/bin/env | /usr/bin/grep -E '^(NODE_[A-Za-z0-9_]*|BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PS4|DYLD_[A-Za-z0-9_]*|LD_[A-Za-z0-9_]*|BASH_FUNC_[^=]*)=' >/dev/null; then
     TAINTED=1
   fi
   exec /usr/bin/env -i PATH=/usr/bin:/bin \
@@ -32,6 +32,8 @@ runner の job started のフックで、ジョブの手順の前に実行し、
     '<Node の絶対パス>' /usr/local/libexec/diary-log-runner/runner-guard.ts
   ```
 
+  - 汚染の検出は `grep -q` を使わず、`grep -E '...' >/dev/null` で入力を最後まで読ませる(レビュー R1)。runner はフックの `.sh` を shebang ではなく `bash --noprofile --norc -e -o pipefail` で起動する(actions/runner の `HostContext.GetDefaultShellForScript`、`ScriptHandlerHelpers`)。`grep -q` は最初の一致で終わるため、環境が大きいと `env` が SIGPIPE で失敗し、pipefail によりパイプライン全体が失敗して `TAINTED=0` になる(一致したのに見逃す)。`>/dev/null` なら `env` は最後まで書き終え、パイプラインの終了コードは `grep` の一致の有無だけで決まる。
+  - このスクリプトのテストは、runner と同じ `bash --noprofile --norc -e -o pipefail <スクリプト>` で実行し、危険な変数と大きな変数(例 200 KB)を同時に渡したときに `TAINTED=1` になることを確かめる(レビュー R2。tasks.md の T014)。
   - `env -i` により、`NODE_OPTIONS` など Node の動作を変える環境変数、`HOME`、ジョブの `env:` に書かれたほかの値は、ガードの Node に届かない。
   - `TAINTED` は、フックの環境に、runner の運用では設定しない危険な環境変数(Node、シェル、動的リンカーの動作を変えるもの)があったことを示す。あれば、ジョブ側の環境変数がフックに届いているとみなし、ガードは条件 `environment` で拒否する(research.md §3 の「フックの環境」)。
   - `<Node の絶対パス>` は、ホームのディレクトリの外にある Node(例 `/opt/homebrew/bin/node`、`/usr/local/bin/node`)にする。nvm などホームの下の Node は使わない(パスにユーザー名が入り、ジョブの権限で書き換えられるため。監査 L2)。
