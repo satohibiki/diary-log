@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useRef, useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { TagInput, type TagInputHandle } from '../src/features/diary/TagInput.tsx';
+import { tagColor } from '../src/lib/tag-color.ts';
 
 const OWN = ['旅行', '旅館', '家族', 'Travel', '旅1', '旅2', '旅3', '旅4', '旅5', '旅6'];
 
@@ -179,5 +180,27 @@ describe('TagInput', () => {
     expect(results).toEqual([{ error: 'タグは20文字までです(1文字超えています)。' }]);
     expect(screen.getByRole('alert').textContent).toBe('タグは20文字までです(1文字超えています)。');
     expect(chips()).toEqual(['旅行']);
+  });
+});
+
+// 037 US1: チップは付箋の見た目(クラスと色の番号。色そのものは styles.css で決める)
+describe('TagInput sticky notes (037 US1)', () => {
+  it('gives each chip the sticky-note class and the color number, without a style attribute (FR-001、FR-005、FR-018)', () => {
+    render(<Harness initial={['旅行', 'Travel', '散歩']} />);
+    const items = [...document.querySelectorAll<HTMLElement>('li.tag-chip')];
+    expect(items).toHaveLength(3);
+    for (const li of items) {
+      expect(li.classList.contains('sticky-note')).toBe(true);
+      expect(li.hasAttribute('style')).toBe(false);
+    }
+    expect(items.map((li) => li.dataset.color)).toEqual([tagColor('旅行'), tagColor('Travel'), tagColor('散歩')].map(String));
+  });
+
+  it('keeps the remove button name and shows hostile text only as text (FR-017)', () => {
+    const hostile = '<img src=x onerror=alert(1)>';
+    render(<Harness initial={[hostile]} />);
+    expect(document.querySelector('.tag-chip img')).toBeNull();
+    expect(screen.getByRole('button', { name: `タグ「${hostile}」を外す` })).toBeTruthy();
+    expect(document.querySelector<HTMLElement>('li.tag-chip')?.dataset.color).toMatch(/^[0-5]$/);
   });
 });
