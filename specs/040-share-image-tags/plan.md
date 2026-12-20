@@ -62,7 +62,7 @@
 | # | 脅威 | 対策 | 確認 |
 |---|---|---|---|
 | T1 | **タグの文字がスクリプト・マークアップとして解釈される**(`<script>`、`<img onerror>`、SVG の `foreignObject` 経由の描画) | タグは Canvas 2D の `fillText`・`measureText` にだけ文字列として渡す。HTML・SVG・DOM・`innerHTML` を使わない。ダイアログの DOM(注意書き・説明・`alt`)にタグの文字を入れない | E2E: `<b>太字</b>`・`<script>` のタグで `__canvasText` に書いたとおりの文字列が渡り、ダイアログにタグの文字がない(US2-4、SC-006)。単体: ダイアログの `textContent` にタグの文字がない |
-| T2 | **守られていない値が描かれる**(保存の経路の不具合や改ざんで、上限超え・制御文字・未正規化のタグが応答に入る) | 描画前に `assertShareableTags`(`tagsSchema` + 正規化で不変)。満たさなければ描かず、一定の文言で失敗を示す。省いたり直したりしない(FR-006、憲章 VIII) | 単体: 11 個・21 文字・空・空白・制御文字・重複・`#旅行`・全角英数字のタグで投げる。投げた `Error` のメッセージにタグの文字がない。`share-dialog.test.tsx`: 失敗で共有されない |
+| T2 | **守られていない値が描かれる**(保存の経路の不具合や改ざんで、上限超え・制御文字・未正規化のタグが応答に入る) | 描画前に `assertShareableTags`(`tagsSchema` + 正規化で不変)。満たさなければ描かず、一定の文言で失敗を示す。省いたり直したりしない(FR-006、憲章 VIII) | 単体: 11 個・21 文字・空・空白・制御文字・重複・`#旅行`・全角英数字のタグで投げる。投げた `Error` のメッセージにタグの文字がない。`share-dialog.test.tsx`: 失敗で共有されない。`share-render.test.ts`: 不正なタグで `renderPageImage` が一定の文言で拒否し、書体の読み込み・Canvas の作成をしない(tasks.md T011a) |
 | T3 | **タグが「画像とテキスト」「テキスト」に混ざる**(022 FR-025 の破れ) | `ShareFields` の `tags?: never` を残し、`buildShareText` は `ShareFields` だけを受け取る。`ShareDialog` は2形式に `fields` だけを渡す | 単体: `PageShareFields` を `buildShareText` に渡すと型エラー(`@ts-expect-error`)。`share-dialog.test.tsx`: 2形式で `shareContent` に渡る内容・`toJpeg` の呼び出しにタグがない。E2E: 共有テキストにタグがない(SC-004) |
 | T4 | **「1枚の画像」でタグを渡し忘れる・一部だけ描かれる**(FR-001 の破れ、憲章 VIII) | `PageShareFields.tags` を必須にする。`layoutTags` は全タグを返し、付箋の中で折り返しても文字を切り詰めない | 型検査(省略で型エラー)。単体: `notes.length === tags.length`、各付箋の文字をつなぐと `#` + タグ |
 | T5 | **ID・ニックネーム・URL・タグ検索のリンクが画像に入る**(006 FR-008) | `PageShareFields` は `author`・`imageUrl`・`favorite` の `never` を引き継ぐ。タグは文字として描くだけで、リンク・URL を作らない | 既存の E2E(`bytes` と `__canvasText` に handle・id・email・`http` がない)を、タグ付きの日記でも実行 |
@@ -156,6 +156,7 @@ apps/web/
 └── tests/
     ├── share-content.test.ts            # 追加
     ├── share-dialog.test.tsx            # 追加
+    ├── share-render.test.ts             # 新規: renderPageImage が描画前に検証する(tasks.md T011a)
     ├── sticky-note-look.test.ts         # 追加(CSS と TAG_NOTE_LIGHT_COLORS の一致)
     └── privacy.test.tsx                 # 追加
 

@@ -34,7 +34,7 @@ pre-push フックは `npm run verify`(型・lint・vitest・audit・secrets)を
 |---|---|---|---|
 | 1 | T002 のあと | T001〜T002 | `npm run verify` |
 | 2 | T007 のあと | T003〜T007 | `npm run verify`、`npx playwright test e2e/diary-share.spec.ts`(T007 の補助の変更で既存のテストが変わらず通ること) |
-| 3 | T013 のあと | T008〜T013 | `npm run verify`、`npx playwright test e2e/diary-share.spec.ts e2e/my-notebook-actions.spec.ts` |
+| 3 | T013 のあと | T008〜T013(T011a を含む) | `npm run verify`(T011a の `share-render.test.ts` を含む)、`npx playwright test e2e/diary-share.spec.ts e2e/my-notebook-actions.spec.ts` |
 | 4 | T014 のあと | T014 | `npm run verify`、`npx playwright test e2e/diary-share.spec.ts` |
 | 5 | T016 のあと | T015〜T016 | `npm run verify`、`npx playwright test e2e/diary-share.spec.ts` |
 | 6 | T017 のあと | T017 | quickstart.md の全手順、`npx playwright test`(全件) |
@@ -73,7 +73,7 @@ pre-push フックは `npm run verify`(型・lint・vitest・audit・secrets)を
 
 ### 付箋の配置と、ページの高さ(FR-002〜FR-004、SC-002、SC-003、T8)
 
-- [ ] T005 [P] 配置のテストを `apps/web/tests/share-content.test.ts` に**追加**する。文字の幅は既存のテストと同じく決め打ちの関数(例: 全角 1 文字 = 36、ASCII = 20)を `measure` に渡す。
+- [ ] T005 配置のテストを `apps/web/tests/share-content.test.ts` に**追加**する。文字の幅は既存のテストと同じく決め打ちの関数(例: 全角 1 文字 = 36、ASCII = 20)を `measure` に渡す。
   - `layoutTags([])` は `{ notes: [], height: 0 }`(FR-004)。
   - `['旅行', 'ごはん']`: `notes` が2つ、`lines` がそれぞれ `['#旅行']`・`['#ごはん']`、`color` が `tagColor(tag)`、`rotation` が `-1.5`・`1`。5 個以上で 5 番目の `rotation` が再び `-1.5`(4 通りの繰り返し)。
   - 10 個・各 20 文字(全角、互いに異なる): `notes.length === 10`、各 `lines.join('') === '#' + tag`、すべての `box` が `0 ≤ x`・`x + width ≤ TEXT_WIDTH`・`0 ≤ y`・`y + height ≤ layout.height` に収まり、どの2つの `box` も重ならない(横の間隔 ≥ `TAG_NOTE` の横の間隔、行の間隔 ≥ `TAG_NOTE` の行の間隔)(SC-002)。
@@ -115,15 +115,23 @@ pre-push フックは `npm run verify`(型・lint・vitest・audit・secrets)を
   - 付箋の色: `__canvasFills` に、`TAG_NOTE_LIGHT_COLORS[tagColor('旅行')]` と `TAG_NOTE_LIGHT_COLORS[tagColor('ごはん')]` が含まれる。期待値は `apps/web/src/lib/tag-color.ts` から import して求め、色の値を書き写さない。`page.emulateMedia({ colorScheme: 'dark' })` にしても同じ色が記録される(US1-6、spec Edge Cases)。
   - JPEG の埋め込み情報がなく、`bytes` と `__canvasText` に handle・id・email・`http` が含まれない。共有の前後でストレージのスナップショット(既存の `storageSnapshot`)が変わらない(US1-5、T5、T6)。
   - テキスト日記・1行日記の「1枚の画像」でも `__canvasText` に `'#旅行'`・`'#ごはん'` が含まれ、`__drawImageCount` は 0(US1-4)。
+  - キーボードだけで、タグのある日記の「共有する」ボタンへ Tab で移り、Enter でダイアログを開き、「1枚の画像」を選び、プレビューの「共有する」で確定するまでを1回たどる。`__shares` が1件になり、`__canvasText` にタグが含まれる(既存の `can be operated with the keyboard only` と同じ方法。FR-010)。
   - 360px の幅で、タグのある日記のプレビューの状態に横スクロールがなく、axe(WCAG 2.1 AA)の違反がない(既存のテストと同じ方法。FR-010)。
   - タグが描かれないため失敗することを確かめてコミットする。
 - [ ] T010 [P] [US1] ノートの「共有」アイコンからの E2E を `e2e/my-notebook-actions.spec.ts` に**追加**する(既存の `test` は変えない)。タグの付いた日記のページの「共有」アイコンから「1枚の画像」を選ぶと、プレビューに「タグも画像に含まれます。」が出て、確定すると `__canvasText` に `'#' + タグ` が含まれる(`stubShare` を使う。US1-3)。失敗することを確かめてコミットする。
-- [ ] T011 [P] [US1] データの取り扱いの説明のテストを `apps/web/tests/privacy.test.tsx` に**追加**する。本文に「「1枚の画像」では日記のタグも画像に含めます」が含まれ、「ID、ニックネーム、URL は含めません」も残っている(research.md §7、contracts/share-ui.md §3)。失敗することを確かめてコミットする。
+- [ ] T011 [P] [US1] データの取り扱いの説明のテストを `apps/web/tests/privacy.test.tsx` に**追加**する。本文に「「1枚の画像」では、日記のタグも画像に含めます」が含まれ、「文章だけ」が含まれず、「ID、ニックネーム、URL は含めません」も残っている(research.md §7、contracts/share-ui.md §3)。失敗することを確かめてコミットする。
+- [ ] T011a [P] [US1] `renderPageImage` が描画前に検証することのテストを、新しいファイル `apps/web/tests/share-render.test.ts` に書く(Spec Auditor の H1。憲章 I・V)。`render.ts` は**モックせず**に import する。
+  - 準備: jsdom には `document.fonts` がないため、`Object.defineProperty(document, 'fonts', { configurable: true, value: { load: vi.fn().mockResolvedValue([]) } })` で定義し、`vi.spyOn(document, 'createElement')` で Canvas の作成を見張る。後始末で元に戻す。
+  - 不正なタグの表(`['#旅行']`、11 個の異なるタグ、`['a\u0007']`、`['ｔｒａｖｅｌ']`、`['Travel', 'travel']`、21 書記素のタグ)ごとに、`renderPageImage({ date: '2026-11-07', weather: 'sunny', body: 'ほんぶん', tags })` が次の3点を満たす。
+    1. `UserFacingError` で拒否され、`message` が `'共有用の画像を作れませんでした'` と等しい
+    2. `document.fonts.load` が1回も呼ばれず、`document.createElement` が `'canvas'` で1回も呼ばれない(検証が書体の読み込み・Canvas の作成より前にある)
+    3. エラーの `message`(と `cause` がある場合はその `message`)に、渡したタグの文字が含まれない
+  - 実装前は失敗することを確かめてコミットする(今の `renderPageImage` は `tags` を受け取らず、型検査で落ちる。実行しても、検証がないため `document.fonts.load` と Canvas の作成が呼ばれ、2 が落ちる)。T012 の後に通す。
 
 ### Implementation for User Story 1
 
-- [ ] T012 [US1] 「1枚の画像」にタグを描く。`apps/web/src/features/share/render.ts`: `renderPageImage` の入力を `PageShareFields & { image?: Blob }` にし、最初(書体の読み込みより前)に `assertShareableTags(tags)` を呼ぶ(失敗は既存の `failsAsUserFacing` で一定の文言になる)。書体の読み込みの文字列に `#` とタグを加え、`document.fonts.load(font(TAG_NOTE.font), '#' + タグ)` も待つ(research.md §5)。`ctx.font = font(TAG_NOTE.font)` で `layoutTags` を求め、`layoutPage(..., { picture, tagsHeight: tagsLayout.height })` にする。罫線と文章の後、ページの枠線の前に、タグがあれば罫線の欄の下(`bodyTop + ruledLines * lineHeight + TAG_NOTE` の欄の上の余白)に各付箋を描く: `save` → 箱の中心へ `translate` → `rotate` → 影(`rgb(0 0 0 / 0.3)`、y 4、ぼかし 6)を付けて `fillRect` で地を `TAG_NOTE_LIGHT_COLORS[color]` → 影を外し、上端の糊の帯を `rgb(0 0 0 / 0.06)` で `fillRect` → `COLORS.ink` で `lines` を `fillText` → `restore`。ページの紙の高さ(`sheetHeight`)にタグの欄の高さを含める。タグの文字は `fillText`・`measureText` 以外に渡さない(T1)。`apps/web/src/features/share/ShareDialog.tsx`: `pageFieldsOf({ date, weather, body, tags })` と `type ShareSource = { fields: ShareFields; pageFields: PageShareFields }` を加え、`FormatOption.build` の第1引数を `ShareSource` にする。「1枚の画像」の2つの `build` は `source.pageFields`、「画像とテキスト」「テキスト」の `build` は `source.fields` を使う(research.md §1)。T008 のうち `renderPageImage` の引数の確認と、T009(注意書きの確認を除く)・T010(同)の描画の確認が通ることを確かめる。
-- [ ] T013 [US1] プレビューの注意書き・説明と、データの取り扱いの説明を改める。`apps/web/src/features/share/ShareDialog.tsx`: タグが1つ以上あり、内容が `format === 'page'` のときだけ、既存の注意書きの前に `<p className="share-dialog__notice">タグも画像に含まれます。</p>` を出す。「1枚の画像」の `description` を、タグのある日記では「絵、日付、天気、文章、タグを1枚の画像にまとめます」/「日付、天気、文章、タグを1枚の画像にまとめます」にし、タグのない日記は今の文言のままにする(形式の定数を、タグの有無を受け取る関数か、説明だけを差し替える形にする。タグの文字は DOM に入れない)。`apps/web/src/features/legal/PrivacyPage.tsx`: 「共有」の節の文を「共有する内容は絵、日付、天気、文章だけです(「1枚の画像」では日記のタグも画像に含めます)。ID、ニックネーム、URL は含めません。」に改める(contracts/share-ui.md §2、§3)。T008〜T011 と、既存の `share-dialog.test.tsx`・`privacy.test.tsx`・`diary-share.spec.ts` が通ることを確かめる。
+- [ ] T012 [US1] 「1枚の画像」にタグを描く。`apps/web/src/features/share/render.ts`: `renderPageImage` の入力を `PageShareFields & { image?: Blob }` にし、最初(書体の読み込みより前)に `assertShareableTags(tags)` を呼ぶ(失敗は既存の `failsAsUserFacing` で一定の文言になる)。書体の読み込みの文字列に `#` とタグを加え、`document.fonts.load(font(TAG_NOTE.font), '#' + タグ)` も待つ(research.md §5)。`ctx.font = font(TAG_NOTE.font)` で `layoutTags` を求め、`layoutPage(..., { picture, tagsHeight: tagsLayout.height })` にする。罫線と文章の後、ページの枠線の前に、タグがあれば罫線の欄の下(`bodyTop + ruledLines * lineHeight + TAG_NOTE` の欄の上の余白)に各付箋を描く: `save` → 箱の中心へ `translate` → `rotate` → 影(`rgb(0 0 0 / 0.3)`、y 4、ぼかし 6)を付けて `fillRect` で地を `TAG_NOTE_LIGHT_COLORS[color]` → 影を外し、上端の糊の帯を `rgb(0 0 0 / 0.06)` で `fillRect` → `COLORS.ink` で `lines` を `fillText` → `restore`。ページの紙の高さ(`sheetHeight`)にタグの欄の高さを含める。タグの文字は `fillText`・`measureText` 以外に渡さない(T1)。`apps/web/src/features/share/ShareDialog.tsx`: `pageFieldsOf({ date, weather, body, tags })` と `type ShareSource = { fields: ShareFields; pageFields: PageShareFields }` を加え、`FormatOption.build` の第1引数を `ShareSource` にする。「1枚の画像」の2つの `build` は `source.pageFields`、「画像とテキスト」「テキスト」の `build` は `source.fields` を使う(research.md §1)。T011a のすべて、T008 のうち `renderPageImage` の引数の確認と、T009(注意書きの確認を除く)・T010(同)の描画の確認が通ることを確かめる。
+- [ ] T013 [US1] プレビューの注意書き・説明と、データの取り扱いの説明を改める。`apps/web/src/features/share/ShareDialog.tsx`: タグが1つ以上あり、内容が `format === 'page'` のときだけ、既存の注意書きの前に `<p className="share-dialog__notice">タグも画像に含まれます。</p>` を出す。「1枚の画像」の `description` を、タグのある日記では「絵、日付、天気、文章、タグを1枚の画像にまとめます」/「日付、天気、文章、タグを1枚の画像にまとめます」にし、タグのない日記は今の文言のままにする(形式の定数を、タグの有無を受け取る関数か、説明だけを差し替える形にする。タグの文字は DOM に入れない)。`apps/web/src/features/legal/PrivacyPage.tsx`: 「共有」の節の文を「共有する内容は絵、日付、天気、文章です。「1枚の画像」では、日記のタグも画像に含めます。ID、ニックネーム、URL は含めません。」に改める(contracts/share-ui.md §2、§3)。T008〜T011 と、既存の `share-dialog.test.tsx`・`privacy.test.tsx`・`diary-share.spec.ts` が通ることを確かめる。
 
 **Checkpoint**: US1 が単独で動く(MVP)。push の区切り 3。
 
@@ -135,7 +143,7 @@ pre-push フックは `npm run verify`(型・lint・vitest・audit・secrets)を
 
 **Independent Test**: quickstart.md 手動確認 5〜7。
 
-**TDD について**: 境界の振る舞い(全タグを返す、付箋の中の折り返し、重ならない配置、タグ 0 個で高さ 0、面積の上限での全体の縮小)は、Phase 2 の T003・T005 で失敗するテストを先に書いて実装した(T004・T006)。ここでは、それが実際の描画(Canvas・書体・JPEG)を通しても保たれることを E2E で確かめる。T014 が失敗した場合は、その原因を再現する単体テストを `apps/web/tests/share-content.test.ts` に先に足してから、`render.ts` または `share-content.ts` を直す(憲章 V の不具合の修正の手順)。
+**TDD について**: 境界の振る舞い(全タグを返す、付箋の中の折り返し、重ならない配置、タグ 0 個で高さ 0、面積の上限での全体の縮小)は、Phase 2 の T003・T005 で失敗するテストを先に書いて実装した(T004・T006)。ここでは、それが実際の描画(Canvas・書体・JPEG)を通しても保たれることを E2E で確かめる。**T014 が失敗した場合は、必ず次の順で直す(Spec Auditor の M2。憲章 V の不具合の修正の手順)**: (1) 原因を再現して失敗する単体テストを `apps/web/tests/share-content.test.ts`(配置・寸法の誤り)または `apps/web/tests/share-render.test.ts`(描画の手順の誤り)に先に足し、失敗を確かめてコミットする。(2) `share-content.ts` または `render.ts` を直し、(1) と T014 が通ることを確かめてコミットする。T014 の期待値を緩めて通してはならない。
 
 ### Tests for User Story 2 ⚠️
 
@@ -156,7 +164,7 @@ pre-push フックは `npm run verify`(型・lint・vitest・audit・secrets)を
 
 **Independent Test**: quickstart.md 手動確認 8〜10。
 
-**TDD について**: この US は既存の振る舞いを保つことの確認(回帰テスト)であり、新しい振る舞いを加えない。型による締め出し(`ShareFields` の `tags?: never`)は T003 で先に確かめた。ここでのテストは、実装の後でも通ることを確かめる回帰テストで、失敗した場合は T012・T013 の誤りとして、原因を再現するテストを先に足してから直す。
+**TDD について**: この US は既存の振る舞いを保つことの確認(回帰テスト)であり、新しい振る舞いを加えない。型による締め出し(`ShareFields` の `tags?: never`)は T003 で先に確かめた。ここでのテストは、実装の後でも通ることを確かめる回帰テストで、失敗した場合は T012・T013 の誤りとして、Phase 4 の「TDD について」と同じ順(原因を再現する単体テストを先に足し、失敗を確かめてから直す)で直す。
 
 ### Tests for User Story 3 ⚠️
 
@@ -183,7 +191,7 @@ pre-push フックは `npm run verify`(型・lint・vitest・audit・secrets)を
 
 - **Setup(Phase 1)**: なし。
 - **Foundational(Phase 2)**: すぐに始められる。T001→T002、T003→T004、T005→T006 は各組の中で順番に。T005 は T004 の型を使うため T004 の後に始める。T007 は独立。
-- **US1(Phase 3)**: Phase 2 の完了後。テスト T008〜T011 → 実装 T012 → T013。
+- **US1(Phase 3)**: Phase 2 の完了後。テスト T008〜T011・T011a → 実装 T012 → T013。
 - **US2(Phase 4)**: US1 の実装(T012)の後(実際の描画を確かめるため)。
 - **US3(Phase 5)**: US1 の実装(T012・T013)の後。US2 とは独立。
 - **Polish(Phase 6)**: すべての後。
@@ -196,7 +204,7 @@ pre-push フックは `npm run verify`(型・lint・vitest・audit・secrets)を
 ### Parallel Opportunities
 
 - T001・T003・T007 は別のファイルで、並行して書ける(T001 と T003 は失敗のコミットのまま、区切りまで push しない)。
-- T008・T009・T010・T011 は別のファイルで、並行して書ける。
+- T008・T009・T010・T011・T011a は別のファイルで、並行して書ける。
 - T015・T016 は並行して書ける。
 
 ## Parallel Example: User Story 1
@@ -207,6 +215,7 @@ Task: "T008 [US1] apps/web/tests/share-dialog.test.tsx にタグの受け渡し�
 Task: "T009 [US1] e2e/diary-share.spec.ts にタグの描画・色・360px・axe の E2E を追加"
 Task: "T010 [US1] e2e/my-notebook-actions.spec.ts にノートの共有アイコンからの E2E を追加"
 Task: "T011 [US1] apps/web/tests/privacy.test.tsx に説明の文言のテストを追加"
+Task: "T011a [US1] apps/web/tests/share-render.test.ts に描画前の検証のテストを追加"
 ```
 
 ## Implementation Strategy
@@ -248,11 +257,11 @@ Task: "T011 [US1] apps/web/tests/privacy.test.tsx に説明の文言のテスト
 | FR-003(全タグ、省略・切り詰め・重なりなし、文章も全文) | T005、T006、T014 |
 | FR-004(タグのない日記は欄を描かない) | T005、T006、T008、T014 |
 | FR-005(本人の明示操作の受け渡しだけ) | T009(外部への要求なし・確定後だけ)、T016、T017 |
-| FR-006(文字として描く、描画前の検証、失敗の通知) | T003、T004、T008、T012、T014 |
-| FR-007(保存しない、履歴なし、タグをログに出さない) | T003(メッセージ)、T009、T016、T017 |
+| FR-006(文字として描く、描画前の検証、失敗の通知) | T003、T004、T008、T011a、T012、T014 |
+| FR-007(保存しない、履歴なし、タグをログに出さない) | T003・T011a(メッセージ)、T009、T016、T017 |
 | FR-008(他の2形式にタグを含めない) | T003、T015、T016 |
 | FR-009(自分の日記だけ) | T016 |
-| FR-010(キーボード、360px で横スクロールなし) | T009、T017 |
+| FR-010(キーボード、360px で横スクロールなし) | T009(キーボードで確定までたどる、360px、axe)、T017 |
 | FR-011(プレビューは渡す画像そのもの、注意書き、閉じれば何も渡さない) | T008、T009、T013、T016 |
 | SC-001(LINE・メールで読める) | T017(手動) |
 | SC-002(上限の同時で欠け・重なり 0 件) | T005、T014 |
@@ -262,7 +271,7 @@ Task: "T011 [US1] apps/web/tests/privacy.test.tsx に説明の文言のテスト
 | SC-006(マークアップが解釈・実行されない) | T014 |
 | SC-007(操作 5 回以内) | T017(006 の手順を変えない) |
 | Edge: 共有の途中で別の端末からタグが変わる(表示中の内容で作る) | T008(`renderPageImage` に渡るのは表示中の `diary` のタグ)、T012 |
-| Edge: 022 の条件を満たさないタグ(省かず失敗、タグの文字を出さない) | T003、T004、T008 |
+| Edge: 022 の条件を満たさないタグ(省かず失敗、タグの文字を出さない) | T003、T004、T008、T011a、T012 |
 | Edge: タグと文章の両方が上限(省略しない、面積の上限の扱い) | T005、T014 |
 | Edge: 短時間に繰り返す(毎回プレビュー、その時点の全タグ) | 006 の手順のまま(変更なし)。T008(`renderPageImage` に表示中の日記のタグが渡る)、T017 の手動確認 |
 | Edge: 暗い配色の端末(明るい配色の付箋で描く) | T009 |
