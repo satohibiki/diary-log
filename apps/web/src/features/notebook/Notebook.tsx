@@ -11,7 +11,7 @@ import { DiaryCard } from '../diary/DiaryView.tsx';
 import { DiaryListItem } from '../social/DiaryListItem.tsx';
 import { TodayPage } from './TodayPage.tsx';
 import { BackCover, FrontCover } from './Covers.tsx';
-import { classifySwipe, FLIP_BUTTON_ATTRIBUTE, flipForKey, startsOnTodayControl, TODAY_PAGE_ATTRIBUTE } from './input.ts';
+import { classifySwipe, FLIP_BUTTON_ATTRIBUTE, flipForKey, startsInDialog, startsOnTodayControl, TODAY_PAGE_ATTRIBUTE } from './input.ts';
 import {
   backCover,
   canFlip,
@@ -509,7 +509,8 @@ export function Notebook({
   const onPointerDown = (event: PointerEvent) => {
     if (event.pointerType === 'mouse') return;
     // 029: 今日のページの入力の部品の上で始めた動きは、文字の選択やスクロールのためにめくりにしない
-    if (startsOnTodayControl(event.target)) {
+    // 039: 共有のダイアログの中で始めた動きも、めくりにしない
+    if (startsOnTodayControl(event.target) || startsInDialog(event.target)) {
       startRef.current = null;
       return;
     }

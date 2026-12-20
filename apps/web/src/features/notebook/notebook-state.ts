@@ -288,6 +288,31 @@ export function likeChanged(s: NotebookState, date: string, state: LikeState): N
   return { ...s, items: s.items.map((i) => (i.date === date ? { ...i, liked: state.liked, likeCount: state.likeCount } : i)) };
 }
 
+/** 039: お気に入りの変化。該当する日記の favorite だけを書き換える(ほかの日記・index・turn・seq は変えない。一致しなければ内容は変わらない) */
+export function favoriteChanged(s: NotebookState, date: string, favorite: boolean): NotebookState {
+  return { ...s, items: s.items.map((i) => (i.date === date ? { ...i, favorite } : i)) };
+}
+
+/**
+ * 039: 日記の削除。該当する日記を取り除き、表示中の位置を data-model.md §2 の表のとおりに決める(上から順に最初に当てはまる行)。
+ * turn は取り除いた日記をめくりの紙として描かないよう null にし、latestDate は取り除いた日付なら残りの最後の日付(なければ null)にする
+ */
+export function diaryRemoved(s: NotebookState, date: string): NotebookState {
+  const i = s.items.findIndex((d) => d.date === date);
+  if (i === -1) return s;
+  const items = s.items.filter((d) => d.date !== date);
+  let index: number;
+  if (i < s.index) index = s.index - 1;
+  else if (i > s.index) index = s.index;
+  else if (i < items.length) index = i;
+  else if (s.newer !== 'end') index = i;
+  else if (i > 0) index = i - 1;
+  else if (items.length === 0 && s.older !== 'end') index = -1;
+  else index = todayPageIn(items, s.newer === 'end', s.todayDate) ? items.length : -1;
+  const latestDate = s.latestDate === date ? (items.at(-1)?.date ?? null) : s.latestDate;
+  return { ...s, items, index, turn: null, latestDate };
+}
+
 /**
  * 024: ページをめくる間に描く紙。リングを軸に回す紙(leaves。返る順。028: 続けてめくるときは白紙を含む)と、「前」のときだけ下に敷く紙(under)
  * - 次: 出ていく日記を回す(下には動かない層の次のページが見える)
