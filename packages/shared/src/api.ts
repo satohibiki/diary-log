@@ -65,13 +65,13 @@ export type ListedDiary = CountedDiary & {
 };
 export type ListedDiaryPage = { items: ListedDiary[]; nextCursor: string | null };
 
-/** 023: みんなの日記の表紙1冊。件数・日付の一覧・本文を持たない */
 /** 035・038: 本人の表紙・裏表紙の飾りの経路(画面・サーバーが共有する) */
 export const COVER_API_PATHS = { front: '/me/cover', back: '/me/back-cover' } as const satisfies Record<CoverSide, string>;
 
 /** 035: 本人の表紙の飾り(GET /me/cover・PUT /me/cover の応答、PUT の要求) */
 export type CoverDecorations = { decorations: CoverDecoration[] };
 
+/** 023: みんなの日記の表紙1冊。件数・日付の一覧・本文を持たない */
 export type NotebookCover = { author: UserSummary; latestDate: string; coverDecorations: CoverDecoration[] };
 export type NotebookCoverPage = { items: NotebookCover[]; nextCursor: string | null };
 /** 023: ノートのページのまとまり。items は日付の古い順 */
