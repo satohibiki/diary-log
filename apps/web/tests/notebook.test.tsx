@@ -2409,4 +2409,69 @@ describe('Notebook own page action behavior (039 US4)', () => {
     expect(router.state.location.pathname).toBe(`/diaries/${day(3)}/edit`);
     expect(await screen.findByText('編集画面')).toBeTruthy();
   });
+
+  // 039 監査(必須2): 送信中の状態と失敗の表示は、ページをめくっても消えない(日付に結び付けてノートが持つ)
+  it('keeps the delete button disabled and sends no second DELETE after flipping away and back while sending (Edge: 削除の送信中)', async () => {
+    let release: (r: { status: number; body?: unknown }) => void = () => undefined;
+    const gate = new Promise<{ status: number; body?: unknown }>((resolve) => {
+      release = resolve;
+    });
+    const urls = serve(base({ [DEL(3)]: () => gate }));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    await userEvent.click(screen.getByRole('button', { name: `削除する(${named(3)})` }));
+    await flipPrev();
+    await flipNext();
+    const trash = screen.getByRole<HTMLButtonElement>('button', { name: `削除する(${named(3)})` });
+    expect(trash.disabled).toBe(true);
+    await userEvent.click(trash);
+    expect(urls.filter((u) => u.includes(day(3)) && u.includes('/me/diaries/'))).toHaveLength(1);
+    await act(async () => {
+      release({ status: 204 });
+      await gate;
+    });
+    expect(await screen.findByText('日記2')).toBeTruthy();
+    expect(screen.queryByText('日記3')).toBeNull();
+  });
+
+  it('shows the failure of a delete that failed after flipping away, when flipping back (FR-012、憲章 VIII)', async () => {
+    let release: (r: { status: number; body?: unknown }) => void = () => undefined;
+    const gate = new Promise<{ status: number; body?: unknown }>((resolve) => {
+      release = resolve;
+    });
+    serve(base({ [DEL(3)]: () => gate }));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    await userEvent.click(screen.getByRole('button', { name: `削除する(${named(3)})` }));
+    await flipPrev();
+    await act(async () => {
+      release(problem500);
+      await gate;
+    });
+    await flipNext();
+    expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラーが発生しました');
+    expect(screen.getByText('日記3')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: `削除する(${named(3)})` }).disabled).toBe(false);
+  });
+
+  it('shows the failure of a favorite that failed after flipping away, when flipping back (FR-012)', async () => {
+    let release: (r: { status: number; body?: unknown }) => void = () => undefined;
+    const gate = new Promise<{ status: number; body?: unknown }>((resolve) => {
+      release = resolve;
+    });
+    serve(base({ [FAV(3)]: () => gate }));
+    renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    await userEvent.click(star(3));
+    await flipPrev();
+    await act(async () => {
+      release(problem500);
+      await gate;
+    });
+    await flipNext();
+    expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラーが発生しました');
+    expect(star(3).getAttribute('aria-pressed')).toBe('false');
+  });
 });
