@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain（Q1: 閲覧画面の4アイコンを消すか残すか。人間に確認中）
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,4 +31,5 @@
 
 ## Notes
 
-- Q1 の回答を受けて、FR-019・032 との関係・Out of Scope を更新し、このチェックを完了にする。
+- Q1(閲覧画面の4つのアイコンを消すか残すか)は、人間の回答「A(残す)」で確定した(2026-12-20)。FR-019・032 との関係・Out of Scope に反映済み。
+- すべての項目を満たしている。次は /speckit-plan。
