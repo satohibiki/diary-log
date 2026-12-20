@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,4 +31,4 @@
 
 ## Notes
 
-- 残り1件: Q1(タグを画像に含めるかを利用者が選べるか)。プロダクトの方向性(プライバシーと操作の手数)に関わるため、Issue で人間に質問中。回答後に FR-001・US1・Edge Cases を更新し、この項目を確認する。
+- Q1 は人間の回答 A(常に含める)で確定した(2026-12-21)。FR-001・FR-011・US1・Edge Cases・リスクの節に反映済み。全項目が合格。
