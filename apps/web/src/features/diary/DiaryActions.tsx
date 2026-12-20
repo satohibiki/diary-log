@@ -18,12 +18,15 @@ export function DiaryActions({
   favorite,
   visibility,
   onFavoriteChange,
+  target,
   children,
 }: {
   date: string;
   favorite: boolean;
   visibility: Visibility;
   onFavoriteChange: (favorite: boolean) => void;
+  /** 039: 読み上げ用の対象の日記(一覧・ノートで、どの日記の操作かを名前に含める)。なければ名前は「お気に入り」のまま */
+  target?: string;
   children?: ReactNode;
 }) {
   const noteId = useId();
@@ -59,6 +62,7 @@ export function DiaryActions({
         >
           <StarIcon filled={favorite} />
           <span className="icon-link__name">お気に入り</span>
+          {target !== undefined && <span className="visually-hidden">({target})</span>}
         </button>
         {children}
       </div>

@@ -308,7 +308,7 @@ export function diaryRemoved(s: NotebookState, date: string): NotebookState {
   else if (s.newer !== 'end') index = i;
   else if (i > 0) index = i - 1;
   else if (items.length === 0 && s.older !== 'end') index = -1;
-  else index = todayPageIn(items, s.newer === 'end', s.todayDate) ? items.length : -1;
+  else index = todayPageIn(items, true, s.todayDate) ? items.length : -1; // ここでは newer は end
   const latestDate = s.latestDate === date ? (items.at(-1)?.date ?? null) : s.latestDate;
   return { ...s, items, index, turn: null, latestDate };
 }

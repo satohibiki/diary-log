@@ -1,10 +1,10 @@
 // 039: 本人の日記の4つの操作(お気に入り・編集・削除・共有)の部品。閲覧画面(032)と同じ振る舞いを、ノートでも使えるようにする
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Diary } from '@diary/shared';
 import { OwnDiaryActions } from '../src/features/diary/OwnDiaryActions.tsx';
-import { me, mockFetch, renderRoutes, signedIn } from './helpers.ts';
+import { mockFetch, renderRoutes, signedIn } from './helpers.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -169,5 +169,3 @@ describe('OwnDiaryActions', () => {
     expect(document.querySelector('.diary-actions__note')).toBeNull();
   });
 });
-
-void me;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { diaryDateSchema, type Diary } from '@diary/shared';
 import { DiaryPage } from '../../components/DiaryPage.tsx';
@@ -10,10 +10,8 @@ import { formatDiaryDay, formatJapaneseDate, todayLocal } from '../../lib/dates.
 import { useAction } from '../../lib/use-action.ts';
 import { FriendsDiaries } from '../social/FriendsDiaries.tsx';
 import { ReactionsPanel } from '../reactions/ReactionsPanel.tsx';
-import { ShareDialog } from '../share/ShareDialog.tsx';
-import { PenIcon, ShareIcon, TrashIcon } from '../../components/icons.tsx';
 import { AuthorIcon } from './AuthorIcon.tsx';
-import { DiaryActions } from './DiaryActions.tsx';
+import { OwnDiaryActions } from './OwnDiaryActions.tsx';
 import { FavoriteStar } from './FavoriteStar.tsx';
 import { DiaryTags } from './DiaryTags.tsx';
 import { WEATHER_ICONS, WEATHER_LABELS } from '../../lib/weather.ts';
@@ -66,14 +64,11 @@ export function DiaryView() {
   const { handle = '', date = '' } = useParams();
   const [diary, setDiary] = useState<Diary | null>(null);
   const [avatarVersion, setAvatarVersion] = useState(0);
-  const [sharing, setSharing] = useState(false);
-  const shareButtonRef = useRef<HTMLButtonElement>(null);
 
   const load = useAction(
     useCallback(async () => {
       // 同じルートで handle・date が変わったとき、前の画面の日記を残さない(013 FR-011)
       setDiary(null);
-      setSharing(false);
       const loaded = await api<Diary>(`/users/${handle}/diaries/${date}`);
       setAvatarVersion(nextAvatarVersion());
       setDiary(loaded);
@@ -83,12 +78,6 @@ export function DiaryView() {
   useEffect(() => {
     void run();
   }, [run]);
-
-  const remove = useAction(async () => {
-    if (!window.confirm(`${formatJapaneseDate(date)}の絵日記を削除しますか? 削除すると元に戻せません。`)) return;
-    await api(`/me/diaries/${date}`, { method: 'DELETE' });
-    await navigate('/calendar', { replace: true });
-  });
 
   // 013: 日付の画面。URL の :handle が本人のときだけ「みんなの日記」を出す(FR-005)。
   // 自分の日記がない(404)今日以前の日付では、エラーの代わりに「この日の日記を書く」を示す(FR-011)
@@ -107,47 +96,17 @@ export function DiaryView() {
         <ErrorMessage error={load.error} />
       )}
       {diary && <DiaryCard diary={diary} avatarVersion={avatarVersion} />}
+      {/* 039: 4つの操作は OwnDiaryActions(ノートの日記のページと共通)。032 の振る舞いは変えない */}
       {diary?.author.handle === me.handle && (
-        <DiaryActions
-          date={date}
-          favorite={diary.favorite}
+        <OwnDiaryActions
+          diary={diary}
           visibility={me.visibility}
           onFavoriteChange={(favorite) => {
             setDiary({ ...diary, favorite });
           }}
-        >
-          <Link to={`/diaries/${date}/edit`} className="icon-link">
-            <PenIcon />
-            <span className="icon-link__name">編集する</span>
-          </Link>
-          <button type="button" className="icon-link" disabled={remove.pending} onClick={() => void remove.run()}>
-            <TrashIcon />
-            <span className="icon-link__name">削除する</span>
-          </button>
-          {/* 006: 共有は自分の日記だけ(FR-002、FR-003)。008: スタイルにかかわらず共有できる(FR-018) */}
-          <button
-            ref={shareButtonRef}
-            type="button"
-            className="icon-link"
-            onClick={() => {
-              setSharing(true);
-            }}
-          >
-            <ShareIcon />
-            <span className="icon-link__name">共有する</span>
-          </button>
-        </DiaryActions>
-      )}
-      {sharing && diary?.author.handle === me.handle && (
-        <ShareDialog
-          diary={diary}
-          onClose={() => {
-            setSharing(false);
-            shareButtonRef.current?.focus();
-          }}
+          onDeleted={() => navigate('/calendar', { replace: true })}
         />
       )}
-      <ErrorMessage error={remove.error} />
       {/* 011: 日記の読み込みに成功したときだけ、「いいね」・コメントの欄を出す(FR-006) */}
       {diary && <ReactionsPanel handle={handle} date={date} isOwner={diary.author.handle === me.handle} />}
       {isSelf && validDate && <FriendsDiaries date={date} />}
