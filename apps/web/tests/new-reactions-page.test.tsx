@@ -38,7 +38,8 @@ describe('NewReactionsPage', () => {
     // 012 FR-010: 一覧の「いいね」は新しい反応の画面には出ない
     expect(screen.queryByRole('button', { name: /いいね/ })).toBeNull();
     expect(links[0]?.getAttribute('aria-label')).toBe('コメントを見る 4件(ありすさんの2026年12月2日(水)の日記)');
-    expect(links.map((l) => l.textContent.trim())).toEqual(['コメントを見る 4', 'コメントを見る 4']);
+    // 039 FR-022 による仕様変更: 見える文字は件数だけ
+    expect(links.map((l) => l.querySelector('.comment-link__count')?.textContent)).toEqual(['4', '4']);
     expect(screen.queryByText('この日記を開く')).toBeNull();
     // 020 FR-004a: 押せない「いいね」の件数を、「コメントを見る」の前に表示する
     expect([...document.querySelectorAll('.card-reactions .like-count')].map((e) => e.textContent)).toEqual(['♡いいね 3件', '♡いいね 3件']);
