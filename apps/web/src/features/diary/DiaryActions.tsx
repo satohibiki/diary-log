@@ -4,7 +4,7 @@ import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { StarIcon } from '../../components/icons.tsx';
 import { useDismissibleNames } from '../../components/use-dismissible-names.ts';
 import { api } from '../../lib/api-client.ts';
-import { useAction } from '../../lib/use-action.ts';
+import { useTrackedAction, type ActionTracker } from '../../lib/use-action.ts';
 
 /**
  * 本人の日記の操作の列(032)。お気に入りの星のボタンに続けて、children の操作(閲覧画面では編集・削除・共有)を
@@ -19,6 +19,7 @@ export function DiaryActions({
   visibility,
   onFavoriteChange,
   target,
+  tracker,
   children,
 }: {
   date: string;
@@ -27,13 +28,15 @@ export function DiaryActions({
   onFavoriteChange: (favorite: boolean) => void;
   /** 039: 読み上げ用の対象の日記(一覧・ノートで、どの日記の操作かを名前に含める)。なければ名前は「お気に入り」のまま */
   target?: string;
+  /** 039: 送信中・失敗を部品の外で持つ(ノート。ページをめくっても消えない)。なければ部品の中で持つ */
+  tracker?: ActionTracker;
   children?: ReactNode;
 }) {
   const noteId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const pressedRef = useRef(false);
   const nameHandlers = useDismissibleNames();
-  const toggle = useAction(async () => {
+  const toggle = useTrackedAction(tracker, `favorite:${date}`, async () => {
     const state = await api<FavoriteState>(`/me/diaries/${date}/favorite`, { method: 'PUT', json: { favorite: !favorite } });
     onFavoriteChange(state.favorite);
   });

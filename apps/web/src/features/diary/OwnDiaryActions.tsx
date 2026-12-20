@@ -5,7 +5,7 @@ import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { PenIcon, ShareIcon, TrashIcon } from '../../components/icons.tsx';
 import { api } from '../../lib/api-client.ts';
 import { formatJapaneseDate } from '../../lib/dates.ts';
-import { useAction } from '../../lib/use-action.ts';
+import { useTrackedAction, type ActionTracker } from '../../lib/use-action.ts';
 import { ShareDialog } from '../share/ShareDialog.tsx';
 import { DiaryActions } from './DiaryActions.tsx';
 
@@ -20,6 +20,7 @@ export function OwnDiaryActions({
   target,
   onFavoriteChange,
   onDeleted,
+  tracker,
 }: {
   diary: Diary;
   visibility: Visibility;
@@ -28,11 +29,13 @@ export function OwnDiaryActions({
   onFavoriteChange: (favorite: boolean) => void;
   /** DELETE の成功の後だけ呼ぶ */
   onDeleted: () => void | Promise<void>;
+  /** 039: 送信中・失敗を部品の外で持つ(ノート)。ページをめくって部品が作り直されても、送信中は押せず、失敗は残る */
+  tracker?: ActionTracker;
 }) {
   const { date } = diary;
   const [sharing, setSharing] = useState(false);
   const shareButtonRef = useRef<HTMLButtonElement>(null);
-  const remove = useAction(async () => {
+  const remove = useTrackedAction(tracker, `delete:${date}`, async () => {
     if (!window.confirm(`${formatJapaneseDate(date)}の絵日記を削除しますか? 削除すると元に戻せません。`)) return;
     await api(`/me/diaries/${date}`, { method: 'DELETE' });
     await onDeleted();
@@ -46,6 +49,7 @@ export function OwnDiaryActions({
         visibility={visibility}
         onFavoriteChange={onFavoriteChange}
         {...(target === undefined ? {} : { target })}
+        {...(tracker === undefined ? {} : { tracker })}
       >
         <Link to={`/diaries/${date}/edit`} className="icon-link">
           <PenIcon />

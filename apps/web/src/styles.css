@@ -1145,6 +1145,12 @@ fieldset.visibility legend {
   gap: 0.25rem;
 }
 
+/* 4つのアイコンは、閲覧画面(032)と同じ 24px。上の「いいね」・コメントの吹き出し用の 1.25em の規則を打ち消す(FR-007) */
+.card-reactions .diary-actions .icon {
+  width: 24px;
+  height: 24px;
+}
+
 .card-reactions .diary-actions__note,
 .card-reactions > .error,
 .card-reactions .diary-actions .error {

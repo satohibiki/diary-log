@@ -85,6 +85,31 @@ test.describe('US1・US2・US3: placement and names (039)', () => {
     for (const item of [s.star, s.pen, s.trash, s.share]) expect(await shownWidth(item)).toBeLessThanOrEqual(1);
   });
 
+  test('draws the icons at the same size as the detail view (FR-007)', async ({ page, context }) => {
+    const a = await writer(context);
+    await openLatest(page, a);
+    const s = stack(page, a, 3);
+    const sizes = async (items: Locator[]) => {
+      const out: number[][] = [];
+      for (const item of items) {
+        const b = await box(item.locator('svg'));
+        out.push([Math.round(b.width), Math.round(b.height)]);
+      }
+      return out;
+    };
+    const inNotebook = await sizes([s.star, s.pen, s.trash, s.share]);
+    await page.goto(`/users/${a.handle}/diaries/${jan(3)}`);
+    await expect(page.getByRole('button', { name: /^削除する/ })).toBeVisible();
+    const inView = await sizes([
+      page.getByRole('button', { name: 'お気に入り', exact: true }),
+      page.getByRole('link', { name: '編集する', exact: true }),
+      page.getByRole('button', { name: '削除する', exact: true }),
+      page.getByRole('button', { name: '共有する', exact: true }),
+    ]);
+    expect(inNotebook).toEqual(inView);
+    expect(inView[0]).toEqual([24, 24]);
+  });
+
   test('keeps one row at 360px with two-digit counts and no horizontal scroll (US1-3、SC-008、監査 M2)', async ({ page, context }) => {
     await page.setViewportSize({ width: 360, height: 740 });
     const a = await writer(context);

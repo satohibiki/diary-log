@@ -144,7 +144,7 @@ e2e/
 
 ## 既存テストの変更
 
-research.md §12 のとおり(E1〜E5。実装中に E6・E7 を追記: `notebook-today.test.tsx` の「編集・削除がない」期待を、039 FR-001 により「4つの操作がある」に置き換え)。見える文字の期待値だけを置き換え、名前・移動先・件数の確認は残す。
+research.md §12 のとおり(E1〜E5。実装中に E6〜E9 を追記: `notebook-today.test.tsx`・`e2e/my-notebook-today.spec.ts`・`e2e/diary-card-reactions.spec.ts` の「編集・削除(ボタン)がない」期待を、039 FR-001 により「4つの操作がある」に置き換え)。見える文字の期待値だけを置き換え、名前・移動先・件数の確認は残す。
 
 ## Complexity Tracking
 

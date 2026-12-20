@@ -6,6 +6,7 @@ import { ArrowLeftIcon, ArrowRightIcon, ArrowToEndIcon, ArrowToStartIcon } from 
 import { api, ApiError } from '../../lib/api-client.ts';
 import { nextAvatarVersion } from '../../lib/avatar.ts';
 import { formatJapaneseDate, todayLocal } from '../../lib/dates.ts';
+import { useActionTracker } from '../../lib/use-action.ts';
 import { UserFacingError } from '../../lib/errors.ts';
 import { DiaryCard } from '../diary/DiaryView.tsx';
 import { OwnDiaryActions } from '../diary/OwnDiaryActions.tsx';
@@ -586,6 +587,9 @@ export function Notebook({
     [update],
   );
 
+  /** 039: お気に入り・削除の送信中と失敗は、日付に結び付けてここで持つ(ページをめくって部品が作り直されても消さない。FR-012) */
+  const tracker = useActionTracker();
+
   /** 039: 日記のページのお気に入りの変化。日付で結び付け、送信中にめくっても送った日記にだけ反映する(FR-015) */
   const favoriteFor = useCallback(
     (date: string) => (favorite: boolean) => {
@@ -752,6 +756,7 @@ export function Notebook({
                           target={diaryTarget(sheet)}
                           onFavoriteChange={favoriteFor(sheet.date)}
                           onDeleted={removedFor(sheet.date)}
+                          tracker={tracker}
                         />
                       ),
                     }
