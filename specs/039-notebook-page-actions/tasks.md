@@ -110,7 +110,7 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 
 ## Phase 5: Polish & Cross-Cutting Concerns
 
-- [ ] T016 quickstart.md の全手順を実行し、`npm run verify` と quickstart.md §1 の E2E をすべて通す。高コントラスト・強制カラー(開発者ツールの `forced-colors: active` のエミュレーション)で、アイコンの線とお気に入りの塗りつぶし・線だけの違い、コメントの吹き出しが見えることを確かめる(spec Edge Cases)。問題があれば該当タスクに戻る。確認の結果を PR の説明に書く
+- [x] T016 quickstart.md の全手順を実行し、`npm run verify` と quickstart.md §1 の E2E をすべて通す。高コントラスト・強制カラー(開発者ツールの `forced-colors: active` のエミュレーション)で、アイコンの線とお気に入りの塗りつぶし・線だけの違い、コメントの吹き出しが見えることを確かめる(spec Edge Cases)。問題があれば該当タスクに戻る。確認の結果を PR の説明に書く
 
 ---
 
