@@ -37,6 +37,7 @@ export function UserPage() {
             handle={user.handle}
             owner={user}
             own={user.handle === me.handle}
+            visibility={me.visibility}
             // 029: 自分のノートは0件でも今日のページで書ける。0件の文は他人のページだけ
             empty="まだ絵日記がありません。"
             notFound="フォローの申請が承認されると、この人が公開している絵日記を読めます。"

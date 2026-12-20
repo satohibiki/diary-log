@@ -220,7 +220,9 @@ describe('today page: writing today in my notebook (029 US1)', () => {
     expect(await screen.findByText('きょうは はれ')).toBeTruthy();
     await userEvent.click(button('前のページ'));
     expect(await screen.findByText('みっかめ')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /編集|削除/ })).toBeNull();
+    // 039 FR-001 による仕様変更(029・031 の「日記のページに編集・削除はない」の置き換え): 自分の日記のページには、編集・削除などの4つの操作が付く
+    expect(screen.getByRole('button', { name: /^削除する\(/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^編集する\(/ })).toBeTruthy();
   });
 
   // (6) フォーカス
@@ -367,8 +369,9 @@ describe('today page: when today is already written (031 US1)', () => {
     const page = container.querySelector<HTMLElement>('.notebook__page');
     expect(page).not.toBeNull();
     const inPage = within(page ?? document.body);
-    expect(inPage.queryByRole('button', { name: /編集|削除/ })).toBeNull();
-    expect(inPage.queryByRole('link', { name: /編集|削除/ })).toBeNull();
+    // 039 FR-001 による仕様変更(029・031 の「日記のページに編集・削除はない」の置き換え): 自分の日記のページには4つの操作が付く。「いいね」のボタンがない確認は残す
+    expect(inPage.getByRole('button', { name: /^削除する\(/ })).toBeTruthy();
+    expect(inPage.getByRole('link', { name: /^編集する\(/ })).toBeTruthy();
     expect(inPage.queryByRole('button', { name: /^いいね/ })).toBeNull();
     expect(page?.querySelector('.card-reactions')?.textContent).toContain('2');
     expect(inPage.getByRole('link', { name: /^コメントを見る 3件/ }).getAttribute('href')).toBe(`/users/alice/diaries/${TODAY}`);
@@ -376,8 +379,8 @@ describe('today page: when today is already written (031 US1)', () => {
     await userEvent.click(button('前のページ'));
     expect(await screen.findByText('みっかめ')).toBeTruthy();
     const older = within(container.querySelector<HTMLElement>('.notebook__page') ?? document.body);
-    expect(older.queryByRole('button', { name: /編集|削除/ })).toBeNull();
-    expect(older.queryByRole('link', { name: /編集|削除/ })).toBeNull();
+    expect(older.getByRole('button', { name: /^削除する\(/ })).toBeTruthy();
+    expect(older.getByRole('link', { name: /^編集する\(/ })).toBeTruthy();
   });
 
   // (8) U-e、U-f: 読み直しの失敗(保存済みのページ。編集の入力欄にしない)

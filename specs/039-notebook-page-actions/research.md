@@ -127,3 +127,12 @@ spec.md で plan に委ねられた点(4つのアイコンの出し分け、削�
 | E5 | `e2e/diary-card-reactions.spec.ts:162, 166, 177, 216, 243` | `toHaveText('コメントを見る N')` → `toHaveText('N')` |
 
 `getByRole('link', { name: /^コメントを見る/ })` で探す既存のテスト(`notebook.test.tsx`、`notebook-today.test.tsx`、`diary-view.test.tsx`、`e2e/my-notebook*.spec.ts` など)は、名前が変わらないので変えずに通す。`apps/web/tests/diary-view.test.tsx` の 032 の回帰テストと、`e2e/diary-actions.spec.ts`・`e2e/diary-favorites.spec.ts` は、閲覧画面の名前が変わらないので変えずに通す。上の一覧にない既存のテストが失敗した場合は、実装を止めて plan.md に追記してから進める。
+
+### 実装中に見つかった追加(E6・E7)
+
+実装(T014)で `apps/web/tests/notebook-today.test.tsx` の2件が、「自分のノートの日記のページに編集・削除がない」という029・031の期待で失敗した。039 FR-001(自分の日記のページに4つの操作を置く)が直接置き換える仕様のため、期待値を「4つの操作がある」に置き換える(削除・無効化はしない。ほかの確認は残す)。
+
+| # | ファイル | 変更する期待値 |
+|---|---|---|
+| E6 | `apps/web/tests/notebook-today.test.tsx` 「saves today and the today page becomes the diary page ...」 | 最後の `queryByRole('button', { name: /編集|削除/ })` が null → 「削除する(…)」「編集する(…)」が日記のページにある |
+| E7 | 同「has no edit or delete on the diary pages, and keeps the counts, the star and the link as before (US1-8)」 | 日記のページの `queryByRole(... /編集|削除/)` が null → 4つの操作がある。「いいね」のボタンがない・件数・コメントのリンクの確認は残す |
