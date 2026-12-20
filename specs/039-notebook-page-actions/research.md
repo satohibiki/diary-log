@@ -136,3 +136,8 @@ spec.md で plan に委ねられた点(4つのアイコンの出し分け、削�
 |---|---|---|
 | E6 | `apps/web/tests/notebook-today.test.tsx` 「saves today and the today page becomes the diary page ...」 | 最後の `queryByRole('button', { name: /編集|削除/ })` が null → 「削除する(…)」「編集する(…)」が日記のページにある |
 | E7 | 同「has no edit or delete on the diary pages, and keeps the counts, the star and the link as before (US1-8)」 | 日記のページの `queryByRole(... /編集|削除/)` が null → 4つの操作がある。「いいね」のボタンがない・件数・コメントのリンクの確認は残す |
+| E8 | `e2e/my-notebook-today.spec.ts` 「keeps the counts, the link and the star of the diary page, and has no edit or delete there (US1-8)」 | 日記のページで `編集する`・`削除する` が 0 件 → 1 件ずつある(039 FR-001)。件数・コメントのリンクの確認は残す |
+| E9 | `e2e/diary-card-reactions.spec.ts` 「shows a non-interactive like count before the link ... (US3-1〜5)」 | 行の `getByRole('button')` が 0 件 → 自分のノートの行には4つの操作のボタンが付くため、「いいね」のボタンが 0 件であることに置き換え |
+
+実装中に分かったこと: ノートの中のアイコンの名前は、ブラウザの名前の計算で「お気に入り (〇〇さんの…の日記)」のように、名前と対象の間に空白が入る(jsdom では入らない)。E2E は `^お気に入り\s*\(` のように空白を許す。
+コメントのリンクの子の順は、axe の `label-content-name-mismatch`(WCAG 2.5.3)を避けるため、吹き出しのアイコン・名前の吹き出し(`.icon-link__name`)・件数の順にした(contracts/ui.md §1 の「件数 → 名前」を改める。見た目の順は変わらない。吹き出しは絶対配置)。

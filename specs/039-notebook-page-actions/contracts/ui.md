@@ -11,7 +11,7 @@ CommentLink({ handle, date, count, target }: { handle: string; date: string; cou
 - 役割: リンク。`href` は `/users/${handle}/diaries/${date}`(変えない)。
 - 名前: `aria-label` = `コメントを見る ${count}件(${target})`(変えない。FR-023)。
 - `class`: `icon-link comment-link`。
-- 子の順: 吹き出しの `svg`(`CommentIcon`。装飾)→ 件数の文字 → `<span class="icon-link__name">コメントを見る</span>`。
+- 子の順: 吹き出しの `svg`(`CommentIcon`。装飾)→ `<span class="icon-link__name">コメントを見る</span>` → `<span class="comment-link__count">N</span>`(実装で改めた: 名前の吹き出しが見えるときの文字の順を名前と同じにして、axe の `label-content-name-mismatch` を避ける。research.md §12)。
 - 見える文字(吹き出しの名前を除く `textContent` の見える部分)は件数だけ。テストでは `link.textContent` から `.icon-link__name` の文字を除いて `'N'`、または `link.querySelector('.icon-link__name')?.textContent === 'コメントを見る'` と、件数の要素の文字を確かめる。
 - 押せる範囲: 縦横 44px 以上(FR-025)。
 - 名前の吹き出し: マウスを重ねる・キーボードで選ぶと `.icon-link__name` が見え、Esc で `data-name-dismissed` が付いて消える(FR-024。`useDismissibleNames` は §2 の行に付ける)。

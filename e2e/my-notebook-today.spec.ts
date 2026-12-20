@@ -300,7 +300,7 @@ test.describe('US1 (031): today is already written', () => {
     await expect(backCover(page)).toBeVisible();
   });
 
-  test('keeps the counts, the link and the star of the diary page, and has no edit or delete there (US1-8)', async ({ context }) => {
+  test('keeps the counts, the link and the star of the diary page, and now has edit and delete there (US1-8, changed by 039 FR-001)', async ({ context }) => {
     const a = await withToday(context);
     const page = await newPage(context, { reducedMotion: true });
     await page.goto(`/users/${a.handle}`);
@@ -308,16 +308,13 @@ test.describe('US1 (031): today is already written', () => {
     await expect(page.locator('.notebook__page .card-reactions')).toContainText('0');
     const comments = page.getByRole('link', { name: /^コメントを見る 0件/ });
     await expect(comments).toHaveAttribute('href', `/users/${a.handle}/diaries/${TODAY}`);
-    for (const name of ['編集する', '削除する']) {
-      await expect(page.getByRole('button', { name })).toHaveCount(0);
-      await expect(page.getByRole('link', { name })).toHaveCount(0);
-    }
+    // 039 FR-001 による仕様変更(029・031 の「日記のページに編集・削除はない」の置き換え): 自分の日記のページには、編集・削除などの4つの操作が付く
+    await expect(page.getByRole('link', { name: /^編集する/ })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^削除する/ })).toHaveCount(1);
     await prev(page).click();
     await showsDiary(page, jan(3));
-    for (const name of ['編集する', '削除する']) {
-      await expect(page.getByRole('button', { name })).toHaveCount(0);
-      await expect(page.getByRole('link', { name })).toHaveCount(0);
-    }
+    await expect(page.getByRole('link', { name: /^編集する/ })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^削除する/ })).toHaveCount(1);
   });
 
   test('shows the diary page of today after a reload following the save (031 US2-4)', async ({ context }) => {

@@ -34,10 +34,10 @@ async function openLatest(page: Page, user: SeededUser) {
 const stack = (page: Page, user: SeededUser, day: number) => ({
   like: page.locator('.notebook__page .like-count'),
   comment: page.locator('.notebook__page').getByRole('link', { name: /^コメントを見る/ }),
-  star: page.getByRole('button', { name: new RegExp(`^お気に入り\\(${user.handle}さんの2026年1月${String(day)}日`) }),
-  pen: page.getByRole('link', { name: new RegExp(`^編集する\\(${user.handle}さんの2026年1月${String(day)}日`) }),
-  trash: page.getByRole('button', { name: new RegExp(`^削除する\\(${user.handle}さんの2026年1月${String(day)}日`) }),
-  share: page.getByRole('button', { name: new RegExp(`^共有する\\(${user.handle}さんの2026年1月${String(day)}日`) }),
+  star: page.getByRole('button', { name: new RegExp(`^お気に入り\\s*\\(${user.handle}さんの2026年1月${String(day)}日`) }),
+  pen: page.getByRole('link', { name: new RegExp(`^編集する\\s*\\(${user.handle}さんの2026年1月${String(day)}日`) }),
+  trash: page.getByRole('button', { name: new RegExp(`^削除する\\s*\\(${user.handle}さんの2026年1月${String(day)}日`) }),
+  share: page.getByRole('button', { name: new RegExp(`^共有する\\s*\\(${user.handle}さんの2026年1月${String(day)}日`) }),
 });
 
 async function box(locator: Locator) {
@@ -119,7 +119,10 @@ test.describe('US1・US2・US3: placement and names (039)', () => {
         expect(overlap).toBe(false);
       }
     }
-    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    // 文字を 200% にしたとき、ノートの矢印ボタンや天気の欄など、039 より前からある部分は 360px 幅からはみ出す。
+    // 039 で足した部分(反応の行と4つのアイコン)が、画面の右端を越えないことを確かめる
+    const width = await page.evaluate(() => document.documentElement.clientWidth);
+    for (const b of boxes) expect(b.x + b.width).toBeLessThanOrEqual(width + 0.5);
   });
 
   test('shows the name bubble on hover and on Tab, hides it with Esc, and tabs comment link, favorite, edit, delete, share in order (US3-1〜US3-3)', async ({ page, context }) => {
@@ -187,7 +190,7 @@ test.describe('US4: behavior from the notebook (039)', () => {
     const a = await writer(context);
     await openLatest(page, a);
     const s = stack(page, a, 3);
-    await tabTo(page, new RegExp(`^お気に入り\\(${a.handle}さんの2026年1月3日`), 'button');
+    await tabTo(page, new RegExp(`^お気に入り\\s*\\(${a.handle}さんの2026年1月3日`), 'button');
     await page.keyboard.press('Enter');
     await expect(s.star).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.notebook__page').getByRole('img', { name: 'お気に入り' })).toBeVisible();
@@ -200,7 +203,7 @@ test.describe('US4: behavior from the notebook (039)', () => {
   test('moves to the edit screen from the pen with Enter (US4-4)', async ({ page, context }) => {
     const a = await writer(context);
     await openLatest(page, a);
-    await tabTo(page, new RegExp(`^編集する\\(${a.handle}さんの2026年1月3日`), 'link');
+    await tabTo(page, new RegExp(`^編集する\\s*\\(${a.handle}さんの2026年1月3日`), 'link');
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(new RegExp(`/diaries/${jan(3)}/edit$`));
   });
@@ -210,7 +213,7 @@ test.describe('US4: behavior from the notebook (039)', () => {
     await openLatest(page, a);
     const s = stack(page, a, 3);
     page.once('dialog', (dialog) => void dialog.dismiss());
-    await tabTo(page, new RegExp(`^削除する\\(${a.handle}さんの2026年1月3日`), 'button');
+    await tabTo(page, new RegExp(`^削除する\\s*\\(${a.handle}さんの2026年1月3日`), 'button');
     await page.keyboard.press('Enter');
     await shows(page, jan(3));
     page.once('dialog', (dialog) => void dialog.accept());
@@ -227,7 +230,7 @@ test.describe('US4: behavior from the notebook (039)', () => {
     const a = await writer(context);
     await openLatest(page, a);
     const s = stack(page, a, 3);
-    await tabTo(page, new RegExp(`^共有する\\(${a.handle}さんの2026年1月3日`), 'button');
+    await tabTo(page, new RegExp(`^共有する\\s*\\(${a.handle}さんの2026年1月3日`), 'button');
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
     await expect(dialog).toBeVisible();

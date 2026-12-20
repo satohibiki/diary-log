@@ -1134,6 +1134,23 @@ fieldset.visibility legend {
   inset-inline-end: auto;
 }
 
+/* 039: 自分のノートの日記のページでは、4つの操作(.diary-actions)をコメントのリンクの右に同じ行で並べる。
+   操作の列は枠を持たない(display: contents)ので、4つのアイコンの行(.diary-actions__row)がこの行の1つの項目になり、
+   狭い幅では4つのまとまりのまま次の行へ移る(途中で折り返さない)。注記と失敗は1行を使って、アイコンの行の下に出す */
+.card-reactions .diary-actions {
+  display: contents;
+}
+
+.card-reactions .diary-actions__row {
+  gap: 0.25rem;
+}
+
+.card-reactions .diary-actions__note,
+.card-reactions > .error,
+.card-reactions .diary-actions .error {
+  flex-basis: 100%;
+}
+
 .card-reactions .icon {
   width: 1.25em;
   height: 1.25em;

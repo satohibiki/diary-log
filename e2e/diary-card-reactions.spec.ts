@@ -246,7 +246,8 @@ test.describe('US3: your own diary cards', () => {
         await expect(count).toContainText('1');
         // 読み上げは「いいね 1件」。操作できる要素ではない
         await expect(count).toHaveText('♡いいね 1件');
-        await expect(row.getByRole('button')).toHaveCount(0);
+        // 039 FR-001 による仕様変更: 自分のノートの日記のページの行には、お気に入りなどの4つの操作のボタンが付く。「いいね」のボタンがないことだけを確かめる
+        await expect(row.getByRole('button', { name: /^いいね/ })).toHaveCount(0);
         await expect(count.locator('button, a, [tabindex], [role]')).toHaveCount(0);
         await expectSideBySide(count, link);
         // 一覧を見るだけでは未読の印は消えない
@@ -388,9 +389,7 @@ test.describe('039: icon-only comment link', () => {
       await page.keyboard.press('Escape');
       await hidden(link).toBe(true);
       await page.mouse.move(0, 0);
-      await link.focus();
-      await page.keyboard.press('Tab');
-      await page.keyboard.press('Shift+Tab');
+      await tabTo(page, new RegExp(`^コメントを見る 1件\\(${w.owner.handle}さんの`), 'link');
       await expect(link).toBeFocused();
       await shown(link).toBe(true);
       await page.keyboard.press('Escape');
