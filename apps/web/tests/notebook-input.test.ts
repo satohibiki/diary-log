@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { classifySwipe, flipForKey, startsOnTodayControl } from '../src/features/notebook/input.ts';
+import { classifySwipe, flipForKey, startsInDialog, startsOnTodayControl } from '../src/features/notebook/input.ts';
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -118,5 +118,24 @@ describe('startsOnTodayControl', () => {
     expect(startsOnTodayControl(null)).toBe(false);
     expect(startsOnTodayControl(window)).toBe(false);
     expect(startsOnTodayControl(document)).toBe(false);
+  });
+});
+
+// 039: ダイアログの中で始まったタッチは、スワイプにしない(research.md §10)
+describe('startsInDialog', () => {
+  it('is true for buttons and text inside a dialog', () => {
+    document.body.innerHTML = '<dialog open><button id="b">閉じる</button><p id="t">本文</p></dialog>';
+    expect(startsInDialog(document.getElementById('b'))).toBe(true);
+    expect(startsInDialog(document.getElementById('t'))).toBe(true);
+  });
+
+  it('is false outside a dialog', () => {
+    document.body.innerHTML = '<section><button id="b">いいね</button></section><dialog></dialog>';
+    expect(startsInDialog(document.getElementById('b'))).toBe(false);
+  });
+
+  it('is false for null and non-Element targets', () => {
+    expect(startsInDialog(null)).toBe(false);
+    expect(startsInDialog(window)).toBe(false);
   });
 });
