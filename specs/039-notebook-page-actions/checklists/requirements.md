@@ -1,0 +1,34 @@
+# Specification Quality Checklist: 自分のノートの日記のページに「お気に入り」「編集」「削除」「共有」のアイコンを置く
+
+**Purpose**: Validate specification completeness and quality before proceeding to planning
+**Created**: 2026-12-20
+**Feature**: [spec.md](../spec.md)
+
+## Content Quality
+
+- [x] No implementation details (languages, frameworks, APIs)
+- [x] Focused on user value and business needs
+- [x] Written for non-technical stakeholders
+- [x] All mandatory sections completed
+
+## Requirement Completeness
+
+- [ ] No [NEEDS CLARIFICATION] markers remain（Q1: 閲覧画面の4アイコンを消すか残すか。人間に確認中）
+- [x] Requirements are testable and unambiguous
+- [x] Success criteria are measurable
+- [x] Success criteria are technology-agnostic (no implementation details)
+- [x] All acceptance scenarios are defined
+- [x] Edge cases are identified
+- [x] Scope is clearly bounded
+- [x] Dependencies and assumptions identified
+
+## Feature Readiness
+
+- [x] All functional requirements have clear acceptance criteria
+- [x] User scenarios cover primary flows
+- [x] Feature meets measurable outcomes defined in Success Criteria
+- [x] No implementation details leak into specification
+
+## Notes
+
+- Q1 の回答を受けて、FR-019・032 との関係・Out of Scope を更新し、このチェックを完了にする。
