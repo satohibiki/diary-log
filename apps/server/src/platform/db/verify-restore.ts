@@ -5,6 +5,7 @@ import pg from 'pg';
 import { loadConfig } from '../config.ts';
 import { aad, createCipherBox, type CipherBox } from '../crypto.ts';
 import { createDb, type Db } from './client.ts';
+import { COVER_AAD_KINDS } from '../../cover/repository.ts';
 import { coverDecorations, diaries, diaryComments, diaryLikes, users } from './schema.ts';
 
 export type VerifyResult = { diaries: number; users: number; likes: number; comments: number; covers: number; failed: number };
@@ -47,11 +48,11 @@ export async function verifyRestore(db: Db, cipher: CipherBox): Promise<VerifyRe
     .from(diaryComments);
   for (const row of commentRows) check(row.contentEnc, row.keyVersion, aad('diary.comment', `${row.diaryId}:${row.id}`));
 
-  // 035: 表紙の飾り。AAD は持ち主の ID(別の利用者の行へ移された暗号文は復号に失敗する)
+  // 035・038: 表紙・裏表紙の飾り。AAD は面の種別名と持ち主の ID(別の利用者・別の面の行へ移された暗号文は復号に失敗する)
   const coverRows = await db
-    .select({ userId: coverDecorations.userId, contentEnc: coverDecorations.contentEnc, keyVersion: coverDecorations.keyVersion })
+    .select({ userId: coverDecorations.userId, side: coverDecorations.side, contentEnc: coverDecorations.contentEnc, keyVersion: coverDecorations.keyVersion })
     .from(coverDecorations);
-  for (const row of coverRows) check(row.contentEnc, row.keyVersion, aad('cover.decorations', row.userId));
+  for (const row of coverRows) check(row.contentEnc, row.keyVersion, aad(COVER_AAD_KINDS[row.side], row.userId));
 
   return { diaries: diaryRows.length, users: userRows.length, likes: likeRows.length, comments: commentRows.length, covers: coverRows.length, failed };
 }

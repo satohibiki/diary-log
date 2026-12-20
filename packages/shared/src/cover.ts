@@ -17,16 +17,20 @@ export const COVER_MOVE_STEP_LARGE = 0.1;
 /** 「大きく」で掛け、「小さく」で割る */
 export const COVER_SIZE_FACTOR = 1.2;
 
+/** 038: 飾りを置く面。'front' = 表紙、'back' = 裏表紙。規則は面によらず1つの定義(憲章 VII) */
+export const COVER_SIDES = ['front', 'back'] as const;
+export type CoverSide = (typeof COVER_SIDES)[number];
+
 export const COVER_KINDS = ['text', 'emoji'] as const;
 
 export type CoverDecoration = {
   kind: 'text' | 'emoji';
   text: string;
-  /** 中心の横の位置。表紙の板の幅に対する割合 0〜1 */
+  /** 中心の横の位置。板(表紙・裏表紙)の幅に対する割合 0〜1 */
   x: number;
-  /** 中心の縦の位置。表紙の板の高さに対する割合 0〜1 */
+  /** 中心の縦の位置。板の高さに対する割合 0〜1 */
   y: number;
-  /** 文字の大きさ(フォントサイズ)。表紙の板の幅に対する割合 0.05〜1 */
+  /** 文字の大きさ(フォントサイズ)。板の幅に対する割合 0.05〜1 */
   size: number;
 };
 

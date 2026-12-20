@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  COVER_API_PATHS,
   COVER_DECORATION_MAX,
+  COVER_SIDES,
   COVER_SIZE_MAX,
   COVER_SIZE_MIN,
   COVER_TEXT_MAX,
@@ -147,5 +149,21 @@ describe('clampCenter / clampSize', () => {
     expect(clampSize(0)).toBe(COVER_SIZE_MIN);
     expect(clampSize(5)).toBe(COVER_SIZE_MAX);
     expect(clampSize(0.2)).toBe(0.2);
+  });
+});
+
+describe('COVER_SIDES / COVER_API_PATHS (038)', () => {
+  it('面は表紙と裏表紙の2つ', () => {
+    expect([...COVER_SIDES]).toEqual(['front', 'back']);
+  });
+
+  it('すべての面に本人の飾りの経路がある', () => {
+    expect(COVER_API_PATHS).toEqual({ front: '/me/cover', back: '/me/back-cover' });
+    for (const side of COVER_SIDES) expect(COVER_API_PATHS[side]).toMatch(/^\/me\//);
+  });
+
+  it('飾りの規則は面によらず1つの定義(裏表紙用の規則を作らない)', () => {
+    expect(coverDecorationsSchema.safeParse([text('おしまい'), emoji('🌙')]).success).toBe(true);
+    expect(Object.keys(COVER_API_PATHS)).toEqual([...COVER_SIDES]);
   });
 });

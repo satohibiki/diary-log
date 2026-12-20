@@ -30,7 +30,7 @@ const item = (date: string, body: string, extra: Record<string, unknown> = {}) =
 // 027 contracts/api.md: 応答に latestDate が加わった。省くと items の最後(最新)の日付。期待値の変更ではなく応答の型への追従
 const slice = (items: unknown[], hasOlder = false, hasNewer = false, latestDate?: string | null) => ({
   status: 200,
-  body: { items, hasOlder, hasNewer, latestDate: latestDate === undefined ? ((items.at(-1) as { date?: string } | undefined)?.date ?? null) : latestDate, coverDecorations: [] },
+  body: { items, hasOlder, hasNewer, latestDate: latestDate === undefined ? ((items.at(-1) as { date?: string } | undefined)?.date ?? null) : latestDate, coverDecorations: [], backCoverDecorations: [] },
 });
 const NOTEBOOK = '/api/v1/users/carol/notebook?limit=10';
 const USER = { '/api/v1/users/carol': { status: 200, body: author } };
@@ -170,7 +170,7 @@ describe('Notebook first display (023 US1)', () => {
     ['a number', 20260103],
     ['an empty string', ''],
   ])('fails loading when latestDate is %s (027)', async (_name, latestDate) => {
-    const body = { items: [item('2026-01-03', 'みっかめ')], hasOlder: false, hasNewer: false, ...(latestDate === undefined ? {} : { latestDate }), coverDecorations: [] };
+    const body = { items: [item('2026-01-03', 'みっかめ')], hasOlder: false, hasNewer: false, ...(latestDate === undefined ? {} : { latestDate }), coverDecorations: [], backCoverDecorations: [] };
     mockFetch({ ...USER, [NOTEBOOK]: { status: 200, body } });
     renderUser();
     expect((await screen.findByRole('alert')).textContent).toBe('一覧を読み込めませんでした');
@@ -1767,7 +1767,7 @@ describe('Notebook cover decorations (035)', () => {
   const routes = [{ path: '/users/:handle', element: signedIn(<UserPage />) }];
   const withCover = (items: unknown[], cover: unknown[], hasNewer = false) => ({
     status: 200,
-    body: { items, hasOlder: false, hasNewer, latestDate: (items.at(-1) as { date?: string } | undefined)?.date ?? null, coverDecorations: cover },
+    body: { items, hasOlder: false, hasNewer, latestDate: (items.at(-1) as { date?: string } | undefined)?.date ?? null, coverDecorations: cover, backCoverDecorations: [] },
   });
   const mineItem = (date: string, body: string) => item(date, body, { author: { handle: 'alice', nickname: 'ありす', hasAvatar: false }, canLike: false });
   const MINE = '/api/v1/users/alice';
@@ -1926,6 +1926,228 @@ describe('Notebook cover decorations (035)', () => {
         expect(frontBoard()).not.toBeNull();
       });
       expect(editLink()).toBeNull();
+    });
+  });
+});
+
+// 038 contracts/ui.md §1・§2: 裏表紙の飾りの受け渡し、「裏表紙を編集」の入り口、裏表紙の全消去
+describe('Notebook back cover decorations (038)', () => {
+  const front = [{ kind: 'text', text: '2027年の日記', x: 0.5, y: 0.3, size: 0.12 }];
+  const back = [
+    { kind: 'text', text: 'おしまい', x: 0.5, y: 0.8, size: 0.12 },
+    { kind: 'emoji', text: '🌙', x: 0.7, y: 0.1, size: 0.2 },
+  ];
+  const routes = [{ path: '/users/:handle', element: signedIn(<UserPage />) }];
+  const withBoth = (items: unknown[], cover: unknown, backCover: unknown, hasNewer = false) => ({
+    status: 200,
+    body: { items, hasOlder: false, hasNewer, latestDate: (items.at(-1) as { date?: string } | undefined)?.date ?? null, coverDecorations: cover, backCoverDecorations: backCover },
+  });
+  const mineItem = (date: string, body: string) => item(date, body, { author: { handle: 'alice', nickname: 'ありす', hasAvatar: false }, canLike: false });
+  const MINE = '/api/v1/users/alice';
+  const mineUser = { handle: 'alice', nickname: 'ありす', hasAvatar: false };
+  const LATEST_MINE = `${MINE}/notebook?limit=10`;
+  const LATEST_CAROL = '/api/v1/users/carol/notebook?limit=10';
+  const backBoard = () => document.querySelector('.notebook__page .cover-board--back');
+  const frontBoard = () => document.querySelector('.notebook__page .cover-board--front');
+  const editLink = () => screen.queryByRole('link', { name: '裏表紙を編集' });
+  const shownIn = (board: Element | null) => [...(board?.querySelectorAll('.cover-decorations .cover-decoration') ?? [])].map((e) => e.textContent);
+
+  beforeEach(() => {
+    stubReducedMotion(true);
+  });
+
+  const serveMine = (cover: unknown = front, backCover: unknown = back, extra: Record<string, () => Reply> = {}) =>
+    serve({ [MINE]: () => ({ status: 200, body: mineUser }), [LATEST_MINE]: () => withBoth([mineItem('2026-01-01', 'ついたち')], cover, backCover), ...extra });
+
+  it('draws the back decorations on the back cover, not the front ones (US2-4)', async () => {
+    serve({ '/api/v1/users/carol': () => ({ status: 200, body: author }), [LATEST_CAROL]: () => withBoth([diaries(1, 1)[0]], front, back) });
+    renderRoutes(routes, ['/users/carol?cover=back']);
+    await waitFor(() => {
+      expect(backBoard()).not.toBeNull();
+    });
+    expect(shownIn(backBoard())).toEqual(['おしまい', '🌙']);
+    expect(backBoard()?.querySelector('.cover-decorations')?.getAttribute('aria-label')).toBe('裏表紙の飾り');
+  });
+
+  it('draws the back decorations on the back cover copy of the page turn, inside the aria-hidden frame', async () => {
+    stubReducedMotion(false);
+    serve({ '/api/v1/users/carol': () => ({ status: 200, body: author }), [LATEST_CAROL]: () => withBoth(diaries(1, 2), front, back) });
+    renderRoutes(routes, ['/users/carol?cover=back']);
+    await waitFor(() => {
+      expect(backBoard()).not.toBeNull();
+    });
+    // 裏表紙から前のページへめくると、出ていく紙として裏表紙の写しが描かれる
+    await userEvent.click(screen.getByRole('button', { name: '前のページ' }));
+    const copy = document.querySelector('.notebook__turn[aria-hidden="true"] .cover-board--back');
+    expect(copy).not.toBeNull();
+    expect(shownIn(copy)).toEqual(['おしまい', '🌙']);
+  });
+
+  it('shows the 裏表紙を編集 link on the own back cover only, outside the board', async () => {
+    serveMine();
+    renderRoutes(routes, ['/users/alice?cover=back']);
+    await waitFor(() => {
+      expect(backBoard()).not.toBeNull();
+    });
+    const link = await screen.findByRole('link', { name: '裏表紙を編集' });
+    expect(link.getAttribute('href')).toBe('/back-cover/edit');
+    expect(backBoard()?.contains(link)).toBe(false);
+    expect(screen.queryByRole('link', { name: '表紙を編集' })).toBeNull();
+  });
+
+  it('does not show it on the cover or on a diary page, and the cover link is not shown on the back cover', async () => {
+    serveMine(front, back, { [`${MINE}/notebook?date=2026-01-01&limit=10`]: () => withBoth([mineItem('2026-01-01', 'ついたち')], front, back) });
+    renderRoutes(routes, ['/users/alice?date=2026-01-01']);
+    await screen.findByText('ついたち');
+    expect(editLink()).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: '裏表紙へ' }));
+    await screen.findByRole('link', { name: '裏表紙を編集' });
+    expect(screen.queryByRole('link', { name: '表紙を編集' })).toBeNull();
+  });
+
+  it("is not shown on another user's back cover", async () => {
+    serve({ '/api/v1/users/carol': () => ({ status: 200, body: author }), [LATEST_CAROL]: () => withBoth([diaries(1, 1)[0]], front, back) });
+    renderRoutes(routes, ['/users/carol?cover=back']);
+    await waitFor(() => {
+      expect(backBoard()).not.toBeNull();
+    });
+    expect(editLink()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'すべての飾りを消す' })).toBeNull();
+  });
+
+  it('shows the entry on the own back cover of a notebook with no diaries (research §6)', async () => {
+    serve({ [MINE]: () => ({ status: 200, body: mineUser }), [LATEST_MINE]: () => withBoth([], [], back) });
+    renderRoutes(routes, ['/users/alice?cover=back']);
+    await waitFor(() => {
+      expect(backBoard()).not.toBeNull();
+    });
+    expect(await screen.findByRole('link', { name: '裏表紙を編集' })).toBeTruthy();
+    expect(shownIn(backBoard())).toEqual(['おしまい', '🌙']);
+  });
+
+  it('shows a load failure when backCoverDecorations breaks the rules (constitution VIII)', async () => {
+    serve({ '/api/v1/users/carol': () => ({ status: 200, body: author }), [LATEST_CAROL]: () => withBoth([diaries(1, 1)[0]], front, [{ kind: 'text', text: 'x', x: 9, y: 0.5, size: 0.1 }]) });
+    renderRoutes(routes, ['/users/carol']);
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(backBoard()).toBeNull();
+  });
+
+  describe('"すべての飾りを消す" on the back cover (US2-2)', () => {
+    const PUT_BACK = 'PUT /api/v1/me/back-cover';
+    const PUT_FRONT = 'PUT /api/v1/me/cover';
+    const clearButton = () => screen.queryByRole('button', { name: 'すべての飾りを消す' });
+    const openBack = async (extra: Record<string, () => Reply> = {}, cover: unknown = front, backCover: unknown = back) => {
+      const urls = serveMine(cover, backCover, extra);
+      renderRoutes(routes, ['/users/alice?cover=back']);
+      await waitFor(() => {
+        expect(backBoard()).not.toBeNull();
+      });
+      return urls;
+    };
+
+    it('is outside the board, asks with the back cover wording, and cancelling sends nothing', async () => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      const urls = await openBack();
+      const button = await screen.findByRole('button', { name: 'すべての飾りを消す' });
+      expect(backBoard()?.contains(button)).toBe(false);
+      await userEvent.click(button);
+      expect(confirm).toHaveBeenCalledWith('裏表紙の飾りをすべて消します。元に戻せません。消しますか?');
+      expect(urls.some((u) => u.includes('/me/'))).toBe(false);
+      expect(shownIn(backBoard())).toHaveLength(2);
+    });
+
+    it('PUTs an empty set to /me/back-cover only, and keeps the front decorations', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const urls = await openBack({
+        [PUT_BACK]: () => ({ status: 200, body: { decorations: [] } }),
+        [`${MINE}/notebook?start=oldest&limit=10`]: () => withBoth([mineItem('2026-01-01', 'ついたち')], front, []),
+      });
+      await userEvent.click(await screen.findByRole('button', { name: 'すべての飾りを消す' }));
+      await waitFor(() => {
+        expect(backBoard()?.querySelector('.cover-decorations')).toBeNull();
+      });
+      expect(urls.filter((u) => u.includes('/me/'))).toEqual(['/api/v1/me/back-cover']);
+      expect(clearButton()).toBeNull();
+      // 表紙の飾りは残る
+      await userEvent.click(screen.getByRole('button', { name: '表紙へ' }));
+      await waitFor(() => {
+        expect(frontBoard()).not.toBeNull();
+      });
+      expect(shownIn(frontBoard())).toEqual(['2027年の日記']);
+    });
+
+    it('shows the failure under the back cover and keeps the decorations', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      await openBack({ [PUT_BACK]: () => problem500 });
+      await userEvent.click(await screen.findByRole('button', { name: 'すべての飾りを消す' }));
+      expect((await screen.findByRole('alert')).textContent).toBe('サーバーでエラーが発生しました');
+      expect(shownIn(backBoard())).toHaveLength(2);
+    });
+
+    it('is not shown for a back cover without decorations', async () => {
+      await openBack({}, front, []);
+      await screen.findByRole('link', { name: '裏表紙を編集' });
+      expect(clearButton()).toBeNull();
+    });
+
+    it('does not draw the cleared back decorations again when an older response arrives after clearing', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      let release: (value: { status: number; body?: unknown }) => void = () => undefined;
+      const slow = new Promise<{ status: number; body?: unknown }>((resolve) => {
+        release = resolve;
+      });
+      await openBack({
+        [LATEST_MINE]: () => withBoth([mineItem('2026-01-01', 'ついたち')], front, back, false),
+        [`${MINE}/notebook?before=2026-01-01&limit=20`]: () => slow,
+        [PUT_BACK]: () => ({ status: 200, body: { decorations: [] } }),
+      });
+      await userEvent.click(await screen.findByRole('button', { name: 'すべての飾りを消す' }));
+      await waitFor(() => {
+        expect(backBoard()?.querySelector('.cover-decorations')).toBeNull();
+      });
+      await act(async () => {
+        release(withBoth([], front, back));
+        await slow;
+      });
+      expect(backBoard()?.querySelector('.cover-decoration')).toBeNull();
+    });
+
+    it('clearing the front cover does not stop the back decorations from being reflected (per-side epoch)', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      let release: (value: { status: number; body?: unknown }) => void = () => undefined;
+      const slow = new Promise<{ status: number; body?: unknown }>((resolve) => {
+        release = resolve;
+      });
+      serveMine(front, back, {
+        [`${MINE}/notebook?start=oldest&limit=10`]: () => withBoth([mineItem('2026-01-01', 'ついたち')], front, [], true),
+        [`${MINE}/notebook?after=2026-01-01&limit=20`]: () => slow,
+        [PUT_FRONT]: () => ({ status: 200, body: { decorations: [] } }),
+      });
+      renderRoutes(routes, ['/users/alice?cover=front']);
+      await waitFor(() => {
+        expect(frontBoard()).not.toBeNull();
+      });
+      await userEvent.click(await screen.findByRole('button', { name: 'すべての飾りを消す' }));
+      await waitFor(() => {
+        expect(frontBoard()?.querySelector('.cover-decorations')).toBeNull();
+      });
+      // 表紙の全消去より前に出した要求の応答が、裏表紙の飾りを運んで届く。表紙は描き直さず、裏表紙は反映する
+      await act(async () => {
+        release(withBoth([mineItem('2026-01-02', 'ふつかめ')], front, back));
+        await slow;
+      });
+      expect(frontBoard()?.querySelector('.cover-decoration')).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: '次のページ' }));
+      await screen.findByText('ついたち');
+      await userEvent.click(screen.getByRole('button', { name: '次のページ' }));
+      await screen.findByText('ふつかめ');
+      // 最後の日記から、今日のページを経て裏表紙へ
+      await userEvent.click(screen.getByRole('button', { name: '次のページ' }));
+      await userEvent.click(screen.getByRole('button', { name: '次のページ' }));
+      await waitFor(() => {
+        expect(backBoard()).not.toBeNull();
+      });
+      expect(shownIn(backBoard())).toEqual(['おしまい', '🌙']);
     });
   });
 });

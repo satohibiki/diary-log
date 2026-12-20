@@ -12,7 +12,7 @@ beforeEach(resetDb);
 afterAll(closeDb);
 
 type Item = { date: string; body: string; liked: boolean; canLike: boolean; likeCount: number; commentCount: number; tags: string[]; favorite: boolean; style: string };
-type Slice = { items: Item[]; hasOlder: boolean; hasNewer: boolean; latestDate: string | null; coverDecorations: unknown[] };
+type Slice = { items: Item[]; hasOlder: boolean; hasNewer: boolean; latestDate: string | null; coverDecorations: unknown[]; backCoverDecorations: unknown[] };
 
 async function notebook(client: TestClient, handle: string, query = ''): Promise<Slice> {
   const res = await client.get(`/api/v1/users/${handle}/notebook${query}`);
@@ -71,7 +71,8 @@ describe('GET /users/:handle/notebook (no pointer)', () => {
     const { v } = await seed([]);
     // 027 contracts/api.md による仕様変更: 応答に latestDate が加わる(0件なら null。FR-026)
     // 035 FR-015 による仕様変更: 応答に coverDecorations が加わる(飾りなしは [])
-    expect(await notebook(v, 'b_san')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null, coverDecorations: [] });
+    // 038 FR-007 による仕様変更: 応答に backCoverDecorations が加わる(飾りなしは [])
+    expect(await notebook(v, 'b_san')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null, coverDecorations: [], backCoverDecorations: [] });
   });
 
   it('returns byte-identical 404s for every unviewable case and 401 when anonymous (US1-9, FR-003)', async () => {
@@ -122,8 +123,9 @@ describe('GET /users/:handle/notebook before / after (US2)', () => {
     expect(dates(await notebook(v, 'b_san', '?before=2026-01-07'))).toEqual(['2026-01-01', '2026-01-05']);
     // 027 contracts/api.md による仕様変更: 応答に latestDate が加わる(読んだ範囲が空でも、閲覧できる最新の日付を返す)
     // 035 FR-015 による仕様変更: 応答に coverDecorations が加わる(飾りなしは [])
-    expect(await notebook(v, 'b_san', '?before=2026-01-01')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: '2026-01-09', coverDecorations: [] });
-    expect(await notebook(v, 'b_san', '?after=2026-01-09')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: '2026-01-09', coverDecorations: [] });
+    // 038 FR-007 による仕様変更: 応答に backCoverDecorations が加わる(飾りなしは [])
+    expect(await notebook(v, 'b_san', '?before=2026-01-01')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: '2026-01-09', coverDecorations: [], backCoverDecorations: [] });
+    expect(await notebook(v, 'b_san', '?after=2026-01-09')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: '2026-01-09', coverDecorations: [], backCoverDecorations: [] });
     // 日記のない日をはさんでも、隣の日記が返る
     const next = await notebook(v, 'b_san', '?after=2026-01-01&limit=1');
     expect(dates(next)).toEqual(['2026-01-05']);
@@ -282,7 +284,7 @@ describe('GET /users/:handle/notebook start=oldest and latestDate (027)', () => 
 
   it('start=oldest on a notebook with no diaries is empty with latestDate null', async () => {
     const { v } = await seed([]);
-    expect(await notebook(v, 'b_san', '?start=oldest')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null, coverDecorations: [] });
+    expect(await notebook(v, 'b_san', '?start=oldest')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null, coverDecorations: [], backCoverDecorations: [] });
   });
 
   it('attaches latestDate to every reading mode, even when items is empty (FR-003)', async () => {
@@ -375,8 +377,39 @@ describe('GET /users/:handle/notebook coverDecorations (035)', () => {
   it('is [] when there are none, and is returned even when the owner has no diary', async () => {
     const owner = await createUser(ctx, { handle: 'owner1' });
     const oc = await loginAs(ctx, owner);
-    expect(await notebook(oc, 'owner1')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null, coverDecorations: [] });
+    expect(await notebook(oc, 'owner1')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null, coverDecorations: [], backCoverDecorations: [] });
     await oc.put('/api/v1/me/cover', { decorations });
-    expect(await notebook(oc, 'owner1')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null, coverDecorations: decorations });
+    expect(await notebook(oc, 'owner1')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null, coverDecorations: decorations, backCoverDecorations: [] });
+  });
+});
+
+// 038 FR-007、contracts/api.md: ノートの応答に裏表紙の飾りを加える
+describe('GET /users/:handle/notebook backCoverDecorations (038)', () => {
+  const front = [{ kind: 'text', text: '2027年の日記', x: 0.5, y: 0.3, size: 0.12 }];
+  const back = [
+    { kind: 'text', text: 'おしまい', x: 0.5, y: 0.8, size: 0.12 },
+    { kind: 'emoji', text: '🌙', x: 0.7, y: 0.1, size: 0.2 },
+  ];
+
+  it('returns the saved back decorations, in order, for every reading mode, and never mixes them with the front', async () => {
+    const owner = await createUser(ctx, { handle: 'owner1' });
+    const oc = await loginAs(ctx, owner);
+    await createTextDiaries(oc, januaryDates(5));
+    expect((await oc.put('/api/v1/me/cover', { decorations: front })).status).toBe(200);
+    expect((await oc.put('/api/v1/me/back-cover', { decorations: back })).status).toBe(200);
+    for (const query of ['', '?date=2026-01-03', '?before=2026-01-04', '?after=2026-01-02', '?start=oldest']) {
+      const slice = await notebook(oc, 'owner1', query);
+      expect(slice.backCoverDecorations, query).toEqual(back);
+      expect(slice.coverDecorations, query).toEqual(front);
+    }
+  });
+
+  it('is [] when only the front is decorated, and is returned even when the owner has no diary (0 diaries)', async () => {
+    const owner = await createUser(ctx, { handle: 'owner1' });
+    const oc = await loginAs(ctx, owner);
+    await oc.put('/api/v1/me/cover', { decorations: front });
+    expect(await notebook(oc, 'owner1')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null, coverDecorations: front, backCoverDecorations: [] });
+    await oc.put('/api/v1/me/back-cover', { decorations: back });
+    expect(await notebook(oc, 'owner1')).toEqual({ items: [], hasOlder: false, hasNewer: false, latestDate: null, coverDecorations: front, backCoverDecorations: back });
   });
 });

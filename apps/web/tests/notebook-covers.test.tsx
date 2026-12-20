@@ -182,3 +182,17 @@ describe('FeedPage cover decorations (035 FR-018、FR-019)', () => {
     expect(container.querySelector('img[src="x"]')).toBeNull();
   });
 });
+
+// 038 FR-011: 「みんなの日記」の一覧は裏表紙も裏表紙の飾りも描かない(応答に含まれても描かない。一覧は表紙だけ)
+describe('FeedPage does not draw back covers (038 FR-011)', () => {
+  it('draws no back cover and no back decoration, even if the payload carried one', async () => {
+    mockFetch({
+      '/api/v1/feed/notebooks': page([{ ...cover('c_san', 'シー', '2026-01-05', false, [{ kind: 'text', text: 'おもて', x: 0.5, y: 0.5, size: 0.1 }]), backCoverDecorations: [{ kind: 'text', text: 'うらのかざり', x: 0.5, y: 0.5, size: 0.1 }] }]),
+    });
+    const { container } = renderFeed();
+    await screen.findByRole('link', { name: /さんのノート/ });
+    expect(container.querySelector('.cover-board--back')).toBeNull();
+    expect(container.textContent).not.toContain('うらのかざり');
+    expect([...container.querySelectorAll('.cover-decoration')].map((e) => e.textContent)).toEqual(['おもて']);
+  });
+});

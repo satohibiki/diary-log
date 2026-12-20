@@ -27,7 +27,7 @@ afterEach(() => {
 const deco = (text: string, over: Partial<CoverDecoration> = {}): CoverDecoration => ({ kind: 'text', text, x: 0.5, y: 0.5, size: 0.12, ...over });
 const COVER = '/api/v1/me/cover';
 const routes = [
-  { path: '/cover/edit', element: signedIn(<CoverEditorPage />) },
+  { path: '/cover/edit', element: signedIn(<CoverEditorPage side="front" />) },
   { path: '/users/:handle', element: <p>ノート画面</p> },
 ];
 
@@ -296,7 +296,7 @@ describe('keyboard (US3, FR-013)', () => {
 
 // 035 US5、FR-021、FR-022、data-model.md §3
 describe('draft (US5)', () => {
-  const draftOf = () => loadCoverDraft('alice');
+  const draftOf = () => loadCoverDraft('alice', 'front');
 
   it('keeps a draft while the editing set differs from the saved one, and removes it when it matches again', async () => {
     await open([deco('a')]);
@@ -312,7 +312,7 @@ describe('draft (US5)', () => {
   });
 
   it('offers to restore or discard a draft when opening, and restores its content', async () => {
-    await saveCoverDraft('alice', [deco('下書き')]);
+    await saveCoverDraft('alice', 'front', [deco('下書き')]);
     await open([deco('保存済み')]);
     await screen.findByRole('button', { name: '復元する' });
     expect(decorations().map((e) => e.textContent)).toEqual(['保存済み']);
@@ -324,7 +324,7 @@ describe('draft (US5)', () => {
   });
 
   it('discards the draft: the saved content is shown and the draft is gone', async () => {
-    await saveCoverDraft('alice', [deco('下書き')]);
+    await saveCoverDraft('alice', 'front', [deco('下書き')]);
     await open([deco('保存済み')]);
     await userEvent.click(await screen.findByRole('button', { name: '破棄する' }));
     expect(decorations().map((e) => e.textContent)).toEqual(['保存済み']);
@@ -341,7 +341,7 @@ describe('draft (US5)', () => {
     });
     expect(screen.queryByRole('button', { name: '復元する' })).toBeNull();
     expect(decorations().map((e) => e.textContent)).toEqual(['保存済み']);
-    await expect(loadCoverDraft('alice')).rejects.toThrow();
+    await expect(loadCoverDraft('alice', 'front')).rejects.toThrow();
   });
 
   it('removes the draft after a successful save and after cancelling', async () => {
@@ -371,8 +371,8 @@ describe('draft (US5)', () => {
   // レビュー指摘(PR #43): キャンセルと 300ms の待ちの競合で、キャンセルの後に下書きが書き戻されない
   it('does not write the draft back after cancelling, even if the debounce timer would fire during the deletion', async () => {
     const original = (await vi.importActual<typeof import('../src/lib/draft-store.ts')>('../src/lib/draft-store.ts')).clearCoverDraft;
-    vi.mocked(clearCoverDraft).mockImplementation(async (user: string) => {
-      await original(user);
+    vi.mocked(clearCoverDraft).mockImplementation(async (user: string, side: 'front' | 'back') => {
+      await original(user, side);
       await new Promise((resolve) => setTimeout(resolve, 500));
     });
     await open([deco('a')]);
@@ -384,7 +384,7 @@ describe('draft (US5)', () => {
 
   // レビュー指摘(PR #43): 復元を問いかけている間は編集できない(編集が失われない)
   it('cannot be edited while asking to restore, and the choice does not lose an edit', async () => {
-    await saveCoverDraft('alice', [deco('下書き')]);
+    await saveCoverDraft('alice', 'front', [deco('下書き')]);
     await open([deco('保存済み')]);
     await screen.findByRole('button', { name: '復元する' });
     expect(input().disabled).toBe(true);
@@ -529,3 +529,206 @@ describe('draft (US5)', () => {
   });
 });
 
+// 038 contracts/ui.md §3: 裏表紙の編集画面(同じ部品を面の引数で切り替える)
+describe('back cover editor (038)', () => {
+  const BACK = '/api/v1/me/back-cover';
+  const backRoutes = [
+    { path: '/back-cover/edit', element: signedIn(<CoverEditorPage side="back" />) },
+    { path: '/users/:handle', element: <p>ノート画面</p> },
+    { path: '/other', element: <p>ほかの画面</p> },
+  ];
+
+  async function openBack(saved: CoverDecoration[] = [], extra: Parameters<typeof mockFetch>[0] = {}) {
+    const calls = mockFetch({ [BACK]: { status: 200, body: { decorations: saved } }, ...extra });
+    const view = renderRoutes(backRoutes, ['/back-cover/edit']);
+    await ready();
+    return { calls, ...view };
+  }
+
+  it('has the heading 裏表紙を編集 and a back cover board without a label (FR-001)', async () => {
+    await openBack([deco('おしまい')]);
+    expect(screen.getByRole('heading', { name: '裏表紙を編集', level: 1 })).toBeTruthy();
+    expect(document.querySelector('.cover-editor__board .cover-board--back')).not.toBeNull();
+    expect(document.querySelector('.cover-editor__board .cover-board--front')).toBeNull();
+    expect(document.querySelector('.cover-editor__board .cover-board__label')).toBeNull();
+    expect(decorations().map((e) => e.getAttribute('aria-label'))).toEqual(['テキストの飾り: おしまい']);
+  });
+
+  it('reads GET /me/back-cover and never touches /me/cover', async () => {
+    const { calls } = await openBack([deco('a')]);
+    const urls = calls.map((c) => c.url);
+    expect(urls).toContain(BACK);
+    expect(urls).not.toContain(COVER);
+  });
+
+  it('PUTs /me/back-cover on save and moves to the own back cover', async () => {
+    const { calls, router } = await openBack([deco('a')], { [`PUT ${BACK}`]: { status: 200, body: { decorations: [deco('a')] } } });
+    await add('b');
+    await userEvent.click(button('保存'));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/users/alice');
+    });
+    expect(router.state.location.search).toBe('?cover=back');
+    expect(puts(calls).map((c) => c.url)).toEqual([BACK]);
+    expect(sentBody(calls).decorations.map((d) => d.text)).toEqual(['a', 'b']);
+  });
+
+  it('moves to the own back cover on cancel, without a PUT', async () => {
+    const { calls, router } = await openBack([deco('a')]);
+    await add('b');
+    await userEvent.click(button('キャンセル'));
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/users/alice');
+    });
+    expect(router.state.location.search).toBe('?cover=back');
+    expect(puts(calls)).toHaveLength(0);
+  });
+
+  it('names the link 裏表紙を見る after blank decorations were dropped', async () => {
+    await openBack([deco('   '), deco('a')], { [`PUT ${BACK}`]: { status: 200, body: { decorations: [deco('a')] } } });
+    await userEvent.click(button('保存'));
+    const link = await screen.findByRole('link', { name: '裏表紙を見る' });
+    expect(link.getAttribute('href')).toBe('/users/alice?cover=back');
+  });
+
+  it('shows the failure and no editing board when GET fails', async () => {
+    mockFetch({ [BACK]: { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } } });
+    renderRoutes(backRoutes, ['/back-cover/edit']);
+    expect((await screen.findByRole('alert')).textContent).toBe('サーバーでエラーが発生しました');
+    expect(document.querySelector('.cover-editor__board')).toBeNull();
+  });
+
+  // 038 US5: 下書きは面ごと。文言も裏表紙になる
+  describe('drafts (US5)', () => {
+    it('offers only the back cover draft, with the back cover wording', async () => {
+      await saveCoverDraft('alice', 'back', [deco('下書き')]);
+      await openBack([deco('保存済み')]);
+      await screen.findByRole('button', { name: '復元する' });
+      expect(screen.getByText(/保存していない裏表紙の編集があります。/)).toBeTruthy();
+    });
+
+    it('does not offer a front cover draft on the back cover editor', async () => {
+      await saveCoverDraft('alice', 'front', [deco('表紙の下書き')]);
+      await openBack([deco('保存済み')]);
+      expect(screen.queryByRole('button', { name: '復元する' })).toBeNull();
+      expect(decorations().map((e) => e.textContent)).toEqual(['保存済み']);
+    });
+
+    it('does not offer a back cover draft on the front cover editor', async () => {
+      await saveCoverDraft('alice', 'back', [deco('裏表紙の下書き')]);
+      await open([deco('保存済み')]);
+      expect(screen.queryByRole('button', { name: '復元する' })).toBeNull();
+    });
+
+    it('writes the draft for the back side only, and clears only the back draft on cancel', async () => {
+      await saveCoverDraft('alice', 'front', [deco('表紙の下書き')]);
+      await openBack([deco('a')]);
+      await add('b');
+      await waitFor(async () => {
+        expect(await loadCoverDraft('alice', 'back')).not.toBeNull();
+      });
+      expect(vi.mocked(saveCoverDraft).mock.calls.every((c) => c[1] === 'back' || c[2][0]?.text === '表紙の下書き')).toBe(true);
+      await userEvent.click(button('キャンセル'));
+      await waitFor(async () => {
+        expect(await loadCoverDraft('alice', 'back')).toBeNull();
+      });
+      expect(vi.mocked(clearCoverDraft).mock.calls.every((c) => c[1] === 'back')).toBe(true);
+      expect(await loadCoverDraft('alice', 'front')).toEqual([deco('表紙の下書き')]);
+    });
+
+    it('clears only the back draft on save and on discard', async () => {
+      await saveCoverDraft('alice', 'front', [deco('表紙の下書き')]);
+      await saveCoverDraft('alice', 'back', [deco('下書き')]);
+      await openBack([deco('保存済み')]);
+      await userEvent.click(await screen.findByRole('button', { name: '破棄する' }));
+      await waitFor(async () => {
+        expect(await loadCoverDraft('alice', 'back')).toBeNull();
+      });
+      expect(await loadCoverDraft('alice', 'front')).toEqual([deco('表紙の下書き')]);
+    });
+
+    it('asks to confirm leaving with the back cover wording', async () => {
+      const { router } = await openBack([deco('a')]);
+      await add('b');
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+      await act(async () => {
+        await router.navigate('/other');
+      });
+      expect(confirm).toHaveBeenCalledWith('保存していない裏表紙の編集があります。この画面を離れますか?');
+    });
+
+    it('says to connect when saving without a connection, keeping the content and the draft', async () => {
+      await openBack([deco('a')]);
+      await add('b');
+      await waitFor(async () => {
+        expect(await loadCoverDraft('alice', 'back')).not.toBeNull();
+      });
+      const original = globalThis.fetch;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+          init?.method === 'PUT' ? Promise.reject(new TypeError('Failed to fetch')) : original(input, init),
+        ),
+      );
+      await userEvent.click(button('保存'));
+      expect((await screen.findByRole('alert')).textContent).toBe('インターネットに接続してから、もう一度保存してください');
+      expect(decorations().map((e) => e.textContent)).toEqual(['a', 'b']);
+      expect(await loadCoverDraft('alice', 'back')).not.toBeNull();
+    });
+  });
+});
+
+// 038 US4-2、FR-002: 表紙と同じキーボード・ボタンの操作が、裏表紙の編集画面でも同じ結果になる(面ごとに回す)
+describe.each(['front', 'back'] as const)('keyboard and buttons on the %s editor (038 US4)', (side) => {
+  const PATH = side === 'front' ? '/cover/edit' : '/back-cover/edit';
+  const API = side === 'front' ? COVER : '/api/v1/me/back-cover';
+  const sideRoutes = [
+    { path: PATH, element: signedIn(<CoverEditorPage side={side} />) },
+    { path: '/users/:handle', element: <p>ノート画面</p> },
+  ];
+  async function openSide(saved: CoverDecoration[]) {
+    mockFetch({ [API]: { status: 200, body: { decorations: saved } } });
+    renderRoutes(sideRoutes, [PATH]);
+    await ready();
+  }
+
+  it('moves, scales, deselects and removes with the keyboard', async () => {
+    await openSide([deco('a'), deco('b')]);
+    decorations()[0]?.focus();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.keyboard('{ArrowRight}');
+    expect(posOf(decorations()[0] as Element).x).toBe(0.52);
+    await userEvent.keyboard('{Shift>}{ArrowDown}{/Shift}');
+    expect(posOf(decorations()[0] as Element).y).toBe(0.6);
+    await userEvent.keyboard('+');
+    expect(posOf(decorations()[0] as Element).size).toBe(0.144);
+    await userEvent.keyboard('-');
+    expect(posOf(decorations()[0] as Element).size).toBe(0.12);
+    await userEvent.keyboard('{Escape}');
+    expect(decorations()[0]?.getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(decorations()[1] as Element);
+    await userEvent.keyboard('{Delete}');
+    expect(decorations()).toHaveLength(1);
+  });
+
+  it('operates every button the same way', async () => {
+    await openSide([deco('a'), deco('b', { x: 0.3 })]);
+    await userEvent.click(decorations()[0] as Element);
+    await userEvent.click(button('右へ'));
+    await userEvent.click(button('下へ'));
+    expect(posOf(decorations()[0] as Element)).toEqual({ x: 0.52, y: 0.52, size: 0.12 });
+    await userEvent.click(button('大きく'));
+    await userEvent.click(button('最前面へ'));
+    expect(decorations().map((e) => e.textContent)).toEqual(['b', 'a']);
+    await userEvent.click(button('最背面へ'));
+    expect(decorations().map((e) => e.textContent)).toEqual(['a', 'b']);
+    await userEvent.click(button('削除'));
+    expect(decorations().map((e) => e.textContent)).toEqual(['b']);
+  });
+
+  it('limits to 20 decorations on its own side', async () => {
+    await openSide(Array.from({ length: 20 }, (_, i) => deco(`d${String(i)}`)));
+    expect(button('テキストを追加').disabled).toBe(true);
+    expect(screen.getByRole('status').textContent).toContain('20 個まで');
+  });
+});

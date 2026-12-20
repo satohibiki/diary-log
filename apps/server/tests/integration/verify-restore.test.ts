@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { insertDiary } from '../../src/diaries/repository.ts';
 import { coverDecorations, diaries, diaryComments, diaryLikes } from '../../src/platform/db/schema.ts';
@@ -130,5 +130,40 @@ describe('verifyRestore with cover decorations (035)', () => {
     await seedCovers();
     const result = await verifyRestore(ctx.deps.db, ctx.deps.cipher);
     expect(formatResult(result)).toBe('restored: 0 diaries, 2 users, 0 likes, 0 comments, 2 covers, decrypted: all');
+  });
+});
+
+// 038 data-model.md §3: 裏表紙の行(AAD cover.back.decorations)も復元の確認の対象にする
+describe('verifyRestore with back cover decorations (038)', () => {
+  const decorations = [{ kind: 'text', text: 'うらの ひみつ', x: 0.5, y: 0.5, size: 0.1 }];
+  async function seedBoth() {
+    const alice = await loginAs(ctx, await createUser(ctx, { handle: 'alice' }));
+    const bob = await loginAs(ctx, await createUser(ctx, { handle: 'bobby' }));
+    for (const client of [alice, bob]) {
+      await client.put('/api/v1/me/cover', { decorations });
+      await client.put('/api/v1/me/back-cover', { decorations });
+    }
+  }
+
+  it('decrypts every front and back row, and counts them all', async () => {
+    await seedBoth();
+    await expect(verifyRestore(ctx.deps.db, ctx.deps.cipher)).resolves.toEqual({ diaries: 0, users: 2, likes: 0, comments: 0, covers: 4, failed: 0 });
+  });
+
+  it('counts a back row sealed with the front AAD as failed', async () => {
+    await seedBoth();
+    const [front] = await ctx.deps.db.select().from(coverDecorations).where(eq(coverDecorations.side, 'front'));
+    if (!front) throw new Error('表紙の行がありません');
+    await ctx.deps.db.update(coverDecorations).set({ contentEnc: front.contentEnc, keyVersion: front.keyVersion }).where(and(eq(coverDecorations.userId, front.userId), eq(coverDecorations.side, 'back')));
+    await expect(verifyRestore(ctx.deps.db, ctx.deps.cipher)).resolves.toMatchObject({ covers: 4, failed: 1 });
+  });
+
+  it('counts a back row moved to another user as failed', async () => {
+    await seedBoth();
+    const backs = await ctx.deps.db.select().from(coverDecorations).where(eq(coverDecorations.side, 'back'));
+    const [first, second] = backs;
+    if (!first || !second) throw new Error('裏表紙の行がありません');
+    await ctx.deps.db.update(coverDecorations).set({ contentEnc: second.contentEnc }).where(and(eq(coverDecorations.userId, first.userId), eq(coverDecorations.side, 'back')));
+    await expect(verifyRestore(ctx.deps.db, ctx.deps.cipher)).resolves.toMatchObject({ failed: 1 });
   });
 });
