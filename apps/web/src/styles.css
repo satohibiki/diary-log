@@ -1105,7 +1105,7 @@ fieldset.visibility legend {
   margin: 0.5rem 0;
 }
 
-/* 020: 日記カードの「いいね」と「コメントを見る」の1行。件数は省略せず、狭い幅では折り返して横スクロールを出さない */
+/* 020: 日記カードの「いいね」とコメントのリンク(039: 吹き出しと件数だけ)の1行。件数は省略せず、狭い幅では折り返して横スクロールを出さない */
 .card-reactions {
   display: flex;
   flex-wrap: wrap;
@@ -1117,6 +1117,21 @@ fieldset.visibility legend {
 
 .card-reactions .like-button {
   margin: 0;
+}
+
+/* 039: コメントのリンクは吹き出しと件数だけ。幅は中身に合わせ、押せる範囲は 44px 以上(FR-025) */
+.comment-link {
+  width: auto;
+  min-width: 44px;
+  gap: 0.25rem;
+  padding-inline: 0.25rem;
+  color: var(--accent);
+}
+
+/* 名前の吹き出しは、リンクの左端にそろえる(右端にそろえると、行の左側で画面の外へ出るため) */
+.comment-link:is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name {
+  inset-inline-start: 0;
+  inset-inline-end: auto;
 }
 
 .card-reactions .icon {
