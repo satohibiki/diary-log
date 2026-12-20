@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { CountedDiary, LikeState, ListedDiary } from '@diary/shared';
 import { DiaryCard } from '../diary/DiaryView.tsx';
@@ -15,12 +16,15 @@ export function DiaryListItem({
   likes = false,
   openLink = false,
   onLikeChange,
+  actions,
 }: {
   item: ListItem;
   likes?: boolean;
   /** 022: 閲覧画面へのリンク「この日記を開く」を加える(検索の結果) */
   openLink?: boolean;
   onLikeChange: (state: LikeState) => void;
+  /** 039: 反応の行のコメントのリンクの後ろに並べる操作(自分のノートの日記のページ) */
+  actions?: ReactNode;
 }) {
   return (
     <div>
@@ -30,7 +34,7 @@ export function DiaryListItem({
           <Link to={`/users/${item.author.handle}/diaries/${item.date}`}>この日記を開く</Link>
         </p>
       )}
-      <CardReactions diary={likes ? item : { ...item, canLike: false }} onLikeChange={onLikeChange} />
+      <CardReactions diary={likes ? item : { ...item, canLike: false }} onLikeChange={onLikeChange} actions={actions} />
     </div>
   );
 }

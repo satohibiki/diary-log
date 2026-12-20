@@ -14,6 +14,8 @@ import {
   positionOf,
   sheetAt,
   likeChanged,
+  favoriteChanged,
+  diaryRemoved,
   loaded,
   loadFailed,
   openState,
@@ -892,5 +894,117 @@ describe('today page (029, changed by 031)', () => {
   it('opens without a todayDate by default', () => {
     expect(openState(days(1, 3), false, false, LATEST).todayDate).toBeNull();
     expect(mine().todayDate).toBe(TODAY);
+  });
+});
+
+// 039: 自分のノートの日記のページの操作(data-model.md §2)
+describe('favoriteChanged / diaryRemoved (039)', () => {
+  describe('favoriteChanged', () => {
+    it('changes only the favorite of the matching date and keeps other diaries by reference', () => {
+      const s = openState(days(1, 3), false, false, LATEST);
+      const next = favoriteChanged(s, '2026-01-02', true);
+      expect(next.items.map((d) => d.favorite)).toEqual([false, true, false]);
+      expect(next.items[0]).toBe(s.items[0]);
+      expect(next.items[2]).toBe(s.items[2]);
+      expect(favoriteChanged(next, '2026-01-02', false).items[1]?.favorite).toBe(false);
+    });
+
+    it('leaves the content unchanged when no diary matches', () => {
+      const s = openState(days(1, 3), false, false, LATEST);
+      expect(favoriteChanged(s, '2026-01-09', true)).toEqual(s);
+    });
+
+    it('does not change index, turn or seq', () => {
+      const s = { ...openState(days(1, 3), true, true, LATEST, 1), seq: 4 };
+      const next = favoriteChanged(s, '2026-01-01', true);
+      expect([next.index, next.turn, next.seq]).toEqual([1, null, 4]);
+    });
+  });
+
+  describe('diaryRemoved', () => {
+    it('returns the same state when the date is not in items', () => {
+      const s = openState(days(1, 3), false, false, LATEST, 1);
+      expect(diaryRemoved(s, '2026-01-09')).toBe(s);
+    });
+
+    it('moves index back by one when an earlier diary is removed, keeping the shown diary', () => {
+      const s = openState(days(1, 4), false, false, LATEST, 2);
+      const next = diaryRemoved(s, '2026-01-01');
+      expect(next.index).toBe(1);
+      expect(next.items[next.index]?.date).toBe('2026-01-03');
+    });
+
+    it('keeps index when a later diary is removed', () => {
+      const s = openState(days(1, 4), false, false, LATEST, 1);
+      const next = diaryRemoved(s, '2026-01-04');
+      expect(next.index).toBe(1);
+      expect(dates(next)).toEqual(['01', '02', '03']);
+    });
+
+    it('shows the next diary when the shown one is removed and the next is loaded', () => {
+      const s = openState(days(1, 3), false, false, LATEST, 1);
+      const next = diaryRemoved(s, '2026-01-02');
+      expect(next.index).toBe(1);
+      expect(next.items[next.index]?.date).toBe('2026-01-03');
+    });
+
+    it('keeps index (a provisional page) when the shown last diary is removed and newer is more', () => {
+      const s = openState(days(1, 3), false, true, LATEST, 2);
+      const next = diaryRemoved(s, '2026-01-03');
+      expect(next.index).toBe(2);
+      expect(next.newer).toBe('more');
+      expect(sheetAt(next, next.index)).toBeNull();
+    });
+
+    it('shows the previous diary when the shown last diary is removed and newer is end', () => {
+      const s = openState(days(1, 3), false, false, LATEST, 2);
+      const next = diaryRemoved(s, '2026-01-03');
+      expect(next.index).toBe(1);
+      expect(next.items[next.index]?.date).toBe('2026-01-02');
+    });
+
+    it('goes to the older provisional page (-1) when the only loaded diary is removed and older is more', () => {
+      const s = openState(days(5, 5), true, false, LATEST, 0);
+      const next = diaryRemoved(s, '2026-01-05');
+      expect(next.items).toEqual([]);
+      expect(next.index).toBe(-1);
+      expect(next.older).toBe('more');
+    });
+
+    it('shows today page when the last diary is removed, both ends are end and todayDate is set', () => {
+      const s = openState(days(5, 5), false, false, LATEST, 0, '2026-01-20');
+      const next = diaryRemoved(s, '2026-01-05');
+      expect(next.items).toEqual([]);
+      expect(sheetAt(next, next.index)).toBe('today');
+    });
+
+    it('uses -1 when the last diary is removed, both ends are end and there is no todayDate', () => {
+      const s = openState(days(5, 5), false, false, LATEST, 0);
+      const next = diaryRemoved(s, '2026-01-05');
+      expect(next.index).toBe(-1);
+    });
+
+    it('clears turn and does not change seq, older, newer', () => {
+      const base = openState(days(1, 3), true, true, LATEST, 1);
+      const s: NotebookState = { ...base, seq: 3, turn: { from: base.items[2] as NotebookItem, direction: 'prev', seq: 3, leaf: 'blank', blanks: 0 } };
+      const next = diaryRemoved(s, '2026-01-02');
+      expect(next.turn).toBeNull();
+      expect([next.seq, next.older, next.newer]).toEqual([3, 'more', 'more']);
+    });
+
+    it('updates latestDate: the new last date when the latest is removed, otherwise unchanged', () => {
+      const s = openState(days(1, 3), false, false, '2026-01-03', 1);
+      expect(diaryRemoved(s, '2026-01-03').latestDate).toBe('2026-01-02');
+      expect(diaryRemoved(s, '2026-01-01').latestDate).toBe('2026-01-03');
+      const only = openState(days(1, 1), false, false, '2026-01-01', 0);
+      expect(diaryRemoved(only, '2026-01-01').latestDate).toBeNull();
+    });
+
+    it('makes the today page appear when today diary is removed (hasTodayPage)', () => {
+      const s = openState([...days(1, 2), item(20)], false, false, '2026-01-20', 2, '2026-01-20');
+      expect(hasTodayPage(s)).toBe(false);
+      const next = diaryRemoved(s, '2026-01-20');
+      expect(hasTodayPage(next)).toBe(true);
+    });
   });
 });

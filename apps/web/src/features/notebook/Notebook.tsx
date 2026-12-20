@@ -1,21 +1,26 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { COVER_API_PATHS, coverDecorationsSchema, diaryDateSchema, type CoverDecoration, type CoverDecorations, type CoverSide, type LikeState, type NotebookSlice, type UserSummary } from '@diary/shared';
+import { COVER_API_PATHS, coverDecorationsSchema, diaryDateSchema, type CoverDecoration, type CoverDecorations, type CoverSide, type LikeState, type NotebookSlice, type UserSummary, type Visibility } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { ArrowLeftIcon, ArrowRightIcon, ArrowToEndIcon, ArrowToStartIcon } from '../../components/icons.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
 import { nextAvatarVersion } from '../../lib/avatar.ts';
 import { formatJapaneseDate, todayLocal } from '../../lib/dates.ts';
+import { useActionTracker } from '../../lib/use-action.ts';
 import { UserFacingError } from '../../lib/errors.ts';
 import { DiaryCard } from '../diary/DiaryView.tsx';
+import { OwnDiaryActions } from '../diary/OwnDiaryActions.tsx';
+import { diaryTarget } from '../reactions/CardReactions.tsx';
 import { DiaryListItem } from '../social/DiaryListItem.tsx';
 import { TodayPage } from './TodayPage.tsx';
 import { BackCover, FrontCover } from './Covers.tsx';
-import { classifySwipe, FLIP_BUTTON_ATTRIBUTE, flipForKey, startsOnTodayControl, TODAY_PAGE_ATTRIBUTE } from './input.ts';
+import { classifySwipe, FLIP_BUTTON_ATTRIBUTE, flipForKey, startsInDialog, startsOnTodayControl, TODAY_PAGE_ATTRIBUTE } from './input.ts';
 import {
   backCover,
   canFlip,
   consumeOwnWrite,
+  diaryRemoved,
+  favoriteChanged,
   flip,
   frontCover,
   hasTodayPage,
@@ -140,6 +145,7 @@ export function Notebook({
   notFound,
   empty,
   own,
+  visibility,
 }: {
   handle: string;
   owner: UserSummary;
@@ -147,6 +153,8 @@ export function Notebook({
   empty: ReactNode;
   /** 029: ログイン中の本人のノートか。今日のページを置くのは本人のノートだけ(UserPage がサービスのセッションと比べて決める) */
   own: boolean;
+  /** 039: ログイン中の本人の公開設定。自分のノートの日記のページで、お気に入りの注記を出すか決める */
+  visibility: Visibility;
 }) {
   const nickname = owner.nickname;
   const [state, setState] = useState<NotebookState | null>(null);
@@ -509,7 +517,8 @@ export function Notebook({
   const onPointerDown = (event: PointerEvent) => {
     if (event.pointerType === 'mouse') return;
     // 029: 今日のページの入力の部品の上で始めた動きは、文字の選択やスクロールのためにめくりにしない
-    if (startsOnTodayControl(event.target)) {
+    // 039: 共有のダイアログの中で始めた動きも、めくりにしない
+    if (startsOnTodayControl(event.target) || startsInDialog(event.target)) {
       startRef.current = null;
       return;
     }
@@ -578,6 +587,27 @@ export function Notebook({
     [update],
   );
 
+  /** 039: お気に入り・削除の送信中と失敗は、日付に結び付けてここで持つ(ページをめくって部品が作り直されても消さない。FR-012) */
+  const tracker = useActionTracker();
+
+  /** 039: 日記のページのお気に入りの変化。日付で結び付け、送信中にめくっても送った日記にだけ反映する(FR-015) */
+  const favoriteFor = useCallback(
+    (date: string) => (favorite: boolean) => {
+      update((s) => favoriteChanged(s, date, favorite));
+    },
+    [update],
+  );
+
+  /** 039: 日記を削除したあと。ノートに留まり、次(なければ前)の日記のページを出す。削除したボタンが消えるため、フォーカスはノートの領域へ移す(FR-012) */
+  const removedFor = useCallback(
+    (date: string) => () => {
+      interactedRef.current = true;
+      update((s) => diaryRemoved(s, date));
+      regionRef.current?.focus();
+    },
+    [update],
+  );
+
   if (!urlValid || todayUnavailable || gone === 'page') {
     return (
       <>
@@ -618,6 +648,8 @@ export function Notebook({
       aria-label={`${nickname}さんのノート`}
       className="notebook"
       ref={regionRef}
+      // 039: 削除の後のフォーカスの置き場(タブ順には入れない)
+      tabIndex={-1}
       // 031: 保存を送信した時点のフォーカスの位置を記録する(外を操作したときの取り消しは、ノートの外も含めて document で受ける)
       onSubmitCapture={(event) => {
         focusInTodayRef.current = inTodayPage(event.target);
@@ -710,7 +742,26 @@ export function Notebook({
             ) : sheet === 'back' ? (
               <BackCover decorations={backCoverDecorations} />
             ) : (
-              <DiaryListItem item={sheet} likes onLikeChange={likeFor(sheet.date)} />
+              <DiaryListItem
+                item={sheet}
+                likes
+                onLikeChange={likeFor(sheet.date)}
+                {...(own
+                  ? {
+                      // 039: 自分のノートの日記のページだけ、コメントのリンクの右に4つの操作を置く(FR-001、FR-006)
+                      actions: (
+                        <OwnDiaryActions
+                          diary={sheet}
+                          visibility={visibility}
+                          target={diaryTarget(sheet)}
+                          onFavoriteChange={favoriteFor(sheet.date)}
+                          onDeleted={removedFor(sheet.date)}
+                          tracker={tracker}
+                        />
+                      ),
+                    }
+                  : {})}
+              />
             )}
           </div>
         ) : (

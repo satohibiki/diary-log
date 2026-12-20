@@ -30,7 +30,8 @@ const listed = (over: Partial<Pick<ListedDiary, 'liked' | 'canLike' | 'likeCount
 const inRouter = (element: React.ReactNode) => render(<MemoryRouter>{element}</MemoryRouter>);
 
 describe('CommentLink', () => {
-  it('shows the bubble icon, コメントを見る and the count in this order, and links to the view screen (US2-1、FR-006)', () => {
+  // 039 FR-022 による仕様変更: 見える文字「コメントを見る」を消し、吹き出しと件数だけにした(名前・移動先・件数は残す)
+  it('shows the bubble icon and the count, keeps the name コメントを見る for assistive tech, and links to the view screen (US2-1、FR-006)', () => {
     const { container } = inRouter(<CommentLink handle="alice" date="2026-12-05" count={2} target={TARGET} />);
     const link = screen.getByRole('link', { name: `コメントを見る 2件(${TARGET})` });
     expect(link.getAttribute('href')).toBe('/users/alice/diaries/2026-12-05');
@@ -39,7 +40,8 @@ describe('CommentLink', () => {
     expect(icon?.getAttribute('aria-hidden')).toBe('true');
     expect(icon?.getAttribute('focusable')).toBe('false');
     expect(link.firstChild).toBe(icon);
-    expect(link.textContent.trim()).toBe('コメントを見る 2');
+    expect(link.querySelector('.comment-link__count')?.textContent).toBe('2');
+    expect(link.querySelector('.icon-link__name')?.textContent).toBe('コメントを見る');
     // アイコンは同じ配信元の SVG の要素で、画像や外部の URL を読み込まない(T9)
     expect(container.querySelector('img, image, use')).toBeNull();
     expect(container.innerHTML).not.toMatch(/https?:/);
@@ -47,7 +49,8 @@ describe('CommentLink', () => {
 
   it('shows 0 when there are no comments (US2-3)', () => {
     inRouter(<CommentLink handle="alice" date="2026-12-05" count={0} target={TARGET} />);
-    expect(screen.getByRole('link', { name: `コメントを見る 0件(${TARGET})` }).textContent.trim()).toBe('コメントを見る 0');
+    // 039 FR-022 による仕様変更: 見える文字は件数だけ
+    expect(screen.getByRole('link', { name: `コメントを見る 0件(${TARGET})` }).querySelector('.comment-link__count')?.textContent).toBe('0');
   });
 });
 
@@ -105,5 +108,44 @@ describe('CardReactions on the owner’s own diary (US3-1〜3、FR-008a)', () =>
     expect(row?.children[0]?.classList.contains('like-count')).toBe(true);
     expect(row?.children[0]?.textContent).toContain('1');
     expect(row?.children[1]).toBe(screen.getByRole('link', { name: `コメントを見る 2件(${TARGET})` }));
+  });
+});
+
+// 039: コメントのリンクは吹き出しと件数だけにし、名前の吹き出しを Esc で消せる。ノートでは4つの操作を後ろに差し込める
+describe('CommentLink and CardReactions (039)', () => {
+  it('is an icon-link whose name element says コメントを見る (FR-022、FR-024)', () => {
+    inRouter(<CommentLink handle="alice" date="2026-12-05" count={2} target={TARGET} />);
+    const link = screen.getByRole('link', { name: `コメントを見る 2件(${TARGET})` });
+    expect(link.classList.contains('icon-link')).toBe(true);
+    expect(link.classList.contains('comment-link')).toBe(true);
+    expect(link.querySelector('.icon-link__name')?.textContent).toBe('コメントを見る');
+  });
+
+  it('adds data-name-dismissed on Esc while the link has focus, without moving the focus (FR-024)', async () => {
+    inRouter(<CardReactions diary={listed()} onLikeChange={() => undefined} />);
+    const user = userEvent.setup();
+    await user.tab();
+    await user.tab();
+    const link = screen.getByRole('link', { name: `コメントを見る 2件(${TARGET})` });
+    expect(document.activeElement).toBe(link);
+    expect(link.hasAttribute('data-name-dismissed')).toBe(false);
+    await user.keyboard('{Escape}');
+    expect(link.hasAttribute('data-name-dismissed')).toBe(true);
+    expect(document.activeElement).toBe(link);
+  });
+
+  it('puts actions after the comment link in the row', () => {
+    const { container } = inRouter(
+      <CardReactions diary={listed()} onLikeChange={() => undefined} actions={<div data-testid="extra">操作</div>} />,
+    );
+    const row = container.querySelector('.card-reactions');
+    expect(row?.children).toHaveLength(3);
+    expect(row?.children[1]).toBe(screen.getByRole('link', { name: `コメントを見る 2件(${TARGET})` }));
+    expect(row?.children[2]).toBe(screen.getByTestId('extra'));
+  });
+
+  it('draws only the like and the link without actions', () => {
+    const { container } = inRouter(<CardReactions diary={listed()} onLikeChange={() => undefined} />);
+    expect(container.querySelector('.card-reactions')?.children).toHaveLength(2);
   });
 });

@@ -252,3 +252,22 @@ describe('DiaryActions names (032 US2)', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: '共有する' }));
   });
 });
+
+// 039: target を渡すと、お気に入りのボタンの名前に対象の日記が付く(読み上げ用。見える文字は変えない)
+describe('DiaryActions target (039)', () => {
+  const TARGET = 'ありすさんの2026年12月20日(日)の日記';
+
+  it('appends the target to the accessible name while the visible name stays お気に入り', () => {
+    render(
+      <DiaryActions date="2026-11-08" favorite={false} visibility="private" onFavoriteChange={() => undefined} target={TARGET} />,
+    );
+    const button = screen.getByRole('button', { name: `お気に入り(${TARGET})` });
+    expect(button.querySelector('.icon-link__name')?.textContent).toBe('お気に入り');
+    expect(button.querySelector('.visually-hidden')?.textContent).toBe(`(${TARGET})`);
+  });
+
+  it('keeps the name お気に入り without a target (032)', () => {
+    renderToggle();
+    expect(screen.getByRole('button', { name: 'お気に入り' })).toBeTruthy();
+  });
+});

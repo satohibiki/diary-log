@@ -39,3 +39,11 @@ export function startsOnTodayControl(target: EventTarget | null): boolean {
   const control = target.closest('input, textarea, select, button, label, a, [role="tab"]');
   return control !== null && control.closest(`[${TODAY_PAGE_ATTRIBUTE}]`) !== null;
 }
+
+/**
+ * 039: タッチの押し始めが、ダイアログ(共有のダイアログなど)の中か。そうなら、ダイアログの中の操作・文字の選択のつもりの動きで、
+ * ページをめくらない(research.md §10)
+ */
+export function startsInDialog(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('dialog') !== null;
+}

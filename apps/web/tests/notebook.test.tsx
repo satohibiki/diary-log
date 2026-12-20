@@ -2151,3 +2151,327 @@ describe('Notebook back cover decorations (038)', () => {
     });
   });
 });
+
+// ---- 039: 自分のノートの日記のページの4つの操作 ----
+
+describe('Notebook own page actions (039 US1・US2)', () => {
+  const mine = { handle: 'alice', nickname: 'ありす', hasAvatar: false };
+  const MY_NOTEBOOK = '/api/v1/users/alice/notebook?limit=10';
+  const own = (n: number, extra: Record<string, unknown> = {}) => item(day(n), `日記${String(n)}`, { author: mine, canLike: false, ...extra });
+  const named = (n: number) => `ありすさんの2026年1月${String(n)}日(${'木金土日月火水'[n - 1] ?? ''})の日記`;
+  const routes = [{ path: '/users/:handle', element: signedIn(<UserPage />) }];
+
+  beforeEach(() => {
+    stubReducedMotion(true);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 0, 3, 10, 0));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function serveMine(items: unknown[], visibility: 'private' | 'public' = 'private') {
+    return serve({
+      '/api/v1/me': () => ({ status: 200, body: { ...me, visibility } }),
+      '/api/v1/users/alice': () => ({ status: 200, body: mine }),
+      [MY_NOTEBOOK]: () => ok(items),
+    });
+  }
+
+  it('puts the like count, the comment link and then favorite, edit, delete and share on a diary page (US1-1、FR-001、FR-002、SC-003)', async () => {
+    serveMine([own(1), own(2), own(3)]);
+    const { container } = renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    const row = container.querySelector('.card-reactions');
+    expect(row).not.toBeNull();
+    const kids = [...(row?.children ?? [])];
+    expect(kids[0]?.classList.contains('like-count')).toBe(true);
+    expect(kids[1]?.getAttribute('aria-label')).toMatch(/^コメントを見る 0件/);
+    expect(kids[2]?.classList.contains('diary-actions')).toBe(true);
+    const names = [...(row?.querySelectorAll('.diary-actions__row > .icon-link') ?? [])].map((e) => e.getAttribute('aria-label') ?? e.textContent);
+    expect(names).toEqual([
+      `お気に入り(${named(3)})`,
+      `編集する(${named(3)})`,
+      `削除する(${named(3)})`,
+      `共有する(${named(3)})`,
+    ]);
+    expect(screen.getByRole('button', { name: `お気に入り(${named(3)})` })).toBeTruthy();
+    expect(screen.getByRole('link', { name: `編集する(${named(3)})` })).toBeTruthy();
+  });
+
+  it('shows the four actions on a one-line diary page (FR-016、US1-7)', async () => {
+    serveMine([own(1), own(2, { style: 'line', weather: null }), own(3)]);
+    renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    await flipPrev();
+    expect(screen.getByRole('button', { name: `削除する(${named(2)})` })).toBeTruthy();
+  });
+
+  it('shows no action names on the covers or the today page (FR-006、US1-8)', async () => {
+    vi.setSystemTime(new Date(2026, 0, 5, 10, 0));
+    serve({
+      '/api/v1/me': () => ({ status: 200, body: me }),
+      '/api/v1/me/tags': () => ({ status: 200, body: { tags: [] } }),
+      '/api/v1/users/alice': () => ({ status: 200, body: mine }),
+      [MY_NOTEBOOK]: () => ok([own(1), own(2), own(3)]),
+    });
+    renderRoutes(routes, ['/users/alice']);
+    await screen.findByRole('heading', { name: '今日の日記を書く' });
+    const count = () => screen.queryAllByRole('button', { name: /^(お気に入り|削除する|共有する)/ }).length + screen.queryAllByRole('link', { name: /^編集する/ }).length;
+    // 今日のページ(入力欄のためのボタンはあるが、4つの操作の名前は付かない)
+    expect(screen.queryByRole('button', { name: /^(削除する|共有する)/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^編集する/ })).toBeNull();
+    await screen.findByRole('region', { name: 'ありすさんのノート' });
+    await userEvent.click(screen.getByRole('button', { name: '裏表紙へ' }));
+    expect(screen.queryByRole('button', { name: /^(削除する|共有する)/ })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: '表紙へ' }));
+    expect(screen.queryByRole('button', { name: /^(削除する|共有する)/ })).toBeNull();
+    expect(count()).toBe(0);
+  });
+
+  it('does not show the four actions on another user’s notebook, but keeps the like button and the comment link (US2-1〜3、FR-006)', async () => {
+    serve({ '/api/v1/users/carol': () => ({ status: 200, body: author }), [NOTEBOOK]: () => ok(diaries(1, 3)) });
+    const { container } = renderUser();
+    await screen.findByText('日記3');
+    expect(container.querySelector('.diary-actions')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^お気に入り/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^削除する/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^共有する/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /^編集する/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /^いいね 0件/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^コメントを見る/ })).toBeTruthy();
+  });
+
+  it('shows the public note, tied to the favorite button, only when public (US1-6、FR-010)', async () => {
+    serveMine([own(1), own(2), own(3)], 'public');
+    const { unmount } = renderRoutes(routes, ['/users/alice']);
+    const star = await screen.findByRole('button', { name: `お気に入り(${named(3)})` });
+    const noteId = star.getAttribute('aria-describedby');
+    expect(noteId).not.toBeNull();
+    expect(document.getElementById(noteId ?? '')?.textContent).toContain('公開中は');
+    unmount();
+    serveMine([own(1), own(2), own(3)], 'private');
+    renderRoutes(routes, ['/users/alice']);
+    const privateStar = await screen.findByRole('button', { name: `お気に入り(${named(3)})` });
+    expect(privateStar.hasAttribute('aria-describedby')).toBe(false);
+    expect(document.querySelector('.diary-actions__note')).toBeNull();
+  });
+});
+
+describe('Notebook own page action behavior (039 US4)', () => {
+  const mine = { handle: 'alice', nickname: 'ありす', hasAvatar: false };
+  const MY_NOTEBOOK = '/api/v1/users/alice/notebook?limit=10';
+  const own = (n: number, extra: Record<string, unknown> = {}) => item(day(n), `日記${String(n)}`, { author: mine, canLike: false, ...extra });
+  const named = (n: number) => `ありすさんの2026年1月${String(n)}日(${'木金土日月火水'[n - 1] ?? ''})の日記`;
+  const routes = [
+    { path: '/users/:handle', element: signedIn(<UserPage />) },
+    { path: '/diaries/:date/edit', element: <p>編集画面</p> },
+  ];
+  const FAV = (n: number) => `PUT /api/v1/me/diaries/${day(n)}/favorite`;
+  const DEL = (n: number) => `DELETE /api/v1/me/diaries/${day(n)}`;
+  const searchOf = (router: { state: { location: { search: string } } }) => router.state.location.search;
+
+  beforeEach(() => {
+    stubReducedMotion(true);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 0, 3, 10, 0));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const base = (extra: Record<string, () => Reply> = {}, items: unknown[] = [own(1), own(2), own(3)]) => ({
+    '/api/v1/users/alice': () => ({ status: 200, body: mine }),
+    [MY_NOTEBOOK]: () => ok(items),
+    ...extra,
+  });
+  const star = (n: number) => screen.getByRole('button', { name: `お気に入り(${named(n)})` });
+
+  it('toggles the favorite after the response, in both the button and the page star, and back (US4-1、US4-2)', async () => {
+    serve(base({ [FAV(3)]: () => ({ status: 200, body: { favorite: true } }) }));
+    renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    expect(star(3).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByRole('img', { name: 'お気に入り' })).toBeNull();
+    await userEvent.click(star(3));
+    await waitFor(() => {
+      expect(star(3).getAttribute('aria-pressed')).toBe('true');
+    });
+    expect(screen.getByRole('img', { name: 'お気に入り' })).toBeTruthy();
+  });
+
+  it('toggles the favorite off again', async () => {
+    serve(base({ [FAV(3)]: () => ({ status: 200, body: { favorite: false } }) }, [own(1), own(2), own(3, { favorite: true })]));
+    renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    expect(star(3).getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(star(3));
+    await waitFor(() => {
+      expect(star(3).getAttribute('aria-pressed')).toBe('false');
+    });
+    expect(screen.queryByRole('img', { name: 'お気に入り' })).toBeNull();
+  });
+
+  it('changes nothing and shows an alert when the favorite request fails (US4-3)', async () => {
+    serve(base({ [FAV(3)]: () => problem500 }));
+    renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    await userEvent.click(star(3));
+    expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラーが発生しました');
+    expect(star(3).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByRole('img', { name: 'お気に入り' })).toBeNull();
+  });
+
+  it('applies a favorite response that arrives after flipping only to the page it was sent from (FR-015)', async () => {
+    let release: (r: { status: number; body: unknown }) => void = () => undefined;
+    const gate = new Promise<{ status: number; body: unknown }>((resolve) => {
+      release = resolve;
+    });
+    serve(base({ [FAV(2)]: () => gate }));
+    renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    await flipPrev();
+    await userEvent.click(star(2));
+    await flipNext();
+    expect(star(3).getAttribute('aria-pressed')).toBe('false');
+    await act(async () => {
+      release({ status: 200, body: { favorite: true } });
+      await gate;
+    });
+    expect(star(3).getAttribute('aria-pressed')).toBe('false');
+    await flipPrev();
+    expect(star(2).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('does not delete when the confirmation is refused (US4-5)', async () => {
+    const urls = serve(base());
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    await userEvent.click(screen.getByRole('button', { name: `削除する(${named(3)})` }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(urls.some((u) => u.includes('/me/diaries/'))).toBe(false);
+    expect(screen.getByText('日記3')).toBeTruthy();
+  });
+
+  it('stays in the notebook after deleting the shown diary, shows the next one, rewrites ?date= and focuses the region (US4-6、FR-012)', async () => {
+    serve(base({ [DEL(2)]: () => ({ status: 204 }) }));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { router } = renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    await flipPrev();
+    await userEvent.click(screen.getByRole('button', { name: `削除する(${named(2)})` }));
+    expect(await screen.findByText('日記3')).toBeTruthy();
+    expect(screen.queryByText('日記2')).toBeNull();
+    await waitFor(() => {
+      expect(searchOf(router)).toBe(`?date=${day(3)}`);
+    });
+    expect(router.state.location.pathname).toBe('/users/alice');
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'ありすさんのノート' }));
+  });
+
+  it('shows the previous diary after deleting the latest one (US4-7)', async () => {
+    serve(base({ [DEL(3)]: () => ({ status: 204 }) }));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    await userEvent.click(screen.getByRole('button', { name: `削除する(${named(3)})` }));
+    expect(await screen.findByText('日記2')).toBeTruthy();
+    expect(screen.queryByText('日記3')).toBeNull();
+  });
+
+  it('keeps the page and shows an alert when deleting fails (US4-8)', async () => {
+    serve(base({ [DEL(3)]: () => problem500 }));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    await userEvent.click(screen.getByRole('button', { name: `削除する(${named(3)})` }));
+    expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラーが発生しました');
+    expect(screen.getByText('日記3')).toBeTruthy();
+  });
+
+  it('opens the share dialog and returns the focus to the share button when it is closed (US4-9)', async () => {
+    serve(base());
+    renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    await userEvent.click(screen.getByRole('button', { name: `共有する(${named(3)})` }));
+    const dialog = screen.getByRole('dialog', { name: '絵日記を共有する' });
+    await userEvent.click(within(dialog).getByRole('button', { name: /^(やめる|閉じる)$/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: `共有する(${named(3)})` }));
+  });
+
+  it('moves to the edit screen from the pen icon (US4-4)', async () => {
+    serve(base());
+    const { router } = renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    await userEvent.click(screen.getByRole('link', { name: `編集する(${named(3)})` }));
+    expect(router.state.location.pathname).toBe(`/diaries/${day(3)}/edit`);
+    expect(await screen.findByText('編集画面')).toBeTruthy();
+  });
+
+  // 039 監査(必須2): 送信中の状態と失敗の表示は、ページをめくっても消えない(日付に結び付けてノートが持つ)
+  it('keeps the delete button disabled and sends no second DELETE after flipping away and back while sending (Edge: 削除の送信中)', async () => {
+    let release: (r: { status: number; body?: unknown }) => void = () => undefined;
+    const gate = new Promise<{ status: number; body?: unknown }>((resolve) => {
+      release = resolve;
+    });
+    const urls = serve(base({ [DEL(3)]: () => gate }));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    await userEvent.click(screen.getByRole('button', { name: `削除する(${named(3)})` }));
+    await flipPrev();
+    await flipNext();
+    const trash = screen.getByRole<HTMLButtonElement>('button', { name: `削除する(${named(3)})` });
+    expect(trash.disabled).toBe(true);
+    await userEvent.click(trash);
+    expect(urls.filter((u) => u.includes(day(3)) && u.includes('/me/diaries/'))).toHaveLength(1);
+    await act(async () => {
+      release({ status: 204 });
+      await gate;
+    });
+    expect(await screen.findByText('日記2')).toBeTruthy();
+    expect(screen.queryByText('日記3')).toBeNull();
+  });
+
+  it('shows the failure of a delete that failed after flipping away, when flipping back (FR-012、憲章 VIII)', async () => {
+    let release: (r: { status: number; body?: unknown }) => void = () => undefined;
+    const gate = new Promise<{ status: number; body?: unknown }>((resolve) => {
+      release = resolve;
+    });
+    serve(base({ [DEL(3)]: () => gate }));
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    await userEvent.click(screen.getByRole('button', { name: `削除する(${named(3)})` }));
+    await flipPrev();
+    await act(async () => {
+      release(problem500);
+      await gate;
+    });
+    await flipNext();
+    expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラーが発生しました');
+    expect(screen.getByText('日記3')).toBeTruthy();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: `削除する(${named(3)})` }).disabled).toBe(false);
+  });
+
+  it('shows the failure of a favorite that failed after flipping away, when flipping back (FR-012)', async () => {
+    let release: (r: { status: number; body?: unknown }) => void = () => undefined;
+    const gate = new Promise<{ status: number; body?: unknown }>((resolve) => {
+      release = resolve;
+    });
+    serve(base({ [FAV(3)]: () => gate }));
+    renderRoutes(routes, ['/users/alice']);
+    await screen.findByText('日記3');
+    await userEvent.click(star(3));
+    await flipPrev();
+    await act(async () => {
+      release(problem500);
+      await gate;
+    });
+    await flipNext();
+    expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラーが発生しました');
+    expect(star(3).getAttribute('aria-pressed')).toBe('false');
+  });
+});

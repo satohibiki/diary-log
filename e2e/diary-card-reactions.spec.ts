@@ -68,6 +68,8 @@ const commentBy = async (page: Page, owner: SeededUser, body: string) => {
 const listLike = (scope: Page | Locator, owner: SeededUser) => scope.getByRole('button', { name: new RegExp(`^いいね \\d+件\\(${owner.handle}さんの`) });
 const commentLink = (scope: Page | Locator, owner: SeededUser) =>
   scope.getByRole('link', { name: new RegExp(`^コメントを見る \\d+件\\(${owner.handle}さんの`) });
+// 039 FR-022 による仕様変更: 見える文字は件数だけ。`.icon-link__name`(「コメントを見る」)は DOM に残るため、リンク全体の文字ではなく件数の要素で比べる
+const commentCount = (link: Locator) => link.locator('.comment-link__count');
 /** 閲覧画面の「いいね」ボタン(名前に日記を含まない) */
 const viewLike = (page: Page) => page.getByRole('button', { name: /^いいね \d+件$/ });
 
@@ -159,11 +161,11 @@ test.describe('US2: view comments from the diary cards', () => {
     try {
       await page.goto(`/users/${w.owner.handle}`);
       const link = commentLink(page, w.owner);
-      await expect(link).toHaveText('コメントを見る 0');
+      await expect(commentCount(link)).toHaveText('0');
       await commentBy(w.otherPage, w.owner, 'ふぉろわーの こめんと');
       await commentBy(w.ownerPage, w.owner, 'ほんにんの へんじ');
       await page.reload();
-      await expect(link).toHaveText('コメントを見る 2');
+      await expect(commentCount(link)).toHaveText('2');
       await expect(link).toHaveAccessibleName(new RegExp(`^コメントを見る 2件\\(${w.owner.handle}さんの2026年11月25日.*の日記\\)$`));
       await expect(link.locator('svg[aria-hidden="true"]')).toBeVisible();
       await expectSideBySide(listLike(page, w.owner), link);
@@ -174,7 +176,7 @@ test.describe('US2: view comments from the diary cards', () => {
 
       await seedBlock(w.other, w.viewer);
       await page.goto(`/users/${w.owner.handle}`);
-      await expect(commentLink(page, w.owner)).toHaveText('コメントを見る 1');
+      await expect(commentCount(commentLink(page, w.owner))).toHaveText('1');
     } finally {
       await w.close();
     }
@@ -213,7 +215,7 @@ test.describe('US2: view comments from the diary cards', () => {
     // Firefox は、ロールで要素を調べた後に axe を実行するとページが異常終了することがあるため、axe を先に実行する
     await page.locator('.card-reactions').waitFor();
     await expectNoSeriousViolations(page);
-    await expect(commentLink(page, owner)).toHaveText('コメントを見る 999');
+    await expect(commentCount(commentLink(page, owner))).toHaveText('999');
     await expect(listLike(page, owner)).toHaveText('♡ 999');
     await expectSideBySide(listLike(page, owner), commentLink(page, owner));
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
@@ -240,11 +242,12 @@ test.describe('US3: your own diary cards', () => {
         const row = w.ownerPage.locator('.card-reactions');
         const count = row.locator('.like-count');
         const link = commentLink(w.ownerPage, w.owner);
-        await expect(link).toHaveText('コメントを見る 1');
+        await expect(commentCount(link)).toHaveText('1');
         await expect(count).toContainText('1');
         // 読み上げは「いいね 1件」。操作できる要素ではない
         await expect(count).toHaveText('♡いいね 1件');
-        await expect(row.getByRole('button')).toHaveCount(0);
+        // 039 FR-001 による仕様変更: 自分のノートの日記のページの行には、お気に入りなどの4つの操作のボタンが付く。「いいね」のボタンがないことだけを確かめる
+        await expect(row.getByRole('button', { name: /^いいね/ })).toHaveCount(0);
         await expect(count.locator('button, a, [tabindex], [role]')).toHaveCount(0);
         await expectSideBySide(count, link);
         // 一覧を見るだけでは未読の印は消えない
@@ -352,6 +355,70 @@ test.describe('privacy (T9)', () => {
       await commentLink(page, w.owner).click();
       await expect(viewLike(page)).toBeVisible();
       expect(outside).toEqual([]);
+    } finally {
+      await w.close();
+    }
+  });
+});
+
+// 039 FR-022〜FR-025: 全一覧のコメントのリンクは吹き出しと件数だけ。名前は吹き出しで見せ、押せる範囲は 44px 以上
+test.describe('039: icon-only comment link', () => {
+  async function seeded(browser: Browser, context: BrowserContext) {
+    return world(browser, context);
+  }
+
+  test('shows only the count, keeps the name, and shows the name bubble on hover and focus until Esc (FR-022〜FR-024、SC-007)', async ({ browser, context, page }) => {
+    const w = await seeded(browser, context);
+    try {
+      await commentBy(w.otherPage, w.owner, 'こめんと');
+      const name = (link: Locator) => link.locator('.icon-link__name');
+      // 隠れているときは 1px 四方に畳まれている(読み上げ用)。見せているときは文字の幅がある
+      const shown = (link: Locator) => expect.poll(async () => ((await name(link).boundingBox())?.width ?? 0) > 20);
+      const hidden = (link: Locator) => expect.poll(async () => ((await name(link).boundingBox())?.width ?? 0) <= 1);
+
+      // 他人のノート(B から見た A のノート)
+      await page.goto(`/users/${w.owner.handle}`);
+      const link = commentLink(page, w.owner);
+      await expect(commentCount(link)).toHaveText('1');
+      await expect(link).toHaveAccessibleName(new RegExp(`^コメントを見る 1件\\(${w.owner.handle}さんの`));
+      // 見える文字は件数だけ: 名前は隠れている
+      await hidden(link).toBe(true);
+      await link.hover();
+      await shown(link).toBe(true);
+      await expect(name(link)).toHaveText('コメントを見る');
+      await page.keyboard.press('Escape');
+      await hidden(link).toBe(true);
+      await page.mouse.move(0, 0);
+      await tabTo(page, new RegExp(`^コメントを見る 1件\\(${w.owner.handle}さんの`), 'link');
+      await expect(link).toBeFocused();
+      await shown(link).toBe(true);
+      await page.keyboard.press('Escape');
+      await hidden(link).toBe(true);
+      await expect(link).toBeFocused();
+
+      // 自分のノート(A。今日のページから前のページへ)
+      await w.ownerPage.goto(`/users/${w.owner.handle}`);
+      await w.ownerPage.getByRole('button', { name: '前のページ' }).click();
+      await expect(commentCount(commentLink(w.ownerPage, w.owner))).toHaveText('1');
+
+      // お気に入りの一覧
+      expect((await w.ownerPage.request.put(`/api/v1/me/diaries/${DATE}/favorite`, { data: { favorite: true }, headers })).status()).toBe(200);
+      await w.ownerPage.goto('/favorites');
+      await expect(commentCount(commentLink(w.ownerPage, w.owner))).toHaveText('1');
+    } finally {
+      await w.close();
+    }
+  });
+
+  test('is at least 44px by 44px and does not scroll horizontally at 360px (FR-025)', async ({ browser, context, page }) => {
+    const w = await seeded(browser, context);
+    try {
+      await page.setViewportSize({ width: 360, height: 740 });
+      await page.goto(`/users/${w.owner.handle}`);
+      const box = await commentLink(page, w.owner).boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
     } finally {
       await w.close();
     }
