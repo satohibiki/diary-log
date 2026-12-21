@@ -1,7 +1,7 @@
 // 006: 共有用の内容の組み立て(折り返し、レイアウトの寸法、共有テキスト)。DOM と Canvas に依存しない純粋な関数
 import { describe, expect, it } from 'vitest';
 import { MIN_RULED_LINES } from '../src/lib/ruled-lines.ts';
-import { buildShareText, layoutPage, MAX_CANVAS_AREA, stripJpegMetadata, wrapText, type ShareFields } from '../src/features/share/share-content.ts';
+import { assertShareableTags, buildShareText, layoutPage, MAX_CANVAS_AREA, stripJpegMetadata, wrapText, type PageShareFields, type ShareFields } from '../src/features/share/share-content.ts';
 
 const segmenter = new Intl.Segmenter('ja', { granularity: 'grapheme' });
 /** 1文字(書記素)= 40 の幅として測るスタブ */
@@ -162,5 +162,57 @@ describe('share fields exclude tags', () => {
     // @ts-expect-error tags は ShareFields に渡せない
     const fields: ShareFields = { date: '2026-11-01', weather: null, body: 'ほんぶん', tags: ['ひみつ'] };
     expect(buildShareText(fields)).not.toContain('ひみつ');
+  });
+});
+
+// 040 FR-001・FR-006・FR-008: 「1枚の画像」だけがタグを受け取る型と、描画前の検証
+describe('PageShareFields and assertShareableTags (040)', () => {
+  it('keeps tags out of buildShareText and requires tags in PageShareFields at compile time', () => {
+    const page: PageShareFields = { date: '2026-11-01', weather: null, body: 'ほんぶん', tags: ['旅行'] };
+    // @ts-expect-error PageShareFields(tags を持つ)は buildShareText に渡せない
+    const text = buildShareText(page);
+    expect(text).not.toContain('旅行');
+    // @ts-expect-error tags を省くと PageShareFields にならない
+    const missing: PageShareFields = { date: '2026-11-01', weather: null, body: 'ほんぶん' };
+    expect(missing.date).toBe('2026-11-01');
+    // @ts-expect-error author は渡せない
+    const withAuthor: PageShareFields = { date: '2026-11-01', weather: null, body: 'x', tags: [], author: 'a' };
+    // @ts-expect-error imageUrl は渡せない
+    const withUrl: PageShareFields = { date: '2026-11-01', weather: null, body: 'x', tags: [], imageUrl: 'u' };
+    // @ts-expect-error favorite は渡せない
+    const withFavorite: PageShareFields = { date: '2026-11-01', weather: null, body: 'x', tags: [], favorite: true };
+    expect([withAuthor, withUrl, withFavorite]).toHaveLength(3);
+  });
+
+  it.each([
+    [[]],
+    [['旅行', 'ごはん']],
+    [Array.from({ length: 10 }, (_, i) => `タグ${String(i)}`)],
+    [['あ'.repeat(20), '👨‍👩‍👧'.repeat(20), 'e\u0301'.repeat(20)]],
+    [['🍙おにぎり', 'C++', '<b>太字</b>', '<script>']],
+  ])('accepts %j', (tags) => {
+    expect(() => assertShareableTags(tags)).not.toThrow();
+  });
+
+  it.each([
+    ['11 tags', Array.from({ length: 11 }, (_, i) => `タグ${String(i)}`)],
+    ['21 graphemes', ['あ'.repeat(21)]],
+    ['empty', ['']],
+    ['half-width space', ['a b']],
+    ['full-width space', ['a\u3000b']],
+    ['control character', ['a\u0007']],
+    ['duplicate tagKey', ['Travel', 'travel']],
+    ['leading #', ['#旅行']],
+    ['full-width letters', ['ｔｒａｖｅｌ']],
+  ])('rejects %s without echoing the tag', (_name, tags) => {
+    let error: unknown;
+    try {
+      assertShareableTags(tags);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(Error);
+    const message = (error as Error).message;
+    for (const tag of tags) if (tag !== '') expect(message).not.toContain(tag);
   });
 });
