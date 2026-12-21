@@ -65,11 +65,11 @@ pre-push フックは `npm run verify`(型・lint・vitest・audit・secrets)を
 
 ### 「1枚の画像」の入力の型と、描画前の検証(FR-001、FR-006、FR-008、T2〜T4、T7)
 
-- [ ] T003 [P] 型と検証のテストを `apps/web/tests/share-content.test.ts` に**追加**する(既存の `share fields exclude tags` は変えない)。
+- [x] T003 [P] 型と検証のテストを `apps/web/tests/share-content.test.ts` に**追加**する(既存の `share fields exclude tags` は変えない)。
   - 型: `PageShareFields` の値(`tags: ['旅行']`)を `buildShareText` に渡すと型エラー(`@ts-expect-error`)。`PageShareFields` から `tags` を省くと型エラー(`@ts-expect-error`)。`PageShareFields` に `author`・`imageUrl`・`favorite` を渡すと型エラー(`@ts-expect-error`)。
   - `assertShareableTags`: `[]`・`['旅行', 'ごはん']`・10 個・各 20 書記素(絵文字・結合文字を含む)・`['🍙おにぎり', 'C++', '<b>太字</b>', '<script>']` は投げない。11 個、21 書記素、`''`、空白を含む(`'a b'`・全角空白)、制御文字を含む(`'a\u0007'`)、`tagKey` の重複(`['Travel', 'travel']`)、正規化で変わる値(`'#旅行'`、全角英数字 `'ｔｒａｖｅｌ'`)は `Error` を投げる。投げた `Error` の `message` に、渡したタグの文字が含まれない(T7)。
   - `PageShareFields`・`assertShareableTags` がないため、型検査と実行の両方で失敗することを確かめてコミットする(research.md §1、§2)。
-- [ ] T004 `apps/web/src/features/share/share-content.ts` に `export type PageShareFields = Omit<ShareFields, 'tags'> & { tags: readonly string[] }` と `export function assertShareableTags(tags: readonly string[]): void` を加える。検証は `@diary/shared` の `tagsSchema.safeParse` が成功し、かつ出力が入力と要素ごとに同じ(`===`)であること。満たさなければ一定の文言(例: `'共有するタグが正しくありません'`。タグの文字を含めない)の `Error` を投げる。`ShareFields` と `buildShareText` は変えない。コメントに 040 FR-001・FR-006・FR-008 と ADR-0026 を書く。T003 が通ることを確かめる(contracts/share-ui.md §1)。
+- [x] T004 `apps/web/src/features/share/share-content.ts` に `export type PageShareFields = Omit<ShareFields, 'tags'> & { tags: readonly string[] }` と `export function assertShareableTags(tags: readonly string[]): void` を加える。検証は `@diary/shared` の `tagsSchema.safeParse` が成功し、かつ出力が入力と要素ごとに同じ(`===`)であること。満たさなければ一定の文言(例: `'共有するタグが正しくありません'`。タグの文字を含めない)の `Error` を投げる。`ShareFields` と `buildShareText` は変えない。コメントに 040 FR-001・FR-006・FR-008 と ADR-0026 を書く。T003 が通ることを確かめる(contracts/share-ui.md §1)。
 
 ### 付箋の配置と、ページの高さ(FR-002〜FR-004、SC-002、SC-003、T8)
 

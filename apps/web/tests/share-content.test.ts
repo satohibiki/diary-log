@@ -188,7 +188,7 @@ describe('PageShareFields and assertShareableTags (040)', () => {
     [[]],
     [['旅行', 'ごはん']],
     [Array.from({ length: 10 }, (_, i) => `タグ${String(i)}`)],
-    [['あ'.repeat(20), '👨‍👩‍👧'.repeat(20), 'e\u0301'.repeat(20)]],
+    [['あ'.repeat(20), '👨‍👩‍👧'.repeat(20), 'x\u0301'.repeat(20)]],
     [['🍙おにぎり', 'C++', '<b>太字</b>', '<script>']],
   ])('accepts %j', (tags) => {
     expect(() => assertShareableTags(tags)).not.toThrow();

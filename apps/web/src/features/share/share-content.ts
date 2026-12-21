@@ -1,5 +1,5 @@
 // 006: 共有用の内容の組み立て(折り返し、「1枚の画像」のレイアウト、共有テキスト)。DOM と Canvas に依存しない純粋な関数
-import type { Weather } from '@diary/shared';
+import { tagsSchema, type Weather } from '@diary/shared';
 import { formatJapaneseDate } from '../../lib/dates.ts';
 import { MIN_RULED_LINES } from '../../lib/ruled-lines.ts';
 import { WEATHER_LABELS } from '../../lib/weather.ts';
@@ -96,6 +96,25 @@ export function layoutPage(lineCount: number, { picture }: { picture: boolean } 
  * ID、ニックネーム、URL、お気に入りの印が入る余地をなくす(FR-008、010 plan.md T14)
  */
 export type ShareFields = { date: string; weather: Weather | null; body: string; author?: never; imageUrl?: never; favorite?: never; tags?: never };
+
+/**
+ * 「1枚の画像」だけがタグを受け取る(040 FR-001、ADR-0026)。tags は必須で、渡し忘れは型検査で落ちる。
+ * 「画像とテキスト」「テキスト」は ShareFields のまま、タグを型で締め出す(FR-008)
+ */
+export type PageShareFields = Omit<ShareFields, 'tags'> & { tags: readonly string[] };
+
+const INVALID_TAGS_MESSAGE = '共有するタグが正しくありません';
+
+/**
+ * 描画の前に、タグが 022 の条件を満たし、検証で値が変わらないことを確かめる(040 FR-006、FR-008)。
+ * 満たさないタグは省かずに失敗させる。メッセージにタグの文字を含めない
+ */
+export function assertShareableTags(tags: readonly string[]): void {
+  const parsed = tagsSchema.safeParse(tags);
+  if (!parsed.success || parsed.data.length !== tags.length || parsed.data.some((tag, i) => tag !== tags[i])) {
+    throw new Error(INVALID_TAGS_MESSAGE);
+  }
+}
 
 /** 共有するファイルの名前。日付以外の情報を含めない(data-model.md) */
 export const shareFileName = (date: string) => `diary-${date}.jpg`;
