@@ -60,8 +60,8 @@ pre-push フックは `npm run verify`(型・lint・vitest・audit・secrets)を
 
 ### 付箋の明るい配色(申し送り: CSS との一致の強制)
 
-- [ ] T001 [P] 付箋の明るい配色のテストを `apps/web/tests/sticky-note-look.test.ts` に**追加**する(既存の `NOTES` 表と `it` は変えない)。(1) `TAG_NOTE_LIGHT_COLORS`(`apps/web/src/lib/tag-color.ts` から import)の長さが `TAG_COLOR_COUNT` と等しい。(2) `styles.css` の `:root` の `--note-0`〜`--note-5` の**明るい配色の値**(既存の `rootValues(name)` の最初の値)が、番号ごとに `TAG_NOTE_LIGHT_COLORS[n]` と一致する(大文字・小文字を区別しない)。(3) 共有画像の文字の色 `COLORS.ink`(`apps/web/src/features/share/render.ts` から import)と各色のコントラストが 4.5:1 以上(既存の `contrast()` を使う。`#222` は `#222222` に展開して計算する)。`TAG_NOTE_LIGHT_COLORS` と `COLORS` の export がないため失敗することを確かめてコミットする(research.md §4)。
-- [ ] T002 `apps/web/src/lib/tag-color.ts` に `export const TAG_NOTE_LIGHT_COLORS = ['#fff1a6', '#ffd5df', '#cfe6fb', '#d6efc7', '#ffdcbc', '#e5dbfa'] as const` を加える(番号 0〜5 の順。コメントに「`styles.css` の `:root` の `--note-*` の明るい配色と一致させる。一致は sticky-note-look.test.ts で強制する。共有画像(040)は端末の配色によらずこの色を使う」と書く)。`apps/web/src/features/share/render.ts` の `COLORS` を `export` にする(値は変えない)。T001 が通ることを確かめる(data-model.md「色の定数」)。
+- [x] T001 [P] 付箋の明るい配色のテストを `apps/web/tests/sticky-note-look.test.ts` に**追加**する(既存の `NOTES` 表と `it` は変えない)。(1) `TAG_NOTE_LIGHT_COLORS`(`apps/web/src/lib/tag-color.ts` から import)の長さが `TAG_COLOR_COUNT` と等しい。(2) `styles.css` の `:root` の `--note-0`〜`--note-5` の**明るい配色の値**(既存の `rootValues(name)` の最初の値)が、番号ごとに `TAG_NOTE_LIGHT_COLORS[n]` と一致する(大文字・小文字を区別しない)。(3) 共有画像の文字の色 `COLORS.ink`(`apps/web/src/features/share/render.ts` から import)と各色のコントラストが 4.5:1 以上(既存の `contrast()` を使う。`#222` は `#222222` に展開して計算する)。`TAG_NOTE_LIGHT_COLORS` と `COLORS` の export がないため失敗することを確かめてコミットする(research.md §4)。
+- [x] T002 `apps/web/src/lib/tag-color.ts` に `export const TAG_NOTE_LIGHT_COLORS = ['#fff1a6', '#ffd5df', '#cfe6fb', '#d6efc7', '#ffdcbc', '#e5dbfa'] as const` を加える(番号 0〜5 の順。コメントに「`styles.css` の `:root` の `--note-*` の明るい配色と一致させる。一致は sticky-note-look.test.ts で強制する。共有画像(040)は端末の配色によらずこの色を使う」と書く)。`apps/web/src/features/share/render.ts` の `COLORS` を `export` にする(値は変えない)。T001 が通ることを確かめる(data-model.md「色の定数」)。
 
 ### 「1枚の画像」の入力の型と、描画前の検証(FR-001、FR-006、FR-008、T2〜T4、T7)
 

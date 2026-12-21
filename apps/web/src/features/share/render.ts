@@ -10,7 +10,7 @@ const RENDER_FAILED_MESSAGE = '共有用の画像を作れませんでした';
 // 共有画像の配色。閲覧画面の .diary-page の CSS 変数と今は同じ値だが、画面のテーマと共有画像の見た目は
 // 別の理由で変わりうるため、偶然の一致として共通化しない(research.md §3、憲章 VII)。
 // 実行時に CSS 変数を読むと、描画が画面のスタイルの読み込み状態に依存してしまう
-const COLORS = {
+export const COLORS = {
   background: '#ffffff',
   paper: '#e6e6e6',
   line: '#222',
