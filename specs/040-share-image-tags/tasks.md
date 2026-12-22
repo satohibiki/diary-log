@@ -103,7 +103,7 @@ pre-push フックは `npm run verify`(型・lint・vitest・audit・secrets)を
 
 > **NOTE: 先に書き、失敗することを確かめてからコミットする**
 
-- [ ] T008 [P] [US1] ダイアログのテストを `apps/web/tests/share-dialog.test.tsx` に**追加**する(既存の `it` は変えない)。タグ `['旅行', 'ごはん']` の絵日記・テキスト日記・1行日記を用意する。
+- [x] T008 [P] [US1] ダイアログのテストを `apps/web/tests/share-dialog.test.tsx` に**追加**する(既存の `it` は変えない)。タグ `['旅行', 'ごはん']` の絵日記・テキスト日記・1行日記を用意する。
   - 「1枚の画像」を選ぶと、`renderPageImage` が `expect.objectContaining({ date, weather, body, tags: ['旅行', 'ごはん'] })` で呼ばれる(絵日記は `image` も)。タグのない日記では `tags: []` で呼ばれる(FR-001、FR-004)。呼ばれる値に `author`・`imageUrl`・`favorite` のキーがない(T5)。
   - タグのある日記の「1枚の画像」のプレビューに「タグも画像に含まれます。」があり、既存の注意書き「共有先へ渡した内容は、このサービスから取り消せません。…」より**前**にある。タグのない日記では「タグも画像に含まれます。」がない(FR-011、US1-7)。
   - 説明の文言: タグのある絵日記は「絵、日付、天気、文章、タグを1枚の画像にまとめます」、タグのある画像のない日記は「日付、天気、文章、タグを1枚の画像にまとめます」(research.md §6)。
@@ -119,8 +119,8 @@ pre-push フックは `npm run verify`(型・lint・vitest・audit・secrets)を
   - 360px の幅で、タグのある日記のプレビューの状態に横スクロールがなく、axe(WCAG 2.1 AA)の違反がない(既存のテストと同じ方法。FR-010)。
   - タグが描かれないため失敗することを確かめてコミットする。
 - [ ] T010 [P] [US1] ノートの「共有」アイコンからの E2E を `e2e/my-notebook-actions.spec.ts` に**追加**する(既存の `test` は変えない)。タグの付いた日記のページの「共有」アイコンから「1枚の画像」を選ぶと、プレビューに「タグも画像に含まれます。」が出て、確定すると `__canvasText` に `'#' + タグ` が含まれる(`stubShare` を使う。US1-3)。失敗することを確かめてコミットする。
-- [ ] T011 [P] [US1] データの取り扱いの説明のテストを `apps/web/tests/privacy.test.tsx` に**追加**する。本文に「「1枚の画像」では、日記のタグも画像に含めます」が含まれ、「文章だけ」が含まれず、「ID、ニックネーム、URL は含めません」も残っている(research.md §7、contracts/share-ui.md §3)。失敗することを確かめてコミットする。
-- [ ] T011a [P] [US1] `renderPageImage` が描画前に検証することのテストを、新しいファイル `apps/web/tests/share-render.test.ts` に書く(Spec Auditor の H1。憲章 I・V)。`render.ts` は**モックせず**に import する。
+- [x] T011 [P] [US1] データの取り扱いの説明のテストを `apps/web/tests/privacy.test.tsx` に**追加**する。本文に「「1枚の画像」では、日記のタグも画像に含めます」が含まれ、「文章だけ」が含まれず、「ID、ニックネーム、URL は含めません」も残っている(research.md §7、contracts/share-ui.md §3)。失敗することを確かめてコミットする。
+- [x] T011a [P] [US1] `renderPageImage` が描画前に検証することのテストを、新しいファイル `apps/web/tests/share-render.test.ts` に書く(Spec Auditor の H1。憲章 I・V)。`render.ts` は**モックせず**に import する。
   - 準備: jsdom には `document.fonts` がないため、`Object.defineProperty(document, 'fonts', { configurable: true, value: { load: vi.fn().mockResolvedValue([]) } })` で定義し、`vi.spyOn(document, 'createElement')` で Canvas の作成を見張る。後始末で元に戻す。
   - 不正なタグの表(`['#旅行']`、11 個の異なるタグ、`['a\u0007']`、`['ｔｒａｖｅｌ']`、`['Travel', 'travel']`、21 書記素のタグ)ごとに、`renderPageImage({ date: '2026-11-07', weather: 'sunny', body: 'ほんぶん', tags })` が次の3点を満たす。
     1. `UserFacingError` で拒否され、`message` が `'共有用の画像を作れませんでした'` と等しい
