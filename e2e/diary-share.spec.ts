@@ -563,4 +563,51 @@ test.describe('040: tags in one image', () => {
       for (const tag of tags) expect(texts).toContain(`#${tag}`);
     });
   });
+
+  // US3: タグを含めない形式・範囲は変わらない(回帰)
+  test.describe('other formats and limits (US3)', () => {
+    test('shares "画像とテキスト" and "テキスト" without any tag (US3-1, US3-2, SC-004)', async ({ page }) => {
+      await seedDiary(user, DATE, { body: BODY, weather: 'sunny' }, undefined, TAGS);
+      await stubShare(page);
+      const dialog = await openShare(page, '画像とテキスト');
+      await expect(dialog).not.toContainText(NOTICE);
+      const [photoText] = await confirmShare(page, dialog);
+      expect(photoText?.text).toBeDefined();
+      for (const tag of TAGS) expect(photoText?.text).not.toContain(tag);
+      expect(await page.evaluate(() => window.__canvasText)).toEqual([]);
+
+      const other = '2026-11-06';
+      await seedStyledDiary(user, other, { style: 'text', body: 'てきすと', weather: 'sunny' }, TAGS);
+      await page.goto(`/users/${user.handle}/diaries/${other}`);
+      await page.getByRole('button', { name: '共有する' }).click();
+      const textDialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+      await textDialog.getByRole('button', { name: 'テキスト', exact: true }).click();
+      await expect(textDialog.getByLabel('共有するテキストのプレビュー')).toBeVisible();
+      const recorded = await confirmShare(page, textDialog);
+      const text = recorded.at(-1)?.text;
+      expect(text).toBeDefined();
+      for (const tag of TAGS) expect(text).not.toContain(tag);
+    });
+
+    test('hands nothing over and leaves nothing behind when the preview is dismissed (US3-4, SC-005)', async ({ page }) => {
+      await seedDiary(user, DATE, { body: BODY, weather: 'sunny' }, undefined, TAGS);
+      await stubShare(page);
+      await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+      const before = await storageSnapshot(page);
+      const dialog = await openShare(page, '1枚の画像');
+      await dialog.getByRole('button', { name: 'やめる' }).click();
+      await expect(dialog).toBeHidden();
+      expect(await shares(page)).toEqual([]);
+      expect(await storageSnapshot(page)).toEqual(before);
+    });
+
+    test("does not offer sharing on a followed user's tagged diary (US3-3, FR-009)", async ({ page }) => {
+      const author = await seedUser(uniqueHandle('au'), 'public');
+      await seedFollow(user, author);
+      await seedDiary(author, DATE, { body: 'ともだちの にっき', weather: 'cloudy' }, undefined, TAGS);
+      await page.goto(`/users/${author.handle}/diaries/${DATE}`);
+      await expect(page.getByLabel('文章')).toHaveText('ともだちの にっき');
+      await expect(page.getByRole('button', { name: '共有する' })).toHaveCount(0);
+    });
+  });
 });

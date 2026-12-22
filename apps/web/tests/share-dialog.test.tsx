@@ -449,3 +449,37 @@ describe('ShareDialog with tags in one image (040)', () => {
     expect(shareContent).not.toHaveBeenCalled();
   });
 });
+
+// 040 US3: タグを含めない形式・範囲は変わらない(回帰)
+describe('ShareDialog keeps tags out of the other formats (040 US3)', () => {
+  const author = { handle: 'alice', nickname: 'ありす', hasAvatar: false };
+  const tags = ['ひみつのタグ'];
+  const textDiary: Diary = { date: '2026-11-08', style: 'text', body: 'てきすとの ぶん', weather: 'rainy', imageUrl: null, author, favorite: false, tags };
+
+  it('shares "画像とテキスト" without the tags in the text, and the picture only by file name (FR-008, T3)', async () => {
+    const user = userEvent.setup();
+    render(<ShareDialog diary={{ ...diary, tags }} onClose={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: '画像とテキスト' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    const dialog = screen.getByRole('dialog');
+    expect(screen.queryByText('タグも画像に含まれます。')).toBeNull();
+    expect(dialog.textContent).not.toContain('ひみつのタグ');
+    expect(vi.mocked(toJpeg)).toHaveBeenCalledWith(expect.any(Blob), 'diary-2026-11-07.jpg');
+    expect(vi.mocked(renderPageImage)).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '共有する' }));
+    const shared = vi.mocked(shareContent).mock.calls[0]?.[0];
+    expect(shared && 'text' in shared ? shared.text : '').not.toContain('ひみつのタグ');
+  });
+
+  it('shares "テキスト" without the tags (US3-2)', async () => {
+    const user = userEvent.setup();
+    render(<ShareDialog diary={textDiary} onClose={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'テキスト' }));
+    await screen.findByLabelText('共有するテキストのプレビュー');
+    expect(screen.queryByText('タグも画像に含まれます。')).toBeNull();
+    expect(screen.getByRole('dialog').textContent).not.toContain('ひみつのタグ');
+    await user.click(screen.getByRole('button', { name: '共有する' }));
+    const shared = vi.mocked(shareContent).mock.calls[0]?.[0];
+    expect(shared && 'text' in shared ? shared.text : '').not.toContain('ひみつのタグ');
+  });
+});
