@@ -84,7 +84,7 @@ pre-push フックは `npm run verify`(型・lint・vitest・audit・secrets)を
 
 ### E2E の記録の補助(申し送り: `__canvasFills`)
 
-- [ ] T007 [P] E2E の補助を拡張する(テストの基盤の変更で、動作の変更ではない)。
+- [x] T007 [P] E2E の補助を拡張する(テストの基盤の変更で、動作の変更ではない)。
   - `e2e/helpers/share.ts`: `window.__canvasFills: string[]` を宣言し、`stubShare` で `[]` に初期化する。`CanvasRenderingContext2D.prototype.fillRect` を既存の `record` と同じ方法で包み、呼ばれたときの `this.fillStyle` を文字列で記録する(`record` の型の引数に `'fillRect'` を加え、`onCall` に `this` を渡せるようにする。既存の `fillText`・`drawImage` の記録の動作は変えない)。
   - `e2e/helpers/seed-session.ts`: `seedDiary` に任意の第5引数 `tags?: string[]` を加え、渡されたときだけ `seedStyledDiary` と同じく `{ ...content, favorite: 0, tags }` で封印する。省略時の保存形式は今のまま。
   - `npx playwright test e2e/diary-share.spec.ts` を実行し、既存のテストが変更なしで通ることを確かめる(contracts/share-ui.md §4)。

@@ -8,6 +8,8 @@ declare global {
     __shares: RecordedShare[];
     __canvasText: string[];
     __drawImageCount: number;
+    /** 040: fillRect が呼ばれたときの fillStyle(付箋の地の色の確認用) */
+    __canvasFills: string[];
   }
 }
 
@@ -17,6 +19,7 @@ export async function stubShare(page: Page, options: { canShare?: boolean; share
     window.__shares = [];
     window.__canvasText = [];
     window.__drawImageCount = 0;
+    window.__canvasFills = [];
     const toBase64 = (bytes: Uint8Array) => {
       let binary = '';
       for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -38,19 +41,22 @@ export async function stubShare(page: Page, options: { canShare?: boolean; share
       Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
     }
     const proto = CanvasRenderingContext2D.prototype;
-    const record = (name: 'fillText' | 'drawImage', onCall: (args: unknown[]) => void) => {
+    const record = (name: 'fillText' | 'drawImage' | 'fillRect', onCall: (args: unknown[], self: CanvasRenderingContext2D) => void) => {
       const original = Reflect.get(proto, name) as (...args: unknown[]) => unknown;
       Object.defineProperty(proto, name, {
         configurable: true,
         writable: true,
         value(this: CanvasRenderingContext2D, ...args: unknown[]) {
-          onCall(args);
+          onCall(args, this);
           return Reflect.apply(original, this, args);
         },
       });
     };
     record('fillText', (args) => {
       window.__canvasText.push(String(args[0]));
+    });
+    record('fillRect', (_args, self) => {
+      window.__canvasFills.push(String(self.fillStyle));
     });
     record('drawImage', () => {
       window.__drawImageCount += 1;
