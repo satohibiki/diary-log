@@ -110,7 +110,7 @@ pre-push フックは `npm run verify`(型・lint・vitest・audit・secrets)を
   - ダイアログに、タグを含める・含めないを選ぶ操作(`checkbox`・`switch` の役割、「タグ」を名前に含むボタン)がない(US1-7)。ダイアログの `textContent` と、すべての要素の属性の値に、タグの文字(「旅行」「ごはん」)が含まれない(T1)。
   - `renderPageImage` が `UserFacingError('共有用の画像を作れませんでした')` で拒否したとき、その文言が表示され、`shareContent` が呼ばれない(FR-006。描画前の検証の失敗の表示)。
   - タグが渡らないため失敗することを確かめてコミットする。
-- [ ] T009 [P] [US1] E2E を `e2e/diary-share.spec.ts` に**追加**する(新しい `test.describe('040: tags in one image')`。既存の `describe`・`test` は変えない)。`seedDiary(user, DATE, {...}, undefined, ['旅行', 'ごはん'])` と `seedStyledDiary(..., tags)` を使う。
+- [x] T009 [P] [US1] E2E を `e2e/diary-share.spec.ts` に**追加**する(新しい `test.describe('040: tags in one image')`。既存の `describe`・`test` は変えない)。`seedDiary(user, DATE, {...}, undefined, ['旅行', 'ごはん'])` と `seedStyledDiary(..., tags)` を使う。
   - 絵日記: 「1枚の画像」のプレビューに「タグも画像に含まれます。」が出る。確定すると `__shares` は1件で `keys` は `['files']`。`__canvasText` に `'#旅行'`・`'#ごはん'` がそれぞれ1回ずつ含まれ、既存の固定の文字列(日付・天気)と文章の行もすべて含まれる(US1-1、US1-2)。
   - 付箋の色: `__canvasFills` に、`TAG_NOTE_LIGHT_COLORS[tagColor('旅行')]` と `TAG_NOTE_LIGHT_COLORS[tagColor('ごはん')]` が含まれる。期待値は `apps/web/src/lib/tag-color.ts` から import して求め、色の値を書き写さない。`page.emulateMedia({ colorScheme: 'dark' })` にしても同じ色が記録される(US1-6、spec Edge Cases)。
   - JPEG の埋め込み情報がなく、`bytes` と `__canvasText` に handle・id・email・`http` が含まれない。共有の前後でストレージのスナップショット(既存の `storageSnapshot`)が変わらない(US1-5、T5、T6)。

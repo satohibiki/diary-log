@@ -1,7 +1,8 @@
 // 006-diary-share: 絵日記の共有。端末の共有機能(navigator.share)は記録用のスタブに置き換えて、渡された内容を検査する
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { seedDiary, seedFollow, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
+import { TAG_NOTE_LIGHT_COLORS, tagColor } from '../apps/web/src/lib/tag-color.ts';
+import { seedDiary, seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 import { uniqueHandle } from './helpers/auth.ts';
 import { readJpeg, shares, stubShare } from './helpers/share.ts';
 
@@ -357,4 +358,129 @@ test.describe('extreme inputs', () => {
       await expect(page.getByRole('alert')).toHaveCount(0);
     });
   }
+});
+
+// 040: 「1枚の画像」にタグを含める
+test.describe('040: tags in one image', () => {
+  const TAGS = ['旅行', 'ごはん'];
+  const NOTICE = 'タグも画像に含まれます。';
+  const FIXED = ['2026年11月7日(土)', '11月 7日(土)', '天気', '☀ 晴れ'];
+
+  async function tabToButton(page: Page, name: string) {
+    for (let i = 0; i < 40; i += 1) {
+      await page.keyboard.press('Tab');
+      const focused = await page.evaluate(() => document.activeElement?.textContent.trim() ?? '');
+      if (focused === name) return;
+    }
+    throw new Error(`Tab で「${name}」に移れませんでした`);
+  }
+
+  async function confirmShare(page: Page, dialog: ReturnType<Page['locator']>) {
+    await dialog.getByRole('button', { name: '共有する' }).click();
+    await expect(dialog).toBeHidden();
+    return shares(page);
+  }
+
+  test('draws the tags as notes in the shared picture diary, with the notice (US1-1, US1-2, US1-5, US1-6)', async ({ page }) => {
+    await seedDiary(user, DATE, { body: BODY, weather: 'sunny' }, undefined, TAGS);
+    await stubShare(page);
+    await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+    const before = await storageSnapshot(page);
+    const dialog = await openShare(page, '1枚の画像');
+    await expect(dialog).toContainText(NOTICE);
+    expect(await shares(page)).toEqual([]);
+    const recorded = await confirmShare(page, dialog);
+    expect(recorded).toHaveLength(1);
+    const [share] = recorded;
+    expect(share?.keys).toEqual(['files']);
+    const bytes = Buffer.from(share?.files[0]?.base64 ?? '', 'base64');
+    expect(readJpeg(bytes).metadata).toEqual([]);
+    for (const secret of [user.handle, user.id, user.email, 'http']) expect(bytes.includes(Buffer.from(secret))).toBe(false);
+
+    const texts = await page.evaluate(() => window.__canvasText);
+    for (const tag of TAGS) expect(texts.filter((t) => t === `#${tag}`)).toHaveLength(1);
+    for (const t of FIXED) expect(texts).toContain(t);
+    const bodyLines = texts.filter((t) => !FIXED.includes(t) && !t.startsWith('#'));
+    expect(bodyLines.join('')).toBe(BODY.replaceAll('\n', ''));
+    for (const t of texts) for (const secret of [user.handle, user.id, user.email, 'http']) expect(t).not.toContain(secret);
+
+    const fills = await page.evaluate(() => window.__canvasFills);
+    for (const tag of TAGS) expect(fills).toContain(TAG_NOTE_LIGHT_COLORS[tagColor(tag)]);
+    expect(await storageSnapshot(page)).toEqual(before);
+  });
+
+  test('keeps the light note colors on a dark-scheme device (US1-6)', async ({ page }) => {
+    await seedDiary(user, DATE, { body: BODY, weather: 'sunny' }, undefined, TAGS);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await stubShare(page);
+    const dialog = await openShare(page, '1枚の画像');
+    await confirmShare(page, dialog);
+    const fills = await page.evaluate(() => window.__canvasFills);
+    for (const tag of TAGS) expect(fills).toContain(TAG_NOTE_LIGHT_COLORS[tagColor(tag)]);
+  });
+
+  test.describe('without a picture', () => {
+    test.beforeEach(async () => {
+      await seedStyledDiary(user, DATE, { style: 'text', body: 'てきすと', weather: 'sunny' }, TAGS);
+    });
+
+    test('draws the tags for a text diary without drawing a picture (US1-4)', async ({ page }) => {
+      await stubShare(page);
+      await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+      await page.getByRole('button', { name: '共有する' }).click();
+      const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+      await dialog.getByRole('button', { name: '1枚の画像' }).click();
+      await expect(dialog.getByRole('img', { name: '共有する画像のプレビュー' })).toBeVisible();
+      await expect(dialog).toContainText(NOTICE);
+      await confirmShare(page, dialog);
+      const texts = await page.evaluate(() => window.__canvasText);
+      for (const tag of TAGS) expect(texts).toContain(`#${tag}`);
+      expect(await page.evaluate(() => window.__drawImageCount)).toBe(0);
+    });
+  });
+
+  test('draws the tags for a one-line diary (US1-4)', async ({ page }) => {
+    await seedStyledDiary(user, DATE, { style: 'line', body: 'いちぎょう' }, TAGS);
+    await stubShare(page);
+    await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+    await page.getByRole('button', { name: '共有する' }).click();
+    const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+    await dialog.getByRole('button', { name: '1枚の画像' }).click();
+    await expect(dialog.getByRole('img', { name: '共有する画像のプレビュー' })).toBeVisible();
+    await confirmShare(page, dialog);
+    const texts = await page.evaluate(() => window.__canvasText);
+    for (const tag of TAGS) expect(texts).toContain(`#${tag}`);
+    expect(await page.evaluate(() => window.__drawImageCount)).toBe(0);
+  });
+
+  test('can be completed with the keyboard only (FR-010)', async ({ page }) => {
+    await seedDiary(user, DATE, { body: BODY, weather: 'sunny' }, undefined, TAGS);
+    await stubShare(page);
+    await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+    await expect(page.getByLabel('文章')).toBeVisible();
+    await tabToButton(page, '共有する');
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+    await expect(dialog).toBeVisible();
+    await tabToButton(page, '1枚の画像');
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('img', { name: '共有する画像のプレビュー' })).toBeVisible();
+    await tabToButton(page, '共有する');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('dialog')).toHaveCount(0);
+    expect(await shares(page)).toHaveLength(1);
+    const texts = await page.evaluate(() => window.__canvasText);
+    for (const tag of TAGS) expect(texts).toContain(`#${tag}`);
+  });
+
+  test('has no horizontal scroll at 360px and no WCAG 2.1 AA violations with tags (FR-010)', async ({ page }) => {
+    await seedDiary(user, DATE, { body: BODY, weather: 'sunny' }, undefined, TAGS);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await stubShare(page);
+    const dialog = await openShare(page, '1枚の画像');
+    await expect(dialog).toContainText(NOTICE);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    const results = await new AxeBuilder({ page }).include('dialog').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+  });
 });
