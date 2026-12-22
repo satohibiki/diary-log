@@ -3,7 +3,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { tabTo } from './helpers/keyboard.ts';
-import { seedFollow, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
+import { seedFollow, seedStyledDiary, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
+import { stubShare } from './helpers/share.ts';
 
 // 対象は Chromium と WebKit(023 の notebook.spec.ts と同じ)
 test.skip(({ browserName }) => browserName === 'firefox', 'Chromium と WebKit で確かめる');
@@ -276,5 +277,26 @@ test.describe('US4: behavior from the notebook (039)', () => {
     await shows(page, jan(1));
     await next(page).click();
     await shows(page, jan(3));
+  });
+});
+
+// 040: ノートの「共有」アイコンから「1枚の画像」を選ぶと、タグも画像に含まれる
+test.describe('040: sharing a tagged diary from the notebook', () => {
+  test('shows the tag notice and draws the tags into the shared image (US1-3)', async ({ page, context }) => {
+    const a = await seedUser(uniqueHandle('mnt'));
+    await seedStyledDiary(a, jan(3), { style: 'text', body: bodyOf(jan(3)), weather: 'sunny' }, ['旅行', 'ごはん']);
+    await signInAs(context, a);
+    await stubShare(page);
+    await openLatest(page, a);
+    await stack(page, a, 3).share.click();
+    const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+    await dialog.getByRole('button', { name: '1枚の画像' }).click();
+    await expect(dialog.getByRole('img', { name: '共有する画像のプレビュー' })).toBeVisible();
+    await expect(dialog).toContainText('タグも画像に含まれます。');
+    await dialog.getByRole('button', { name: '共有する' }).click();
+    await expect(page.locator('dialog')).toHaveCount(0);
+    const texts = await page.evaluate(() => window.__canvasText);
+    expect(texts).toContain('#旅行');
+    expect(texts).toContain('#ごはん');
   });
 });

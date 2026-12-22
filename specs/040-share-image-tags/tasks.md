@@ -118,7 +118,7 @@ pre-push フックは `npm run verify`(型・lint・vitest・audit・secrets)を
   - キーボードだけで、タグのある日記の「共有する」ボタンへ Tab で移り、Enter でダイアログを開き、「1枚の画像」を選び、プレビューの「共有する」で確定するまでを1回たどる。`__shares` が1件になり、`__canvasText` にタグが含まれる(既存の `can be operated with the keyboard only` と同じ方法。FR-010)。
   - 360px の幅で、タグのある日記のプレビューの状態に横スクロールがなく、axe(WCAG 2.1 AA)の違反がない(既存のテストと同じ方法。FR-010)。
   - タグが描かれないため失敗することを確かめてコミットする。
-- [ ] T010 [P] [US1] ノートの「共有」アイコンからの E2E を `e2e/my-notebook-actions.spec.ts` に**追加**する(既存の `test` は変えない)。タグの付いた日記のページの「共有」アイコンから「1枚の画像」を選ぶと、プレビューに「タグも画像に含まれます。」が出て、確定すると `__canvasText` に `'#' + タグ` が含まれる(`stubShare` を使う。US1-3)。失敗することを確かめてコミットする。
+- [x] T010 [P] [US1] ノートの「共有」アイコンからの E2E を `e2e/my-notebook-actions.spec.ts` に**追加**する(既存の `test` は変えない)。タグの付いた日記のページの「共有」アイコンから「1枚の画像」を選ぶと、プレビューに「タグも画像に含まれます。」が出て、確定すると `__canvasText` に `'#' + タグ` が含まれる(`stubShare` を使う。US1-3)。失敗することを確かめてコミットする。
 - [x] T011 [P] [US1] データの取り扱いの説明のテストを `apps/web/tests/privacy.test.tsx` に**追加**する。本文に「「1枚の画像」では、日記のタグも画像に含めます」が含まれ、「文章だけ」が含まれず、「ID、ニックネーム、URL は含めません」も残っている(research.md §7、contracts/share-ui.md §3)。失敗することを確かめてコミットする。
 - [x] T011a [P] [US1] `renderPageImage` が描画前に検証することのテストを、新しいファイル `apps/web/tests/share-render.test.ts` に書く(Spec Auditor の H1。憲章 I・V)。`render.ts` は**モックせず**に import する。
   - 準備: jsdom には `document.fonts` がないため、`Object.defineProperty(document, 'fonts', { configurable: true, value: { load: vi.fn().mockResolvedValue([]) } })` で定義し、`vi.spyOn(document, 'createElement')` で Canvas の作成を見張る。後始末で元に戻す。
