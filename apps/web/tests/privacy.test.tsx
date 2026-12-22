@@ -90,7 +90,8 @@ describe('PrivacyPage', () => {
     expect(text).toMatch(/端末の共有機能/);
     expect(text).toMatch(/送り先.*(あなた|利用者).*選/);
     expect(text).toMatch(/LINE やメール.*直接.*送りません/);
-    expect(text).toMatch(/絵.*日付.*天気.*文章だけ/);
+    // 040: 「文章だけ」の言い方をやめ、「1枚の画像」にタグも含めることを書く(research.md §7)
+    expect(text).toMatch(/絵.*日付.*天気.*文章です/);
     expect(text).toMatch(/取り消せません/);
     expect(text).toMatch(/管理外/);
     expect(text).toMatch(/共有の履歴.*記録しません/);
@@ -200,5 +201,18 @@ describe('PrivacyPage about back cover decorations (038)', () => {
     const text = document.body.textContent;
     expect(text).toContain('表紙・裏表紙の飾りもエクスポートに含め、退会するとすぐに削除します。');
     expect(text).toContain('編集中の内容は、保存するまでこの端末にだけ一時的に残し');
+  });
+
+  // 040: 「1枚の画像」にタグを含めることを、データの取り扱いの説明で正しく示す(research.md §7)
+  it('explains that the one-image share includes the diary tags, without the old "only" wording', () => {
+    render(
+      <MemoryRouter>
+        <PrivacyPage />
+      </MemoryRouter>,
+    );
+    const text = document.body.textContent;
+    expect(text).toContain('「1枚の画像」では、日記のタグも画像に含めます');
+    expect(text).not.toContain('文章だけ');
+    expect(text).toContain('ID、ニックネーム、URL は含めません');
   });
 });

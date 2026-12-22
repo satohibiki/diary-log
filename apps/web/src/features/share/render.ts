@@ -3,14 +3,26 @@
 import { formatDiaryDay, formatJapaneseDate } from '../../lib/dates.ts';
 import { UserFacingError } from '../../lib/errors.ts';
 import { WEATHER_ICONS, WEATHER_LABELS } from '../../lib/weather.ts';
-import { layoutPage, PAGE, shareFileName, stripJpegMetadata, TEXT_WIDTH, wrapText, type ShareFields } from './share-content.ts';
+import { TAG_NOTE_LIGHT_COLORS } from '../../lib/tag-color.ts';
+import {
+  assertShareableTags,
+  layoutPage,
+  layoutTags,
+  PAGE,
+  shareFileName,
+  stripJpegMetadata,
+  TAG_NOTE,
+  TEXT_WIDTH,
+  wrapText,
+  type PageShareFields,
+} from './share-content.ts';
 
 const RENDER_FAILED_MESSAGE = '共有用の画像を作れませんでした';
 
 // 共有画像の配色。閲覧画面の .diary-page の CSS 変数と今は同じ値だが、画面のテーマと共有画像の見た目は
 // 別の理由で変わりうるため、偶然の一致として共通化しない(research.md §3、憲章 VII)。
 // 実行時に CSS 変数を読むと、描画が画面のスタイルの読み込み状態に依存してしまう
-const COLORS = {
+export const COLORS = {
   background: '#ffffff',
   paper: '#e6e6e6',
   line: '#222',
@@ -22,7 +34,7 @@ const FONT_FAMILY = `"Klee One", "Hiragino Maru Gothic ProN", "Yu Gothic", "Noto
 const font = (size: number) => `${String(size)}px ${FONT_FAMILY}`;
 
 /** 008: 画像のない日記(テキスト日記・1行日記)は image を渡さず、絵の枠のないページにする */
-type PageInput = ShareFields & { image?: Blob };
+type PageInput = PageShareFields & { image?: Blob };
 
 function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   const ctx = canvas.getContext('2d');
@@ -56,17 +68,23 @@ async function failsAsUserFacing<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /**
- * 日記のページを1枚の JPEG にする(US1)。描くのは日付・天気・文章と絵(絵日記のみ)だけで、
- * ニックネーム、ID、プロフィール画像、URL、サービス名は描かない(FR-008)
+ * 日記のページを1枚の JPEG にする(US1)。描くのは日付・天気・文章・タグと絵(絵日記のみ)だけで、
+ * ニックネーム、ID、プロフィール画像、URL、サービス名は描かない(FR-008)。
+ * 040: タグは付箋として文字で描く(リンクにしない)。描画の前に検証し、満たさなければ何も描かずに失敗する(FR-006)。
+ * タグの文字は fillText・measureText・書体の読み込みにだけ渡し、DOM・属性・ログ・エラーのメッセージに出さない
  */
-export function renderPageImage({ date, weather, body, image }: PageInput): Promise<File> {
+export function renderPageImage({ date, weather, body, tags, image }: PageInput): Promise<File> {
   return failsAsUserFacing(async () => {
+    // 書体の読み込みと Canvas の作成より前に検証する(040 FR-006)
+    assertShareableTags(tags);
     const heading = formatJapaneseDate(date);
     const day = formatDiaryDay(date);
     // 天気のない1行日記は天気欄の値を描かない(「天気」の見出しは描く)
     const weatherText = weather === null ? '' : `${WEATHER_ICONS[weather]} ${WEATHER_LABELS[weather]}`;
     // 書体を読み込めないまま代わりの書体で黙って描かない(憲章 VIII)。失敗は利用者に知らせる
-    await document.fonts.load(font(PAGE.font), `${heading}${day}天気${weatherText}${body}`);
+    const tagText = tags.map((tag) => `#${tag}`).join('');
+    await document.fonts.load(font(PAGE.font), `${heading}${day}天気${weatherText}${body}${tagText}`);
+    if (tagText !== '') await document.fonts.load(font(TAG_NOTE.font), tagText);
 
     const bitmap = image ? await createImageBitmap(image) : null;
     try {
@@ -75,7 +93,10 @@ export function renderPageImage({ date, weather, body, image }: PageInput): Prom
       ctx.font = font(PAGE.font);
       const lines = wrapText(body, TEXT_WIDTH, (text) => ctx.measureText(text).width);
       const pictureHeight = bitmap ? PAGE.pictureHeight : 0;
-      const layout = layoutPage(lines.length, { picture: bitmap !== null });
+      ctx.font = font(TAG_NOTE.font);
+      const tagsLayout = layoutTags(tags, (text) => ctx.measureText(text).width);
+      ctx.font = font(PAGE.font);
+      const layout = layoutPage(lines.length, { picture: bitmap !== null, tagsHeight: tagsLayout.height });
       canvas.width = layout.pixelWidth;
       canvas.height = layout.pixelHeight;
       // 寸法を変えると状態が初期化されるため、取り直してから縮小率を設定する
@@ -98,7 +119,7 @@ export function renderPageImage({ date, weather, body, image }: PageInput): Prom
       const pictureTop = top + PAGE.border;
       const metaTop = pictureTop + pictureHeight;
       const bodyTop = metaTop + PAGE.meta;
-      const sheetHeight = PAGE.border * 2 + pictureHeight + PAGE.meta + layout.ruledLines * PAGE.lineHeight + PAGE.bottom;
+      const sheetHeight = PAGE.border * 2 + pictureHeight + PAGE.meta + layout.ruledLines * PAGE.lineHeight + tagsLayout.height + PAGE.bottom;
       ctx.fillStyle = COLORS.paper;
       ctx.fillRect(x, top, width, sheetHeight);
 
@@ -151,6 +172,30 @@ export function renderPageImage({ date, weather, body, image }: PageInput): Prom
       lines.forEach((line, i) => {
         if (line !== '') ctx.fillText(line, left, bodyTop + (i + 1) * PAGE.lineHeight - 12);
       });
+
+      // 040: タグの付箋(罫線の文章欄の下)。付箋の中心を軸に傾け、地・糊の帯・文字の順に描く
+      const tagsTop = bodyTop + layout.ruledLines * PAGE.lineHeight;
+      for (const note of tagsLayout.notes) {
+        ctx.save();
+        ctx.translate(left + note.box.x + note.box.width / 2, tagsTop + note.box.y + note.box.height / 2);
+        ctx.rotate((note.rotation * Math.PI) / 180);
+        ctx.shadowColor = 'rgb(0 0 0 / 0.3)';
+        ctx.shadowOffsetY = 4;
+        ctx.shadowBlur = 6;
+        ctx.fillStyle = TAG_NOTE_LIGHT_COLORS[note.color] ?? TAG_NOTE_LIGHT_COLORS[0];
+        ctx.fillRect(-note.width / 2, -note.height / 2, note.width, note.height);
+        ctx.shadowColor = 'transparent';
+        ctx.shadowOffsetY = 0;
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgb(0 0 0 / 0.06)';
+        ctx.fillRect(-note.width / 2, -note.height / 2, note.width, TAG_NOTE.glue);
+        ctx.fillStyle = COLORS.ink;
+        ctx.font = font(TAG_NOTE.font);
+        note.lines.forEach((line, i) => {
+          ctx.fillText(line, -note.width / 2 + TAG_NOTE.padX, -note.height / 2 + TAG_NOTE.padTop + (i + 1) * TAG_NOTE.lineHeight - 10);
+        });
+        ctx.restore();
+      }
 
       // ページの枠線(絵の上に重ねて描く)
       ctx.strokeStyle = COLORS.line;

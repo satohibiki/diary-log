@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TAG_COLOR_COUNT } from '../src/lib/tag-color.ts';
+import { COLORS } from '../src/features/share/render.ts';
+import { TAG_COLOR_COUNT, TAG_NOTE_LIGHT_COLORS } from '../src/lib/tag-color.ts';
 
 // コメントの文字(セレクターの前に付く)を取り除いて読む
 const css = readFileSync(resolve(import.meta.dirname, '../src/styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -111,5 +112,23 @@ describe('sticky note look (037)', () => {
     for (const r of allRules().filter((x) => /(^|[\s,])\.tag-chip$/.test(x.selector))) {
       expect(r.body).not.toMatch(/border-radius:\s*999px/);
     }
+  });
+});
+
+// 040: 「1枚の画像」の付箋は、端末の配色によらず明るい配色で描く。CSS との一致をここで強制する
+describe('share image sticky note colors (040)', () => {
+  const expand = (hex: string) => (hex.length === 4 ? `#${[1, 2, 3].map((i) => (hex[i] ?? '').repeat(2)).join('')}` : hex);
+
+  it('TAG_NOTE_LIGHT_COLORS の長さは TAG_COLOR_COUNT と等しい', () => {
+    expect(TAG_NOTE_LIGHT_COLORS).toHaveLength(TAG_COLOR_COUNT);
+  });
+
+  it.each(Array.from({ length: TAG_COLOR_COUNT }, (_, i) => i))('--note-%i の明るい配色は TAG_NOTE_LIGHT_COLORS と一致する', (n) => {
+    const light = rootValues(`--note-${String(n)}`)[0] ?? '';
+    expect(light.toLowerCase()).toBe((TAG_NOTE_LIGHT_COLORS[n] ?? '').toLowerCase());
+  });
+
+  it.each(Array.from({ length: TAG_COLOR_COUNT }, (_, i) => i))('色 %i と共有画像の文字の色の比は 4.5 以上', (n) => {
+    expect(contrast(TAG_NOTE_LIGHT_COLORS[n] ?? '', expand(COLORS.ink))).toBeGreaterThanOrEqual(4.5);
   });
 });

@@ -91,10 +91,12 @@ export async function seedDiary(
   date: string,
   content: { body: string; weather: 'sunny' | 'cloudy' | 'rainy' | 'snowy' },
   imageSize: { width: number; height: number } = { width: 400, height: 300 },
+  /** 040: タグ(正規化後の表記)。渡すと style を持つ現在の形式で封印する。省略は今までの保存形式 */
+  tags?: string[],
 ): Promise<void> {
   const id = randomUUID();
   const image = await sharp({ create: { ...imageSize, channels: 3, background: '#c9a27e' } }).webp().toBuffer();
-  const sealedContent = cipher.encrypt(Buffer.from(JSON.stringify(content)), aad('diary.content', id));
+  const sealedContent = cipher.encrypt(Buffer.from(JSON.stringify(tags === undefined ? content : { style: 'picture', ...content, favorite: 0, tags })), aad('diary.content', id));
   const sealedImage = cipher.encrypt(image, aad('diary.image', id));
   await withClient((client) =>
     client.query(
