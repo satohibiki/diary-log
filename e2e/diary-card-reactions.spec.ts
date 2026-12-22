@@ -415,9 +415,15 @@ test.describe('039: icon-only comment link', () => {
     try {
       await page.setViewportSize({ width: 360, height: 740 });
       await page.goto(`/users/${w.owner.handle}`);
-      const box = await commentLink(page, w.owner).boundingBox();
-      expect(box?.width).toBeGreaterThanOrEqual(44);
-      expect(box?.height).toBeGreaterThanOrEqual(44);
+      // locator.boundingBox() は使わない。Linux の Firefox では、要素の左端が小数(x ≈ 96.4)のとき float32 の丸めで
+      // 幅が 43.99999 になる(レイアウトは 44px。getBoundingClientRect() と getComputedStyle() は 44 を返す)。
+      // しきい値は 44 のまま、ページ内で実際のレイアウトの寸法を測る
+      const box = await commentLink(page, w.owner).evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return { width: rect.width, height: rect.height };
+      });
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
       expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
     } finally {
       await w.close();
