@@ -94,10 +94,13 @@ function rotatedBox(width: number, height: number, degrees: number): { width: nu
   return { width: width * cos + height * sin, height: width * sin + height * cos };
 }
 
+const TAG_TOO_WIDE_MESSAGE = '共有するタグを欄に収められません';
+
 /**
  * タグの付箋を左から右へ並べ、収まらなければ次の行へ送る(040 FR-002、FR-003)。
  * 傾けた後の外接の箱どうしを間隔を空けて並べるため、構成上重ならない。タグが0個なら高さ 0(欄を描かない。FR-004)。
- * 外接の箱が欄の幅を超える場合は、付箋の中で折り返して縦に伸ばす。文字は省略も切り詰めもしない
+ * 外接の箱が欄の幅を超える場合は、付箋の中で折り返して縦に伸ばす。文字は省略も切り詰めもしない。
+ * 1書記素だけで欄の幅を超えるタグは収められないため、決まった文言の Error を投げる
  */
 export function layoutTags(tags: readonly string[], measure: (text: string) => number): TagsLayout {
   if (tags.length === 0) return { notes: [], height: 0 };
@@ -122,6 +125,9 @@ export function layoutTags(tags: readonly string[], measure: (text: string) => n
       height = TAG_NOTE.padTop + TAG_NOTE.lineHeight * lines.length + TAG_NOTE.padBottom;
       box = rotatedBox(width, height, rotation);
     }
+    // 1書記素だけで欄の幅を超えるタグ(ZWJ でつないだ長い絵文字の列など)は折り返せない。はみ出したまま描かず、
+    // タグの文字を含めない決まった文言で失敗させる(FR-003、憲章 I・VIII)
+    if (box.width > TEXT_WIDTH) throw new Error(TAG_TOO_WIDE_MESSAGE);
     if (x > 0 && x + box.width > TEXT_WIDTH) {
       x = 0;
       y += rowHeight + TAG_NOTE.gapY;
@@ -193,7 +199,9 @@ const INVALID_TAGS_MESSAGE = '共有するタグが正しくありません';
 
 /**
  * 描画の前に、タグが 022 の条件を満たし、検証で値が変わらないことを確かめる(040 FR-006、FR-008)。
- * 満たさないタグは省かずに失敗させる。メッセージにタグの文字を含めない
+ * 満たさないタグは省かずに失敗させる。メッセージにタグの文字を含めない。
+ * 値が変わらないことまで厳密に求める理由: 保存済みのタグは、サーバーが同じ `normalizeTag`(`@diary/shared`)で正規化した結果で、
+ * 再び正規化しても変わらない。変わるなら、閲覧画面と違う文字を画像に描くことになるため、黙って描かずに失敗させる(憲章 VIII)
  */
 export function assertShareableTags(tags: readonly string[]): void {
   const parsed = tagsSchema.safeParse(tags);

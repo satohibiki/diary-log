@@ -20,6 +20,8 @@ type FormatOption = {
   format: ShareFormat;
   label: string;
   description: string;
+  /** 040: タグのある日記の説明(「1枚の画像」だけ。タグを含むことを示す。タグの文字は入れない) */
+  descriptionWithTags?: string;
   /** 本人限定のエンドポイントから画像を取り直す必要があるか(絵日記のみ) */
   needsImage: boolean;
   /** 共有用の内容を作る。使うのは日付・天気・文章と、本人の画像だけ。タグを使うのは「1枚の画像」だけ(FR-008、040 FR-001) */
@@ -40,14 +42,12 @@ const requireImage = (image: Blob | null) => {
   return image;
 };
 
-/** 040: タグのある日記の「1枚の画像」の説明だけ、タグを含むことを示す。タグの文字は入れない */
-const withTags = (description: string, hasTags: boolean) => (hasTags ? description.replace('文章を', '文章、タグを') : description);
-
 const PICTURE_FORMATS: FormatOption[] = [
   {
     format: 'page',
     label: '1枚の画像',
     description: '絵、日付、天気、文章を1枚の画像にまとめます',
+    descriptionWithTags: '絵、日付、天気、文章、タグを1枚の画像にまとめます',
     needsImage: true,
     build: async (source, image) => ({ format: 'page', file: await renderPageImage({ ...source.pageFields, image: requireImage(image) }) }),
   },
@@ -70,6 +70,7 @@ const TEXT_FORMATS: FormatOption[] = [
     format: 'page',
     label: '1枚の画像',
     description: '日付、天気、文章を1枚の画像にまとめます',
+    descriptionWithTags: '日付、天気、文章、タグを1枚の画像にまとめます',
     needsImage: false,
     build: async (source) => ({ format: 'page', file: await renderPageImage(source.pageFields) }),
   },
@@ -84,9 +85,10 @@ const TEXT_FORMATS: FormatOption[] = [
 
 export function ShareDialog({ diary, onClose }: { diary: Diary; onClose: () => void }) {
   const hasTags = diary.tags.length > 0;
-  const formats = (diary.style === 'picture' ? PICTURE_FORMATS : TEXT_FORMATS).map((option) =>
-    option.format === 'page' ? { ...option, description: withTags(option.description, hasTags) } : option,
-  );
+  const formats = (diary.style === 'picture' ? PICTURE_FORMATS : TEXT_FORMATS).map((option) => ({
+    ...option,
+    description: hasTags && option.descriptionWithTags !== undefined ? option.descriptionWithTags : option.description,
+  }));
   const dialogRef = useRef<HTMLDialogElement>(null);
   const baseId = useId();
   const [state, setState] = useState<State>(() => (canShareFiles() ? { kind: 'choosing' } : { kind: 'unsupported' }));
