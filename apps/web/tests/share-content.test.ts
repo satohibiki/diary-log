@@ -285,4 +285,25 @@ describe('layoutTags and layoutPage with tags (040)', () => {
     expect(page.pixelWidth * page.pixelHeight).toBeLessThanOrEqual(MAX_CANVAS_AREA);
     expect(layoutPage(18, { picture: true, tagsHeight: height }).scale).toBe(1);
   });
+
+  // レビューの必須指摘: 1書記素だけで欄の幅を超えるタグは、はみ出したまま受け入れず、決まった文言で失敗する(FR-003、憲章 I・VIII)
+  it('fails with a fixed message, without echoing the tag, when one grapheme alone exceeds the column', () => {
+    // ZWJ でつないだ長い絵文字の列は 1 書記素。022 の検証(20 書記素以内)は通る
+    const tag = Array.from({ length: 60 }, () => '👨').join('\u200d');
+    expect(Array.from(segmenter.segment(tag))).toHaveLength(1);
+    const oneGraphemeIsWide = (text: string) => Array.from(segmenter.segment(text)).length * 2000;
+    let error: unknown;
+    try {
+      layoutTags([tag], oneGraphemeIsWide);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).toBe('共有するタグを欄に収められません');
+    expect((error as Error).message).not.toContain('👨');
+  });
+
+  it('still wraps a wide tag made of many graphemes without failing', () => {
+    expect(() => layoutTags(['あ'.repeat(20)], wide)).not.toThrow();
+  });
 });
