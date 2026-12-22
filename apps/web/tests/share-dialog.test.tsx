@@ -366,3 +366,85 @@ describe('ShareDialog for diaries without a picture', () => {
   });
 });
 
+
+// 040: 「1枚の画像」にタグを含める(contracts/share-ui.md §1、§2)
+describe('ShareDialog with tags in one image (040)', () => {
+  const author = { handle: 'alice', nickname: 'ありす', hasAvatar: false };
+  const tags = ['旅行', 'ごはん'];
+  const tagged: Diary[] = [
+    { ...diary, tags },
+    { date: '2026-11-08', style: 'text', body: 'てきすとの ぶん', weather: 'rainy', imageUrl: null, author, favorite: false, tags },
+    { date: '2026-11-09', style: 'line', body: 'いちぎょう', weather: null, imageUrl: null, author, favorite: false, tags },
+  ];
+  const NOTICE = 'タグも画像に含まれます。';
+  const open = (d: Diary) => {
+    const user = userEvent.setup();
+    render(<ShareDialog diary={d} onClose={vi.fn()} />);
+    return user;
+  };
+
+  it.each(tagged)('passes the tags of a $style diary to renderPageImage, and nothing identifying (FR-001, T5)', async (d) => {
+    const user = open(d);
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    expect(renderPageImage).toHaveBeenCalledWith(expect.objectContaining({ date: d.date, weather: d.weather, body: d.body, tags }));
+    const input = vi.mocked(renderPageImage).mock.calls[0]?.[0] as Record<string, unknown>;
+    for (const key of ['author', 'imageUrl', 'favorite']) expect(key in input).toBe(false);
+  });
+
+  it('passes an empty tag list for a diary without tags (FR-004)', async () => {
+    const user = open(diary);
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    expect(renderPageImage).toHaveBeenCalledWith(expect.objectContaining({ tags: [] }));
+  });
+
+  it('shows the tag notice before the irrevocable notice only when there are tags (FR-011, US1-7)', async () => {
+    const user = open(tagged[0] as Diary);
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    const tagNotice = screen.getByText(NOTICE);
+    const revoke = screen.getByText(/共有先へ渡した内容は、このサービスから取り消せません。/);
+    expect(tagNotice.compareDocumentPosition(revoke) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('does not show the tag notice for a diary without tags', async () => {
+    const user = open(diary);
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it('describes the one-image format with tags only for a diary with tags (research.md §6)', () => {
+    open(tagged[0] as Diary);
+    expect(screen.getByText('絵、日付、天気、文章、タグを1枚の画像にまとめます')).toBeTruthy();
+  });
+
+  it('describes the one-image format with tags for a diary without a picture', () => {
+    open(tagged[1] as Diary);
+    expect(screen.getByText('日付、天気、文章、タグを1枚の画像にまとめます')).toBeTruthy();
+  });
+
+  it('offers no choice about tags and never puts the tag text in the dialog DOM (US1-7, T1)', async () => {
+    const user = open(tagged[0] as Diary);
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    await screen.findByRole('img', { name: '共有する画像のプレビュー' });
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByRole('button', { name: /タグ/ })).toBeNull();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).not.toMatch(/旅行|ごはん/);
+    for (const element of [dialog, ...Array.from(dialog.querySelectorAll('*'))]) {
+      for (const attribute of Array.from(element.attributes)) expect(attribute.value).not.toMatch(/旅行|ごはん/);
+    }
+  });
+
+  it('shows the fixed failure message and does not share when validation fails before drawing (FR-006)', async () => {
+    vi.mocked(renderPageImage).mockRejectedValue(new UserFacingError('共有用の画像を作れませんでした'));
+    const user = open(tagged[0] as Diary);
+    await user.click(screen.getByRole('button', { name: '1枚の画像' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('共有用の画像を作れませんでした');
+    expect(shareContent).not.toHaveBeenCalled();
+  });
+});
