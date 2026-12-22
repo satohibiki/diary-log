@@ -485,4 +485,82 @@ test.describe('040: tags in one image', () => {
     const results = await new AxeBuilder({ page }).include('dialog').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
     expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
   });
+
+  // US2: 境界。単体テスト(share-content.test.ts)の配置が、実際の描画でも保たれることを確かめる
+  test.describe('boundaries (US2)', () => {
+    const LONG_TAGS = Array.from({ length: 10 }, (_, i) => `${'旅行ごはん散歩読書家族仕事誕生日'.slice(i, i + 4)}${String.fromCodePoint(0x3042 + i).repeat(16)}`);
+
+    async function shareAndRead(page: Page, date = DATE) {
+      await page.goto(`/users/${user.handle}/diaries/${date}`);
+      await page.getByRole('button', { name: '共有する' }).click();
+      const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+      await dialog.getByRole('button', { name: '1枚の画像' }).click();
+      await expect(dialog.getByRole('img', { name: '共有する画像のプレビュー' })).toBeVisible();
+      const noticeShown = await dialog.getByText(NOTICE).count();
+      const recorded = await confirmShare(page, dialog);
+      const share = recorded.at(-1);
+      const jpeg = readJpeg(Buffer.from(share?.files[0]?.base64 ?? '', 'base64'));
+      const texts = await page.evaluate(() => window.__canvasText);
+      const fills = await page.evaluate(() => window.__canvasFills);
+      await page.evaluate(() => {
+        window.__canvasText = [];
+        window.__canvasFills = [];
+      });
+      return { jpeg, texts, fills, noticeShown };
+    }
+
+    test('keeps 10 tags of 20 characters and a 400-character body whole, unscaled (US2-1, SC-002)', async ({ page }) => {
+      expect(new Set(LONG_TAGS).size).toBe(10);
+      const body = Array.from({ length: 400 }, (_, i) => String.fromCodePoint(0x4e00 + i)).join('');
+      await seedDiary(user, DATE, { body, weather: 'sunny' }, undefined, LONG_TAGS);
+      await stubShare(page);
+      const { jpeg, texts } = await shareAndRead(page);
+      const all = texts.join('');
+      for (const tag of LONG_TAGS) expect(all).toContain(`#${tag}`);
+      expect(all).toContain(body);
+      expect(jpeg.width).toBe(1080);
+    });
+
+    test('shrinks the whole page for 400 lines plus 10 long tags without dropping any (T8)', async ({ page }) => {
+      await seedDiary(user, DATE, { body: `${'\n'.repeat(399)}あ`, weather: 'snowy' }, undefined, LONG_TAGS);
+      await stubShare(page);
+      const { jpeg, texts } = await shareAndRead(page);
+      expect(jpeg.width * jpeg.height).toBeLessThanOrEqual(16_777_216);
+      expect(jpeg.width).toBeLessThan(1080);
+      const all = texts.join('');
+      for (const tag of LONG_TAGS) expect(all).toContain(`#${tag}`);
+    });
+
+    test('draws nothing for tags and keeps the size when there are none, or when the tags field is absent (US2-2, SC-003)', async ({ page }) => {
+      const other = '2026-11-06';
+      await seedDiary(user, DATE, { body: BODY, weather: 'sunny' }, undefined, []);
+      await seedDiary(user, other, { body: BODY, weather: 'sunny' });
+      await stubShare(page);
+      const empty = await shareAndRead(page, DATE);
+      const absent = await shareAndRead(page, other);
+      for (const result of [empty, absent]) {
+        expect(result.noticeShown).toBe(0);
+        expect(result.texts.filter((t) => t.startsWith('#'))).toEqual([]);
+        for (const color of TAG_NOTE_LIGHT_COLORS) expect(result.fills).not.toContain(color);
+      }
+      expect({ width: empty.jpeg.width, height: empty.jpeg.height }).toEqual({ width: absent.jpeg.width, height: absent.jpeg.height });
+    });
+
+    test('draws symbols, emoji and markup exactly as written, without interpreting them (US2-3, US2-4, SC-006)', async ({ page }) => {
+      const tags = ['🍙おにぎり', 'C++', '<b>太字</b>', '<script>'];
+      await seedDiary(user, DATE, { body: BODY, weather: 'sunny' }, undefined, tags);
+      await stubShare(page);
+      await page.goto(`/users/${user.handle}/diaries/${DATE}`);
+      await page.getByRole('button', { name: '共有する' }).click();
+      const dialog = page.getByRole('dialog', { name: '絵日記を共有する' });
+      await dialog.getByRole('button', { name: '1枚の画像' }).click();
+      await expect(dialog.getByRole('img', { name: '共有する画像のプレビュー' })).toBeVisible();
+      await expect(dialog.locator('b, script')).toHaveCount(0);
+      const dialogText = (await dialog.textContent()) ?? '';
+      for (const tag of tags) expect(dialogText).not.toContain(tag);
+      await confirmShare(page, dialog);
+      const texts = await page.evaluate(() => window.__canvasText);
+      for (const tag of tags) expect(texts).toContain(`#${tag}`);
+    });
+  });
 });

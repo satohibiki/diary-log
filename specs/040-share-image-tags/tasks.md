@@ -147,7 +147,7 @@ pre-push フックは `npm run verify`(型・lint・vitest・audit・secrets)を
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T014 [US2] 境界の E2E を `e2e/diary-share.spec.ts` の `040: tags in one image` に**追加**する。
+- [x] T014 [US2] 境界の E2E を `e2e/diary-share.spec.ts` の `040: tags in one image` に**追加**する。
   - タグ 10 個・各 20 文字(互いに異なる全角の文字列)と、改行のない 400 文字の文章の絵日記: `__canvasText` に 10 個の `'#' + tag` がすべて含まれ(付箋の中で折り返した場合も、つなぐと一致する)、文章の行をつなぐと文章と一致する。JPEG の幅は 1080(縮小なし)(US2-1、SC-002)。
   - 文章 400 行(`'\n'.repeat(399) + 'あ'`)+ 同じ 10 個のタグ: JPEG の面積が 16,777,216 以下、幅が 1080 未満、`__canvasText` に全タグが含まれる(T8)。
   - タグのない日記(`tags: []` で保存したもの)と、タグの項目を持たない日記(`tags` を省略して保存したもの): プレビューに「タグも画像に含まれます。」がなく、`__canvasText` に `#` で始まる文字列がなく、`__canvasFills` に `TAG_NOTE_LIGHT_COLORS` のどの色もない。2つの日記(同じ文章・天気)の JPEG の寸法が互いに等しい。040 より前の寸法と同じであることは、T005 の `layoutPage` の単体テスト(`tagsHeight` 0 で値が変わらない)で確かめる(US2-2、SC-003)。
