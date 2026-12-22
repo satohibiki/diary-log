@@ -56,7 +56,7 @@ export async function stubShare(page: Page, options: { canShare?: boolean; share
       window.__canvasText.push(String(args[0]));
     });
     record('fillRect', (_args, self) => {
-      window.__canvasFills.push(String(self.fillStyle));
+      window.__canvasFills.push(typeof self.fillStyle === 'string' ? self.fillStyle : '');
     });
     record('drawImage', () => {
       window.__drawImageCount += 1;

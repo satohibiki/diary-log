@@ -192,7 +192,9 @@ describe('PageShareFields and assertShareableTags (040)', () => {
     [['あ'.repeat(20), '👨‍👩‍👧'.repeat(20), 'x\u0301'.repeat(20)]],
     [['🍙おにぎり', 'C++', '<b>太字</b>', '<script>']],
   ])('accepts %j', (tags) => {
-    expect(() => assertShareableTags(tags)).not.toThrow();
+    expect(() => {
+      assertShareableTags(tags);
+    }).not.toThrow();
   });
 
   it.each([
@@ -224,7 +226,7 @@ describe('layoutTags and layoutPage with tags (040)', () => {
   const tagMeasure = (text: string) =>
     Array.from(segmenter.segment(text)).reduce((n, { segment }) => n + (/^[\x20-\x7e]$/.test(segment) ? 20 : 36), 0);
   const wide = (text: string) => Array.from(segmenter.segment(text)).length * 200;
-  const longTags = Array.from({ length: 10 }, (_, i) => `${String.fromCodePoint(0x3042 + i)}`.repeat(20));
+  const longTags = Array.from({ length: 10 }, (_, i) => String.fromCodePoint(0x3042 + i).repeat(20));
 
   it('returns no notes and height 0 for no tags (FR-004)', () => {
     expect(layoutTags([], tagMeasure)).toEqual({ notes: [], height: 0 });
