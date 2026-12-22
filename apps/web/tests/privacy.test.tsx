@@ -201,4 +201,17 @@ describe('PrivacyPage about back cover decorations (038)', () => {
     expect(text).toContain('表紙・裏表紙の飾りもエクスポートに含め、退会するとすぐに削除します。');
     expect(text).toContain('編集中の内容は、保存するまでこの端末にだけ一時的に残し');
   });
+
+  // 040: 「1枚の画像」にタグを含めることを、データの取り扱いの説明で正しく示す(research.md §7)
+  it('explains that the one-image share includes the diary tags, without the old "only" wording', () => {
+    render(
+      <MemoryRouter>
+        <PrivacyPage />
+      </MemoryRouter>,
+    );
+    const text = document.body.textContent;
+    expect(text).toContain('「1枚の画像」では、日記のタグも画像に含めます');
+    expect(text).not.toContain('文章だけ');
+    expect(text).toContain('ID、ニックネーム、URL は含めません');
+  });
 });
