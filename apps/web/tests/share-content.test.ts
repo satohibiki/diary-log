@@ -1,7 +1,8 @@
 // 006: 共有用の内容の組み立て(折り返し、レイアウトの寸法、共有テキスト)。DOM と Canvas に依存しない純粋な関数
 import { describe, expect, it } from 'vitest';
+import { tagColor } from '../src/lib/tag-color.ts';
 import { MIN_RULED_LINES } from '../src/lib/ruled-lines.ts';
-import { assertShareableTags, buildShareText, layoutPage, MAX_CANVAS_AREA, stripJpegMetadata, wrapText, type PageShareFields, type ShareFields } from '../src/features/share/share-content.ts';
+import { assertShareableTags, buildShareText, layoutPage, layoutTags, TAG_NOTE, TEXT_WIDTH as PAGE_TEXT_WIDTH, MAX_CANVAS_AREA, stripJpegMetadata, wrapText, type PageShareFields, type ShareFields } from '../src/features/share/share-content.ts';
 
 const segmenter = new Intl.Segmenter('ja', { granularity: 'grapheme' });
 /** 1文字(書記素)= 40 の幅として測るスタブ */
@@ -214,5 +215,72 @@ describe('PageShareFields and assertShareableTags (040)', () => {
     expect(error).toBeInstanceOf(Error);
     const message = (error as Error).message;
     for (const tag of tags) if (tag !== '') expect(message).not.toContain(tag);
+  });
+});
+
+// 040 FR-002〜FR-004、SC-002、SC-003: 付箋の配置とページの高さ
+describe('layoutTags and layoutPage with tags (040)', () => {
+  /** 全角 1 文字 = 36、ASCII = 20 */
+  const tagMeasure = (text: string) =>
+    Array.from(segmenter.segment(text)).reduce((n, { segment }) => n + (/^[\x20-\x7e]$/.test(segment) ? 20 : 36), 0);
+  const wide = (text: string) => Array.from(segmenter.segment(text)).length * 200;
+  const longTags = Array.from({ length: 10 }, (_, i) => `${String.fromCodePoint(0x3042 + i)}`.repeat(20));
+
+  it('returns no notes and height 0 for no tags (FR-004)', () => {
+    expect(layoutTags([], tagMeasure)).toEqual({ notes: [], height: 0 });
+  });
+
+  it('builds one note per tag in order with the tag color and rotations', () => {
+    const { notes } = layoutTags(['旅行', 'ごはん'], tagMeasure);
+    expect(notes).toHaveLength(2);
+    expect(notes.map((n) => n.lines)).toEqual([['#旅行'], ['#ごはん']]);
+    expect(notes.map((n) => n.color)).toEqual([tagColor('旅行'), tagColor('ごはん')]);
+    expect(notes.map((n) => n.rotation)).toEqual([-1.5, 1]);
+    const five = layoutTags(['a', 'b', 'c', 'd', 'e'], tagMeasure).notes;
+    expect(five.map((n) => n.rotation)).toEqual([-1.5, 1, -0.75, 1.5, -1.5]);
+  });
+
+  it('keeps 10 tags of 20 characters whole, inside the column and without overlaps (SC-002)', () => {
+    const layout = layoutTags(longTags, tagMeasure);
+    expect(layout.notes).toHaveLength(10);
+    layout.notes.forEach((note, i) => {
+      expect(note.lines.join('')).toBe(`#${longTags[i] ?? ''}`);
+      const { x, y, width, height } = note.box;
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x + width).toBeLessThanOrEqual(PAGE_TEXT_WIDTH);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(y + height).toBeLessThanOrEqual(layout.height);
+    });
+    for (const [i, a] of layout.notes.entries()) {
+      for (const b of layout.notes.slice(i + 1)) {
+        const apartX = a.box.x + a.box.width + TAG_NOTE.gapX <= b.box.x || b.box.x + b.box.width + TAG_NOTE.gapX <= a.box.x;
+        const apartY = a.box.y + a.box.height + TAG_NOTE.gapY <= b.box.y || b.box.y + b.box.height + TAG_NOTE.gapY <= a.box.y;
+        expect(apartX || apartY).toBe(true);
+      }
+    }
+  });
+
+  it('wraps a very wide tag inside its note instead of cutting it (FR-003)', () => {
+    const tag = 'あ'.repeat(20);
+    const layout = layoutTags([tag], wide);
+    const note = layout.notes[0];
+    expect(note?.lines.length).toBeGreaterThan(1);
+    expect(note?.lines.join('')).toBe(`#${tag}`);
+    expect((note?.box.x ?? 0) + (note?.box.width ?? 0)).toBeLessThanOrEqual(PAGE_TEXT_WIDTH);
+  });
+
+  it('leaves the page layout unchanged without tags and adds tagsHeight otherwise (SC-003)', () => {
+    expect(layoutPage(5)).toEqual(layoutPage(5, { picture: true, tagsHeight: 0 }));
+    expect(layoutPage(5, { picture: false })).toEqual(layoutPage(5, { picture: false, tagsHeight: 0 }));
+    expect(layoutPage(5, { picture: true, tagsHeight: 500 }).height - layoutPage(5).height).toBe(500);
+  });
+
+  it('scales everything down for 400 lines plus 10 long tags without dropping any (T8)', () => {
+    const { height } = layoutTags(longTags, tagMeasure);
+    const page = layoutPage(400, { picture: true, tagsHeight: height });
+    expect(page.ruledLines).toBe(400);
+    expect(page.scale).toBeLessThan(1);
+    expect(page.pixelWidth * page.pixelHeight).toBeLessThanOrEqual(MAX_CANVAS_AREA);
+    expect(layoutPage(18, { picture: true, tagsHeight: height }).scale).toBe(1);
   });
 });
