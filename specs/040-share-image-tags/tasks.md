@@ -181,7 +181,7 @@ pre-push フックは `npm run verify`(型・lint・vitest・audit・secrets)を
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T017 仕上げの確認をし、結果を `specs/040-share-image-tags/quickstart.md` の末尾に「確認の記録」として追記する(日付、ブラウザ、結果)。(1) quickstart.md の手動確認 1〜11 を行う。LINE とメールで受け取った画像のタグを読めること(SC-001)と、閲覧画面から端末の共有機能を開くまでの操作が5回以内であること(SC-007)も確かめる。(2) `npx playwright test`(全件)。(3) コードレビューの確認項目: `apps/web/src/features/share/` で、タグを `innerHTML`・SVG・属性・`alt`・ファイル名・`ctx.font`・`console`・`Error` のメッセージに渡していない(T1、T7)。`ShareFields` の `tags?: never` が残っている(T3)。ADR-0010 の条件 1〜6(条件 5 は ADR-0026 の形)を満たす。(4) `npm run verify`。
+- [x] T017 仕上げの確認をし、結果を `specs/040-share-image-tags/quickstart.md` の末尾に「確認の記録」として追記する(日付、ブラウザ、結果)。(1) quickstart.md の手動確認 1〜11 を行う。LINE とメールで受け取った画像のタグを読めること(SC-001)と、閲覧画面から端末の共有機能を開くまでの操作が5回以内であること(SC-007)も確かめる。(2) `npx playwright test`(全件)。(3) コードレビューの確認項目: `apps/web/src/features/share/` で、タグを `innerHTML`・SVG・属性・`alt`・ファイル名・`ctx.font`・`console`・`Error` のメッセージに渡していない(T1、T7)。`ShareFields` の `tags?: never` が残っている(T3)。ADR-0010 の条件 1〜6(条件 5 は ADR-0026 の形)を満たす。(4) `npm run verify`。
 
 ---
 

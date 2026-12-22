@@ -40,3 +40,12 @@ npx playwright test e2e/diary-share.spec.ts e2e/diary-tags-search.spec.ts
 9. **確定せずに閉じる(US3-4)**: 1 のプレビューで「やめる」。何も共有されない。開発ツールの Application で、ストレージ・キャッシュに画像が残っていない(SC-005)。
 10. **フォロー先(US3-3)**: 承認済みのフォロー先のタグ付きの日記には「共有」の操作がない。
 11. **データの取り扱いの説明**: プライバシーの画面の「共有」の節に、「1枚の画像」ではタグも含めることが書かれている。
+
+## 確認の記録
+
+2026-12-22、Implementer(自動の確認のみ。人間が行う手動の確認は未実施)。
+
+- `npx playwright test`(全件。chromium・firefox・webkit・mobile-360 の 4 プロジェクト): すべて成功。mobile-360 で `diary-tags-search.spec.ts` の1件(「searches again from a tag…」)が1回だけ時間切れになったが、単独で再実行すると成功した(共有の機能とは無関係の不安定さ)。
+- `npm run verify`: 成功(型・lint・vitest・audit・secrets)。
+- コードレビューの確認項目: `apps/web/src/features/share/` で、タグは `assertShareableTags`・`layoutTags`・`measureText`・`fillText`・`document.fonts.load` にだけ渡し、`innerHTML`・SVG・属性・`alt`・ファイル名・`ctx.font`・`console`・`Error` のメッセージには渡していない。`ShareFields` の `tags?: never` は残っている。
+- **未実施(人間の確認が必要)**: 手動確認 1〜11 のうち、実機(LINE・メールで受け取った画像のタグが読めること = SC-001)と、閲覧画面から端末の共有機能までの操作が 5 回以内であること(SC-007)。E2E は Canvas に渡した文字・色・寸法・注意書きを確かめているが、実機の見た目は確かめていない。
