@@ -349,7 +349,8 @@ describe('ShareDialog for diaries without a picture', () => {
     await screen.findByRole('img', { name: '共有する画像のプレビュー' });
     expect(apiBlob).not.toHaveBeenCalled();
     const input = vi.mocked(renderPageImage).mock.calls[0]?.[0];
-    expect(input).toEqual({ date: '2026-11-08', weather: 'rainy', body: 'てきすとの ぶん' });
+    // 040 FR-001: 「1枚の画像」には、タグのない日記でも tags: [] を必ず渡す
+    expect(input).toEqual({ date: '2026-11-08', weather: 'rainy', body: 'てきすとの ぶん', tags: [] });
     expect(input && 'image' in input).toBe(false);
   });
 

@@ -170,3 +170,10 @@ e2e/
 ## Complexity Tracking
 
 違反なし。
+
+## 実装中の追記: 既存テストの期待値の更新(憲章 V)
+
+tasks.md の「一覧にない既存テストが失敗した場合」ではなく、一覧のファイルの中の既存の確認 2 件が、040 の仕様どおりの変更で必ず失敗するため、同じ強さのまま期待値を新しい仕様に合わせた(緩めていない)。
+
+- `apps/web/tests/share-dialog.test.tsx` の「renders the page image without fetching or passing a picture」: `renderPageImage` の入力は FR-001 により、タグのない日記でも `tags: []` を持つ。`toEqual` の期待値に `tags: []` を加えた(キーの厳密な一致は保つ)。
+- `apps/web/tests/privacy.test.tsx` の「explains sharing…」: research.md §7 と T011 は「文章だけ」の言い方をやめることを定めている。`/文章だけ/` の確認を `/文章です/` に変えた。

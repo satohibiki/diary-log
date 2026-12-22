@@ -90,7 +90,8 @@ describe('PrivacyPage', () => {
     expect(text).toMatch(/端末の共有機能/);
     expect(text).toMatch(/送り先.*(あなた|利用者).*選/);
     expect(text).toMatch(/LINE やメール.*直接.*送りません/);
-    expect(text).toMatch(/絵.*日付.*天気.*文章だけ/);
+    // 040: 「文章だけ」の言い方をやめ、「1枚の画像」にタグも含めることを書く(research.md §7)
+    expect(text).toMatch(/絵.*日付.*天気.*文章です/);
     expect(text).toMatch(/取り消せません/);
     expect(text).toMatch(/管理外/);
     expect(text).toMatch(/共有の履歴.*記録しません/);
