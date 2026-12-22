@@ -115,7 +115,7 @@ export async function seedStyledDiary(
   tags?: string[],
 ): Promise<void> {
   const id = randomUUID();
-  const stored = tags === undefined ? content : { style: 'picture', ...content, favorite: 0, tags };
+  const stored = tags === undefined ? content : { ...content, favorite: 0, tags };
   const sealedContent = cipher.encrypt(Buffer.from(JSON.stringify(stored)), aad('diary.content', id));
   await withClient((client) =>
     client.query(

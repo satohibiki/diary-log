@@ -366,9 +366,11 @@ test.describe('040: tags in one image', () => {
   const NOTICE = 'タグも画像に含まれます。';
   const FIXED = ['2026年11月7日(土)', '11月 7日(土)', '天気', '☀ 晴れ'];
 
+  /** Safari の既定ではボタンは Tab の対象外のため、WebKit では Alt+Tab を使う(006 の tabTo と同じ) */
   async function tabToButton(page: Page, name: string) {
+    const tab = page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
     for (let i = 0; i < 40; i += 1) {
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(tab);
       const focused = await page.evaluate(() => document.activeElement?.textContent.trim() ?? '');
       if (focused === name) return;
     }
