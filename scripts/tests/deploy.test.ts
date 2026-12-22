@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { deploy, type DeployDeps } from '../private/deploy.ts';
+import { deploy, deployedLine, failedLine, parseDeployOutput, type DeployDeps } from '../private/deploy.ts';
 
 const BACKUP = 'diary-2026-11-29T120000+0900.dump.age';
 
@@ -61,5 +61,45 @@ describe('deploy', () => {
     await expect(deploy(deps)).resolves.toBe(1);
     expect(deps.log).toHaveBeenCalledWith('deploy failed: backup');
     expect(migrate).not.toHaveBeenCalled();
+  });
+});
+
+describe('deploy output lines', () => {
+  it('defines the success and failure lines in one place', () => {
+    expect(deployedLine(BACKUP)).toBe(`deployed. backup before the update: ${BACKUP}`);
+    expect(failedLine('migrate')).toBe('deploy failed: migrate');
+  });
+
+  it('logs exactly the lines that the parser understands', async () => {
+    const ok = fakeDeps();
+    await deploy(ok.deps);
+    expect(ok.deps.log).toHaveBeenCalledWith(deployedLine(BACKUP));
+    const ng = fakeDeps({ build: () => Promise.resolve(false) });
+    await deploy(ng.deps);
+    expect(ng.deps.log).toHaveBeenCalledWith(failedLine('build'));
+  });
+});
+
+describe('parseDeployOutput', () => {
+  it('finds the success line among other output', () => {
+    const stdout = `#1 building\n  ${deployedLine(BACKUP)}  \ncontainer started\n`;
+    expect(parseDeployOutput(stdout)).toEqual({ kind: 'deployed', backup: BACKUP });
+  });
+
+  it.each(['clean', 'build', 'db', 'backup', 'migrate', 'restart'] as const)('finds the %s failure', (stage) => {
+    expect(parseDeployOutput(`docker output\n${failedLine(stage)}\n`)).toEqual({ kind: 'failed', stage });
+  });
+
+  it('treats an unknown stage as unknown', () => {
+    expect(parseDeployOutput('deploy failed: something-else\n')).toEqual({ kind: 'unknown' });
+  });
+
+  it('returns unknown when neither line is present', () => {
+    expect(parseDeployOutput('')).toEqual({ kind: 'unknown' });
+    expect(parseDeployOutput('step 1\nstep 2\n')).toEqual({ kind: 'unknown' });
+  });
+
+  it('ignores lines that only contain the format in the middle', () => {
+    expect(parseDeployOutput(`echo ${failedLine('build')} done\n`)).toEqual({ kind: 'unknown' });
   });
 });

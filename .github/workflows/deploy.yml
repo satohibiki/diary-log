@@ -1,0 +1,23 @@
+name: Deploy
+
+# main へのマージ(push)の CI が成功したときだけ、本番の Mac の runner で自動デプロイを実行する(007、ADR-0012)。
+# このファイルの変更は、本番の Mac で動くコードの変更として特に注意して確かめる(FR-014)。
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: [diary-log-deploy]
+    steps:
+      - name: 自動デプロイ
+        run: exec 2>/dev/null; cd "${DIARY_LOG_DEPLOY_DIR:?}" && exec node scripts/private/auto-deploy.ts job
