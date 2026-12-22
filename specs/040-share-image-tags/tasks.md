@@ -73,14 +73,14 @@ pre-push フックは `npm run verify`(型・lint・vitest・audit・secrets)を
 
 ### 付箋の配置と、ページの高さ(FR-002〜FR-004、SC-002、SC-003、T8)
 
-- [ ] T005 配置のテストを `apps/web/tests/share-content.test.ts` に**追加**する。文字の幅は既存のテストと同じく決め打ちの関数(例: 全角 1 文字 = 36、ASCII = 20)を `measure` に渡す。
+- [x] T005 配置のテストを `apps/web/tests/share-content.test.ts` に**追加**する。文字の幅は既存のテストと同じく決め打ちの関数(例: 全角 1 文字 = 36、ASCII = 20)を `measure` に渡す。
   - `layoutTags([])` は `{ notes: [], height: 0 }`(FR-004)。
   - `['旅行', 'ごはん']`: `notes` が2つ、`lines` がそれぞれ `['#旅行']`・`['#ごはん']`、`color` が `tagColor(tag)`、`rotation` が `-1.5`・`1`。5 個以上で 5 番目の `rotation` が再び `-1.5`(4 通りの繰り返し)。
   - 10 個・各 20 文字(全角、互いに異なる): `notes.length === 10`、各 `lines.join('') === '#' + tag`、すべての `box` が `0 ≤ x`・`x + width ≤ TEXT_WIDTH`・`0 ≤ y`・`y + height ≤ layout.height` に収まり、どの2つの `box` も重ならない(横の間隔 ≥ `TAG_NOTE` の横の間隔、行の間隔 ≥ `TAG_NOTE` の行の間隔)(SC-002)。
   - 幅の広い文字(`measure` が 1 書記素 = 200 を返す場合など)の 20 書記素のタグ: 付箋の中で複数行に折り返され、`lines.join('') === '#' + tag`、`box` が欄の幅に収まる(文字を切り詰めない。FR-003)。
   - `layoutPage(n)` と `layoutPage(n, { picture: false })` の値が、`tagsHeight: 0` を明示した場合と同じ(SC-003)。`tagsHeight: 500` で `height` がちょうど 500 増える。文章 400 行 + 10 個 × 20 文字のタグの欄の高さで、`pixelWidth * pixelHeight <= MAX_CANVAS_AREA`、`scale < 1`、`ruledLines === 400`(何も省かない。T8)。文章 18 行 + 同じタグでは `scale === 1`(research.md §3)。
   - `layoutTags`・`TAG_NOTE`・`tagsHeight` がないため失敗することを確かめてコミットする。
-- [ ] T006 `apps/web/src/features/share/share-content.ts` に `export const TAG_NOTE`(文字 36、行の高さ 48、左右の余白 16、上の余白 12(糊の帯 8 を含む)、下の余白 8、横の間隔 16、行の間隔 20、欄の上の余白 24、欄の下の余白 8、糊の帯 8、傾き `[-1.5, 1, -0.75, 1.5]`)と、`export function layoutTags(tags: readonly string[], measure: (text: string) => number): TagsLayout`(型 `TagNote`・`TagsLayout` も export)を加える。各付箋は `'#' + tag` を測り、傾けた後の外接の箱(`w·cosθ + h·sinθ`、`w·sinθ + h·cosθ`)が `TEXT_WIDTH` を超えるなら既存の `wrapText` で付箋の中の文字を折り返して高さを伸ばす。箱を左から右へ並べ、収まらなければ次の行へ送る。行の高さはその行の箱の高さの最大値。`color` は `apps/web/src/lib/tag-color.ts` の `tagColor`。`layoutPage` の第2引数に `tagsHeight?: number`(既定 0)を加え、`height` に足す(縮小率の式は変えない)。既存の呼び出し(`render.ts`)は変えなくてよい(既定値 0)。T005 と既存の `layoutPage` のテストが通ることを確かめる(data-model.md、contracts/share-ui.md §1)。
+- [x] T006 `apps/web/src/features/share/share-content.ts` に `export const TAG_NOTE`(文字 36、行の高さ 48、左右の余白 16、上の余白 12(糊の帯 8 を含む)、下の余白 8、横の間隔 16、行の間隔 20、欄の上の余白 24、欄の下の余白 8、糊の帯 8、傾き `[-1.5, 1, -0.75, 1.5]`)と、`export function layoutTags(tags: readonly string[], measure: (text: string) => number): TagsLayout`(型 `TagNote`・`TagsLayout` も export)を加える。各付箋は `'#' + tag` を測り、傾けた後の外接の箱(`w·cosθ + h·sinθ`、`w·sinθ + h·cosθ`)が `TEXT_WIDTH` を超えるなら既存の `wrapText` で付箋の中の文字を折り返して高さを伸ばす。箱を左から右へ並べ、収まらなければ次の行へ送る。行の高さはその行の箱の高さの最大値。`color` は `apps/web/src/lib/tag-color.ts` の `tagColor`。`layoutPage` の第2引数に `tagsHeight?: number`(既定 0)を加え、`height` に足す(縮小率の式は変えない)。既存の呼び出し(`render.ts`)は変えなくてよい(既定値 0)。T005 と既存の `layoutPage` のテストが通ることを確かめる(data-model.md、contracts/share-ui.md §1)。
 
 ### E2E の記録の補助(申し送り: `__canvasFills`)
 
