@@ -111,7 +111,7 @@ test('SC-004 (002): shows a diary in the handwriting font within 2 seconds on a 
   await context.close();
 });
 
-// 013 SC-005: フォロー先 20 人が同じ日に書いたとき、日付の画面を開いてから「みんなの日記」の1件目が表示されるまで 2 秒以内
+// 013 SC-005: フォロー先 20 人が同じ日に書いたとき、日付のみんなの日記のページを開いてから「みんなの日記」の1件目が表示されるまで 2 秒以内
 test('SC-005 (013): shows the first friend diary within 2 seconds when 20 followees wrote on the same day', async ({ page, context }) => {
   const viewer = await seedUser(uniqueHandle('p13v'));
   const date = '2026-10-10';
@@ -122,8 +122,9 @@ test('SC-005 (013): shows the first friend diary within 2 seconds when 20 follow
   }
   await signInAs(context, viewer);
   const started = Date.now();
-  await page.goto(`/users/${viewer.handle}/diaries/${date}`);
-  await expect(page.getByRole('heading', { level: 2, name: 'みんなの日記' })).toBeVisible();
+  // 042 FR-010 による仕様変更(E7): 「みんなの日記」は、その日付のみんなの日記のページ(/friends)にある。見出しは h1 の日付つきの題に変わった
+  await page.goto(`/users/${viewer.handle}/diaries/${date}/friends`);
+  await expect(page.getByRole('region', { name: 'みんなの日記' })).toBeVisible();
   await expect(page.getByText(/^ともだち\d+の にっき$/).first()).toBeVisible();
   expect(Date.now() - started).toBeLessThan(2000);
 });

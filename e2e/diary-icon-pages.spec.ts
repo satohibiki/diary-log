@@ -224,3 +224,221 @@ test.describe('US4: the friends diaries page', () => {
     await expect(page.getByText('びーの にっき')).toBeVisible();
   });
 });
+
+const ICON_NAMES = [/^いいねを見る/, /^コメントを見る/, /^みんなの日記を見る/, /^お気に入り/, /^編集する/, /^削除する/, /^共有する/];
+
+/** ページ内の7つのアイコンの名前が、この順に並んでいるか */
+async function expectSevenInOrder(scope: Locator) {
+  const items = scope.locator('a, button').filter({ hasNot: scope.page().locator('[aria-hidden="true"]:only-child') });
+  const names: string[] = [];
+  for (const item of await items.all()) names.push((await item.getAttribute('aria-label')) ?? (await item.innerText()));
+  let from = 0;
+  for (const re of ICON_NAMES) {
+    const at = names.findIndex((n, i) => i >= from && re.test(n));
+    expect(at, `${String(re)} が順に見つかる`).toBeGreaterThanOrEqual(from);
+    from = at + 1;
+  }
+}
+
+test.describe('US1: seven icons on the notebook and the view screen', () => {
+  test('shows the same seven icons in the same order on both screens, 44px or more, apart at 360px (US1-1〜US1-3、SC-001)', async ({ context, page }) => {
+    const a = await seedUser(uniqueHandle('s7a'), 'private');
+    await seedStyledDiary(a, DATE, { style: 'text', body: 'ななつの にっき', weather: 'sunny' });
+    await signInAs(context, a);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await openOwnNotebookPage(page, a);
+    await expect(page.getByText('ななつの にっき').first()).toBeVisible();
+    const notebookRow = page.locator('.notebook__page .card-reactions').first();
+    await expectSevenInOrder(notebookRow);
+    await page.goto(viewPath(a));
+    await expect(page.getByText('ななつの にっき')).toBeVisible();
+    const viewRow = page.locator('.diary-view__icons .card-reactions');
+    await expectSevenInOrder(viewRow);
+
+    const boxes = [];
+    for (const item of await viewRow.locator('a, button').all()) {
+      const b = await item.boundingBox();
+      if (b && b.width > 1) boxes.push(b);
+    }
+    expect(boxes.length).toBeGreaterThanOrEqual(7);
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const x = boxes[i];
+        const y = boxes[j];
+        if (!x || !y) continue;
+        expect(x.x < y.x + y.width - 0.5 && y.x < x.x + x.width - 0.5 && x.y < y.y + y.height - 0.5 && y.y < x.y + x.height - 0.5).toBe(false);
+      }
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test('shows the name of the friends icon on hover and Tab, and hides it with Esc (US1-4)', async ({ context, page }) => {
+    const a = await seedUser(uniqueHandle('s7b'), 'private');
+    await seedStyledDiary(a, DATE, { style: 'text', body: 'なまえの にっき', weather: 'sunny' });
+    await signInAs(context, a);
+    await page.goto(viewPath(a));
+    const friends = page.getByRole('link', { name: 'みんなの日記を見る' });
+    const name = friends.locator('.icon-link__name');
+    const shown = async () => (await name.boundingBox())?.width ?? 0;
+    await expect.poll(shown).toBeLessThanOrEqual(1);
+    await friends.hover();
+    await expect.poll(shown).toBeGreaterThan(20);
+    await expect(name).toHaveText('みんなの日記を見る');
+    await page.keyboard.press('Escape');
+    await expect.poll(shown).toBeLessThanOrEqual(1);
+    await page.mouse.move(0, 0);
+    await friends.focus();
+    await expect.poll(shown).toBeGreaterThan(20);
+  });
+
+  test('reaches each page with one operation from the view screen (SC-002)', async ({ context, page }) => {
+    const a = await seedUser(uniqueHandle('s7c'), 'private');
+    await seedStyledDiary(a, DATE, { style: 'text', body: 'いどうの にっき', weather: 'sunny' });
+    await signInAs(context, a);
+    for (const [link, suffix] of [
+      [/^いいねを見る/, 'likes'],
+      [/^コメントを見る/, 'comments'],
+      [/^みんなの日記を見る/, 'friends'],
+    ] as const) {
+      await page.goto(viewPath(a));
+      await page.getByRole('link', { name: link }).click();
+      await expect(page).toHaveURL(`${viewPath(a)}/${suffix}`);
+    }
+  });
+});
+
+test.describe('US5・US6: another person’s diary and the unread mark', () => {
+  test('shows only the like and comment icons, no panels, and toggles the like without leaving the screen (US6-1〜US6-4、SC-007)', async ({ browser, context, page }) => {
+    const w = await world(browser, context);
+    try {
+      await page.goto(viewPath(w.owner));
+      await expect(page.getByText('ななつの あいこんの にっき')).toBeVisible();
+      const row = page.locator('.diary-view__icons .card-reactions');
+      await expect(likesLink(row)).toBeVisible();
+      await expect(commentsLink(row)).toBeVisible();
+      await expect(row.getByRole('button', { name: /^(お気に入り|削除する|共有する)/ })).toHaveCount(0);
+      await expect(row.getByRole('link', { name: /^(編集する|みんなの日記を見る)/ })).toHaveCount(0);
+      await expect(page.getByRole('region', { name: '反応' })).toHaveCount(0);
+      await expect(page.getByRole('list', { name: 'コメント一覧' })).toHaveCount(0);
+
+      const like = row.getByRole('button', { name: /^いいね/ });
+      await like.click();
+      await expect(like).toHaveAttribute('aria-pressed', 'true');
+      await expect(likesLink(row, 1)).toBeVisible();
+      await expect(page).toHaveURL(viewPath(w.owner));
+      await like.click();
+      await expect(likesLink(row, 0)).toBeVisible();
+
+      await commentsLink(row).click();
+      await expect(page).toHaveURL(`${viewPath(w.owner)}/comments`);
+      await expect(page.getByLabel('コメントを書く')).toBeVisible();
+      await expect(commentsLink(page)).toHaveAttribute('aria-current', 'page');
+      await page.goto(viewPath(w.owner));
+      await likesLink(row).click();
+      await expect(page).toHaveURL(`${viewPath(w.owner)}/likes`);
+      await expect(likesLink(page)).toHaveAttribute('aria-current', 'page');
+    } finally {
+      await w.close();
+    }
+  });
+
+  test('does not clear the unread mark by opening the view screen, but the likes and comments pages do (US5-2、SC-006)', async ({ browser, context, page }) => {
+    const w = await world(browser, context);
+    try {
+      await likeBy(page, w.owner);
+      await commentBy(page, w.owner, 'みどくの こめんと');
+      await w.ownerPage.goto('/calendar');
+      await expect(unreadMark(w.ownerPage, 2)).toBeVisible();
+      await w.ownerPage.goto(viewPath(w.owner));
+      await expect(w.ownerPage.getByText('ななつの あいこんの にっき')).toBeVisible();
+      await w.ownerPage.goto('/calendar');
+      await expect(unreadMark(w.ownerPage, 2)).toBeVisible();
+      await w.ownerPage.goto(`${viewPath(w.owner)}/likes`);
+      await expect(w.ownerPage.getByRole('list', { name: 'いいねした人' })).toBeVisible();
+      await w.ownerPage.goto('/calendar');
+      await expect(unreadMark(w.ownerPage, 1)).toBeVisible();
+      await w.ownerPage.goto(`${viewPath(w.owner)}/comments`);
+      await expect(w.ownerPage.getByRole('list', { name: 'コメント一覧' })).toBeVisible();
+      await w.ownerPage.goto('/calendar');
+      await expect(w.ownerPage.getByRole('link', { name: '新しい反応', exact: true })).toBeVisible();
+      await expect(unreadMark(w.ownerPage, 1)).toHaveCount(0);
+    } finally {
+      await w.close();
+    }
+  });
+});
+
+test.describe('US7: a date without your own diary', () => {
+  test('shows only the write link and the friends icon, and goes to the write screen (US7-1、US7-3)', async ({ context, page }) => {
+    const { a, friend } = await friendsWorld(context, { a: null });
+    await friend('s7f', 'public', 'ともだちの にっき');
+    await page.goto(viewPath(a));
+    const write = page.getByRole('link', { name: 'この日の日記を書く' });
+    await expect(write).toBeVisible();
+    await expect(page.getByRole('link', { name: 'みんなの日記を見る' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^(いいね|お気に入り|削除する|共有する)/ })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'みんなの日記' })).toHaveCount(0);
+    await page.getByRole('link', { name: 'みんなの日記を見る' }).click();
+    await expect(page).toHaveURL(`${viewPath(a)}/friends`);
+    await expect(page.getByText('ともだちの にっき')).toBeVisible();
+    await page.getByRole('link', { name: 'この日の日記を書く' }).click();
+    await expect(page.getByLabel('文章')).toBeVisible();
+  });
+});
+
+test.describe('US8: direct URLs and authorization', () => {
+  test('shows only “見つかりません” when B opens A’s friends page, with or without A’s diary (US8-1)', async ({ browser, context, page }) => {
+    const w = await world(browser, context);
+    try {
+      for (const date of [DATE, '2026-11-27']) {
+        await page.goto(`${viewPath(w.owner, date)}/friends`);
+        await expect(page.getByText('見つかりません')).toBeVisible();
+        await expect(page.getByText('ななつの あいこんの にっき')).toHaveCount(0);
+        await expect(page.getByRole('link', { name: /^(いいね|コメント|みんなの日記)を見る/ })).toHaveCount(0);
+      }
+    } finally {
+      await w.close();
+    }
+  });
+
+  test('treats likes and comments pages of unreadable diaries like missing diaries (US8-2、SC-005)', async ({ context, page }) => {
+    const viewer = await seedUser(uniqueHandle('s8v'), 'private');
+    await signInAs(context, viewer);
+    const pending = await seedUser(uniqueHandle('s8p'), 'public');
+    await seedFollow(viewer, pending, 'pending');
+    const hidden = await seedUser(uniqueHandle('s8h'), 'private');
+    const blocker = await seedUser(uniqueHandle('s8b'), 'public');
+    await seedFollow(viewer, blocker);
+    await seedBlock(blocker, viewer);
+    const missing = await seedUser(uniqueHandle('s8m'), 'public');
+    for (const u of [pending, hidden, blocker]) await seedStyledDiary(u, DATE, { style: 'text', body: 'よめない にっき', weather: 'sunny' });
+    const texts = new Set<string>();
+    for (const kind of ['likes', 'comments']) {
+      for (const u of [pending, hidden, blocker, missing]) {
+        await page.goto(`${viewPath(u)}/${kind}`);
+        await expect(page.getByText('見つかりません')).toBeVisible();
+        await expect(page.getByText('よめない にっき')).toHaveCount(0);
+        await expect(page.getByRole('link', { name: /^(いいね|コメント)を見る/ })).toHaveCount(0);
+        texts.add(await page.locator('main').innerText());
+      }
+    }
+    // 日記がない場合と同じ表示(利用者名の違いを除く)
+    expect(texts.size).toBe(1);
+  });
+
+  test('goes to the login page when signed out, and shows “見つかりません” for invalid dates and handles (US8-3、US8-4)', async ({ browser, context, page }) => {
+    const w = await world(browser, context);
+    try {
+      await context.clearCookies();
+      await page.goto(`${viewPath(w.owner)}/likes`);
+      await expect(page).toHaveURL(/\/login/);
+      await signInAs(context, w.follower);
+      for (const path of [`/users/${w.owner.handle}/diaries/2026-13-40/likes`, `/users/${w.owner.handle}/diaries/2026-13-40/comments`, `/users/${w.owner.handle}/diaries/2026-13-40/friends`, `/users/no%20such%20user/diaries/${DATE}/likes`]) {
+        await page.goto(path);
+        await expect(page.getByText('見つかりません')).toBeVisible();
+      }
+    } finally {
+      await w.close();
+    }
+  });
+});

@@ -128,7 +128,8 @@ test.describe('US1: like count on the diary cards', () => {
     try {
       await likeBy(w.otherPage, w.owner);
       await seedStyledDiary(w.viewer, DATE, { style: 'text', body: 'じぶんの にっき', weather: 'cloudy' });
-      const screens = [`/users/${w.owner.handle}`, `/users/${w.viewer.handle}/diaries/${DATE}`];
+      // 042 FR-010 による仕様変更(E7): カレンダーのみんなの日記は、日付のみんなの日記のページ(/friends)にある
+      const screens = [`/users/${w.owner.handle}`, `/users/${w.viewer.handle}/diaries/${DATE}/friends`];
       for (const path of screens) {
         await page.goto(path);
         await expect(likeCountOf(listLikes(page, w.owner))).toHaveText('1');
