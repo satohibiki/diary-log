@@ -152,6 +152,11 @@ Phase 0 の調査と判断。spec.md の要件は変えない。spec が plan �
 | E10 | `e2e/my-notebook*.spec.ts`・`e2e/notebook.spec.ts`・`e2e/toolbar.spec.ts` のうち、コメントのリンクを押して閲覧画面でコメントを書く箇所 | 閲覧画面でコメントを書く | コメントのページでコメントを書く。列のアイコンの数を確かめる箇所は 6 → 7 | FR-001・FR-009 |
 | E11 | サーバー `apps/server/tests/integration/*` のうち、`GET /users/:handle/diaries/:date` の応答全体を `toEqual` で比べる箇所(あれば) | `Diary` のフィールドだけ | `likeCount`・`commentCount`・`liked`・`canLike` を加えた値 | ADR-0027(research.md §2) |
 | E12 | `apps/web/tests/privacy.test.tsx`(と `PrivacyPage.tsx` の文言) | 「コメントは、一覧の「コメントを見る」から開く閲覧画面で読み書きします。」 | 「コメントは、コメントのページで読み書きします。「いいね」を付けた人は「いいね」のページで見られます。」(文言を確かめる箇所があれば置き換える) | FR-009・FR-012・FR-013(説明と実際の画面を一致させる。憲章 III) |
+| E13 | `apps/web/tests/like-button.test.tsx` | `LikeButton` の見える内容は `♡ N` / `♥ N` | 記号だけ(`♡` / `♥`)。件数は `LikeLink` に移る。押せる名前(`いいね N件(対象)`)・`aria-pressed`・44px は変えない | FR-024b(`LikeButton` は記号だけ) |
+| E14 | `apps/server/tests/integration/favorite-visibility.test.ts` | `GET /users/:handle/diaries/:date` の応答のキーが `Diary` のフィールドだけ | `canLike`・`commentCount`・`likeCount`・`liked` を加える(E11 の該当箇所) | FR-017・ADR-0027(閲覧画面が `ListedDiary` を使う) |
+| E15 | `e2e/diary-actions.spec.ts` | 本人の日記の操作の列の左端が日記のページの左端にそろう(最初の要素は4つの操作) | 最初の要素は「いいね」(`.card-reactions` の先頭のアイコン)。そろえる位置は変えない。閲覧画面の列を `.diary-view__icons` で囲み、日記のページと同じ余白にそろえた | FR-001・FR-006(7つの列に変わった) |
+| E16 | `e2e/my-notebook-actions.spec.ts`(039) | 360px で6つが1行(縦の中心の差が4px以内) | 7つになり1行に収まらないときは折り返してよい。はみ出し・重なり・横スクロールがないことを確かめる。200% 文字・キーボードの順(コメントの次に「みんなの日記」)・名前の吹き出しも7つに合わせた | FR-006(収まらないときは折り返してよい。039 FR-004 と同じ考え方) |
+| E17 | `e2e/toolbar.spec.ts`(未読の件数)・`e2e/diary-author-icon.spec.ts`・`e2e/diary-card-reactions.spec.ts`・`e2e/performance.spec.ts`・`e2e/notebook-look.spec.ts`・`e2e/notebook.spec.ts` | 閲覧画面を開くと既読になる。日付の画面に「みんなの日記」の欄がある(見出し h2) | 既読は「いいね」・コメントのページを開いたとき。「みんなの日記」は `/friends` のページ(見出しは h1) | FR-010・FR-017・FR-018(E7・E10 の実施分) |
 
 ### E1 の照合表(T041。`reactions-panel.test.tsx` の各テスト → 移し先)
 
