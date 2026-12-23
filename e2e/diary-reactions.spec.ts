@@ -21,13 +21,15 @@ async function world(browser: Browser, context: BrowserContext, page: Page, body
 }
 
 const viewPath = (owner: SeededUser) => `/users/${owner.handle}/diaries/${DATE}`;
+const likesPath = (owner: SeededUser) => `${viewPath(owner)}/likes`;
 
+// 042 FR-013・FR-024 による仕様変更: 「いいね」の確認は、閲覧画面ではなく「いいね」のページで行う
 test.describe('US1: likes', () => {
   test('a follower likes and unlikes with the keyboard only, and the owner sees it', async ({ browser, context, page }) => {
     const w = await world(browser, context, page);
     try {
-      await w.followerPage.goto(viewPath(w.owner));
-      await expect(w.followerPage.getByText('みんなに みせる にっき')).toBeVisible();
+      await w.followerPage.goto(likesPath(w.owner));
+      await expect(w.followerPage.getByRole('heading', { level: 1 })).toContainText('の日記の「いいね」');
       const like = w.followerPage.getByRole('button', { name: /^いいね \d+件$/ });
       await expect(like).toHaveAttribute('aria-pressed', 'false');
       await expect(w.followerPage.getByText('まだ「いいね」はありません')).toBeVisible();
@@ -39,7 +41,7 @@ test.describe('US1: likes', () => {
       await expect(list).toContainText(`${w.follower.handle}(あなた)`);
 
       // 本人の画面には、フォロワーのニックネームが見える。本人は「いいね」を付けられない(ボタンがない)
-      await w.ownerPage.goto(viewPath(w.owner));
+      await w.ownerPage.goto(likesPath(w.owner));
       await expect(w.ownerPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
       await expect(w.ownerPage.getByRole('button', { name: /^いいね \d+件/ })).toHaveCount(0);
 
@@ -59,8 +61,8 @@ test.describe('US1: likes', () => {
   test('keeps the display and shows an error when pressed offline (US1-6)', async ({ browser, context, page }) => {
     const w = await world(browser, context, page);
     try {
-      await w.followerPage.goto(viewPath(w.owner));
-      await expect(w.followerPage.getByText('みんなに みせる にっき')).toBeVisible();
+      await w.followerPage.goto(likesPath(w.owner));
+      await expect(w.followerPage.getByRole('heading', { level: 1 })).toContainText('の日記の「いいね」');
       // 反応の欄は本文の後に別の通信で読み込まれる。読み込みの前にオフラインにすると、ボタンが出ない
       const like = w.followerPage.getByRole('button', { name: /^いいね \d+件$/ });
       await expect(like).toHaveAttribute('aria-pressed', 'false');
