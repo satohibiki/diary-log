@@ -76,7 +76,8 @@ describe('favorite visibility for followers', () => {
     }
     const diaryKeys = ['author', 'body', 'date', 'favorite', 'imageUrl', 'style', 'tags', 'weather'];
     const one = (await (await b.get(`/api/v1/users/alice/diaries/${FAVORITE_DATE}`)).json()) as Record<string, unknown>;
-    expect(Object.keys(one).sort()).toEqual(diaryKeys);
+    // 042 ADR-0027(E11)による仕様変更: 日記1件の取得も、一覧の項目と同じ件数・閲覧者の状態(ListedDiary)を持つ。お気に入りの件数・集計はない
+    expect(Object.keys(one).sort()).toEqual([...diaryKeys, 'canLike', 'commentCount', 'likeCount', 'liked'].sort());
     const listed = (await items(b, '/api/v1/feed'))[0] as unknown as Record<string, unknown>;
     // 012・020: 一覧の項目は、閲覧者自身の状態(liked・canLike)と反応の件数だけを加えて持つ。お気に入りの件数・集計はない
     expect(Object.keys(listed).sort()).toEqual([...diaryKeys, 'canLike', 'commentCount', 'likeCount', 'liked'].sort());

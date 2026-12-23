@@ -363,6 +363,7 @@ input[type='file'] {
    032: 操作の列(.diary-actions)は、ページの左端にそろえるために --ring-overhang と --page-max を読む */
 .cover-board,
 .diary-actions,
+.diary-view__icons,
 .diary-page {
   --page-paper: #e6e6e6;
   /* 024: リングノートの装飾の値(data-model.md)。ここが唯一の定義場所 */
@@ -423,6 +424,7 @@ input[type='file'] {
 @media (max-width: 30rem) {
   .cover-board,
   .diary-actions,
+  .diary-view__icons,
   .diary-page {
     --ring-pitch: 1.5rem;
   }
@@ -1119,8 +1121,10 @@ fieldset.visibility legend {
   margin: 0;
 }
 
-/* 039: コメントのリンクは吹き出しと件数だけ。幅は中身に合わせ、押せる範囲は 44px 以上(FR-025) */
-.comment-link {
+/* 039: コメントのリンクは吹き出しと件数だけ。幅は中身に合わせ、押せる範囲は 44px 以上(FR-025)。
+   042: 「いいね」の件数のリンク(.like-link)も同じ。件数の桁が増えたら横に伸びる */
+.comment-link,
+.like-link {
   width: auto;
   min-width: 44px;
   gap: 0.25rem;
@@ -1129,7 +1133,9 @@ fieldset.visibility legend {
 }
 
 /* 名前の吹き出しは、リンクの左端にそろえる(右端にそろえると、行の左側で画面の外へ出るため) */
-.comment-link:is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name {
+.comment-link:is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name,
+.like-link:is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name,
+.friends-link:is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name {
   inset-inline-start: 0;
   inset-inline-end: auto;
 }
@@ -1670,4 +1676,20 @@ fieldset.visibility legend {
   .cover-editor .cover-decoration[aria-pressed='true'] {
     outline-color: Highlight;
   }
+}
+
+/* 042: ページの見出し(h1)には利用者のニックネーム(英数字だけの20文字まである)が入る。360px でも折り返して横スクロールを出さない(FR-006) */
+h1 {
+  overflow-wrap: anywhere;
+}
+
+/* 042: 閲覧画面のアイコンの列は、日記のページ(.diary-page)の左右の端にそろえる(032 FR-005 を7つの列にも保つ) */
+.diary-view__icons .card-reactions {
+  margin: 0.5rem max(var(--stack-depth), (100% - var(--page-max)) / 2) 0.5rem max(var(--ring-overhang), (100% - var(--page-max)) / 2);
+}
+
+/* 042: 「いいね」のボタンは記号だけ(件数は隣のリンク)。押せる範囲は縦横 44px 以上 */
+.like-button button {
+  min-width: 44px;
+  min-height: 44px;
 }

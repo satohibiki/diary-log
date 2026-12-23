@@ -23,17 +23,17 @@ const renderButton = (props: { liked?: boolean; count?: number; onChange?: (stat
   );
 
 describe('LikeButton', () => {
-  // 020 FR-001・FR-002: 見える文字は記号と件数だけ。名前に件数を含める(FR-014・FR-016、WCAG 2.5.3)
-  it('shows only the symbol and the count, and names itself いいね <n>件 with aria-pressed', () => {
+  // 042 FR-024b による仕様変更: 見える文字は記号だけ(件数は隣の LikeLink が見せる)。名前に件数を含める(020 FR-014、WCAG 2.5.3)
+  it('shows only the symbol, and names itself いいね <n>件 with aria-pressed', () => {
     const { rerender } = renderButton({ liked: false, count: 0 });
     const off = screen.getByRole('button', { name: 'いいね 0件' });
     expect(off.getAttribute('aria-pressed')).toBe('false');
-    expect(off.textContent).toBe('♡ 0');
+    expect(off.textContent).toBe('♡');
     rerender(<LikeButton handle="alice" date="2026-12-01" liked count={1234} onChange={() => undefined} />);
     const on = screen.getByRole('button', { name: 'いいね 1234件' });
     expect(on.getAttribute('aria-pressed')).toBe('true');
-    expect(on.textContent).toBe('♥ 1234');
-    expect(on.textContent).not.toContain('いいね');
+    expect(on.textContent).toBe('♥');
+    expect(on.textContent).not.toMatch(/いいね|1234/);
     // 記号は読み上げから隠す
     expect(on.querySelector('[aria-hidden="true"]')?.textContent).toBe('♥');
   });
@@ -89,7 +89,7 @@ describe('LikeButton', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(message);
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'いいね 3件' }).getAttribute('aria-pressed')).toBe('false');
-    expect(screen.getByRole('button', { name: 'いいね 3件' }).textContent).toBe('♡ 3');
+    expect(screen.getByRole('button', { name: 'いいね 3件' }).textContent).toBe('♡');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'いいね 3件' }).disabled).toBe(false);
   });
 
@@ -129,7 +129,7 @@ describe('LikeButton', () => {
     render(<LikeButton handle="alice" date="2026-12-01" liked count={3} target="ありすさんの2026年12月1日の日記" onChange={() => undefined} />);
     const button = screen.getByRole('button', { name: 'いいね 3件(ありすさんの2026年12月1日の日記)' });
     expect(button.getAttribute('aria-pressed')).toBe('true');
-    expect(button.textContent).toBe('♥ 3');
+    expect(button.textContent).toBe('♥');
     expect(screen.queryByRole('button', { name: /^いいね \d+件$/ })).toBeNull();
   });
 

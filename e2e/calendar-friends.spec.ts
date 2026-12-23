@@ -1,4 +1,5 @@
 // 013: カレンダーの色と印、日付の画面の「みんなの日記」
+// 042 FR-010・FR-017・FR-025 による仕様変更(E7): 「みんなの日記」の欄は、日付の画面の「みんなの日記を見る」から移るページ(/friends)になった
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
@@ -61,7 +62,15 @@ async function openCalendar(context: BrowserContext, page: Page, w: World) {
   await expect(page.getByRole('link', { name: label.own, exact: true })).toBeVisible();
 }
 
-const sectionOf = (page: Page) => page.getByRole('heading', { level: 2, name: 'みんなの日記' }).locator('xpath=ancestor::section[1]');
+/** みんなの日記のページの一覧(ページの h1 が名前を表す) */
+const sectionOf = (page: Page) => page.getByRole('region', { name: 'みんなの日記' });
+const friendsIcon = (page: Page) => page.getByRole('link', { name: 'みんなの日記を見る' });
+/** 日付の画面から「みんなの日記を見る」でその日付のページへ移る */
+async function openFriendsPage(page: Page, w: World, date: string) {
+  await friendsIcon(page).click();
+  await expect(page).toHaveURL(`/users/${w.b.handle}/diaries/${date}/friends`);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('のみんなの日記');
+}
 
 test.describe('calendar marks (US2、SC-003)', () => {
   test('shows four kinds of days apart by class, mark and spoken label, with a legend', async ({ context, page }) => {
@@ -111,6 +120,8 @@ test.describe('date screen (US1、US3)', () => {
     await page.getByRole('link', { name: label.both, exact: true }).click();
     await expect(page).toHaveURL(`/users/${w.b.handle}/diaries/${day(12)}`);
     await expect(page.getByText('びーの じゅうににち')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'みんなの日記' })).toHaveCount(0);
+    await openFriendsPage(page, w, day(12));
     const section = sectionOf(page);
     await expect(section.getByText('えーの じゅうににち')).toBeVisible();
     await expect(section.getByText('しーの じゅうににち')).toBeVisible();
@@ -121,7 +132,8 @@ test.describe('date screen (US1、US3)', () => {
     await like.click();
     await expect(like).toHaveAttribute('aria-pressed', 'true');
     await section.getByRole('link', { name: new RegExp(`^コメントを見る \\d+件\\(${w.a.handle}さんの`) }).click();
-    await expect(page).toHaveURL(`/users/${w.a.handle}/diaries/${day(12)}`);
+    // 042 FR-009 による仕様変更: コメントのリンクの移動先はコメントのページ
+    await expect(page).toHaveURL(`/users/${w.a.handle}/diaries/${day(12)}/comments`);
   });
 
   test('a day only friends wrote offers to write and shows their diary; the link opens the editor (US1-5、US1-6)', async ({ context, page }) => {
@@ -130,7 +142,13 @@ test.describe('date screen (US1、US3)', () => {
     await page.getByRole('link', { name: label.friends, exact: true }).click();
     await expect(page).toHaveURL(`/users/${w.b.handle}/diaries/${day(11)}`);
     await expect(page.getByRole('alert')).toHaveCount(0);
+    // 042 FR-025: 自分の日記がない日は、書くリンクと「みんなの日記」のアイコンだけ(欄はない)
+    await expect(friendsIcon(page)).toBeVisible();
+    await expect(sectionOf(page)).toHaveCount(0);
+    await openFriendsPage(page, w, day(11));
     await expect(sectionOf(page).getByText('えーの じゅういちにち')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'この日の日記を書く' })).toBeVisible();
+    await expect(friendsIcon(page)).toHaveAttribute('aria-current', 'page');
     await page.getByRole('link', { name: 'この日の日記を書く' }).click();
     await expect(page).toHaveURL(`/diaries/new?date=${day(11)}`);
   });
@@ -140,6 +158,7 @@ test.describe('date screen (US1、US3)', () => {
     await openCalendar(context, page, w);
     await page.getByRole('link', { name: label.own, exact: true }).click();
     await expect(page.getByText('びーの じゅうにち')).toBeVisible();
+    await openFriendsPage(page, w, day(10));
     await expect(page.getByText('この日のみんなの日記はありません。')).toBeVisible();
   });
 
@@ -165,6 +184,8 @@ test.describe('date screen (US1、US3)', () => {
       await hPage.goto(`/users/${w.b.handle}/diaries/${day(12)}`);
       await expect(hPage.getByText('びーの じゅうににち')).toBeVisible();
       await expect(hPage.getByRole('heading', { name: 'みんなの日記' })).toHaveCount(0);
+      // 他人の日記には「みんなの日記」のアイコンも出ない
+      await expect(friendsIcon(hPage)).toHaveCount(0);
       await hPage.waitForLoadState('networkidle');
       expect(feedRequests).toEqual([]);
     } finally {
@@ -180,6 +201,9 @@ test.describe('keyboard, layout and accessibility (FR-020、FR-021、US2-8)', ()
     await tabTo(page, label.friends, 'link');
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`/users/${w.b.handle}/diaries/${day(11)}`);
+    await tabTo(page, 'みんなの日記を見る', 'link');
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(`/users/${w.b.handle}/diaries/${day(11)}/friends`);
     await expect(sectionOf(page).getByText('えーの じゅういちにち')).toBeVisible();
     await tabTo(page, new RegExp(`^いいね \\d+件\\(${w.a.handle}さんの`), 'button');
     await page.keyboard.press('Enter');
@@ -201,6 +225,9 @@ test.describe('keyboard, layout and accessibility (FR-020、FR-021、US2-8)', ()
     };
     await check();
     await page.getByRole('link', { name: label.both, exact: true }).click();
+    await expect(page.getByText('びーの じゅうににち')).toBeVisible();
+    await check();
+    await openFriendsPage(page, w, day(12));
     await expect(sectionOf(page).getByText('えーの じゅうににち')).toBeVisible();
     await check();
   });

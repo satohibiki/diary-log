@@ -307,7 +307,8 @@ test.describe('US1 (031): today is already written', () => {
     await showsDiary(page, TODAY);
     await expect(page.locator('.notebook__page .card-reactions')).toContainText('0');
     const comments = page.getByRole('link', { name: /^コメントを見る 0件/ });
-    await expect(comments).toHaveAttribute('href', `/users/${a.handle}/diaries/${TODAY}`);
+    // 042 FR-009 による仕様変更: 移動先はコメントのページ
+    await expect(comments).toHaveAttribute('href', `/users/${a.handle}/diaries/${TODAY}/comments`);
     // 039 FR-001 による仕様変更(029・031 の「日記のページに編集・削除はない」の置き換え): 自分の日記のページには、編集・削除などの4つの操作が付く
     await expect(page.getByRole('link', { name: /^編集する/ })).toHaveCount(1);
     await expect(page.getByRole('button', { name: /^削除する/ })).toHaveCount(1);

@@ -23,6 +23,7 @@ export function CommentSection({
   page,
   reload,
   onShown,
+  onChanged,
 }: {
   handle: string;
   date: string;
@@ -32,6 +33,8 @@ export function CommentSection({
   reload: () => Promise<void>;
   /** 表示している(読み込んだ)コメントの ID。本人の画面が、表示したものだけを既読にするために使う */
   onShown?: (ids: string[]) => void;
+  /** 042: 投稿・削除が成功して、一覧を更新した後に呼ぶ。コメントのページが日記を読み直し、アイコンの列の件数を更新するために使う */
+  onChanged?: () => Promise<void>;
 }) {
   const noteId = useId();
   const counterId = useId();
@@ -68,6 +71,7 @@ export function CommentSection({
       } catch {
         // 投稿は済んでいる。続きを読めなければ、古い内容を残さず、最初から読み込み直す(失敗すれば画面がエラーに切り替わる)
         await reload();
+        await onChanged?.();
         return;
       }
       if (!all.some((comment) => comment.id === created.id)) all.push(created);
@@ -75,6 +79,7 @@ export function CommentSection({
     } catch (error) {
       throw friendlyError(error);
     }
+    await onChanged?.();
   });
 
   const remove = useAction(async (commentId: string) => {
@@ -85,6 +90,7 @@ export function CommentSection({
       throw friendlyError(error);
     }
     await reload();
+    await onChanged?.();
   });
 
   const loadMore = useAction(async () => {

@@ -33,8 +33,11 @@ async function openLatest(page: Page, user: SeededUser) {
 }
 
 const stack = (page: Page, user: SeededUser, day: number) => ({
-  like: page.locator('.notebook__page .like-count'),
+  // 042 FR-008 による仕様変更: 押せない件数は「いいね」のページへのリンク(見た目は ♡ と件数)
+  like: page.locator('.notebook__page').getByRole('link', { name: /^いいねを見る/ }),
   comment: page.locator('.notebook__page').getByRole('link', { name: /^コメントを見る/ }),
+  // 042 FR-001: コメントの次に「みんなの日記」のアイコンが入る(自分のノートのみ)
+  friends: page.locator('.notebook__page').getByRole('link', { name: /^みんなの日記を見る/ }),
   star: page.getByRole('button', { name: new RegExp(`^お気に入り\\s*\\(${user.handle}さんの2026年1月${String(day)}日`) }),
   pen: page.getByRole('link', { name: new RegExp(`^編集する\\s*\\(${user.handle}さんの2026年1月${String(day)}日`) }),
   trash: page.getByRole('button', { name: new RegExp(`^削除する\\s*\\(${user.handle}さんの2026年1月${String(day)}日`) }),
@@ -68,15 +71,19 @@ test.describe('US1・US2・US3: placement and names (039)', () => {
     const a = await writer(context);
     await openLatest(page, a);
     const s = stack(page, a, 3);
-    const items = [s.like, s.comment, s.star, s.pen, s.trash, s.share];
+    const items = [s.like, s.comment, s.friends, s.star, s.pen, s.trash, s.share];
     const boxes = [];
     for (const item of items) boxes.push(await box(item));
+    // 042 FR-006 による仕様変更: 7つは、収まる幅では1行、狭い幅(360px)では折り返してよい。どちらでも、この順に読め(行 → 左から右)、重ならない
+    const wide = (page.viewportSize()?.width ?? 0) >= 600;
     const centers = boxes.map((b) => b.y + b.height / 2);
-    for (const c of centers) expect(Math.abs(c - (centers[0] ?? 0))).toBeLessThanOrEqual(4);
+    if (wide) for (const c of centers) expect(Math.abs(c - (centers[0] ?? 0))).toBeLessThanOrEqual(4);
     for (let i = 1; i < boxes.length; i++) {
       const before = boxes[i - 1];
       const after = boxes[i];
-      expect(after?.x).toBeGreaterThanOrEqual((before?.x ?? 0) + (before?.width ?? 0) - 0.5);
+      const sameRow = Math.abs((after?.y ?? 0) - (before?.y ?? 0)) <= 4;
+      if (sameRow) expect(after?.x).toBeGreaterThanOrEqual((before?.x ?? 0) + (before?.width ?? 0) - 0.5);
+      else expect(after?.y).toBeGreaterThan(before?.y ?? 0);
     }
     for (const b of boxes.slice(1)) {
       expect(b.width).toBeGreaterThanOrEqual(44);
@@ -111,15 +118,27 @@ test.describe('US1・US2・US3: placement and names (039)', () => {
     expect(inView[0]).toEqual([24, 24]);
   });
 
-  test('keeps one row at 360px with two-digit counts and no horizontal scroll (US1-3、SC-008、監査 M2)', async ({ page, context }) => {
+  test('keeps the seven icons inside the page at 360px with two-digit counts, without overlap or horizontal scroll (US1-3、SC-008、監査 M2)', async ({ page, context }) => {
+    // 042 FR-006 による仕様変更: 7つになり 360px では1行に収まらないことがある。収まらないときは折り返してよい(重ならない・横スクロールなし)
     await page.setViewportSize({ width: 360, height: 740 });
     const a = await writer(context);
     await twoDigitCounts(page);
     await openLatest(page, a);
     const s = stack(page, a, 3);
-    const items = [s.like, s.comment, s.star, s.pen, s.trash, s.share];
-    const base = await centerY(s.like);
-    for (const item of items) expect(Math.abs((await centerY(item)) - base)).toBeLessThanOrEqual(4);
+    const items = [s.like, s.comment, s.friends, s.star, s.pen, s.trash, s.share];
+    const boxes = [];
+    for (const item of items) boxes.push(await box(item));
+    const width = await page.evaluate(() => document.documentElement.clientWidth);
+    for (const b of boxes) expect(b.x + b.width).toBeLessThanOrEqual(width + 0.5);
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const x = boxes[i];
+        const y = boxes[j];
+        if (!x || !y) continue;
+        const overlap = x.x < y.x + y.width - 0.5 && y.x < x.x + x.width - 0.5 && x.y < y.y + y.height - 0.5 && y.y < x.y + x.height - 0.5;
+        expect(overlap).toBe(false);
+      }
+    }
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
   });
 
@@ -156,6 +175,7 @@ test.describe('US1・US2・US3: placement and names (039)', () => {
     await openLatest(page, a);
     const s = stack(page, a, 3);
     for (const [item, name] of [
+      [s.friends, 'みんなの日記を見る'],
       [s.star, 'お気に入り'],
       [s.pen, '編集する'],
       [s.trash, '削除する'],
@@ -170,7 +190,8 @@ test.describe('US1・US2・US3: placement and names (039)', () => {
       await page.mouse.move(0, 0);
     }
     await tabTo(page, /^コメントを見る/, 'link');
-    const order = [s.star, s.pen, s.trash, s.share];
+    // 042 FR-001: コメントの次は「みんなの日記」(名前の吹き出しも出る)
+    const order = [s.friends, s.star, s.pen, s.trash, s.share];
     const key = page.context().browser()?.browserType().name() === 'webkit' ? 'Alt+Tab' : 'Tab';
     for (const item of order) {
       await page.keyboard.press(key);

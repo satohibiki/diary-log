@@ -34,15 +34,22 @@ describe('NewReactionsPage', () => {
     expect(await screen.findByText('ふつかめ')).toBeTruthy();
     expect(screen.getByText('いちにちめ')).toBeTruthy();
     const links = screen.getAllByRole('link', { name: /^コメントを見る/ });
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/users/alice/diaries/2026-12-02', '/users/alice/diaries/2026-12-01']);
+    // 042 FR-009 による仕様変更: コメントのリンクの移動先は閲覧画面ではなくコメントのページ
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/users/alice/diaries/2026-12-02/comments', '/users/alice/diaries/2026-12-01/comments']);
     // 012 FR-010: 一覧の「いいね」は新しい反応の画面には出ない
     expect(screen.queryByRole('button', { name: /いいね/ })).toBeNull();
     expect(links[0]?.getAttribute('aria-label')).toBe('コメントを見る 4件(ありすさんの2026年12月2日(水)の日記)');
     // 039 FR-022 による仕様変更: 見える文字は件数だけ
     expect(links.map((l) => l.querySelector('.comment-link__count')?.textContent)).toEqual(['4', '4']);
     expect(screen.queryByText('この日記を開く')).toBeNull();
-    // 020 FR-004a: 押せない「いいね」の件数を、「コメントを見る」の前に表示する
-    expect([...document.querySelectorAll('.card-reactions .like-count')].map((e) => e.textContent)).toEqual(['♡いいね 3件', '♡いいね 3件']);
+    // 020 FR-004a・042 FR-008 による仕様変更: 押せない「いいね」の件数は、「いいね」のページへのリンク(♡ と件数)として「コメントを見る」の前に表示する
+    const likeLinks = screen.getAllByRole('link', { name: /^いいねを見る/ });
+    expect(likeLinks.map((l) => l.getAttribute('aria-label'))).toEqual([
+      'いいねを見る 3件(ありすさんの2026年12月2日(水)の日記)',
+      'いいねを見る 3件(ありすさんの2026年12月1日(火)の日記)',
+    ]);
+    expect(likeLinks.map((l) => l.querySelector('.like-link__count')?.textContent)).toEqual(['3', '3']);
+    expect(likeLinks.map((l) => l.querySelector('[aria-hidden="true"]')?.textContent)).toEqual(['♡', '♡']);
     expect(document.querySelectorAll('.card-reactions')).toHaveLength(2);
     // 020 FR-013: 件数を表示しても、既読化の API を呼ばない
     expect(calls.map((c) => c.url)).toEqual(['/api/v1/me/reactions/unread']);

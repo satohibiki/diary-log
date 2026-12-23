@@ -166,7 +166,9 @@ describe('PrivacyPage about the counts on the lists (020)', () => {
     expect(text).toContain('あなたが閲覧画面で見られる「いいね」とコメントだけを数えます(お互いにブロックしている人どうしの分は数えません)。');
     expect(text).toContain('件数は保存しません。');
     expect(text).toContain('一覧には、「いいね」を付けた人やコメントの文章は表示されません。');
-    expect(text).toContain('コメントは、一覧の「コメントを見る」から開く閲覧画面で読み書きします。');
+    // 042 FR-009・FR-012・FR-013 による仕様変更(E12): 説明を、コメントのページ・「いいね」のページに合わせる
+    expect(text).toContain('コメントは、コメントのページで読み書きします。「いいね」を付けた人は「いいね」のページで見られます。');
+    expect(text).not.toContain('一覧の「コメントを見る」から開く閲覧画面');
     expect(text).not.toContain('この日記を開く');
     expect(text).not.toContain('他の人の「いいね」やコメントは表示されません');
   });

@@ -380,7 +380,8 @@ test.describe('US5: from my page to the view screen', () => {
       await expect(page.getByRole('link', { name: /^コメントを見る 1件/ })).toBeVisible();
 
       await page.getByRole('link', { name: /^コメントを見る/ }).click();
-      await expect(page).toHaveURL(`/users/${a.handle}/diaries/${jan(2)}`);
+      // 042 FR-009 による仕様変更: コメントのリンクの移動先はコメントのページ(本人の日記の7つのアイコンがそろっている)
+      await expect(page).toHaveURL(`/users/${a.handle}/diaries/${jan(2)}/comments`);
       await expect(page.getByRole('link', { name: '編集する' })).toBeVisible();
       await expect(page.getByRole('button', { name: '削除する' })).toBeVisible();
       await expect(mine(page)).not.toHaveAttribute('aria-current', 'page');

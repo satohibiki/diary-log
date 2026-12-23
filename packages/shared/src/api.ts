@@ -56,7 +56,7 @@ export type ReactionCounts = {
 export type CountedDiary = Diary & ReactionCounts;
 export type CountedDiaryPage = { items: CountedDiary[]; nextCursor: string | null };
 
-/** 012・020: みんなの日記の一覧・ユーザーページの項目。閲覧者本人の状態と、閲覧者に見える件数を持つ(書き手・コメントの内容・未読を持たない) */
+/** 012・020: みんなの日記の一覧・ユーザーページの項目。042: 日記1件の取得(GET /users/:handle/diaries/:date)の応答も同じ形(ADR-0027)。閲覧者本人の状態と、閲覧者に見える件数を持つ(書き手・コメントの内容・未読を持たない) */
 export type ListedDiary = CountedDiary & {
   /** 閲覧者自身がこの日記に「いいね」済みか */
   liked: boolean;

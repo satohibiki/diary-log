@@ -332,9 +332,18 @@ test('the diary views with reactions and the new reactions page have no serious 
     expect((await followerPage.request.post(`${path}/comments`, { data: { body: long }, headers })).status()).toBe(201);
     expect((await page.request.post(`${path}/comments`, { data: { body: 'ありがとう\nまたきてね' }, headers })).status()).toBe(201);
 
-    // フォロワーの画面
-    await followerPage.goto(`/users/${owner.handle}/diaries/${date}`);
+    // フォロワーの画面: 042 FR-017 による仕様変更(E9)。閲覧画面は日記とアイコンの列だけ。コメントはコメントのページ、いいねはいいねのページ
+    const viewUrl = `/users/${owner.handle}/diaries/${date}`;
+    await followerPage.goto(viewUrl);
+    await followerPage.getByRole('link', { name: /^いいねを見る/ }).waitFor();
+    await expectNoSeriousViolations(followerPage);
+    await expectNoHorizontalScroll(followerPage);
+    await followerPage.goto(`${viewUrl}/comments`);
     await followerPage.getByRole('list', { name: 'コメント一覧' }).waitFor();
+    await expectNoSeriousViolations(followerPage);
+    await expectNoHorizontalScroll(followerPage);
+    await followerPage.goto(`${viewUrl}/likes`);
+    await followerPage.getByRole('heading', { level: 1 }).waitFor();
     await expectNoSeriousViolations(followerPage);
     await expectNoHorizontalScroll(followerPage);
 
@@ -343,8 +352,21 @@ test('the diary views with reactions and the new reactions page have no serious 
     await page.getByText('はんのうの ある にっき').waitFor();
     await expectNoSeriousViolations(page);
     await expectNoHorizontalScroll(page);
-    await page.goto(`/users/${owner.handle}/diaries/${date}`);
+    const ownUrl = `/users/${owner.handle}/diaries/${date}`;
+    await page.goto(ownUrl);
+    await page.getByRole('link', { name: 'みんなの日記を見る' }).waitFor();
+    await expectNoSeriousViolations(page);
+    await expectNoHorizontalScroll(page);
+    await page.goto(`${ownUrl}/comments`);
     await page.getByRole('list', { name: 'コメント一覧' }).waitFor();
+    await expectNoSeriousViolations(page);
+    await expectNoHorizontalScroll(page);
+    await page.goto(`${ownUrl}/likes`);
+    await page.getByRole('heading', { level: 1 }).waitFor();
+    await expectNoSeriousViolations(page);
+    await expectNoHorizontalScroll(page);
+    await page.goto(`${ownUrl}/friends`);
+    await page.getByRole('heading', { level: 1 }).waitFor();
     await expectNoSeriousViolations(page);
     await expectNoHorizontalScroll(page);
   } finally {

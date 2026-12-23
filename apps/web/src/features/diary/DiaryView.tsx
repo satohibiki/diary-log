@@ -1,17 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { diaryDateSchema, type Diary } from '@diary/shared';
 import { DiaryPage } from '../../components/DiaryPage.tsx';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { useMe } from '../../components/RequireAuth.tsx';
-import { api, ApiError } from '../../lib/api-client.ts';
-import { nextAvatarVersion } from '../../lib/avatar.ts';
+import { ApiError } from '../../lib/api-client.ts';
 import { formatDiaryDay, formatJapaneseDate, todayLocal } from '../../lib/dates.ts';
-import { useAction } from '../../lib/use-action.ts';
-import { FriendsDiaries } from '../social/FriendsDiaries.tsx';
-import { ReactionsPanel } from '../reactions/ReactionsPanel.tsx';
+import { CardReactions } from '../reactions/CardReactions.tsx';
+import { FriendsDiariesLink } from '../social/FriendsDiariesLink.tsx';
 import { AuthorIcon } from './AuthorIcon.tsx';
-import { OwnDiaryActions } from './OwnDiaryActions.tsx';
+import { OwnDiaryIcons } from './OwnDiaryIcons.tsx';
+import { useViewedDiary } from './DiarySubpage.tsx';
 import { FavoriteStar } from './FavoriteStar.tsx';
 import { DiaryTags } from './DiaryTags.tsx';
 import { WEATHER_ICONS, WEATHER_LABELS } from '../../lib/weather.ts';
@@ -58,58 +56,60 @@ export function DiaryCard({ diary, avatarVersion }: { diary: Diary; avatarVersio
   );
 }
 
+/**
+ * 閲覧画面・日付の画面(042)。日記と、アイコンの列だけを出す。「いいね」・コメント・みんなの日記は、アイコンから別のページで見る。
+ * 閲覧画面を開いただけでは、反応を既読にしない(各ページが、表示した反応だけを既読にする。FR-018)。
+ * 本人の日記は 7つ(いいね・コメント・みんなの日記・お気に入り・編集・削除・共有)、他人の日記は 2つ(いいね・コメント)。
+ * 自分の日記がない(404)今日以前の日付では、エラーの代わりに「この日の日記を書く」と「みんなの日記」のアイコンだけを示す(013 FR-011、042 FR-025)
+ */
 export function DiaryView() {
   const me = useMe();
   const navigate = useNavigate();
   const { handle = '', date = '' } = useParams();
-  const [diary, setDiary] = useState<Diary | null>(null);
-  const [avatarVersion, setAvatarVersion] = useState(0);
+  const { diary, setDiary, avatarVersion, error, likeChanged } = useViewedDiary(handle, date);
 
-  const load = useAction(
-    useCallback(async () => {
-      // 同じルートで handle・date が変わったとき、前の画面の日記を残さない(013 FR-011)
-      setDiary(null);
-      const loaded = await api<Diary>(`/users/${handle}/diaries/${date}`);
-      setAvatarVersion(nextAvatarVersion());
-      setDiary(loaded);
-    }, [handle, date]),
-  );
-  const { run } = load;
-  useEffect(() => {
-    void run();
-  }, [run]);
-
-  // 013: 日付の画面。URL の :handle が本人のときだけ「みんなの日記」を出す(FR-005)。
-  // 自分の日記がない(404)今日以前の日付では、エラーの代わりに「この日の日記を書く」を示す(FR-011)
   const isSelf = handle === me.handle;
   const validDate = diaryDateSchema.safeParse(date).success;
-  const canWrite =
-    isSelf && validDate && date <= todayLocal() && load.error instanceof ApiError && load.error.status === 404;
+  const canWrite = isSelf && validDate && error instanceof ApiError && error.status === 404;
 
   return (
     <>
       {canWrite ? (
-        <p>
-          <Link to={`/diaries/new?date=${date}`}>この日の日記を書く</Link>
-        </p>
+        <>
+          {date <= todayLocal() && (
+            <p>
+              <Link to={`/diaries/new?date=${date}`}>この日の日記を書く</Link>
+            </p>
+          )}
+          <div className="card-reactions">
+            <FriendsDiariesLink handle={handle} date={date} />
+          </div>
+        </>
       ) : (
-        <ErrorMessage error={load.error} />
+        <ErrorMessage error={error} />
       )}
       {diary && <DiaryCard diary={diary} avatarVersion={avatarVersion} />}
-      {/* 039: 4つの操作は OwnDiaryActions(ノートの日記のページと共通)。032 の振る舞いは変えない */}
-      {diary?.author.handle === me.handle && (
-        <OwnDiaryActions
-          diary={diary}
-          visibility={me.visibility}
-          onFavoriteChange={(favorite) => {
-            setDiary({ ...diary, favorite });
-          }}
-          onDeleted={() => navigate('/calendar', { replace: true })}
-        />
+      {diary && (
+        <div className="diary-view__icons">
+          <CardReactions
+            diary={diary}
+            onLikeChange={likeChanged}
+            withTarget={false}
+            actions={
+              diary.author.handle === me.handle ? (
+                <OwnDiaryIcons
+                  diary={diary}
+                  visibility={me.visibility}
+                  onFavoriteChange={(favorite) => {
+                    setDiary({ ...diary, favorite });
+                  }}
+                  onDeleted={() => navigate('/calendar', { replace: true })}
+                />
+              ) : undefined
+            }
+            />
+        </div>
       )}
-      {/* 011: 日記の読み込みに成功したときだけ、「いいね」・コメントの欄を出す(FR-006) */}
-      {diary && <ReactionsPanel handle={handle} date={date} isOwner={diary.author.handle === me.handle} />}
-      {isSelf && validDate && <FriendsDiaries date={date} />}
     </>
   );
 }

@@ -285,7 +285,8 @@ test.describe('US2: the same look on the view, notebook and list screens (1280px
     await seedFollow(signedIn, friend);
     await seedStyledDiary(signedIn, '2026-10-05', text('わたしの にっき'));
     await seedStyledDiary(friend, '2026-10-05', text('ともだちの にっき'));
-    await page.goto(`/users/${signedIn.handle}/diaries/2026-10-05`);
+    // 042 FR-010 による仕様変更(E7): 「みんなの日記」の一覧は、その日付のみんなの日記のページにある
+    await page.goto(`/users/${signedIn.handle}/diaries/2026-10-05/friends`);
     const friends = page.getByRole('region', { name: 'みんなの日記' });
     await expect(friends.getByText('ともだちの にっき')).toBeVisible();
     await expectNotebookLook(friends.locator('article.diary-page').first());

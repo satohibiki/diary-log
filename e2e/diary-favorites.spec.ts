@@ -69,8 +69,8 @@ test.describe('US1: register and unregister', () => {
     await seedStyledDiary(owner, date, { style: 'line', body: 'おふらいんの いちぎょう' });
     await page.goto(`/users/${handle}/diaries/${date}`);
     await expect(page.getByText('おふらいんの いちぎょう')).toBeVisible();
-    // 反応の欄の読み込みが終わってからオフラインにする(読み込み中にオフラインにすると、別の通知(alert)も出る。017 と同じ)
-    await expect(page.getByRole('region', { name: '反応' }).getByRole('heading', { name: 'いいね' })).toBeVisible();
+    // 042 FR-017 による仕様変更(E8): 反応の欄(いいね一覧)は閲覧画面から無くなった。アイコンの列(いいねのリンク)が出てからオフラインにする
+    await expect(page.getByRole('link', { name: /^いいねを見る/ })).toBeVisible();
     await context.setOffline(true);
     await page.getByRole('button', { name: 'お気に入り', exact: true }).click();
     // お気に入りのボタンの通知だけを確かめる(反応の欄の通知と取り違えない)。
@@ -108,6 +108,10 @@ test.describe('US2: favorites page', () => {
     expect(order).toEqual(['にっき2', 'にっき0']);
 
     await tabTo(page, /^コメントを見る/, 'link');
+    await page.keyboard.press('Enter');
+    // 042 FR-012 による仕様変更(E6): コメントのリンクの移動先はコメントのページ。日記の画面へは「日記に戻る」で戻る
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('の日記のコメント');
+    await tabTo(page, '日記に戻る', 'link');
     await page.keyboard.press('Enter');
     await expect(page.getByText('にっき2')).toBeVisible();
     await expect(page.getByRole('button', { name: 'お気に入り', exact: true })).toHaveAttribute('aria-pressed', 'true');

@@ -52,6 +52,8 @@ async function world(context: BrowserContext): Promise<World> {
 }
 
 const viewPath = (user: SeededUser) => `/users/${user.handle}/diaries/${DATE}`;
+// 042 FR-010・FR-017 による仕様変更(E7): 日付の画面の「みんなの日記」の欄は、その日付のみんなの日記のページになった
+const friendsPath = (user: SeededUser) => `${viewPath(user)}/friends`;
 const heading = (page: Page, user: SeededUser) => page.locator('.diary-page__heading').filter({ hasText: user.handle });
 const icon = (scope: Locator) => scope.locator('.diary-page__author .avatar');
 
@@ -143,7 +145,8 @@ test.describe('US1: icons of other authors', () => {
       await expectHeadingOrder(own, true);
     }
 
-    // カレンダーの日付の画面の「みんなの日記」(A の閲覧画面の下)
+    // その日付のみんなの日記のページ
+    await page.goto(friendsPath(w.a));
     const friends = page.getByRole('region', { name: 'みんなの日記' });
     await expectAvatarOf(friends.locator('.diary-page__heading').filter({ hasText: w.c.handle }), w.c);
     await expectHeadingOrder(friends.locator('.diary-page__heading').filter({ hasText: w.c.handle }));
@@ -242,11 +245,11 @@ const AVATAR_REQUESTS = '**/api/v1/users/*/avatar*';
 /** 6つの画面を順に開き、日記の見出しが出てから check を呼ぶ。新しい反応は、A が自分の日記を開く前に確かめる */
 async function visitScreens(page: Page, w: World, check: () => Promise<void>) {
   expect((await page.request.put(`/api/v1/me/diaries/${DATE}/favorite`, { data: { favorite: true }, headers })).status()).toBe(200);
-  for (const path of ['/reactions', '/favorites', `/users/${w.c.handle}`, `/users/${w.b.handle}`, viewPath(w.b), viewPath(w.a)]) {
+  for (const path of ['/reactions', '/favorites', `/users/${w.c.handle}`, `/users/${w.b.handle}`, viewPath(w.b), viewPath(w.a), friendsPath(w.a)]) {
     await page.goto(path);
+    // みんなの日記のページは、フォロー先の日記の一覧の読み込みまで待つ
+    if (path === friendsPath(w.a)) await expect(heading(page, w.b)).toBeVisible();
     await expect(page.locator('.diary-page__heading').first()).toBeVisible();
-    // 閲覧画面は、自分の日記の下の「みんなの日記」の読み込みまで待つ
-    if (path === viewPath(w.a)) await expect(heading(page, w.b)).toBeVisible();
     await check();
   }
 }
@@ -280,7 +283,7 @@ test.describe('US3: viewing rules, failures and accessibility', () => {
         await expect(page.locator(`.diary-page__heading img[src*="/users/${user.handle}/"]`)).toHaveCount(0);
       }
     };
-    for (const path of [`/users/${visible.handle}`, viewPath(a)]) {
+    for (const path of [`/users/${visible.handle}`, friendsPath(a)]) {
       await page.goto(path);
       await expect(heading(page, visible)).toBeVisible();
       await expectNoHidden();

@@ -374,7 +374,8 @@ describe('today page: when today is already written (031 US1)', () => {
     expect(inPage.getByRole('link', { name: /^編集する\(/ })).toBeTruthy();
     expect(inPage.queryByRole('button', { name: /^いいね/ })).toBeNull();
     expect(page?.querySelector('.card-reactions')?.textContent).toContain('2');
-    expect(inPage.getByRole('link', { name: /^コメントを見る 3件/ }).getAttribute('href')).toBe(`/users/alice/diaries/${TODAY}`);
+    // 042 FR-009 による仕様変更: コメントのリンクの移動先は閲覧画面ではなくコメントのページ
+    expect(inPage.getByRole('link', { name: /^コメントを見る 3件/ }).getAttribute('href')).toBe(`/users/alice/diaries/${TODAY}/comments`);
     expect(page?.querySelector('.favorite-star, [data-favorite]') ?? page?.textContent).toBeTruthy();
     await userEvent.click(button('前のページ'));
     expect(await screen.findByText('みっかめ')).toBeTruthy();
