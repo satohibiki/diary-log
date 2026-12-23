@@ -1,0 +1,102 @@
+// 042: 「いいね」・コメント・みんなの日記を別のページにし、どの画面でも7つのアイコンを並べる
+import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { uniqueHandle } from './helpers/auth.ts';
+import { seedBlock, seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
+
+const DATE = '2026-11-26';
+const ORIGIN = 'https://localhost:5173';
+const headers = { origin: ORIGIN };
+
+type World = {
+  /** A: 日記を書いた本人(ownerPage) */
+  owner: SeededUser;
+  /** B: 承認済みのフォロワー(既定の page) */
+  follower: SeededUser;
+  ownerPage: Page;
+  close: () => Promise<void>;
+};
+
+/** 公開中の A(日記1件)と承認済みのフォロワー B。B を既定のページにし、A は別のコンテキストで開く */
+async function world(browser: Browser, context: BrowserContext, body = 'ななつの あいこんの にっき'): Promise<World> {
+  const owner = await seedUser(uniqueHandle('ipo'), 'public');
+  const follower = await seedUser(uniqueHandle('ipf'), 'private');
+  await seedFollow(follower, owner);
+  await seedStyledDiary(owner, DATE, { style: 'text', body, weather: 'sunny' });
+  await signInAs(context, follower);
+  const ownerContext = await browser.newContext({ ignoreHTTPSErrors: true });
+  await signInAs(ownerContext, owner);
+  return { owner, follower, ownerPage: await ownerContext.newPage(), close: () => ownerContext.close() };
+}
+
+const viewPath = (owner: SeededUser, date = DATE) => `/users/${owner.handle}/diaries/${date}`;
+const apiPath = (owner: SeededUser, rest: string, date = DATE) => `/api/v1/users/${owner.handle}/diaries/${date}/${rest}`;
+const likeBy = async (page: Page, owner: SeededUser) => {
+  expect((await page.request.put(apiPath(owner, 'like'), { data: { liked: true }, headers })).status()).toBe(200);
+};
+const commentBy = async (page: Page, owner: SeededUser, body: string) => {
+  expect((await page.request.post(apiPath(owner, 'comments'), { data: { body }, headers })).status()).toBe(201);
+};
+
+/** 自分のノートで、日記のあるページ(今日のページから前のページへ)を開く(029 FR-019) */
+async function openOwnNotebookPage(page: Page, owner: SeededUser) {
+  await page.goto(`/users/${owner.handle}`);
+  await expect(page.getByRole('heading', { name: '今日の日記を書く' })).toBeVisible();
+  await page.getByRole('button', { name: '前のページ' }).click();
+}
+
+const likesLink = (scope: Page | Locator, count?: number) => scope.getByRole('link', { name: new RegExp(`^いいねを見る ${count ?? '\\d+'}件`) });
+const commentsLink = (scope: Page | Locator, count?: number) => scope.getByRole('link', { name: new RegExp(`^コメントを見る ${count ?? '\\d+'}件`) });
+const friendsLink = (scope: Page | Locator) => scope.getByRole('link', { name: /^みんなの日記を見る/ });
+const unreadMark = (page: Page, count: number) => page.getByRole('link', { name: new RegExp(`^新しい反応\\s*${count}件$`) });
+const readResponse = (page: Page) => page.waitForResponse((res) => res.url().endsWith(`/reactions/read`) && res.request().method() === 'POST');
+
+test.describe('US2: the likes page', () => {
+  test('opens from the heart count in the notebook and shows who liked, and clears only the shown like from the unread mark (US2-1、US2-3)', async ({ browser, context, page }) => {
+    const w = await world(browser, context);
+    try {
+      await likeBy(page, w.owner);
+      await w.ownerPage.goto('/calendar');
+      await expect(unreadMark(w.ownerPage, 1)).toBeVisible();
+      await openOwnNotebookPage(w.ownerPage, w.owner);
+      await likesLink(w.ownerPage, 1).click();
+      const read = readResponse(w.ownerPage);
+      await expect(w.ownerPage).toHaveURL(`${viewPath(w.owner)}/likes`);
+      await expect(w.ownerPage.getByRole('heading', { level: 1 })).toContainText('の日記の「いいね」');
+      await expect(w.ownerPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
+      expect((await read).status()).toBe(204);
+      await w.ownerPage.goto('/calendar');
+      await expect(w.ownerPage.getByRole('link', { name: '新しい反応', exact: true })).toBeVisible();
+      await expect(unreadMark(w.ownerPage, 1)).toHaveCount(0);
+    } finally {
+      await w.close();
+    }
+  });
+
+  test('says there are no likes yet (US2-2)', async ({ browser, context, page }) => {
+    const w = await world(browser, context);
+    try {
+      void page;
+      await w.ownerPage.goto(`${viewPath(w.owner)}/likes`);
+      await expect(w.ownerPage.getByText('まだ「いいね」はありません')).toBeVisible();
+      await expect(w.ownerPage.getByRole('list', { name: 'いいねした人' })).toHaveCount(0);
+    } finally {
+      await w.close();
+    }
+  });
+
+  test('shows the likes icon as the current page with an underline (US2-4)', async ({ browser, context, page }) => {
+    const w = await world(browser, context);
+    try {
+      await likeBy(page, w.owner);
+      await w.ownerPage.goto(`${viewPath(w.owner)}/likes`);
+      const current = likesLink(w.ownerPage, 1);
+      await expect(current).toHaveAttribute('aria-current', 'page');
+      await expect(commentsLink(w.ownerPage)).not.toHaveAttribute('aria-current', 'page');
+      // 色だけでなく下線でも示す(WCAG 1.4.1)
+      const underline = await current.evaluate((el) => getComputedStyle(el).borderBottomColor);
+      expect(underline).not.toBe('rgba(0, 0, 0, 0)');
+    } finally {
+      await w.close();
+    }
+  });
+});
