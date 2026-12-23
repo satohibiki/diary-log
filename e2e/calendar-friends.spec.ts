@@ -121,7 +121,8 @@ test.describe('date screen (US1、US3)', () => {
     await like.click();
     await expect(like).toHaveAttribute('aria-pressed', 'true');
     await section.getByRole('link', { name: new RegExp(`^コメントを見る \\d+件\\(${w.a.handle}さんの`) }).click();
-    await expect(page).toHaveURL(`/users/${w.a.handle}/diaries/${day(12)}`);
+    // 042 FR-009 による仕様変更: コメントのリンクの移動先はコメントのページ
+    await expect(page).toHaveURL(`/users/${w.a.handle}/diaries/${day(12)}/comments`);
   });
 
   test('a day only friends wrote offers to write and shows their diary; the link opens the editor (US1-5、US1-6)', async ({ context, page }) => {

@@ -152,13 +152,13 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T024 [P] [US4] E2E を書く `e2e/diary-icon-pages.spec.ts` の US4: US4-1(ノートの「みんなの日記を見る」→ その日付のページ、B の日記が 013 と同じ見た目と操作)、US4-2(ないとき「この日のみんなの日記はありません。」)、US4-3(承認待ち・非公開・ブロックの関係の相手の日記が出ない)。失敗を確かめてコミット
-- [ ] T025 [P] [US4] 単体テストを書く `apps/web/tests/friends-page.test.tsx`: `:handle` が本人でない・日付が不正なら `/feed` を呼ばず「見つかりません」だけ(T2)、本人の日記ありで `<h1>{日付}のみんなの日記</h1>`・7つの列(`current="friends"`)・`/feed?date=` の一覧・戻るリンク「日記に戻る」、本人の日記が 404 で「この日の日記を書く」(今日以前のみ)・`FriendsDiariesLink` だけの列・戻るリンク「この日の画面に戻る」、その他の失敗で `ErrorMessage` だけ。失敗を確かめてコミット
+- [x] T024 [P] [US4] E2E を書く `e2e/diary-icon-pages.spec.ts` の US4: US4-1(ノートの「みんなの日記を見る」→ その日付のページ、B の日記が 013 と同じ見た目と操作)、US4-2(ないとき「この日のみんなの日記はありません。」)、US4-3(承認待ち・非公開・ブロックの関係の相手の日記が出ない)。失敗を確かめてコミット
+- [x] T025 [P] [US4] 単体テストを書く `apps/web/tests/friends-page.test.tsx`: `:handle` が本人でない・日付が不正なら `/feed` を呼ばず「見つかりません」だけ(T2)、本人の日記ありで `<h1>{日付}のみんなの日記</h1>`・7つの列(`current="friends"`)・`/feed?date=` の一覧・戻るリンク「日記に戻る」、本人の日記が 404 で「この日の日記を書く」(今日以前のみ)・`FriendsDiariesLink` だけの列・戻るリンク「この日の画面に戻る」、その他の失敗で `ErrorMessage` だけ。失敗を確かめてコミット
 
 ### Implementation for User Story 4
 
-- [ ] T026 [US4] `apps/web/src/features/diary/DayFriendsPage.tsx` を実装し(contracts/ui.md「みんなの日記のページ」。中身は既存の `FriendsDiaries`)、`apps/web/src/routes.tsx` に `/friends` を加える。T024・T025 を通す
-- [ ] T027 [US4] (確認のタスク)`npx playwright test e2e/diary-icon-pages.spec.ts e2e/calendar-friends.spec.ts` を通す(閲覧画面の「みんなの日記」の欄はまだある)。push の区切り 3
+- [x] T026 [US4] `apps/web/src/features/diary/DayFriendsPage.tsx` を実装し(contracts/ui.md「みんなの日記のページ」。中身は既存の `FriendsDiaries`)、`apps/web/src/routes.tsx` に `/friends` を加える。T024・T025 を通す
+- [x] T027 [US4] (確認のタスク)`npx playwright test e2e/diary-icon-pages.spec.ts e2e/calendar-friends.spec.ts` を通す(閲覧画面の「みんなの日記」の欄はまだある)。push の区切り 3
 
 **Checkpoint**: 3つのページがすべて URL で開ける
 
