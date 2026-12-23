@@ -90,23 +90,25 @@ export function DiaryView() {
       )}
       {diary && <DiaryCard diary={diary} avatarVersion={avatarVersion} />}
       {diary && (
-        <CardReactions
-          diary={diary}
-          onLikeChange={likeChanged}
-          withTarget={false}
-          actions={
-            diary.author.handle === me.handle ? (
-              <OwnDiaryIcons
-                diary={diary}
-                visibility={me.visibility}
-                onFavoriteChange={(favorite) => {
-                  setDiary({ ...diary, favorite });
-                }}
-                onDeleted={() => navigate('/calendar', { replace: true })}
-              />
-            ) : undefined
-          }
-        />
+        <div className="diary-view__icons">
+          <CardReactions
+            diary={diary}
+            onLikeChange={likeChanged}
+            withTarget={false}
+            actions={
+              diary.author.handle === me.handle ? (
+                <OwnDiaryIcons
+                  diary={diary}
+                  visibility={me.visibility}
+                  onFavoriteChange={(favorite) => {
+                    setDiary({ ...diary, favorite });
+                  }}
+                  onDeleted={() => navigate('/calendar', { replace: true })}
+                />
+              ) : undefined
+            }
+            />
+        </div>
       )}
     </>
   );

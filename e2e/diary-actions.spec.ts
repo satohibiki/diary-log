@@ -126,9 +126,12 @@ test.describe('US1: one row of icons (032)', () => {
   test('lines up the four icons in order on one row, left aligned with the page, names hidden (US1-1、FR-005、FR-007)', async ({ page }) => {
     await openOwn(page);
     await expectOneRow(page, { min: 24 });
+    // 042 FR-001 による仕様変更: 列の先頭は「いいね」「コメント」「みんなの日記」の3つで、4つの操作はその後ろに並ぶ。列全体の左端が日記のページの左端にそろう
     const star = await box(action(page, 'お気に入り'));
+    const first = await box(page.locator('.card-reactions .icon-link').first());
     const pageBox = await box(page.locator('.diary-page').first());
-    expect(Math.abs(star.x - pageBox.x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(first.x - pageBox.x)).toBeLessThanOrEqual(2);
+    expect(star.x).toBeGreaterThan(first.x);
     for (const { name } of ACTIONS) {
       expect((await box(action(page, name).locator('.icon-link__name'))).width).toBeLessThanOrEqual(1);
     }
