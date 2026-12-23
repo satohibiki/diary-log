@@ -131,14 +131,14 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T019 [P] [US3] E2E を書く `e2e/diary-icon-pages.spec.ts` の US3: US3-1(アイコン → `/comments`、B のコメントと「コメントを書く」)、US3-2(投稿すると一覧に加わり、列の件数が増える)、US3-3(開くと表示したコメントの未読が消える)、US3-4(「まだコメントはありません」)。失敗を確かめてコミット
-- [ ] T020 [P] [US3] 単体テストを書く `apps/web/tests/comments-page.test.tsx`: `CommentSection` の一覧・書く欄・注記、投稿・削除の成功の後にコメントと日記を読み直して列の件数が変わる、日記の読み直しの失敗を `ErrorMessage` で示す(research.md §7)、読み込みの失敗で「反応を読み込めませんでした」と「再読み込み」、本人の日記では `onShown` の ID だけを既読に送る、他人の日記では送らない(`reactions-panel.test.tsx` のコメントの確認の移し先。E1)。失敗を確かめてコミット
-- [ ] T021 [P] [US3] 単体テストの期待を置き換える(E3・E4): `card-reactions.test.tsx`・`social.test.tsx`・`favorites-page.test.tsx`・`new-reactions-page.test.tsx`・`notebook*.test.tsx` のコメントのリンクの `href` を `/users/<書き手>/diaries/<日付>/comments` に。`card-reactions.test.tsx` に `withTarget={false}` の名前「コメントを見る N件」と `current="comments"` の印を加える。失敗を確かめてコミット
-- [ ] T022 [US3] 既存 E2E の期待を置き換える(E5・E6・E10): `e2e/diary-reactions.spec.ts` の US2・US4・US5・US7(コメント)、`e2e/diary-card-reactions.spec.ts`・`e2e/list-likes.spec.ts`・`e2e/my-notebook.spec.ts`・`e2e/my-notebook-actions.spec.ts`・`e2e/my-notebook-today.spec.ts`・`e2e/notebook.spec.ts`・`e2e/toolbar.spec.ts` で、コメントのリンクを押した後・コメントを書く確認を、コメントのページで行う。マークアップの無害化(US2-5)、キーボードだけの投稿(US2-7)、離れるときの確認(M2)、削除の確認、ブロック・フォロー解除後の扱いの確認は残す。コミット
+- [x] T019 [P] [US3] E2E を書く `e2e/diary-icon-pages.spec.ts` の US3: US3-1(アイコン → `/comments`、B のコメントと「コメントを書く」)、US3-2(投稿すると一覧に加わり、列の件数が増える)、US3-3(開くと表示したコメントの未読が消える)、US3-4(「まだコメントはありません」)。失敗を確かめてコミット
+- [x] T020 [P] [US3] 単体テストを書く `apps/web/tests/comments-page.test.tsx`: `CommentSection` の一覧・書く欄・注記、投稿・削除の成功の後にコメントと日記を読み直して列の件数が変わる、日記の読み直しの失敗を `ErrorMessage` で示す(research.md §7)、読み込みの失敗で「反応を読み込めませんでした」と「再読み込み」、本人の日記では `onShown` の ID だけを既読に送る、他人の日記では送らない(`reactions-panel.test.tsx` のコメントの確認の移し先。E1)。失敗を確かめてコミット
+- [x] T021 [P] [US3] 単体テストの期待を置き換える(E3・E4): `card-reactions.test.tsx`・`social.test.tsx`・`favorites-page.test.tsx`・`new-reactions-page.test.tsx`・`notebook*.test.tsx` のコメントのリンクの `href` を `/users/<書き手>/diaries/<日付>/comments` に。`card-reactions.test.tsx` に `withTarget={false}` の名前「コメントを見る N件」と `current="comments"` の印を加える。失敗を確かめてコミット
+- [x] T022 [US3] 既存 E2E の期待を置き換える(E5・E6・E10): `e2e/diary-reactions.spec.ts` の US2・US4・US5・US7(コメント)、`e2e/diary-card-reactions.spec.ts`・`e2e/list-likes.spec.ts`・`e2e/my-notebook.spec.ts`・`e2e/my-notebook-actions.spec.ts`・`e2e/my-notebook-today.spec.ts`・`e2e/notebook.spec.ts`・`e2e/toolbar.spec.ts` で、コメントのリンクを押した後・コメントを書く確認を、コメントのページで行う。マークアップの無害化(US2-5)、キーボードだけの投稿(US2-7)、離れるときの確認(M2)、削除の確認、ブロック・フォロー解除後の扱いの確認は残す。コミット
 
 ### Implementation for User Story 3
 
-- [ ] T023 [US3] `apps/web/src/features/reactions/CommentsPanel.tsx`(`ReactionsPanel` のコメントの部分を移す。`useMarkReactionsRead` を使う)と `apps/web/src/features/diary/DiaryCommentsPage.tsx`(`DiarySubpage kind="comments"`)を実装し、`apps/web/src/routes.tsx` に `/comments` を加え、`apps/web/src/features/reactions/CommentLink.tsx` の移動先を `diaryPath(…, 'comments')` に、`target` を省略可能に、`current` を受け取るように変える。T019〜T022 を通す。push の区切り 2
+- [x] T023 [US3] `apps/web/src/features/reactions/CommentsPanel.tsx`(`ReactionsPanel` のコメントの部分を移す。`useMarkReactionsRead` を使う)と `apps/web/src/features/diary/DiaryCommentsPage.tsx`(`DiarySubpage kind="comments"`)を実装し、`apps/web/src/routes.tsx` に `/comments` を加え、`apps/web/src/features/reactions/CommentLink.tsx` の移動先を `diaryPath(…, 'comments')` に、`target` を省略可能に、`current` を受け取るように変える。T019〜T022 を通す。push の区切り 2
 
 **Checkpoint**: コメントのページが単独で使え、すべての一覧のコメントのリンクがコメントのページへ移る
 

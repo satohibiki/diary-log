@@ -33,7 +33,8 @@ async function openLatest(page: Page, user: SeededUser) {
 }
 
 const stack = (page: Page, user: SeededUser, day: number) => ({
-  like: page.locator('.notebook__page .like-count'),
+  // 042 FR-008 による仕様変更: 押せない件数は「いいね」のページへのリンク(見た目は ♡ と件数)
+  like: page.locator('.notebook__page').getByRole('link', { name: /^いいねを見る/ }),
   comment: page.locator('.notebook__page').getByRole('link', { name: /^コメントを見る/ }),
   star: page.getByRole('button', { name: new RegExp(`^お気に入り\\s*\\(${user.handle}さんの2026年1月${String(day)}日`) }),
   pen: page.getByRole('link', { name: new RegExp(`^編集する\\s*\\(${user.handle}さんの2026年1月${String(day)}日`) }),

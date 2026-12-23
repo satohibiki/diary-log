@@ -156,7 +156,7 @@ test.describe('US2: comments', () => {
     const w = await world(browser, context, page);
     try {
       await w.followerPage.goto(commentsPath(w.owner));
-      await expect(w.followerPage.getByText('みんなに みせる にっき')).toBeVisible();
+      await expect(w.followerPage.getByRole('heading', { level: 1 })).toContainText('の日記のコメント');
       await tabTo(w.followerPage, 'コメントを書く', 'textbox');
       await w.followerPage.keyboard.type('きーぼーど だけで かいた');
       await tabTo(w.followerPage, '投稿する', 'button');
@@ -239,29 +239,32 @@ test.describe('US5: blocked users’ reactions', () => {
     const w = await world(browser, context, page);
     const t = await withThirdFollower(browser, w);
     try {
-      // B と F(third)が反応する
-      await w.followerPage.goto(commentsPath(w.owner));
+      // B と F(third)が反応する(「いいね」は「いいね」のページ、コメントはコメントのページ)
+      await w.followerPage.goto(likesPath(w.owner));
       await w.followerPage.getByRole('button', { name: /^いいね \d+件$/ }).click();
-      // 「いいね」の反映が済んでから入力する(反映の再描画と入力が重なると、WebKit で入力が失われて不安定になる)
       await expect(w.followerPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
+      await w.followerPage.goto(commentsPath(w.owner));
       await w.followerPage.getByLabel('コメントを書く').fill('びーの こめんと');
       await w.followerPage.getByRole('button', { name: '投稿する' }).click();
       await expect(w.followerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('びーの こめんと');
       await t.thirdPage.goto(commentsPath(w.owner));
       await expect(t.thirdPage.getByRole('list', { name: 'コメント一覧' })).toContainText('びーの こめんと');
+      await t.thirdPage.goto(likesPath(w.owner));
       await expect(t.thirdPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
 
       // F が B をブロックすると、F の画面から B の反応が消える
       const blocked = await t.thirdPage.request.put(`/api/v1/me/blocks/${w.follower.handle}`, { headers: { origin: 'https://localhost:5173' } });
       expect(blocked.status()).toBe(204);
       await t.thirdPage.reload();
-      await expect(t.thirdPage.getByText('まだコメントはありません')).toBeVisible();
       await expect(t.thirdPage.getByText('まだ「いいね」はありません')).toBeVisible();
+      await t.thirdPage.goto(commentsPath(w.owner));
+      await expect(t.thirdPage.getByText('まだコメントはありません')).toBeVisible();
       await expect(t.thirdPage.getByText('びーの こめんと')).toHaveCount(0);
 
       // 本人には残っている
       await w.ownerPage.goto(commentsPath(w.owner));
       await expect(w.ownerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('びーの こめんと');
+      await w.ownerPage.goto(likesPath(w.owner));
       await expect(w.ownerPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
     } finally {
       await t.close();
