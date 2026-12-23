@@ -146,6 +146,8 @@ describe('DiaryLikesPage like button (someone else’s diary)', () => {
     expect(button.textContent).toBe('♡');
     const user = userEvent.setup();
     await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: '日記に戻る' }));
+    await user.tab();
     expect(document.activeElement).toBe(button);
     await user.keyboard('{Enter}');
     const pressed = await screen.findByRole('button', { name: 'いいね 1件' });
