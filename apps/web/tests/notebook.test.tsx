@@ -2185,7 +2185,8 @@ describe('Notebook own page actions (039 US1・US2)', () => {
     });
   }
 
-  it('puts the like count, the comment link and then favorite, edit, delete and share on a diary page (US1-1、FR-001、FR-002、SC-003)', async () => {
+  // 042 FR-001 による仕様変更: 自分のノートの日記のページの列は、いいね・コメント・みんなの日記・お気に入り・編集・削除・共有の7つ
+  it('puts the like count, the comment link, the friends link and then favorite, edit, delete and share on a diary page (042 US1-1、FR-001、FR-002、SC-001)', async () => {
     serveMine([own(1), own(2), own(3)]);
     const { container } = renderRoutes(routes, ['/users/alice']);
     await screen.findByText('日記3');
@@ -2194,16 +2195,30 @@ describe('Notebook own page actions (039 US1・US2)', () => {
     const kids = [...(row?.children ?? [])];
     expect(kids[0]?.getAttribute('aria-label')).toMatch(/^いいねを見る 0件/);
     expect(kids[1]?.getAttribute('aria-label')).toMatch(/^コメントを見る 0件/);
-    expect(kids[2]?.classList.contains('diary-actions')).toBe(true);
-    const names = [...(row?.querySelectorAll('.diary-actions__row > .icon-link') ?? [])].map((e) => e.getAttribute('aria-label') ?? e.textContent);
+    expect(kids[2]?.textContent).toBe(`みんなの日記を見る(${named(3)})`);
+    expect(kids[3]?.classList.contains('diary-actions')).toBe(true);
+    const names = [...(row?.querySelectorAll('.icon-link, .diary-actions__row > .icon-link') ?? [])].map((e) => e.getAttribute('aria-label') ?? e.textContent);
     expect(names).toEqual([
+      expect.stringMatching(/^いいねを見る 0件/),
+      expect.stringMatching(/^コメントを見る 0件/),
+      `みんなの日記を見る(${named(3)})`,
       `お気に入り(${named(3)})`,
       `編集する(${named(3)})`,
       `削除する(${named(3)})`,
       `共有する(${named(3)})`,
     ]);
+    // みんなの日記は、その日付のページ(本人のページ)へ移る
+    expect(screen.getByRole('link', { name: `みんなの日記を見る(${named(3)})` }).getAttribute('href')).toBe('/users/alice/diaries/2026-01-03/friends');
     expect(screen.getByRole('button', { name: `お気に入り(${named(3)})` })).toBeTruthy();
     expect(screen.getByRole('link', { name: `編集する(${named(3)})` })).toBeTruthy();
+  });
+
+  it('shows no friends link on another user’s notebook (042 US1)', async () => {
+    mockFetch({ ...USER, [NOTEBOOK]: slice([item('2026-01-03', 'みっかめ', { canLike: true })]) });
+    renderUser();
+    expect(await screen.findByText('みっかめ')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /^みんなの日記を見る/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^お気に入り/ })).toBeNull();
   });
 
   it('shows the four actions on a one-line diary page (FR-016、US1-7)', async () => {
