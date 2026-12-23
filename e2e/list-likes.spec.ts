@@ -31,6 +31,7 @@ async function world(
 
 const viewPath = (owner: SeededUser) => `/users/${owner.handle}/diaries/${DATE}`;
 const listLike = (page: Page, owner: SeededUser) => page.getByRole('button', { name: new RegExp(`^いいね \\d+件\\(${owner.handle}さんの`) });
+const likesLink = (page: Page, owner: SeededUser) => page.getByRole('link', { name: new RegExp(`^いいねを見る \\d+件\\(${owner.handle}さんの`) });
 const openLink = (page: Page, owner: SeededUser) => page.getByRole('link', { name: new RegExp(`^コメントを見る \\d+件\\(${owner.handle}さんの`) });
 
 test.describe('US1: like from the list', () => {
@@ -43,8 +44,9 @@ test.describe('US1: like from the list', () => {
       await listLike(w.followerPage, w.owner).click();
       await expect(listLike(w.followerPage, w.owner)).toHaveAttribute('aria-pressed', 'true');
 
-      await openLink(w.followerPage, w.owner).click();
-      await expect(w.followerPage).toHaveURL(viewPath(w.owner));
+      // 042 FR-013 による仕様変更: 件数のリンクから「いいね」のページへ移り、そこで付け外しを確かめる
+      await likesLink(w.followerPage, w.owner).click();
+      await expect(w.followerPage).toHaveURL(`${viewPath(w.owner)}/likes`);
       const viewLike = w.followerPage.getByRole('button', { name: /^いいね \d+件$/ });
       await expect(viewLike).toHaveAttribute('aria-pressed', 'true');
       await viewLike.click();
@@ -87,7 +89,8 @@ test.describe('US1: like from the list', () => {
       // 閲覧画面を開くと消える。既読化は画面の表示の後に送るため、完了を待ってから離れる
       // (goto で離れると送信中の要求は中断され、印が残る)
       const read = w.ownerPage.waitForResponse((res) => res.url().endsWith(`/me/diaries/${DATE}/reactions/read`));
-      await w.ownerPage.goto(viewPath(w.owner));
+      // 042 FR-018 による仕様変更: 「いいね」のページを開くと、表示した「いいね」が既読になる(閲覧画面では既読にならない)
+      await w.ownerPage.goto(`${viewPath(w.owner)}/likes`);
       await expect(w.ownerPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
       expect((await read).status()).toBe(204);
       await w.ownerPage.goto('/calendar');

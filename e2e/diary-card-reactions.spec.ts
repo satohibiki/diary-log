@@ -72,6 +72,10 @@ const commentLink = (scope: Page | Locator, owner: SeededUser) =>
 const commentCount = (link: Locator) => link.locator('.comment-link__count');
 /** 閲覧画面の「いいね」ボタン(名前に日記を含まない) */
 const viewLike = (page: Page) => page.getByRole('button', { name: /^いいね \d+件$/ });
+// 042 FR-024b による仕様変更: ボタンの見える内容は記号だけ。件数は隣の「いいねを見る N件」のリンクの見える文字(件数の要素)で確かめる
+const listLikes = (scope: Page | Locator, owner: SeededUser) => scope.getByRole('link', { name: new RegExp(`^いいねを見る \\d+件\\(${owner.handle}さんの`) });
+const viewLikes = (page: Page) => page.getByRole('link', { name: /^いいねを見る \d+件$/ });
+const likeCountOf = (link: Locator) => link.locator('.like-link__count');
 
 async function expectNoSeriousViolations(page: Page) {
   const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
@@ -96,18 +100,23 @@ test.describe('US1: like count on the diary cards', () => {
     try {
       await page.goto(`/users/${w.owner.handle}`);
       const like = listLike(page, w.owner);
-      await expect(like).toHaveText('♡ 0');
+      const likes = listLikes(page, w.owner);
+      await expect(like).toHaveText('♡');
+      await expect(likeCountOf(likes)).toHaveText('0');
       await likeBy(w.otherPage, w.owner);
       await page.reload();
-      await expect(like).toHaveText('♡ 1');
+      await expect(like).toHaveText('♡');
+      await expect(likeCountOf(likes)).toHaveText('1');
       await expect(like).toHaveAccessibleName(new RegExp(`^いいね 1件\\(${w.owner.handle}さんの2026年11月25日.*の日記\\)$`));
       await expect(like).toHaveAttribute('aria-pressed', 'false');
       await like.click();
-      await expect(like).toHaveText('♥ 2', SOON);
+      await expect(like).toHaveText('♥', SOON);
+      await expect(likeCountOf(likes)).toHaveText('2', SOON);
       await expect(like).toHaveAccessibleName(/^いいね 2件/);
       await expect(like).toHaveAttribute('aria-pressed', 'true');
       await like.click();
-      await expect(like).toHaveText('♡ 1', SOON);
+      await expect(like).toHaveText('♡', SOON);
+      await expect(likeCountOf(likes)).toHaveText('1', SOON);
       await expect(like).toHaveAttribute('aria-pressed', 'false');
     } finally {
       await w.close();
@@ -122,16 +131,18 @@ test.describe('US1: like count on the diary cards', () => {
       const screens = [`/users/${w.owner.handle}`, `/users/${w.viewer.handle}/diaries/${DATE}`];
       for (const path of screens) {
         await page.goto(path);
-        await expect(listLike(page, w.owner)).toHaveText('♡ 1');
+        await expect(likeCountOf(listLikes(page, w.owner))).toHaveText('1');
       }
       await seedBlock(w.viewer, w.other);
       for (const path of screens) {
         await page.goto(path);
-        await expect(listLike(page, w.owner)).toHaveText('♡ 0');
+        await expect(likeCountOf(listLikes(page, w.owner))).toHaveText('0');
         await listLike(page, w.owner).click();
-        await expect(listLike(page, w.owner)).toHaveText('♥ 1', SOON);
+        await expect(listLike(page, w.owner)).toHaveText('♥', SOON);
+        await expect(likeCountOf(listLikes(page, w.owner))).toHaveText('1', SOON);
         await listLike(page, w.owner).click();
-        await expect(listLike(page, w.owner)).toHaveText('♡ 0', SOON);
+        await expect(listLike(page, w.owner)).toHaveText('♡', SOON);
+        await expect(likeCountOf(listLikes(page, w.owner))).toHaveText('0', SOON);
       }
     } finally {
       await w.close();
@@ -143,11 +154,12 @@ test.describe('US1: like count on the diary cards', () => {
     try {
       await likeBy(w.otherPage, w.owner);
       await page.goto(`/users/${w.owner.handle}`);
-      await expect(listLike(page, w.owner)).toHaveText('♡ 1');
+      await expect(likeCountOf(listLikes(page, w.owner))).toHaveText('1');
       expect((await w.ownerPage.request.patch('/api/v1/me', { data: { visibility: 'private' }, headers })).status()).toBe(200);
       await listLike(page, w.owner).click();
       await expect(page.getByRole('alert')).toBeVisible();
-      await expect(listLike(page, w.owner)).toHaveText('♡ 1');
+      await expect(listLike(page, w.owner)).toHaveText('♡');
+      await expect(likeCountOf(listLikes(page, w.owner))).toHaveText('1');
       await expect(listLike(page, w.owner)).toHaveAttribute('aria-pressed', 'false');
     } finally {
       await w.close();
@@ -168,10 +180,11 @@ test.describe('US2: view comments from the diary cards', () => {
       await expect(commentCount(link)).toHaveText('2');
       await expect(link).toHaveAccessibleName(new RegExp(`^コメントを見る 2件\\(${w.owner.handle}さんの2026年11月25日.*の日記\\)$`));
       await expect(link.locator('svg[aria-hidden="true"]')).toBeVisible();
-      await expectSideBySide(listLike(page, w.owner), link);
+      await expectSideBySide(listLikes(page, w.owner), link);
       await expect(page.getByText('この日記を開く')).toHaveCount(0);
       await link.click();
-      await expect(page).toHaveURL(viewPath(w.owner));
+      // 042 FR-009 による仕様変更: コメントのリンクの移動先はコメントのページ
+      await expect(page).toHaveURL(`${viewPath(w.owner)}/comments`);
       await expect(page.getByRole('list', { name: 'コメント一覧' })).toContainText('ほんにんの へんじ');
 
       await seedBlock(w.other, w.viewer);
@@ -188,10 +201,14 @@ test.describe('US2: view comments from the diary cards', () => {
       await page.goto(`/users/${w.owner.handle}`);
       await expect(commentLink(page, w.owner)).toBeVisible();
       await tabTo(page, new RegExp(`^いいね \\d+件\\(${w.owner.handle}さんの`), 'button');
-      await page.keyboard.press(test.info().project.name === 'webkit' ? 'Alt+Tab' : 'Tab');
+      // 042: ボタンの次は件数のリンク(「いいね」のページへ)、その次がコメントのリンク
+      const tab = test.info().project.name === 'webkit' ? 'Alt+Tab' : 'Tab';
+      await page.keyboard.press(tab);
+      await expect(listLikes(page, w.owner)).toBeFocused();
+      await page.keyboard.press(tab);
       await expect(commentLink(page, w.owner)).toBeFocused();
       await page.keyboard.press('Enter');
-      await expect(page).toHaveURL(viewPath(w.owner));
+      await expect(page).toHaveURL(`${viewPath(w.owner)}/comments`);
     } finally {
       await w.close();
     }
@@ -216,15 +233,16 @@ test.describe('US2: view comments from the diary cards', () => {
     await page.locator('.card-reactions').waitFor();
     await expectNoSeriousViolations(page);
     await expect(commentCount(commentLink(page, owner))).toHaveText('999');
-    await expect(listLike(page, owner)).toHaveText('♡ 999');
-    await expectSideBySide(listLike(page, owner), commentLink(page, owner));
+    await expect(listLike(page, owner)).toHaveText('♡');
+    await expect(likeCountOf(listLikes(page, owner))).toHaveText('999');
+    await expectSideBySide(listLikes(page, owner), commentLink(page, owner));
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
     await page.screenshot({ path: test.info().outputPath('cards-320.png'), fullPage: true });
   });
 });
 
 test.describe('US3: your own diary cards', () => {
-  test('shows a non-interactive like count before the link on the user page, favorites and new reactions (US3-1〜5)', async ({ browser, context, page }) => {
+  test('shows the like count as a link to the likes page before the comment link on the user page, favorites and new reactions (US3-1〜5)', async ({ browser, context, page }) => {
     const w = await world(browser, context);
     try {
       await likeBy(page, w.owner);
@@ -240,57 +258,63 @@ test.describe('US3: your own diary cards', () => {
           await w.ownerPage.getByRole('button', { name: '前のページ' }).click();
         }
         const row = w.ownerPage.locator('.card-reactions');
-        const count = row.locator('.like-count');
+        // 042 FR-008 による仕様変更: 押せない件数ではなく、「いいね」のページへのリンク(見た目は ♡ と件数)
+        const count = listLikes(w.ownerPage, w.owner);
         const link = commentLink(w.ownerPage, w.owner);
         await expect(commentCount(link)).toHaveText('1');
-        await expect(count).toContainText('1');
-        // 読み上げは「いいね 1件」。操作できる要素ではない
-        await expect(count).toHaveText('♡いいね 1件');
+        await expect(likeCountOf(count)).toHaveText('1');
+        await expect(count.locator('[aria-hidden="true"]')).toHaveText('♡');
+        await expect(count).toHaveAttribute('href', `${viewPath(w.owner)}/likes`);
         // 039 FR-001 による仕様変更: 自分のノートの日記のページの行には、お気に入りなどの4つの操作のボタンが付く。「いいね」のボタンがないことだけを確かめる
         await expect(row.getByRole('button', { name: /^いいね/ })).toHaveCount(0);
-        await expect(count.locator('button, a, [tabindex], [role]')).toHaveCount(0);
         await expectSideBySide(count, link);
         // 一覧を見るだけでは未読の印は消えない
         await expect(unread).toBeVisible();
       }
       await tabTo(w.ownerPage, new RegExp(`^コメントを見る 1件\\(${w.owner.handle}さんの`), 'link');
       await w.ownerPage.keyboard.press('Enter');
-      await expect(w.ownerPage).toHaveURL(viewPath(w.owner));
+      await expect(w.ownerPage).toHaveURL(`${viewPath(w.owner)}/comments`);
     } finally {
       await w.close();
     }
   });
 });
 
-test.describe('US4: like button on the view page', () => {
+// 042 FR-013・FR-024 による仕様変更: いいねした人は閲覧画面ではなく「いいね」のページで見る
+test.describe('US4: like button on the likes page', () => {
   test('shows the symbol and the count, matching the people who liked (US4-1〜6)', async ({ browser, context, page }) => {
     const w = await world(browser, context);
     try {
       await likeBy(w.otherPage, w.owner);
-      await page.goto(viewPath(w.owner));
+      await page.goto(`${viewPath(w.owner)}/likes`);
       const like = viewLike(page);
+      const likes = viewLikes(page);
       const people = page.getByRole('list', { name: 'いいねした人' }).getByRole('listitem');
-      await expect(like).toHaveText('♡ 1');
+      await expect(like).toHaveText('♡');
+      await expect(likeCountOf(likes)).toHaveText('1');
       await expect(like).toHaveAccessibleName('いいね 1件');
       await expect(like).toHaveAttribute('aria-pressed', 'false');
       await like.click();
-      await expect(like).toHaveText('♥ 2', SOON);
+      await expect(like).toHaveText('♥', SOON);
+      await expect(likeCountOf(likes)).toHaveText('2', SOON);
       await expect(like).toHaveAttribute('aria-pressed', 'true');
       await expect(people).toHaveCount(2);
       await expect(people.filter({ hasText: w.viewer.handle })).toHaveCount(1);
 
       await seedBlock(w.viewer, w.other);
       await page.reload();
-      await expect(like).toHaveText('♥ 1');
+      await expect(like).toHaveText('♥');
+      await expect(likeCountOf(likes)).toHaveText('1');
       await expect(people).toHaveCount(1);
       await expectNoSeriousViolations(page);
 
       expect((await w.ownerPage.request.patch('/api/v1/me', { data: { visibility: 'private' }, headers })).status()).toBe(200);
       await like.click();
       await expect(page.getByRole('alert')).toBeVisible();
-      await expect(like).toHaveText('♥ 1');
+      await expect(like).toHaveText('♥');
+      await expect(likeCountOf(likes)).toHaveText('1');
 
-      await w.ownerPage.goto(viewPath(w.owner));
+      await w.ownerPage.goto(`${viewPath(w.owner)}/likes`);
       await expect(w.ownerPage.getByRole('list', { name: 'いいねした人' })).toBeVisible();
       await expect(viewLike(w.ownerPage)).toHaveCount(0);
     } finally {
@@ -299,15 +323,17 @@ test.describe('US4: like button on the view page', () => {
   });
 });
 
-test.describe('US4: quick toggles on the view page', () => {
+test.describe('US4: quick toggles on the likes page', () => {
   test('keeps the server state when an older likes reload arrives last (SC-005、FR-009)', async ({ browser, context, page }) => {
     const w = await world(browser, context);
     try {
       await likeBy(page, w.owner);
-      await page.goto(viewPath(w.owner));
+      await page.goto(`${viewPath(w.owner)}/likes`);
       const like = viewLike(page);
+      const likes = viewLikes(page);
       const people = page.getByRole('list', { name: 'いいねした人' }).getByRole('listitem');
-      await expect(like).toHaveText('♥ 1');
+      await expect(like).toHaveText('♥');
+      await expect(likeCountOf(likes)).toHaveText('1');
 
       // 次の「いいね」の読み直し1回だけ、内容は要求の時点のまま、届くのを 1.5 秒遅らせる
       let reads = 0;
@@ -320,20 +346,24 @@ test.describe('US4: quick toggles on the view page', () => {
         if (held) delivered = true;
       });
       await like.click();
-      await expect(like).toHaveText('♡ 0', SOON);
+      await expect(like).toHaveText('♡', SOON);
+      await expect(likeCountOf(likes)).toHaveText('0', SOON);
       await like.click();
-      await expect(like).toHaveText('♥ 1', SOON);
+      await expect(like).toHaveText('♥', SOON);
+      await expect(likeCountOf(likes)).toHaveText('1', SOON);
       await expect.poll(() => delivered).toBe(true);
       // 遅れた応答が画面に届いた後の表示を確かめる
       await page.waitForTimeout(500);
-      await expect(like).toHaveText('♥ 1', SOON);
+      await expect(like).toHaveText('♥', SOON);
+      await expect(likeCountOf(likes)).toHaveText('1', SOON);
       await expect(like).toHaveAttribute('aria-pressed', 'true');
       await expect(people.filter({ hasText: w.viewer.handle })).toHaveCount(1);
 
       // 一覧も同じ状態(サーバーの状態)を示す
       await page.goto(`/users/${w.owner.handle}`);
       const listed = listLike(page, w.owner);
-      await expect(listed).toHaveText('♥ 1');
+      await expect(listed).toHaveText('♥');
+      await expect(likeCountOf(listLikes(page, w.owner))).toHaveText('1');
       await expect(listed).toHaveAttribute('aria-pressed', 'true');
     } finally {
       await w.close();
