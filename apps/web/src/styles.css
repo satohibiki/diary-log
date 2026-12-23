@@ -1678,6 +1678,11 @@ fieldset.visibility legend {
   }
 }
 
+/* 042: ページの見出し(h1)には利用者のニックネーム(英数字だけの20文字まである)が入る。360px でも折り返して横スクロールを出さない(FR-006) */
+h1 {
+  overflow-wrap: anywhere;
+}
+
 /* 042: 閲覧画面のアイコンの列は、日記のページ(.diary-page)の左右の端にそろえる(032 FR-005 を7つの列にも保つ) */
 .diary-view__icons .card-reactions {
   margin: 0.5rem max(var(--stack-depth), (100% - var(--page-max)) / 2) 0.5rem max(var(--ring-overhang), (100% - var(--page-max)) / 2);

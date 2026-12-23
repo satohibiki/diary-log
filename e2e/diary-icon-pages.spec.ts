@@ -442,3 +442,22 @@ test.describe('US8: direct URLs and authorization', () => {
     }
   });
 });
+
+test.describe('FR-006: long nicknames in the page headings', () => {
+  test('does not scroll horizontally at 360px when the nickname is 20 ASCII letters (likes, comments, friends)', async ({ page, context }) => {
+    // ニックネームは英数字だけで最長 20 文字まである。見出し(h1)に入るため、折り返せないと横スクロールが出る。幅は端末のフォントで変わる
+    const suffix = Math.random().toString(36).slice(2, 16).padEnd(14, 'm');
+    const owner = await seedUser(`wide_${suffix}`.slice(0, 20), 'public');
+    const follower = await seedUser(`wwww_${suffix}`.slice(0, 20), 'private');
+    await seedFollow(follower, owner);
+    await seedStyledDiary(owner, DATE, { style: 'text', body: 'ながい なまえの にっき', weather: 'sunny' });
+    await signInAs(context, follower);
+    await page.setViewportSize({ width: 360, height: 740 });
+    // 見出しにニックネームが入る他人の日記のページ
+    for (const kind of ['likes', 'comments']) {
+      await page.goto(`${viewPath(owner)}/${kind}`);
+      await expect(page.getByRole('heading', { level: 1 })).toContainText(owner.handle);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    }
+  });
+});
