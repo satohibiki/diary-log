@@ -103,7 +103,8 @@ test.describe('US1: choose a notebook', () => {
     const w = await seedWorld();
     const { context, page } = await readerPage(browser, w.a);
     try {
-      await page.goto(`/users/${w.a.handle}/diaries/${jan(3)}`);
+      // 042 FR-010 による仕様変更(E7): 日付の画面ではなく、その日付のみんなの日記のページにある
+      await page.goto(`/users/${w.a.handle}/diaries/${jan(3)}/friends`);
       const friends = page.getByRole('region', { name: 'みんなの日記' });
       await expect(friends.getByText(bodyOf(jan(3)), { exact: true })).toBeVisible();
     } finally {

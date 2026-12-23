@@ -428,11 +428,16 @@ const countIsGone = async (page: Page) => {
   await expect(reactions(page).locator('.unread-badge')).toHaveCount(0);
 };
 
-/** 閲覧画面を開き、表示した反応の既読化が終わるまで待つ */
-async function read(page: Page, owner: SeededUser, date: string) {
-  const marked = page.waitForResponse((res) => res.url().endsWith(`/me/diaries/${date}/reactions/read`));
-  await page.goto(`/users/${owner.handle}/diaries/${date}`);
-  expect((await marked).status()).toBe(204);
+/**
+ * 「いいね」・コメントのページを開き、表示した反応の既読化が終わるまで待つ。
+ * 042 FR-018 による仕様変更: 閲覧画面を開いても既読にならない。各ページが、そこに表示した反応だけを既読にする
+ */
+async function read(page: Page, owner: SeededUser, date: string, kinds: ('likes' | 'comments')[]) {
+  for (const kind of kinds) {
+    const marked = page.waitForResponse((res) => res.url().endsWith(`/me/diaries/${date}/reactions/read`));
+    await page.goto(`/users/${owner.handle}/diaries/${date}/${kind}`);
+    expect((await marked).status()).toBe(204);
+  }
 }
 
 async function expectNoSeriousViolations(page: Page) {
@@ -453,10 +458,10 @@ test.describe('US2: unread count', () => {
       await toolbarLink(page, 'フォロー').click();
       await countIs(page, '4件');
 
-      await read(page, w.owner, DATE);
+      await read(page, w.owner, DATE, ['likes', 'comments']);
       await toolbarLink(page, 'フォロー').click();
       await countIs(page, '1件');
-      await read(page, w.owner, SECOND);
+      await read(page, w.owner, SECOND, ['likes']);
       await countIsGone(page);
       await toolbarLink(page, 'フォロー').click();
       await countIsGone(page);
