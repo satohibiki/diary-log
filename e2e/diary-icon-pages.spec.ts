@@ -1,7 +1,7 @@
 // 042: 「いいね」・コメント・みんなの日記を別のページにし、どの画面でも7つのアイコンを並べる
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
-import { seedBlock, seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
+import { seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 
 const DATE = '2026-11-26';
 const ORIGIN = 'https://localhost:5173';
@@ -33,9 +33,6 @@ const apiPath = (owner: SeededUser, rest: string, date = DATE) => `/api/v1/users
 const likeBy = async (page: Page, owner: SeededUser) => {
   expect((await page.request.put(apiPath(owner, 'like'), { data: { liked: true }, headers })).status()).toBe(200);
 };
-const commentBy = async (page: Page, owner: SeededUser, body: string) => {
-  expect((await page.request.post(apiPath(owner, 'comments'), { data: { body }, headers })).status()).toBe(201);
-};
 
 /** 自分のノートで、日記のあるページ(今日のページから前のページへ)を開く(029 FR-019) */
 async function openOwnNotebookPage(page: Page, owner: SeededUser) {
@@ -46,7 +43,6 @@ async function openOwnNotebookPage(page: Page, owner: SeededUser) {
 
 const likesLink = (scope: Page | Locator, count?: number) => scope.getByRole('link', { name: new RegExp(`^いいねを見る ${count ?? '\\d+'}件`) });
 const commentsLink = (scope: Page | Locator, count?: number) => scope.getByRole('link', { name: new RegExp(`^コメントを見る ${count ?? '\\d+'}件`) });
-const friendsLink = (scope: Page | Locator) => scope.getByRole('link', { name: /^みんなの日記を見る/ });
 const unreadMark = (page: Page, count: number) => page.getByRole('link', { name: new RegExp(`^新しい反応\\s*${count}件$`) });
 const readResponse = (page: Page) => page.waitForResponse((res) => res.url().endsWith(`/reactions/read`) && res.request().method() === 'POST');
 
@@ -72,10 +68,9 @@ test.describe('US2: the likes page', () => {
     }
   });
 
-  test('says there are no likes yet (US2-2)', async ({ browser, context, page }) => {
+  test('says there are no likes yet (US2-2)', async ({ browser, context }) => {
     const w = await world(browser, context);
     try {
-      void page;
       await w.ownerPage.goto(`${viewPath(w.owner)}/likes`);
       await expect(w.ownerPage.getByText('まだ「いいね」はありません')).toBeVisible();
       await expect(w.ownerPage.getByRole('list', { name: 'いいねした人' })).toHaveCount(0);
