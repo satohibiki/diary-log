@@ -344,7 +344,8 @@ describe('ReactionsPanel marks the shown reactions as read for the owner', () =>
 });
 
 // 020 US4: 閲覧画面の「いいね」ボタンは記号と件数だけ(FR-016)
-describe('ReactionsPanel like button shows only the symbol and the count (020 US4)', () => {
+// 042 FR-024b による仕様変更: ボタンの見える内容は記号だけ。件数は名前(aria-label)に含まれ、見える件数は列の LikeLink が出す(likes-page.test.tsx)
+describe('ReactionsPanel like button shows only the symbol (020 US4)', () => {
   const others = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `like-${String(i)}`, author: { nickname: `ひと${String(i)}`, avatarUrl: null, isMe: false } }));
   const button = () => screen.getByRole('button', { name: /^いいね/ });
 
@@ -353,7 +354,8 @@ describe('ReactionsPanel like button shows only the symbol and the count (020 US
     renderPanel();
     await screen.findByRole('heading', { name: 'いいね' });
     expect(button().getAttribute('aria-label')).toBe('いいね 1件');
-    expect(button().textContent).toBe('♡ 1');
+    expect(button().textContent).toBe('♡');
+    expect(button().getAttribute('aria-label')).toBe('いいね 1件');
     expect(within(screen.getByRole('list', { name: 'いいねした人' })).getAllByRole('listitem')).toHaveLength(1);
   });
 
@@ -380,12 +382,14 @@ describe('ReactionsPanel like button shows only the symbol and the count (020 US
     renderPanel();
     await userEvent.click(await screen.findByRole('button', { name: 'いいね 1件' }));
     await waitFor(() => {
-      expect(button().textContent).toBe('♥ 2');
+      expect(button().textContent).toBe('♥');
+      expect(button().getAttribute('aria-label')).toBe('いいね 2件');
     });
     expect(button().getAttribute('aria-label')).toBe('いいね 2件');
     release();
     await waitFor(() => {
-      expect(button().textContent).toBe('♥ 3');
+      expect(button().textContent).toBe('♥');
+      expect(button().getAttribute('aria-label')).toBe('いいね 3件');
     });
   });
 
@@ -397,7 +401,8 @@ describe('ReactionsPanel like button shows only the symbol and the count (020 US
     renderPanel();
     await userEvent.click(await screen.findByRole('button', { name: 'いいね 4件' }));
     expect((await screen.findByRole('alert')).textContent).toBe('見つかりません');
-    expect(button().textContent).toBe('♡ 4');
+    expect(button().textContent).toBe('♡');
+    expect(button().getAttribute('aria-label')).toBe('いいね 4件');
     expect(button().getAttribute('aria-pressed')).toBe('false');
   });
 
@@ -446,7 +451,8 @@ describe('ReactionsPanel ignores a likes reload that was overtaken (020 US4)', (
     await userEvent.click(await screen.findByRole('button', { name: 'いいね 0件' }));
     await waitFor(() => {
       expect(reads).toBe(3);
-      expect(button().textContent).toBe('♥ 1');
+      expect(button().textContent).toBe('♥');
+      expect(button().getAttribute('aria-label')).toBe('いいね 1件');
     });
     return async () => {
       await act(async () => {
@@ -458,7 +464,8 @@ describe('ReactionsPanel ignores a likes reload that was overtaken (020 US4)', (
   }
 
   const expectLatest = () => {
-    expect(button().textContent).toBe('♥ 1');
+    expect(button().textContent).toBe('♥');
+    expect(button().getAttribute('aria-label')).toBe('いいね 1件');
     expect(button().getAttribute('aria-pressed')).toBe('true');
     expect(within(screen.getByRole('list', { name: 'いいねした人' })).getAllByRole('listitem')).toHaveLength(1);
   };

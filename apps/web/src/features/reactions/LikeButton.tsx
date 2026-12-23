@@ -14,7 +14,7 @@ export function friendlyError(error: unknown): unknown {
 
 /**
  * 「いいね」の切り替えボタン(本人以外のみ)。確認なしで付け外しする(FR-002)。
- * 見える文字は記号(♡ / ♥)と件数だけで、名前に「いいね」と件数を含める(020 FR-001・FR-014、WCAG 2.5.3)。押下状態は aria-pressed。
+ * 見える文字は記号(♡ / ♥)だけ(042: 件数は隣の LikeLink が見せる)。名前に「いいね」と件数を含める(020 FR-001・FR-014、WCAG 2.5.3)。押下状態は aria-pressed。
  * 楽観的な更新はせず、件数も自分で持たない。成功の応答を受けてから onChange で表示を変え、失敗では表示を変えずにエラーを示す(US1-6)
  */
 export function LikeButton({
@@ -63,7 +63,7 @@ export function LikeButton({
           void toggle.run();
         }}
       >
-        <span aria-hidden="true">{liked ? '♥' : '♡'}</span> {count}
+        <span aria-hidden="true">{liked ? '♥' : '♡'}</span>
       </button>
       <ErrorMessage error={toggle.error} />
     </div>

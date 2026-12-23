@@ -188,7 +188,10 @@ describe('Notebook first display (023 US1)', () => {
     renderUser();
     expect(await screen.findByText('みっかめ')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^いいね/ })).toBeNull();
-    expect(document.querySelector('.like-count')?.textContent.replace(/\s+/g, '')).toBe('♡いいね2件');
+    // 042 FR-008 による仕様変更: 押せない件数は「いいね」のページへのリンク(♡ と件数)
+    const likes = screen.getByRole('link', { name: /^いいねを見る 2件/ });
+    expect(likes.querySelector('.like-link__count')?.textContent).toBe('2');
+    expect(likes.querySelector('[aria-hidden="true"]')?.textContent).toBe('♡');
   });
 });
 
@@ -2185,7 +2188,7 @@ describe('Notebook own page actions (039 US1・US2)', () => {
     const row = container.querySelector('.card-reactions');
     expect(row).not.toBeNull();
     const kids = [...(row?.children ?? [])];
-    expect(kids[0]?.classList.contains('like-count')).toBe(true);
+    expect(kids[0]?.getAttribute('aria-label')).toMatch(/^いいねを見る 0件/);
     expect(kids[1]?.getAttribute('aria-label')).toMatch(/^コメントを見る 0件/);
     expect(kids[2]?.classList.contains('diary-actions')).toBe(true);
     const names = [...(row?.querySelectorAll('.diary-actions__row > .icon-link') ?? [])].map((e) => e.getAttribute('aria-label') ?? e.textContent);

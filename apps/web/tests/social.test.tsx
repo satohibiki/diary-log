@@ -305,6 +305,9 @@ describe('UserPage', () => {
 
 /** 件数は問わない一覧の「いいね」ボタンの名前 */
 const likeName = (date: string) => new RegExp(`^いいね \\d+件\\(きゃろるさんの${formatJapaneseDate(date).replace(/[()]/g, '\\$&')}の日記\\)$`);
+/** 042: 件数は「いいね」のページへのリンクの見える文字(ボタンは記号だけ) */
+const likesLinkCount = (date: string) =>
+  screen.getByRole('link', { name: new RegExp(`^いいねを見る \\d+件\\(きゃろるさんの${formatJapaneseDate(date).replace(/[()]/g, '\\$&')}の日記\\)$`) }).querySelector('.like-link__count')?.textContent;
 const likePath = (date: string) => `/api/v1/users/carol/diaries/${date}/like`;
 const tooMany = { status: 429, body: { type: 'too-many-requests', title: '試行回数が上限に達しました。', status: 429 } };
 
@@ -330,17 +333,23 @@ describe('likes on the lists (012)', () => {
     expect(await screen.findByText('ついたち')).toBeTruthy();
     const first = () => screen.getByRole('button', { name: likeName('2026-11-03') });
     const other = () => screen.getByRole('button', { name: likeName('2026-11-01') });
-    expect(first().textContent).toBe('♡ 1');
-    expect(other().textContent).toBe('♡ 7');
+    // 042 FR-024b による仕様変更: ボタンの見える内容は記号だけ。件数は隣のリンクが見せる
+    expect(first().textContent).toBe('♡');
+    expect(likesLinkCount('2026-11-03')).toBe('1');
+    expect(other().textContent).toBe('♡');
+    expect(likesLinkCount('2026-11-01')).toBe('7');
     await userEvent.click(first());
-    expect(first().textContent).toBe('♡ 1');
+    expect(first().textContent).toBe('♡');
+    expect(likesLinkCount('2026-11-03')).toBe('1');
     expect(first().getAttribute('aria-pressed')).toBe('false');
     release();
     await waitFor(() => {
-      expect(first().textContent).toBe('♥ 5');
+      expect(first().textContent).toBe('♥');
     });
+    expect(likesLinkCount('2026-11-03')).toBe('5');
     expect(first().getAttribute('aria-pressed')).toBe('true');
-    expect(other().textContent).toBe('♡ 7');
+    expect(other().textContent).toBe('♡');
+    expect(likesLinkCount('2026-11-01')).toBe('7');
     expect(other().getAttribute('aria-pressed')).toBe('false');
   });
 
@@ -353,7 +362,8 @@ describe('likes on the lists (012)', () => {
     expect(await screen.findByText('みっかめ')).toBeTruthy();
     const first = screen.getByRole('button', { name: likeName('2026-11-03') });
     expect(first.getAttribute('aria-pressed')).toBe('false');
-    expect(first.textContent).toBe('♡ 0');
+    expect(first.textContent).toBe('♡');
+    expect(likesLinkCount('2026-11-03')).toBe('0');
     expect(screen.getByRole('button', { name: likeName('2026-11-02') }).getAttribute('aria-pressed')).toBe('true');
     await userEvent.click(first);
     await waitFor(() => {
@@ -378,7 +388,8 @@ describe('likes on the lists (012)', () => {
     await userEvent.click(await screen.findByRole('button', { name: likeName('2026-11-03') }));
     expect((await screen.findByRole('alert')).textContent).toBe(message);
     expect(screen.getByRole('button', { name: likeName('2026-11-03') }).getAttribute('aria-pressed')).toBe('false');
-    expect(screen.getByRole('button', { name: likeName('2026-11-03') }).textContent).toBe('♡ 0');
+    expect(screen.getByRole('button', { name: likeName('2026-11-03') }).textContent).toBe('♡');
+    expect(likesLinkCount('2026-11-03')).toBe('0');
   });
 
   it('keeps the state and shows an alert when the connection is lost (FR-007)', async () => {
@@ -439,7 +450,8 @@ describe('likes on the lists (012)', () => {
     });
     const { container } = renderFriends();
     expect(await screen.findByText('みっかめ')).toBeTruthy();
-    expect(screen.getByRole('button', { name: likeName('2026-11-03') }).textContent).toBe('♥ 3');
+    expect(screen.getByRole('button', { name: likeName('2026-11-03') }).textContent).toBe('♥');
+    expect(likesLinkCount('2026-11-03')).toBe('3');
     // 039 FR-022 による仕様変更: 見える文字は件数だけ
     expect(screen.getByRole('link', { name: /^コメントを見る/ }).querySelector('.comment-link__count')?.textContent).toBe('12');
     expect(screen.queryByRole('heading', { name: 'コメント' })).toBeNull();
