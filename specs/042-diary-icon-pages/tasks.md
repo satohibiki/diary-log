@@ -72,31 +72,31 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 
 ### サーバー: 日記1件の取得に件数を加える(ADR-0027)
 
-- [ ] T001 [P] 統合テストを書く `apps/server/tests/integration/diary-view-counts.test.ts`: contracts/api.md「テストで確かめること」1〜4(本人の `likeCount`・`commentCount`・`liked: false`・`canLike: false`、フォロワーの `liked`・`canLike` とカードの件数の一致、ブロックの関係にある書き手を除く、閲覧不可・日記なし・形式の不正は同じ 404 で件数を含まない)。既存の統合テストに日記1件の `GET` の応答全体を `toEqual` で比べる箇所があれば、4つのフィールドを加えた期待に置き換える(E11)。失敗を確かめてコミット
-- [ ] T002 `apps/server/src/diaries/routes.ts` の `GET /users/:handle/diaries/:date` を、`resolveViewableDiary` の後に、1つの読み取り専用トランザクション(`repeatable read`)で `toListedItems`(`apps/server/src/social/feed.ts`)を日記1件に使って `ListedDiary` を返すようにする。`packages/shared/src/api.ts` の `ListedDiary` のコメントに、この応答でもあることを書く。T001 を通す
+- [x] T001 [P] 統合テストを書く `apps/server/tests/integration/diary-view-counts.test.ts`: contracts/api.md「テストで確かめること」1〜4(本人の `likeCount`・`commentCount`・`liked: false`・`canLike: false`、フォロワーの `liked`・`canLike` とカードの件数の一致、ブロックの関係にある書き手を除く、閲覧不可・日記なし・形式の不正は同じ 404 で件数を含まない)。既存の統合テストに日記1件の `GET` の応答全体を `toEqual` で比べる箇所があれば、4つのフィールドを加えた期待に置き換える(E11)。失敗を確かめてコミット
+- [x] T002 `apps/server/src/diaries/routes.ts` の `GET /users/:handle/diaries/:date` を、`resolveViewableDiary` の後に、1つの読み取り専用トランザクション(`repeatable read`)で `toListedItems`(`apps/server/src/social/feed.ts`)を日記1件に使って `ListedDiary` を返すようにする。`packages/shared/src/api.ts` の `ListedDiary` のコメントに、この応答でもあることを書く。T001 を通す
 
 ### URL の組み立て
 
-- [ ] T003 [P] 単体テストを書く `apps/web/tests/diary-path.test.ts`: `diaryPath(handle, date)` と `'likes'`・`'comments'`・`'friends'` の4つの形、`handle`・`date` の `encodeURIComponent`(data-model.md §3)。失敗を確かめてコミット
-- [ ] T004 `apps/web/src/features/diary/diary-path.ts` に `diaryPath` と `DiaryPageKind` 型を実装する。T003 を通す
+- [x] T003 [P] 単体テストを書く `apps/web/tests/diary-path.test.ts`: `diaryPath(handle, date)` と `'likes'`・`'comments'`・`'friends'` の4つの形、`handle`・`date` の `encodeURIComponent`(data-model.md §3)。失敗を確かめてコミット
+- [x] T004 `apps/web/src/features/diary/diary-path.ts` に `diaryPath` と `DiaryPageKind` 型を実装する。T003 を通す
 
 ### 既読の処理を切り出す(research.md §6)
 
-- [ ] T005 [P] 単体テストを書く `apps/web/tests/use-mark-reactions-read.test.tsx`: `enabled` が偽なら送らない、まだ送っていない ID だけを送る、1000 件ずつに分ける、失敗した ID は次の `report` で送り直す、成功の後に `useUnread().refresh` を呼ぶ、失敗を `error` で返す(contracts/ui.md「既読」)。`apps/web/tests/reactions-panel.test.tsx` の「marks the shown reactions as read」の分割・送り直しの確認と同じ観点をここに持つ(E1 の移し先)。失敗を確かめてコミット
-- [ ] T006 `apps/web/src/features/reactions/use-mark-reactions-read.ts` を実装し、`apps/web/src/features/reactions/ReactionsPanel.tsx` の既読の処理をこのフックに置き換える(振る舞いは変えない。`reactions-panel.test.tsx` を変えずに通す)。T005 を通す
+- [x] T005 [P] 単体テストを書く `apps/web/tests/use-mark-reactions-read.test.tsx`: `enabled` が偽なら送らない、まだ送っていない ID だけを送る、1000 件ずつに分ける、失敗した ID は次の `report` で送り直す、成功の後に `useUnread().refresh` を呼ぶ、失敗を `error` で返す(contracts/ui.md「既読」)。`apps/web/tests/reactions-panel.test.tsx` の「marks the shown reactions as read」の分割・送り直しの確認と同じ観点をここに持つ(E1 の移し先)。失敗を確かめてコミット
+- [x] T006 `apps/web/src/features/reactions/use-mark-reactions-read.ts` を実装し、`apps/web/src/features/reactions/ReactionsPanel.tsx` の既読の処理をこのフックに置き換える(振る舞いは変えない。`reactions-panel.test.tsx` を変えずに通す)。T005 を通す
 
 ### 列の部品(research.md §3〜§5)
 
-- [ ] T007 [P] 単体テストを書く `apps/web/tests/own-diary-icons.test.tsx`: `FriendsDiariesLink` の名前「みんなの日記を見る」(`target` があれば「(〇〇さんの…の日記)」を含む)・`href`(`/users/<本人>/diaries/<日付>/friends`)・件数を出さない・`current` で `aria-current="page"`。`OwnDiaryIcons` の子の順が みんなの日記 → お気に入り → 編集 → 削除 → 共有、削除の確認で OK のときだけ `onDeleted`、公開中の注記。失敗を確かめてコミット
-- [ ] T008 `apps/web/src/features/social/FriendsDiariesLink.tsx`(`BookIcon`、`.icon-link`、`.icon-link__name`)と `apps/web/src/features/diary/OwnDiaryIcons.tsx`(`FriendsDiariesLink` + 既存の `OwnDiaryActions`)を実装する。T007 を通す
-- [ ] T009 [P] 単体テストを書く `apps/web/tests/like-link.test.tsx`(名前「いいねを見る N件」/「…(target)」、`href` が `/likes`、`showSymbol` で `♡ N`・なしで `N`、`current` で `aria-current`)。`apps/web/tests/card-reactions.test.tsx` に追加・変更(E3): 本人の日記(`canLike` なし)は `LikeLink`(`♡ N`)、他人で `canLike` は `LikeButton`(見える内容は記号だけ、名前は「いいね N件(…)」のまま)+ 件数だけの `LikeLink`、`withTarget={false}` で名前に対象を含めない、`current` の印、`actions` はコメントのリンクの後ろ。`LikeCount` の文字(`♡`・「いいね N件」の読み上げ)を確かめている箇所を `social.test.tsx`・`favorites-page.test.tsx`・`new-reactions-page.test.tsx`・`notebook*.test.tsx` で `LikeLink` の名前に置き換える(E4)。`reactions-panel.test.tsx` の「like button shows only the symbol and the count」の見える内容の期待を記号だけに置き換える(E1。件数は列の `LikeLink` が出すため。042 FR-024b)。失敗を確かめてコミット
-- [ ] T010 [P] E2E の期待を置き換える `e2e/diary-card-reactions.spec.ts`・`e2e/list-likes.spec.ts`(E6): `LikeButton` の見える内容 `♡ N`/`♥ N` を記号だけにし、件数は隣の「いいねを見る N件」のリンクの文字で確かめる。本人の日記の押せない件数を、`いいねを見る N件` のリンクとして確かめる。コミット(ローカルでの失敗の確認は T011 の前)
-- [ ] T011 `apps/web/src/features/reactions/LikeLink.tsx` を作り、`LikeButton.tsx`(見える内容を記号だけに)・`CardReactions.tsx`(`LikeLink`、`withTarget`、`current`)を変更し、`LikeCount.tsx` を削除する。`apps/web/src/styles.css` に `.like-link`(`.icon-link` の幅を `min-width: 44px` にして件数の桁に合わせる、列の `flex-wrap: wrap`)を足す。T009・T010 を通す
+- [x] T007 [P] 単体テストを書く `apps/web/tests/own-diary-icons.test.tsx`: `FriendsDiariesLink` の名前「みんなの日記を見る」(`target` があれば「(〇〇さんの…の日記)」を含む)・`href`(`/users/<本人>/diaries/<日付>/friends`)・件数を出さない・`current` で `aria-current="page"`。`OwnDiaryIcons` の子の順が みんなの日記 → お気に入り → 編集 → 削除 → 共有、削除の確認で OK のときだけ `onDeleted`、公開中の注記。失敗を確かめてコミット
+- [x] T008 `apps/web/src/features/social/FriendsDiariesLink.tsx`(`BookIcon`、`.icon-link`、`.icon-link__name`)と `apps/web/src/features/diary/OwnDiaryIcons.tsx`(`FriendsDiariesLink` + 既存の `OwnDiaryActions`)を実装する。T007 を通す
+- [x] T009 [P] 単体テストを書く `apps/web/tests/like-link.test.tsx`(名前「いいねを見る N件」/「…(target)」、`href` が `/likes`、`showSymbol` で `♡ N`・なしで `N`、`current` で `aria-current`)。`apps/web/tests/card-reactions.test.tsx` に追加・変更(E3): 本人の日記(`canLike` なし)は `LikeLink`(`♡ N`)、他人で `canLike` は `LikeButton`(見える内容は記号だけ、名前は「いいね N件(…)」のまま)+ 件数だけの `LikeLink`、`withTarget={false}` で名前に対象を含めない、`current` の印、`actions` はコメントのリンクの後ろ。`LikeCount` の文字(`♡`・「いいね N件」の読み上げ)を確かめている箇所を `social.test.tsx`・`favorites-page.test.tsx`・`new-reactions-page.test.tsx`・`notebook*.test.tsx` で `LikeLink` の名前に置き換える(E4)。`reactions-panel.test.tsx` の「like button shows only the symbol and the count」の見える内容の期待を記号だけに置き換える(E1。件数は列の `LikeLink` が出すため。042 FR-024b)。失敗を確かめてコミット
+- [x] T010 [P] E2E の期待を置き換える `e2e/diary-card-reactions.spec.ts`・`e2e/list-likes.spec.ts`(E6): `LikeButton` の見える内容 `♡ N`/`♥ N` を記号だけにし、件数は隣の「いいねを見る N件」のリンクの文字で確かめる。本人の日記の押せない件数を、`いいねを見る N件` のリンクとして確かめる。コミット(ローカルでの失敗の確認は T011 の前)
+- [x] T011 `apps/web/src/features/reactions/LikeLink.tsx` を作り、`LikeButton.tsx`(見える内容を記号だけに)・`CardReactions.tsx`(`LikeLink`、`withTarget`、`current`)を変更し、`LikeCount.tsx` を削除する。`apps/web/src/styles.css` に `.like-link`(`.icon-link` の幅を `min-width: 44px` にして件数の桁に合わせる、列の `flex-wrap: wrap`)を足す。T009・T010 を通す
 
 ### ページの枠(research.md §9、§11)
 
-- [ ] T012 [P] 単体テストを書く `apps/web/tests/diary-subpage.test.tsx`: `useViewedDiary` が `GET /users/:handle/diaries/:date` を読み、`:handle`・`:date` が変わると前の日記を残さない。読み込み中「読み込んでいます」。404・その他の失敗では `ErrorMessage` だけを出し、見出し・列・中身を出さない。見出しの文言(research.md §9 の表。本人/他人、`<h1>`)、マークアップを含むニックネームがテキストとして出る(T6)、戻るリンク「日記に戻る」の `href`、列に `current` の印、本人の日記だけ `OwnDiaryIcons`(他人で お気に入り・編集・削除・共有・みんなの日記が 0)、削除の後 `/calendar` へ `replace`(T9)。失敗を確かめてコミット
-- [ ] T013 `apps/web/src/features/diary/DiarySubpage.tsx` に `useViewedDiary`(日記の状態、`reloadDiary`、`likeChanged`)と枠 `DiarySubpage` を実装する(contracts/ui.md「共通の枠」)。T012 を通す
+- [x] T012 [P] 単体テストを書く `apps/web/tests/diary-subpage.test.tsx`: `useViewedDiary` が `GET /users/:handle/diaries/:date` を読み、`:handle`・`:date` が変わると前の日記を残さない。読み込み中「読み込んでいます」。404・その他の失敗では `ErrorMessage` だけを出し、見出し・列・中身を出さない。見出しの文言(research.md §9 の表。本人/他人、`<h1>`)、マークアップを含むニックネームがテキストとして出る(T6)、戻るリンク「日記に戻る」の `href`、列に `current` の印、本人の日記だけ `OwnDiaryIcons`(他人で お気に入り・編集・削除・共有・みんなの日記が 0)、削除の後 `/calendar` へ `replace`(T9)。失敗を確かめてコミット
+- [x] T013 `apps/web/src/features/diary/DiarySubpage.tsx` に `useViewedDiary`(日記の状態、`reloadDiary`、`likeChanged`)と枠 `DiarySubpage` を実装する(contracts/ui.md「共通の枠」)。T012 を通す
 
 **Checkpoint**: 列の部品とページの枠ができた。閲覧画面はまだ今の欄を出している
 
@@ -110,14 +110,14 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T014 [P] [US2] E2E を書く `e2e/diary-icon-pages.spec.ts`(新規)の US2: US2-1(ノートの ♡ 1 → `/likes`、見出しと B のニックネーム)、US2-2(「まだ「いいね」はありません」)、US2-3(A がページを開くと「新しい反応」の件数が減る)、US2-4(列で「いいね」が今のページ。`aria-current`、下線)。失敗を確かめてコミット
-- [ ] T015 [P] [US2] 単体テストを書く `apps/web/tests/likes-page.test.tsx`: いいねした人の一覧、空の文言、読み込みの失敗で「反応を読み込めませんでした」と「再読み込み」(FR-015)、本人の日記では読み込んだ「いいね」の ID だけを既読に送る、他人の日記では既読を送らない、♡ の成功で列の件数が変わり一覧を読み直す、追い越された読み直しの結果は捨てる(`reactions-panel.test.tsx` の「ignores a likes reload that was overtaken」「likes」の確認の移し先。E1)。失敗を確かめてコミット
-- [ ] T016 [US2] 既存 E2E の期待を置き換える(E5・E6): `e2e/diary-reactions.spec.ts` の US1(「いいね」)と、`e2e/diary-card-reactions.spec.ts`・`e2e/list-likes.spec.ts` の「いいねした人」の確認を、閲覧画面ではなく「いいね」のページ(`/likes` を開く、または件数のリンクを押す)で行う。付ける・外す・オフラインでの失敗・キーボードだけの操作の確認は残す。コミット
+- [x] T014 [P] [US2] E2E を書く `e2e/diary-icon-pages.spec.ts`(新規)の US2: US2-1(ノートの ♡ 1 → `/likes`、見出しと B のニックネーム)、US2-2(「まだ「いいね」はありません」)、US2-3(A がページを開くと「新しい反応」の件数が減る)、US2-4(列で「いいね」が今のページ。`aria-current`、下線)。失敗を確かめてコミット
+- [x] T015 [P] [US2] 単体テストを書く `apps/web/tests/likes-page.test.tsx`: いいねした人の一覧、空の文言、読み込みの失敗で「反応を読み込めませんでした」と「再読み込み」(FR-015)、本人の日記では読み込んだ「いいね」の ID だけを既読に送る、他人の日記では既読を送らない、♡ の成功で列の件数が変わり一覧を読み直す、追い越された読み直しの結果は捨てる(`reactions-panel.test.tsx` の「ignores a likes reload that was overtaken」「likes」の確認の移し先。E1)。失敗を確かめてコミット
+- [x] T016 [US2] 既存 E2E の期待を置き換える(E5・E6): `e2e/diary-reactions.spec.ts` の US1(「いいね」)と、`e2e/diary-card-reactions.spec.ts`・`e2e/list-likes.spec.ts` の「いいねした人」の確認を、閲覧画面ではなく「いいね」のページ(`/likes` を開く、または件数のリンクを押す)で行う。付ける・外す・オフラインでの失敗・キーボードだけの操作の確認は残す。コミット
 
 ### Implementation for User Story 2
 
-- [ ] T017 [US2] `apps/web/src/features/reactions/LikesPanel.tsx`(`ReactionsPanel` の「いいね」の部分を移す。`useMarkReactionsRead` を使う)と `apps/web/src/features/diary/DiaryLikesPage.tsx`(`DiarySubpage kind="likes"`)を実装し、`apps/web/src/routes.tsx` に `/users/:handle/diaries/:date/likes` を加える。T014・T015 を通す
-- [ ] T018 [US2] (確認のタスク)T016 の E2E を通す(閲覧画面の欄はまだあるが、確認は「いいね」のページで行う)。通らない箇所があれば `LikesPanel.tsx` を直す。push の区切り 1
+- [x] T017 [US2] `apps/web/src/features/reactions/LikesPanel.tsx`(`ReactionsPanel` の「いいね」の部分を移す。`useMarkReactionsRead` を使う)と `apps/web/src/features/diary/DiaryLikesPage.tsx`(`DiarySubpage kind="likes"`)を実装し、`apps/web/src/routes.tsx` に `/users/:handle/diaries/:date/likes` を加える。T014・T015 を通す
+- [x] T018 [US2] (確認のタスク)T016 の E2E を通す(閲覧画面の欄はまだあるが、確認は「いいね」のページで行う)。通らない箇所があれば `LikesPanel.tsx` を直す。push の区切り 1
 
 **Checkpoint**: 「いいね」のページが単独で使える
 
