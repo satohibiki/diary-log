@@ -172,15 +172,15 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T028 [P] [US1] E2E を書く `e2e/diary-icon-pages.spec.ts` の US1: US1-1・US1-2(ノートと閲覧画面で7つの名前がこの順、SC-001)、US1-3(360px で横スクロールなし、重ならない、押せる範囲 44px 以上)、US1-4(「みんなの日記」にマウスを重ねる・キーボードで選ぶと「みんなの日記を見る」、Esc で消える、読み上げの名前)、SC-002(各アイコンから1回の操作で3つのページへ)。失敗を確かめてコミット
-- [ ] T029 [P] [US1] 単体テストに追加する `apps/web/tests/notebook.test.tsx`: 自分のノートの日記のページの列が7つでこの順、「みんなの日記を見る」の `href`、他人のノートには本人の5つが出ない。失敗を確かめてコミット
-- [ ] T030 [P] [US1] 単体テストの期待を置き換える `apps/web/tests/diary-view.test.tsx`(E2): 032 の「actions row」を、本人の日記の列が7つでこの順(4つの操作の名前・振る舞いの確認は残す)、閲覧画面の名前に対象の日記を含めない(`withTarget={false}`)、日記の `GET` の応答を `ListedDiary` にしたモック。失敗を確かめてコミット
-- [ ] T031 [P] [US1] 既存 E2E の期待を置き換える(E10): `e2e/my-notebook-actions.spec.ts`・`e2e/my-notebook.spec.ts` のアイコンの数・並びの確認を 6 → 7 に(039 の4つの操作の確認は残す)。コミット
+- [x] T028 [P] [US1] E2E を書く `e2e/diary-icon-pages.spec.ts` の US1: US1-1・US1-2(ノートと閲覧画面で7つの名前がこの順、SC-001)、US1-3(360px で横スクロールなし、重ならない、押せる範囲 44px 以上)、US1-4(「みんなの日記」にマウスを重ねる・キーボードで選ぶと「みんなの日記を見る」、Esc で消える、読み上げの名前)、SC-002(各アイコンから1回の操作で3つのページへ)。失敗を確かめてコミット
+- [x] T029 [P] [US1] 単体テストに追加する `apps/web/tests/notebook.test.tsx`: 自分のノートの日記のページの列が7つでこの順、「みんなの日記を見る」の `href`、他人のノートには本人の5つが出ない。失敗を確かめてコミット
+- [x] T030 [P] [US1] 単体テストの期待を置き換える `apps/web/tests/diary-view.test.tsx`(E2): 032 の「actions row」を、本人の日記の列が7つでこの順(4つの操作の名前・振る舞いの確認は残す)、閲覧画面の名前に対象の日記を含めない(`withTarget={false}`)、日記の `GET` の応答を `ListedDiary` にしたモック。失敗を確かめてコミット
+- [x] T031 [P] [US1] 既存 E2E の期待を置き換える(E10): `e2e/my-notebook-actions.spec.ts`・`e2e/my-notebook.spec.ts` のアイコンの数・並びの確認を 6 → 7 に(039 の4つの操作の確認は残す)。コミット
 
 ### Implementation for User Story 1
 
-- [ ] T032 [US1] `apps/web/src/features/notebook/Notebook.tsx` で、`own` のとき `OwnDiaryActions` の代わりに `OwnDiaryIcons`(`target={diaryTarget(sheet)}`、`tracker`)を渡す。T029・T031 のノートの分を通す
-- [ ] T033 [US1] `apps/web/src/features/diary/DiaryView.tsx` で日記を `useViewedDiary` で読み、本人の日記では `DiaryCard` の下に `CardReactions withTarget={false} actions={<OwnDiaryIcons …>}` を出す(今の `OwnDiaryActions` の単独の描画を置き換える。欄はこの時点では残す)。`apps/web/src/styles.css` で閲覧画面の列の余白を整える。T028・T030 を通す
+- [x] T032 [US1] `apps/web/src/features/notebook/Notebook.tsx` で、`own` のとき `OwnDiaryActions` の代わりに `OwnDiaryIcons`(`target={diaryTarget(sheet)}`、`tracker`)を渡す。T029・T031 のノートの分を通す
+- [x] T033 [US1] `apps/web/src/features/diary/DiaryView.tsx` で日記を `useViewedDiary` で読み、本人の日記では `DiaryCard` の下に `CardReactions withTarget={false} actions={<OwnDiaryIcons …>}` を出す(今の `OwnDiaryActions` の単独の描画を置き換える。欄はこの時点では残す)。`apps/web/src/styles.css` で閲覧画面の列の余白を整える。T028・T030 を通す
 
 **Checkpoint**: 本人の日記の7つのアイコンがノートと閲覧画面でそろう(MVP)
 
@@ -194,14 +194,14 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 
 ### Tests for User Story 6 ⚠️
 
-- [ ] T034 [P] [US6] E2E を書く `e2e/diary-icon-pages.spec.ts` の US6: US6-1(2つだけ、本人だけの操作・欄が出ない。SC-007)、US6-2(♡ で付け外し、件数が変わり、画面は移らない)、US6-3(件数 → `/likes`)、US6-4(吹き出し → `/comments`、011 の規則で読み書き)、US6-5(みんなの日記の一覧のカードのコメントのリンク → `/comments`)。他人の日記の `/likes`・`/comments` にも2つの列と今のページの印が出る(FR-024e)。失敗を確かめてコミット
-- [ ] T035 [P] [US6] 単体テストに追加する `apps/web/tests/diary-view.test.tsx`(E2): 他人の日記では `CardReactions` の2つだけで、お気に入り・編集・削除・共有・みんなの日記が 0、「いいね」・コメントの欄が出ない(T5)。`likes-page.test.tsx`・`comments-page.test.tsx` に他人の日記の2つの列を加える。失敗を確かめてコミット
+- [x] T034 [P] [US6] E2E を書く `e2e/diary-icon-pages.spec.ts` の US6: US6-1(2つだけ、本人だけの操作・欄が出ない。SC-007)、US6-2(♡ で付け外し、件数が変わり、画面は移らない)、US6-3(件数 → `/likes`)、US6-4(吹き出し → `/comments`、011 の規則で読み書き)、US6-5(みんなの日記の一覧のカードのコメントのリンク → `/comments`)。他人の日記の `/likes`・`/comments` にも2つの列と今のページの印が出る(FR-024e)。失敗を確かめてコミット
+- [x] T035 [P] [US6] 単体テストに追加する `apps/web/tests/diary-view.test.tsx`(E2): 他人の日記では `CardReactions` の2つだけで、お気に入り・編集・削除・共有・みんなの日記が 0、「いいね」・コメントの欄が出ない(T5)。`likes-page.test.tsx`・`comments-page.test.tsx` に他人の日記の2つの列を加える。失敗を確かめてコミット
 
 ### Implementation for User Story 6
 
-- [ ] T036 [US6] `apps/web/src/features/diary/DiaryView.tsx` で、他人の日記では `CardReactions withTarget={false}`(♡ の成功で `likeChanged`)だけを出し、`ReactionsPanel` を本人の日記のときだけ描くようにする。T034・T035 を通す
-- [ ] T037 [US6] `e2e/diary-reactions.spec.ts`・`e2e/list-likes.spec.ts` のうち、他人の日記の閲覧画面に「いいね」の欄があることを前提にしていた箇所が T016・T022 で移し終わっていることを確かめ、残りがあれば各ページで確かめる形に置き換える(E5・E6)。コミット
-- [ ] T038 [US6] (確認のタスク)push の区切り 4 の E2E を通す
+- [x] T036 [US6] `apps/web/src/features/diary/DiaryView.tsx` で、他人の日記では `CardReactions withTarget={false}`(♡ の成功で `likeChanged`)だけを出し、`ReactionsPanel` を本人の日記のときだけ描くようにする。T034・T035 を通す
+- [x] T037 [US6] `e2e/diary-reactions.spec.ts`・`e2e/list-likes.spec.ts` のうち、他人の日記の閲覧画面に「いいね」の欄があることを前提にしていた箇所が T016・T022 で移し終わっていることを確かめ、残りがあれば各ページで確かめる形に置き換える(E5・E6)。コミット
+- [x] T038 [US6] (確認のタスク)push の区切り 4 の E2E を通す
 
 **Checkpoint**: 他人の日記でも「いいね」・コメントが別ページになる
 
@@ -215,15 +215,15 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T039 [P] [US5] E2E を書く `e2e/diary-icon-pages.spec.ts` の US5: US5-1(日記と7つ・注記だけ)、US5-2(閲覧画面を開くだけでは「新しい反応」の件数が減らない。SC-006)。失敗を確かめてコミット
-- [ ] T040 [P] [US5] 単体テストの期待を置き換える `apps/web/tests/diary-view.test.tsx`(E2): 013 の「friends diaries」の確認を、閲覧画面に「みんなの日記」の欄が出ない形に置き換える(範囲・空の文言の確認は `friends-page.test.tsx` に移っていることを確かめる)。閲覧画面が `…/likes`・`…/comments`・`…/reactions/read` を要求しない(T4)。失敗を確かめてコミット
-- [ ] T041 [US5] `apps/web/tests/reactions-panel.test.tsx` の各 `describe`・`it` の確認が、`use-mark-reactions-read.test.tsx`・`likes-page.test.tsx`・`comments-page.test.tsx` のどのテストに移ったかを1つずつ照合し、照合表(元のテスト名 → 移し先のテスト名)を research.md §15 の E1 の下に追記してコミットする(移し先がない確認があれば、先に移し先のテストを足す。E1)
-- [ ] T042 [US5] 既存 E2E の期待を置き換える `e2e/diary-reactions.spec.ts` の US6(E5): 新しい反応の一覧から閲覧画面を開いただけでは件数が消えず、「いいね」のページ・コメントのページを開くと消えることを確かめる。キーボードだけの操作の確認は残す。コミット
-- [ ] T043 [P] [US5] 既存 E2E の期待を置き換える(E7・E8): `e2e/calendar-friends.spec.ts`・`e2e/diary-author-icon.spec.ts`・`e2e/notebook.spec.ts`・`e2e/notebook-look.spec.ts`・`e2e/performance.spec.ts` の「日付の画面の `<h2>みんなの日記</h2>` の欄」を、「みんなの日記を見る」からその日付のページへ移り `<h1>{日付}のみんなの日記</h1>` の下で確かめる形に。`e2e/diary-favorites.spec.ts` の `region '反応'` の確認を7つの列の確認に。コミット
+- [x] T039 [P] [US5] E2E を書く `e2e/diary-icon-pages.spec.ts` の US5: US5-1(日記と7つ・注記だけ)、US5-2(閲覧画面を開くだけでは「新しい反応」の件数が減らない。SC-006)。失敗を確かめてコミット
+- [x] T040 [P] [US5] 単体テストの期待を置き換える `apps/web/tests/diary-view.test.tsx`(E2): 013 の「friends diaries」の確認を、閲覧画面に「みんなの日記」の欄が出ない形に置き換える(範囲・空の文言の確認は `friends-page.test.tsx` に移っていることを確かめる)。閲覧画面が `…/likes`・`…/comments`・`…/reactions/read` を要求しない(T4)。失敗を確かめてコミット
+- [x] T041 [US5] `apps/web/tests/reactions-panel.test.tsx` の各 `describe`・`it` の確認が、`use-mark-reactions-read.test.tsx`・`likes-page.test.tsx`・`comments-page.test.tsx` のどのテストに移ったかを1つずつ照合し、照合表(元のテスト名 → 移し先のテスト名)を research.md §15 の E1 の下に追記してコミットする(移し先がない確認があれば、先に移し先のテストを足す。E1)
+- [x] T042 [US5] 既存 E2E の期待を置き換える `e2e/diary-reactions.spec.ts` の US6(E5): 新しい反応の一覧から閲覧画面を開いただけでは件数が消えず、「いいね」のページ・コメントのページを開くと消えることを確かめる。キーボードだけの操作の確認は残す。コミット
+- [x] T043 [P] [US5] 既存 E2E の期待を置き換える(E7・E8): `e2e/calendar-friends.spec.ts`・`e2e/diary-author-icon.spec.ts`・`e2e/notebook.spec.ts`・`e2e/notebook-look.spec.ts`・`e2e/performance.spec.ts` の「日付の画面の `<h2>みんなの日記</h2>` の欄」を、「みんなの日記を見る」からその日付のページへ移り `<h1>{日付}のみんなの日記</h1>` の下で確かめる形に。`e2e/diary-favorites.spec.ts` の `region '反応'` の確認を7つの列の確認に。コミット
 
 ### Implementation for User Story 5
 
-- [ ] T044 [US5] `apps/web/src/features/diary/DiaryView.tsx` から `ReactionsPanel` と `FriendsDiaries` の描画を取り除き、`apps/web/src/features/reactions/ReactionsPanel.tsx` と `apps/web/tests/reactions-panel.test.tsx` を削除する(T041 の照合表を根拠としてコミットメッセージに書く)。`apps/web/src/features/social/FriendsDiaries.tsx` の `<h2>` を外す(`<section aria-label="みんなの日記">` は残す。research.md §10)。T039・T040・T042・T043 を通す
+- [x] T044 [US5] `apps/web/src/features/diary/DiaryView.tsx` から `ReactionsPanel` と `FriendsDiaries` の描画を取り除き、`apps/web/src/features/reactions/ReactionsPanel.tsx` と `apps/web/tests/reactions-panel.test.tsx` を削除する(T041 の照合表を根拠としてコミットメッセージに書く)。`apps/web/src/features/social/FriendsDiaries.tsx` の `<h2>` を外す(`<section aria-label="みんなの日記">` は残す。research.md §10)。T039・T040・T042・T043 を通す
 
 **Checkpoint**: 閲覧画面は日記とアイコンだけ
 
@@ -237,13 +237,13 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 
 ### Tests for User Story 7 ⚠️
 
-- [ ] T045 [P] [US7] E2E を書く `e2e/diary-icon-pages.spec.ts` の US7: US7-1(カレンダーでその日付 → 「この日の日記を書く」と「みんなの日記を見る」だけ、他の6つ・欄なし)、US7-2(アイコン → その日付のページ、B の日記。ページにも「この日の日記を書く」と今のページの印)、US7-3(「この日の日記を書く」→ 記入画面)。失敗を確かめてコミット
-- [ ] T046 [P] [US7] 単体テストに追加する `apps/web/tests/diary-view.test.tsx`(E2): 本人・404・今日以前で「この日の日記を書く」と `FriendsDiariesLink` だけ、未来の日付では書くリンクなし・`FriendsDiariesLink` あり、他人の URL の 404 では `ErrorMessage` だけでアイコンなし、`/feed` を要求しない(research.md §8)。失敗を確かめてコミット
+- [x] T045 [P] [US7] E2E を書く `e2e/diary-icon-pages.spec.ts` の US7: US7-1(カレンダーでその日付 → 「この日の日記を書く」と「みんなの日記を見る」だけ、他の6つ・欄なし)、US7-2(アイコン → その日付のページ、B の日記。ページにも「この日の日記を書く」と今のページの印)、US7-3(「この日の日記を書く」→ 記入画面)。失敗を確かめてコミット
+- [x] T046 [P] [US7] 単体テストに追加する `apps/web/tests/diary-view.test.tsx`(E2): 本人・404・今日以前で「この日の日記を書く」と `FriendsDiariesLink` だけ、未来の日付では書くリンクなし・`FriendsDiariesLink` あり、他人の URL の 404 では `ErrorMessage` だけでアイコンなし、`/feed` を要求しない(research.md §8)。失敗を確かめてコミット
 
 ### Implementation for User Story 7
 
-- [ ] T047 [US7] `apps/web/src/features/diary/DiaryView.tsx` の本人・日付が正しい・404 の分岐に、`FriendsDiariesLink` だけの列(`.card-reactions` と同じ見た目)を加える。T045・T046 を通す
-- [ ] T048 [US7] (確認のタスク)push の区切り 5(`npm run test:e2e` をすべて通す)
+- [x] T047 [US7] `apps/web/src/features/diary/DiaryView.tsx` の本人・日付が正しい・404 の分岐に、`FriendsDiariesLink` だけの列(`.card-reactions` と同じ見た目)を加える。T045・T046 を通す
+- [x] T048 [US7] (確認のタスク)push の区切り 5(`npm run test:e2e` をすべて通す)
 
 **Checkpoint**: 日付の画面のすべての状態が spec のとおり
 
@@ -259,8 +259,8 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 
 ### Tests for User Story 8 ⚠️
 
-- [ ] T049 [P] [US8] E2E を書く `e2e/diary-icon-pages.spec.ts` の US8: US8-1(B が A の `/friends` を開く → 「見つかりません」だけ。A の日記がある日付とない日付で表示が同じ)、US8-2(承認されていない・非公開・ブロックの C の日記の `/likes`・`/comments` → 日記がない場合と同じ表示、件数・内容・アイコンなし。SC-005)、US8-3(ログアウト中 → ログイン画面)、US8-4(`/users/A/diaries/2026-13-40/likes` などの不正な日付・ハンドル → 「見つかりません」)。コミット
-- [ ] T050 [US8] T049 を実行し、失敗する箇所があれば、その箇所の部品(`DiarySubpage.tsx`・`DayFriendsPage.tsx`)を、失敗を再現する単体テストを先に足してから直す(憲章 V)。コミット
+- [x] T049 [P] [US8] E2E を書く `e2e/diary-icon-pages.spec.ts` の US8: US8-1(B が A の `/friends` を開く → 「見つかりません」だけ。A の日記がある日付とない日付で表示が同じ)、US8-2(承認されていない・非公開・ブロックの C の日記の `/likes`・`/comments` → 日記がない場合と同じ表示、件数・内容・アイコンなし。SC-005)、US8-3(ログアウト中 → ログイン画面)、US8-4(`/users/A/diaries/2026-13-40/likes` などの不正な日付・ハンドル → 「見つかりません」)。コミット
+- [x] T050 [US8] T049 を実行し、失敗する箇所があれば、その箇所の部品(`DiarySubpage.tsx`・`DayFriendsPage.tsx`)を、失敗を再現する単体テストを先に足してから直す(憲章 V)。コミット
 
 **Checkpoint**: すべてのユーザーストーリーが独立に確かめられる
 
@@ -268,10 +268,10 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 
 ## Phase 11: Polish & Cross-Cutting Concerns
 
-- [ ] T051 [P] 見た目の調整 `apps/web/src/styles.css`: 7つの列の間隔、文字拡大 200% での折り返し(要素を重ねない)、`.like-link` の件数の桁が増えたときの幅、各ページの見出し・戻るリンクの余白。ライト・ダークの両方で確かめる(TDD の対象外。T028 の E2E で配置・大きさを確かめる)
-- [ ] T052 [P] アクセシビリティの E2E を置き換える・加える `e2e/accessibility.spec.ts`(E9): コメント一覧を待つ場所をコメントのページに。3つのページ(本人・他人)と7つの列のある閲覧画面・自分のノートを axe の検査に加え、キーボードだけで7つのアイコンと各ページの操作を完了できることを確かめる(SC-003)。コミット
-- [ ] T053 [P] `apps/web/src/features/legal/PrivacyPage.tsx` の「コメントは、一覧の「コメントを見る」から開く閲覧画面で読み書きします。」を、コメントのページ・「いいね」のページの説明に改め、`apps/web/tests/privacy.test.tsx` に文言を確かめる箇所があれば置き換える(E12。テストを先に変える)
-- [ ] T054 quickstart.md の全手順(1〜13)を実行し、結果を確かめる。research.md §15 に実装中の追加の変更(E13 以降)があれば記録されていることを確かめる。push の区切り 6
+- [x] T051 [P] 見た目の調整 `apps/web/src/styles.css`: 7つの列の間隔、文字拡大 200% での折り返し(要素を重ねない)、`.like-link` の件数の桁が増えたときの幅、各ページの見出し・戻るリンクの余白。ライト・ダークの両方で確かめる(TDD の対象外。T028 の E2E で配置・大きさを確かめる)
+- [x] T052 [P] アクセシビリティの E2E を置き換える・加える `e2e/accessibility.spec.ts`(E9): コメント一覧を待つ場所をコメントのページに。3つのページ(本人・他人)と7つの列のある閲覧画面・自分のノートを axe の検査に加え、キーボードだけで7つのアイコンと各ページの操作を完了できることを確かめる(SC-003)。コミット
+- [x] T053 [P] `apps/web/src/features/legal/PrivacyPage.tsx` の「コメントは、一覧の「コメントを見る」から開く閲覧画面で読み書きします。」を、コメントのページ・「いいね」のページの説明に改め、`apps/web/tests/privacy.test.tsx` に文言を確かめる箇所があれば置き換える(E12。テストを先に変える)
+- [x] T054 quickstart.md の全手順(1〜13)を実行し、結果を確かめる。research.md §15 に実装中の追加の変更(E13 以降)があれば記録されていることを確かめる。push の区切り 6
 
 ---
 

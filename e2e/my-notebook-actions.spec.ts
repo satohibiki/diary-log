@@ -74,12 +74,16 @@ test.describe('US1・US2・US3: placement and names (039)', () => {
     const items = [s.like, s.comment, s.friends, s.star, s.pen, s.trash, s.share];
     const boxes = [];
     for (const item of items) boxes.push(await box(item));
+    // 042 FR-006 による仕様変更: 7つは、収まる幅では1行、狭い幅(360px)では折り返してよい。どちらでも、この順に読め(行 → 左から右)、重ならない
+    const wide = (page.viewportSize()?.width ?? 0) >= 600;
     const centers = boxes.map((b) => b.y + b.height / 2);
-    for (const c of centers) expect(Math.abs(c - (centers[0] ?? 0))).toBeLessThanOrEqual(4);
+    if (wide) for (const c of centers) expect(Math.abs(c - (centers[0] ?? 0))).toBeLessThanOrEqual(4);
     for (let i = 1; i < boxes.length; i++) {
       const before = boxes[i - 1];
       const after = boxes[i];
-      expect(after?.x).toBeGreaterThanOrEqual((before?.x ?? 0) + (before?.width ?? 0) - 0.5);
+      const sameRow = Math.abs((after?.y ?? 0) - (before?.y ?? 0)) <= 4;
+      if (sameRow) expect(after?.x).toBeGreaterThanOrEqual((before?.x ?? 0) + (before?.width ?? 0) - 0.5);
+      else expect(after?.y).toBeGreaterThan(before?.y ?? 0);
     }
     for (const b of boxes.slice(1)) {
       expect(b.width).toBeGreaterThanOrEqual(44);

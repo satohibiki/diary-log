@@ -424,6 +424,7 @@ input[type='file'] {
 @media (max-width: 30rem) {
   .cover-board,
   .diary-actions,
+  .diary-view__icons,
   .diary-page {
     --ring-pitch: 1.5rem;
   }

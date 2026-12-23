@@ -131,7 +131,8 @@ test.describe('US1: one row of icons (032)', () => {
     const first = await box(page.locator('.card-reactions .icon-link').first());
     const pageBox = await box(page.locator('.diary-page').first());
     expect(Math.abs(first.x - pageBox.x)).toBeLessThanOrEqual(2);
-    expect(star.x).toBeGreaterThan(first.x);
+    // 狭い幅では7つが折り返すことがある(042 FR-006)。4つの操作は先頭のアイコンより後ろ(同じ行の右、または次の行)に並ぶ
+    expect(star.x > first.x || star.y > first.y + 1).toBe(true);
     for (const { name } of ACTIONS) {
       expect((await box(action(page, name).locator('.icon-link__name'))).width).toBeLessThanOrEqual(1);
     }

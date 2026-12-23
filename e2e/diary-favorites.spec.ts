@@ -109,6 +109,10 @@ test.describe('US2: favorites page', () => {
 
     await tabTo(page, /^コメントを見る/, 'link');
     await page.keyboard.press('Enter');
+    // 042 FR-012 による仕様変更(E6): コメントのリンクの移動先はコメントのページ。日記の画面へは「日記に戻る」で戻る
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('の日記のコメント');
+    await tabTo(page, '日記に戻る', 'link');
+    await page.keyboard.press('Enter');
     await expect(page.getByText('にっき2')).toBeVisible();
     await expect(page.getByRole('button', { name: 'お気に入り', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
