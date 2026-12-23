@@ -6,6 +6,7 @@ import { SignupPage } from './features/auth/SignupPage.tsx';
 import { SecuritySettings } from './features/auth/SecuritySettings.tsx';
 import { CoverEditorPage } from './features/cover/CoverEditorPage.tsx';
 import { DiaryEditor, NewDiaryEditor } from './features/diary/DiaryEditor.tsx';
+import { DayFriendsPage } from './features/diary/DayFriendsPage.tsx';
 import { DiaryCommentsPage } from './features/diary/DiaryCommentsPage.tsx';
 import { DiaryLikesPage } from './features/diary/DiaryLikesPage.tsx';
 import { DiaryView } from './features/diary/DiaryView.tsx';
@@ -48,4 +49,5 @@ export const routes: RouteDef[] = [
   { path: '/users/:handle/diaries/:date', element: <DiaryView /> },
   { path: '/users/:handle/diaries/:date/likes', element: <DiaryLikesPage /> },
   { path: '/users/:handle/diaries/:date/comments', element: <DiaryCommentsPage /> },
+  { path: '/users/:handle/diaries/:date/friends', element: <DayFriendsPage /> },
 ];

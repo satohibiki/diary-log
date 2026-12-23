@@ -1,7 +1,7 @@
 // 042: 「いいね」・コメント・みんなの日記を別のページにし、どの画面でも7つのアイコンを並べる
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
-import { seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
+import { seedBlock, seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 
 const DATE = '2026-11-26';
 const ORIGIN = 'https://localhost:5173';
@@ -157,5 +157,70 @@ test.describe('US3: the comments page', () => {
     } finally {
       await w.close();
     }
+  });
+});
+
+/** A(本人)とフォロー中の人たち。A の日記は DATE にあり、friends の日記も同じ日付にある */
+async function friendsWorld(context: BrowserContext, options: { a: Parameters<typeof seedStyledDiary>[2] | null } = { a: { style: 'text', body: 'えーの にっき', weather: 'sunny' } }) {
+  const a = await seedUser(uniqueHandle('fra'), 'private');
+  await signInAs(context, a);
+  if (options.a) await seedStyledDiary(a, DATE, options.a);
+  const friend = async (prefix: string, visibility: 'public' | 'private', body: string, status: 'approved' | 'pending' = 'approved') => {
+    const user = await seedUser(uniqueHandle(prefix), visibility);
+    await seedFollow(a, user, status);
+    await seedStyledDiary(user, DATE, { style: 'text', body, weather: 'rainy' });
+    return user;
+  };
+  return { a, friend };
+}
+
+test.describe('US4: the friends diaries page', () => {
+  test('shows the diaries of the people you follow written on that date, with the same look and actions as the list (US4-1)', async ({ context, page }) => {
+    const { a, friend } = await friendsWorld(context);
+    const b = await friend('frb', 'public', 'びーの にっき');
+    await page.goto(`${viewPath(a)}/friends`);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('のみんなの日記');
+    await expect(page.getByRole('link', { name: '日記に戻る' })).toHaveAttribute('href', viewPath(a));
+    const section = page.getByRole('region', { name: 'みんなの日記' });
+    await expect(section.getByText('びーの にっき')).toBeVisible();
+    // 013 と同じ操作: 「いいね」のボタンとコメントのリンクがカードに付く
+    await expect(section.getByRole('button', { name: new RegExp(`^いいね \\d+件\\(${b.handle}さんの`) })).toBeVisible();
+    await expect(section.getByRole('link', { name: new RegExp(`^コメントを見る \\d+件\\(${b.handle}さんの`) })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'みんなの日記を見る' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('says there are none when nobody you follow wrote on the date (US4-2)', async ({ context, page }) => {
+    const { a } = await friendsWorld(context);
+    await page.goto(`${viewPath(a)}/friends`);
+    await expect(page.getByText('この日のみんなの日記はありません。')).toBeVisible();
+  });
+
+  test('leaves out pending, private and blocking users and other dates (US4-3)', async ({ context, page }) => {
+    const { a, friend } = await friendsWorld(context);
+    await friend('frp', 'public', 'ほりゅうちゅうの にっき', 'pending');
+    const hidden = await friend('frv', 'private', 'ひこうかいの にっき');
+    await friend('frok', 'public', 'みえる にっき');
+    await seedStyledDiary(hidden, '2026-11-27', { style: 'text', body: 'べつの ひづけ', weather: 'sunny' });
+    const blocker = await seedUser(uniqueHandle('frx'), 'public');
+    await seedFollow(a, blocker);
+    await seedStyledDiary(blocker, DATE, { style: 'text', body: 'ぶろっくした ひとの にっき', weather: 'sunny' });
+    await seedBlock(blocker, a);
+    await page.goto(`${viewPath(a)}/friends`);
+    const section = page.getByRole('region', { name: 'みんなの日記' });
+    await expect(section.getByText('みえる にっき')).toBeVisible();
+    await expect(page.getByText('ひこうかいの にっき')).toHaveCount(0);
+    await expect(page.getByText('ほりゅうちゅうの にっき')).toHaveCount(0);
+    await expect(page.getByText('ぶろっくした ひとの にっき')).toHaveCount(0);
+    await expect(page.getByText('べつの ひづけ')).toHaveCount(0);
+  });
+
+  test('offers to write and shows only the friends icon when you did not write that day', async ({ context, page }) => {
+    const { a, friend } = await friendsWorld(context, { a: null });
+    await friend('frb', 'public', 'びーの にっき');
+    await page.goto(`${viewPath(a)}/friends`);
+    await expect(page.getByRole('link', { name: 'この日の日記を書く' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'この日の画面に戻る' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'みんなの日記を見る' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByText('びーの にっき')).toBeVisible();
   });
 });
