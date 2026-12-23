@@ -4,7 +4,6 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Diary, ListedDiary } from '@diary/shared';
 import { DiaryCard, DiaryView } from '../src/features/diary/DiaryView.tsx';
-import { NETWORK_ERROR_TITLE } from '../src/lib/api-client.ts';
 import { me, mockFetch, renderRoutes } from './helpers.ts';
 
 vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
