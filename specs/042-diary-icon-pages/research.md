@@ -153,4 +153,37 @@ Phase 0 の調査と判断。spec.md の要件は変えない。spec が plan �
 | E11 | サーバー `apps/server/tests/integration/*` のうち、`GET /users/:handle/diaries/:date` の応答全体を `toEqual` で比べる箇所(あれば) | `Diary` のフィールドだけ | `likeCount`・`commentCount`・`liked`・`canLike` を加えた値 | ADR-0027(research.md §2) |
 | E12 | `apps/web/tests/privacy.test.tsx`(と `PrivacyPage.tsx` の文言) | 「コメントは、一覧の「コメントを見る」から開く閲覧画面で読み書きします。」 | 「コメントは、コメントのページで読み書きします。「いいね」を付けた人は「いいね」のページで見られます。」(文言を確かめる箇所があれば置き換える) | FR-009・FR-012・FR-013(説明と実際の画面を一致させる。憲章 III) |
 
+### E1 の照合表(T041。`reactions-panel.test.tsx` の各テスト → 移し先)
+
+`reactions-panel.test.tsx` の28件を、削除の前に1件ずつ移し先と照合した。移し先のない確認はない。LikeButton の見える内容(記号だけ)に変えたのは 042 FR-024b による仕様変更で、件数の確認は列の `LikeLink`(`.like-link__count`)で行う。
+
+| 元のテスト(`describe` › `it`) | 移し先 |
+|---|---|
+| likes › shows a loading message, then the like button and the list with nicknames and avatars | `likes-page.test.tsx` › lists the people who liked…(一覧・アバター)、toggles with the keyboard…(ボタンの名前)、`diary-subpage.test.tsx` › shows a loading message… |
+| likes › does not show the like button on your own diary (US2-10) | `diary-subpage.test.tsx` › puts the 7 icons in order…(本人の日記に「いいね」のボタンがない)、`diary-view.test.tsx` › shows the 7 icons of your own diary… |
+| likes › says there are no likes yet, without any number | `likes-page.test.tsx` › says there are no likes yet… |
+| likes › shows an error instead of "no likes yet" when loading fails | `likes-page.test.tsx` › shows an error with a retry button… |
+| likes › reloads when the retry button is pressed | 同上(再読み込みで2回目の要求) |
+| likes › presses the button, then switches the display to the response and reloads the list | `likes-page.test.tsx` › toggles with the keyboard, changes the count… |
+| likes › keeps the display and shows an error when the toggle fails | `likes-page.test.tsx` › keeps the display and shows an error when the toggle fails |
+| likes › can toggle with the keyboard | `likes-page.test.tsx` › toggles with the keyboard… |
+| likes › never shows a handle or an email address | `likes-page.test.tsx` › lists the people who liked…(`@|bobby` を含まない) |
+| owner and load failures › shows both the likes and the comments on the owner's screen | `likes-page.test.tsx`(一覧)、`comments-page.test.tsx` › shows the comments, the writing field and the owner's note(注意書き)、`diary-subpage.test.tsx`(本人の列) |
+| owner and load failures › … when loading %s fails(いいね・コメント・両方) | `likes-page.test.tsx`・`comments-page.test.tsx` の各 shows an error with a retry button(各ページは独立に失敗する) |
+| owner and load failures › loads both again with the retry button | 同上(各ページの再読み込み) |
+| owner and load failures › switches to the error when reloading the comments fails after a post | `comments-page.test.tsx` › switches to the error when reloading the comments fails after a post |
+| owner and load failures › never shows a handle or an email address | `comments-page.test.tsx` › shows the comments…(`@|bobby|alice` を含まない) |
+| marks as read › sends the ids of the shown likes and comments once, then checks the mark again | `use-mark-reactions-read.test.tsx` › sends only the ids it has not sent yet…、`likes-page.test.tsx` › sends only the ids of the shown likes…、`comments-page.test.tsx` › sends only the ids of the shown comments… |
+| marks as read › splits more than 1000 shown ids | `use-mark-reactions-read.test.tsx` › splits more than 1000 ids |
+| marks as read › sends only the newly shown ids when もっと見る | `comments-page.test.tsx` › …only the new ones after もっと見る |
+| marks as read › does not send anything when there are no reactions | `use-mark-reactions-read.test.tsx` › sends nothing for an empty report |
+| marks as read › never sends it for a follower's screen | `use-mark-reactions-read.test.tsx` › sends nothing when it is not enabled、`likes-page.test.tsx`・`comments-page.test.tsx` の他人の日記 |
+| marks as read › shows an error without changing the display when marking as read fails | `likes-page.test.tsx`・`comments-page.test.tsx` › shows an error without changing the display when marking as read fails、`use-mark-reactions-read.test.tsx` › reports a failure through error… |
+| like button symbol › shows the number of listed likes, without the diary in the name | `diary-subpage.test.tsx`(名前に日記を含まない)、`card-reactions.test.tsx` › leaves the target out of every name with withTarget false |
+| like button symbol › shows the count of the response right after success, then follows the reloaded list | `likes-page.test.tsx` › toggles with the keyboard, changes the count in the icons from the response and reloads the list |
+| like button symbol › keeps the symbol and the count when the toggle fails | `likes-page.test.tsx` › keeps the display and shows an error when the toggle fails(記号と件数の維持) |
+| like button symbol › adds neither a button nor a count to the owner's screen | `diary-subpage.test.tsx`(本人の列に「いいね」のボタンなし)、`diary-view.test.tsx` › …7 icons of your own diary |
+| overtaken › keeps the latest state, count and people when the older reload arrives last | `likes-page.test.tsx` › ignores a likes reload that was overtaken › keeps the latest state… |
+| overtaken › does not switch to the error view when the older reload fails last | `likes-page.test.tsx` › … does not switch to the error view when the older reload fails last |
+
 変えないこと: 011 の権限・文字数・回数制限・ブロックのサーバーのテスト(`reactions-access`・`comments`・`likes`・`reactions-blocks`・`reactions-unread`)、013 の範囲のテスト(`feed-date`・`calendar-following`)、032・039 の4つの操作の振る舞いのテストは、期待を変えずに通す。

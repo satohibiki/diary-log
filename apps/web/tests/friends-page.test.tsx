@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ListedDiary } from '@diary/shared';
 import { DayFriendsPage } from '../src/features/diary/DayFriendsPage.tsx';
 import { formatJapaneseDate } from '../src/lib/dates.ts';
+import { NETWORK_ERROR_TITLE } from '../src/lib/api-client.ts';
 import { mockFetch, renderRoutes, signedIn } from './helpers.ts';
 
 afterEach(() => {
@@ -52,6 +53,38 @@ describe('DayFriendsPage for a date with your own diary', () => {
     const names = [...(row?.querySelectorAll('.icon-link') ?? [])].map((e) => e.getAttribute('aria-label') ?? e.querySelector('.icon-link__name')?.textContent);
     expect(names).toEqual(['いいねを見る 0件', 'コメントを見る 0件', 'みんなの日記を見る', 'お気に入り', '編集する', '削除する', '共有する']);
     expect(screen.getAllByRole('link', { name: 'みんなの日記を見る' })[0]?.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('gives each friend’s diary the like button and the comment link of the list, and the author icon (013 US1-1〜US1-3、021 FR-002)', async () => {
+    const withAvatar = { ...listed('carol', 'きゃろる', 'きゃろるの日記'), author: { handle: 'carol', nickname: 'きゃろる', hasAvatar: true } };
+    mockFetch({
+      [`/api/v1/users/alice/diaries/${DAY}`]: { status: 200, body: own() },
+      [FEED()]: { status: 200, body: { items: [withAvatar], nextCursor: null } },
+    });
+    renderPage();
+    const friends = await screen.findByRole('region', { name: 'みんなの日記' });
+    await within(friends).findByText('きゃろるの日記');
+    expect(within(friends).getByRole('button', { name: /^いいね \d+件\(きゃろるさんの/ })).toBeTruthy();
+    expect(within(friends).getByRole('link', { name: /^コメントを見る 0件\(きゃろるさんの/ }).getAttribute('href')).toBe(`/users/carol/diaries/${DAY}/comments`);
+    expect(within(friends).queryByText('この日記を開く')).toBeNull();
+    expect(friends.querySelector('.diary-page__author img')?.getAttribute('src')).toMatch(/^\/api\/v1\/users\/carol\/avatar\?v=\d+$/);
+  });
+
+  // 013 US4-1、US4-3、FR-016、FR-017: 「みんなの日記」だけが失敗しても、ページの見出しと列は表示したまま、一覧の欄にエラーを出す
+  it.each([
+    ['500', failure, 'サーバーでエラーが発生しました'],
+    ['offline', undefined, NETWORK_ERROR_TITLE],
+  ])('keeps the heading and the icons and shows the error in the section when only the list fails (%s)', async (_name, feedReply, message) => {
+    mockFetch({
+      [`/api/v1/users/alice/diaries/${DAY}`]: { status: 200, body: own() },
+      ...(feedReply ? { [FEED()]: feedReply } : {}),
+    });
+    renderPage();
+    const section = await screen.findByRole('region', { name: 'みんなの日記' });
+    expect((await within(section).findByRole('alert')).textContent).toBe(message);
+    expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: 'みんなの日記を見る' })).toHaveLength(1);
+    expect(screen.queryByText('この日のみんなの日記はありません。')).toBeNull();
   });
 
   it('says there are none when nobody wrote on the date (US4-2、013 FR-016)', async () => {
