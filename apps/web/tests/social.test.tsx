@@ -152,7 +152,8 @@ describe('friends diaries list (was FeedPage; 023)', () => {
     renderFriends();
     expect(await screen.findByText('みっかめ')).toBeTruthy();
     const links = screen.getAllByRole('link', { name: /^コメントを見る/ });
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/users/carol/diaries/2026-11-03', '/users/carol/diaries/2026-11-02']);
+    // 042 FR-009 による仕様変更: コメントのリンクの移動先は閲覧画面ではなくコメントのページ
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/users/carol/diaries/2026-11-03/comments', '/users/carol/diaries/2026-11-02/comments']);
     // 039 FR-022 による仕様変更: 見える文字は件数だけ
     expect(links[0]?.querySelector('.comment-link__count')?.textContent).toBe('0');
     expect(links[0]?.getAttribute('aria-label')).toBe(`コメントを見る 0件(きゃろるさんの${formatJapaneseDate('2026-11-03')}の日記)`);
@@ -269,7 +270,8 @@ describe('UserPage', () => {
     renderAt('/users/carol');
     expect(await screen.findByText('ついたち')).toBeTruthy();
     const link = screen.getByRole('link', { name: /^コメントを見る/ });
-    expect(link.getAttribute('href')).toBe('/users/carol/diaries/2026-11-01');
+    // 042 FR-009 による仕様変更: コメントのリンクの移動先は閲覧画面ではなくコメントのページ
+    expect(link.getAttribute('href')).toBe('/users/carol/diaries/2026-11-01/comments');
     // 039 FR-022 による仕様変更: 見える文字は件数だけ
     expect(link.querySelector('.comment-link__count')?.textContent).toBe('0');
     expect(link.getAttribute('aria-label')).toBe(`コメントを見る 0件(きゃろるさんの${formatJapaneseDate('2026-11-01')}の日記)`);
@@ -285,7 +287,7 @@ describe('UserPage', () => {
       <MemoryRouter initialEntries={['/users/carol']}>
         <Routes>
           <Route path="/users/:handle" element={<UserPage />} />
-          <Route path="/users/:handle/diaries/:date" element={<p>閲覧画面</p>} />
+          <Route path="/users/:handle/diaries/:date/comments" element={<p>閲覧画面</p>} />
         </Routes>
       </MemoryRouter>,
     );

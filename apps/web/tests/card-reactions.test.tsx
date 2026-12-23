@@ -33,7 +33,8 @@ describe('CommentLink', () => {
   it('shows the bubble icon and the count, keeps the name コメントを見る for assistive tech, and links to the view screen (US2-1、FR-006)', () => {
     const { container } = inRouter(<CommentLink handle="alice" date="2026-12-05" count={2} target={TARGET} />);
     const link = screen.getByRole('link', { name: `コメントを見る 2件(${TARGET})` });
-    expect(link.getAttribute('href')).toBe('/users/alice/diaries/2026-12-05');
+    // 042 FR-009 による仕様変更: 移動先は閲覧画面ではなくコメントのページ
+    expect(link.getAttribute('href')).toBe('/users/alice/diaries/2026-12-05/comments');
     const icon = link.firstElementChild;
     expect(icon?.tagName.toLowerCase()).toBe('svg');
     expect(icon?.getAttribute('aria-hidden')).toBe('true');

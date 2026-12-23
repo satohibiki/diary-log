@@ -272,7 +272,8 @@ describe('DiaryView friends diaries (013)', () => {
     expect(within(section).getAllByText('きゃろる')).not.toHaveLength(0);
     expect(within(section).getByRole('button', { name: /^いいね \d+件\(きゃろるさんの/ })).toBeTruthy();
     const open = within(section).getByRole('link', { name: /^コメントを見る 0件\(きゃろるさんの/ });
-    expect(open.getAttribute('href')).toBe(`/users/carol/diaries/${DAY}`);
+    // 042 FR-009 による仕様変更: コメントのリンクの移動先はコメントのページ
+    expect(open.getAttribute('href')).toBe(`/users/carol/diaries/${DAY}/comments`);
     expect(within(section).queryByText('この日記を開く')).toBeNull();
   });
 

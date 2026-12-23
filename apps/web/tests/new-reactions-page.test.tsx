@@ -34,7 +34,8 @@ describe('NewReactionsPage', () => {
     expect(await screen.findByText('ふつかめ')).toBeTruthy();
     expect(screen.getByText('いちにちめ')).toBeTruthy();
     const links = screen.getAllByRole('link', { name: /^コメントを見る/ });
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/users/alice/diaries/2026-12-02', '/users/alice/diaries/2026-12-01']);
+    // 042 FR-009 による仕様変更: コメントのリンクの移動先は閲覧画面ではなくコメントのページ
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/users/alice/diaries/2026-12-02/comments', '/users/alice/diaries/2026-12-01/comments']);
     // 012 FR-010: 一覧の「いいね」は新しい反応の画面には出ない
     expect(screen.queryByRole('button', { name: /いいね/ })).toBeNull();
     expect(links[0]?.getAttribute('aria-label')).toBe('コメントを見る 4件(ありすさんの2026年12月2日(水)の日記)');

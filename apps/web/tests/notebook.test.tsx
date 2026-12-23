@@ -41,6 +41,7 @@ function renderUser(path = '/users/carol') {
       <Routes>
         <Route path="/users/:handle" element={signedIn(<UserPage />)} />
         <Route path="/users/:handle/diaries/:date" element={<p>閲覧画面</p>} />
+        <Route path="/users/:handle/diaries/:date/comments" element={<p>閲覧画面</p>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -530,11 +531,12 @@ describe('Notebook reactions (023 US3)', () => {
     expect(screen.getByRole('button', { name: /^いいね 0件/ }).getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('links “コメントを見る” to the view screen of the page shown (US3-2)', async () => {
+  // 042 FR-009 による仕様変更: 移動先は閲覧画面ではなくコメントのページ
+  it('links “コメントを見る” to the comments page of the page shown (US3-2)', async () => {
     await openThree();
     await flipPrev();
     const link = screen.getByRole('link', { name: /^コメントを見る/ });
-    expect(link.getAttribute('href')).toBe('/users/carol/diaries/2026-01-02');
+    expect(link.getAttribute('href')).toBe('/users/carol/diaries/2026-01-02/comments');
     await userEvent.click(link);
     expect(await screen.findByText('閲覧画面')).toBeTruthy();
   });
@@ -580,6 +582,7 @@ describe('Notebook URL (023 US4)', () => {
     { path: '/other', element: <p>ほかの画面</p> },
     { path: '/users/:handle', element: signedIn(<UserPage />) },
     { path: '/users/:handle/diaries/:date', element: <p>閲覧画面</p> },
+    { path: '/users/:handle/diaries/:date/comments', element: <p>閲覧画面</p> },
   ];
   const search = (router: { state: { location: { search: string } } }) => router.state.location.search;
 
@@ -854,6 +857,7 @@ describe('Notebook covers (027 US2・US3)', () => {
     { path: '/other', element: <p>ほかの画面</p> },
     { path: '/users/:handle', element: signedIn(<UserPage />) },
     { path: '/users/:handle/diaries/:date', element: <p>閲覧画面</p> },
+    { path: '/users/:handle/diaries/:date/comments', element: <p>閲覧画面</p> },
   ];
   const search = (router: { state: { location: { search: string } } }) => router.state.location.search;
   const front = () => document.querySelector('.cover-board--front');

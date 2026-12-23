@@ -20,7 +20,7 @@ function renderPage() {
     <MemoryRouter initialEntries={['/favorites']}>
       <Routes>
         <Route path="/favorites" element={<FavoritesPage />} />
-        <Route path="/users/:handle/diaries/:date" element={<p>閲覧画面</p>} />
+        <Route path="/users/:handle/diaries/:date/comments" element={<p>閲覧画面</p>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -44,7 +44,8 @@ describe('FavoritesPage', () => {
     expect(screen.getAllByRole('img', { name: 'お気に入り' })).toHaveLength(2);
 
     const links = screen.getAllByRole('link', { name: /^コメントを見る/ });
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/users/alice/diaries/2026-11-03', '/users/alice/diaries/2026-11-01']);
+    // 042 FR-009 による仕様変更: コメントのリンクの移動先は閲覧画面ではなくコメントのページ
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/users/alice/diaries/2026-11-03/comments', '/users/alice/diaries/2026-11-01/comments']);
     // 039 FR-022 による仕様変更: 見える文字は件数だけ
     expect(links[0]?.querySelector('.comment-link__count')?.textContent).toBe('2');
     expect(links[0]?.getAttribute('aria-label')).toBe('コメントを見る 2件(ありすさんの2026年11月3日(火)の日記)');
