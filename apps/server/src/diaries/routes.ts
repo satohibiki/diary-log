@@ -1,14 +1,14 @@
 // 絵日記のエンドポイントと画像の配信。閲覧はすべて resolveViewableDiary(閲覧判定)を経由する
 import { and, asc, eq, gte, lt } from 'drizzle-orm';
 import { bodyLimit } from 'hono/body-limit';
-import { diaryDateSchema, favoriteBodySchema, monthSchema, type CalendarMonth, type FavoriteState, type UserSummary } from '@diary/shared';
+import { diaryDateSchema, favoriteBodySchema, monthSchema, type CalendarMonth, type FavoriteState, type ListedDiary, type UserSummary } from '@diary/shared';
 import type { ApiApp, AppDeps } from '../app.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { diaries } from '../platform/db/schema.ts';
 import { errors, problem } from '../platform/errors.ts';
 import { parse } from '../platform/validation.ts';
 import { findUserById, type UserRow } from '../profile/account.ts';
-import { followingDiaryDates } from '../social/feed.ts';
+import { followingDiaryDates, toListedItems } from '../social/feed.ts';
 import { resolveViewableDiary } from '../social/view-policy.ts';
 import { diaryListColumns, findDiary, readImage, readStored, toDiary } from './repository.ts';
 import { createDiaryFromForm, removeDiary, setFavorite, updateDiaryFromForm } from './service.ts';
@@ -107,8 +107,15 @@ export function diaryRoutes(api: ApiApp, deps: AppDeps): void {
   });
 
   api.get('/users/:handle/diaries/:date', full, async (c) => {
-    const { owner, row } = await resolveViewableDiary(deps, c.get('session').userId, c.req.param('handle'), c.req.param('date'));
-    return c.json(toDiary(row, readStored(deps, row), summaryOf(owner)));
+    const viewerId = c.get('session').userId;
+    const { owner, row } = await resolveViewableDiary(deps, viewerId, c.req.param('handle'), c.req.param('date'));
+    // 042(ADR-0027): 閲覧判定の後に、一覧の項目と同じ件数・閲覧者の状態を加える。同じ時点を見るため、読み取り専用の1つのトランザクションで求める
+    const [item] = await deps.db.transaction(
+      (tx) => toListedItems(deps, tx, viewerId, [{ diary: { ...row, hasImage: row.imageEnc !== null }, owner }]),
+      { isolationLevel: 'repeatable read', accessMode: 'read only' },
+    );
+    if (!item) throw new Error('日記を組み立てられませんでした');
+    return c.json(item satisfies ListedDiary);
   });
 
   api.get('/users/:handle/diaries/:date/image', full, async (c) => {
