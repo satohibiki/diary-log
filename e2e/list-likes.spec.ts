@@ -109,7 +109,8 @@ test.describe('US2: comment through the view screen', () => {
       await w.followerPage.goto(`/users/${w.owner.handle}`);
       await expect(w.followerPage.getByRole('textbox')).toHaveCount(0);
       await openLink(w.followerPage, w.owner).click();
-      await expect(w.followerPage).toHaveURL(viewPath(w.owner));
+      // 042 FR-009・FR-012 による仕様変更: コメントのページでコメントを書く
+      await expect(w.followerPage).toHaveURL(`${viewPath(w.owner)}/comments`);
       await w.followerPage.getByLabel('コメントを書く').fill('いちらんから きました');
       await w.followerPage.getByRole('button', { name: '投稿する' }).click();
       await expect(w.followerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('いちらんから きました');
@@ -147,7 +148,7 @@ test.describe('keyboard, layout and accessibility', () => {
       await expect(listLike(w.followerPage, w.owner)).toHaveAttribute('aria-pressed', 'true');
       await tabTo(w.followerPage, new RegExp(`^コメントを見る \\d+件\\(${w.owner.handle}さんの`), 'link');
       await w.followerPage.keyboard.press('Enter');
-      await expect(w.followerPage).toHaveURL(viewPath(w.owner));
+      await expect(w.followerPage).toHaveURL(`${viewPath(w.owner)}/comments`);
     } finally {
       await w.close();
     }

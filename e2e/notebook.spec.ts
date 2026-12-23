@@ -308,7 +308,8 @@ test.describe('US3: reactions on the page', () => {
       await expect(like).toHaveAttribute('aria-pressed', 'true');
 
       await page.getByRole('link', { name: /^コメントを見る/ }).click();
-      await expect(page).toHaveURL(`/users/${w.b.handle}/diaries/${jan(2)}`);
+      // 042 FR-009・FR-012 による仕様変更: コメントのページでコメントを書く
+      await expect(page).toHaveURL(`/users/${w.b.handle}/diaries/${jan(2)}/comments`);
       await page.getByLabel('コメントを書く').fill('めくって よみました');
       await page.getByRole('button', { name: '投稿する' }).click();
       await expect(page.getByRole('list', { name: 'コメント一覧' })).toContainText('めくって よみました');
@@ -334,7 +335,8 @@ test.describe('US4: the page stays in the URL', () => {
       await next(page).click();
       await shows(page, jan(2));
       await page.getByRole('link', { name: /^コメントを見る/ }).click();
-      await expect(page).toHaveURL(`/users/${w.b.handle}/diaries/${jan(2)}`);
+      // 042 FR-009 による仕様変更: 移動先はコメントのページ
+      await expect(page).toHaveURL(`/users/${w.b.handle}/diaries/${jan(2)}/comments`);
       await page.goBack();
       await expect(page).toHaveURL(`/users/${w.b.handle}?date=${jan(2)}`);
       await shows(page, jan(2));

@@ -22,6 +22,7 @@ async function world(browser: Browser, context: BrowserContext, page: Page, body
 
 const viewPath = (owner: SeededUser) => `/users/${owner.handle}/diaries/${DATE}`;
 const likesPath = (owner: SeededUser) => `${viewPath(owner)}/likes`;
+const commentsPath = (owner: SeededUser) => `${viewPath(owner)}/comments`;
 
 // 042 FR-013・FR-024 による仕様変更: 「いいね」の確認は、閲覧画面ではなく「いいね」のページで行う
 test.describe('US1: likes', () => {
@@ -91,12 +92,13 @@ async function withThirdFollower(browser: Browser, w: World) {
   return { third, thirdPage: await thirdContext.newPage(), close: () => thirdContext.close() };
 }
 
+// 042 FR-012・FR-024 による仕様変更: コメントの確認は、閲覧画面ではなくコメントのページで行う
 test.describe('US2: comments', () => {
   test('a follower comments, the owner and another follower see it, and the owner replies in order', async ({ browser, context, page }) => {
     const w = await world(browser, context, page);
     const t = await withThirdFollower(browser, w);
     try {
-      await w.followerPage.goto(viewPath(w.owner));
+      await w.followerPage.goto(commentsPath(w.owner));
       await expect(w.followerPage.getByText('まだコメントはありません')).toBeVisible();
       await expect(w.followerPage.getByText(NOTICE_FOLLOWER)).toBeVisible();
       await w.followerPage.getByLabel('コメントを書く').fill('すてきな にっきですね');
@@ -108,7 +110,7 @@ test.describe('US2: comments', () => {
       await expect(w.followerPage.getByLabel('コメントを書く')).toHaveValue('');
 
       // 本人の画面: コメントが見え、「いいね」のボタンはなく、返信できる
-      await w.ownerPage.goto(viewPath(w.owner));
+      await w.ownerPage.goto(commentsPath(w.owner));
       await expect(w.ownerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('すてきな にっきですね');
       await expect(w.ownerPage.getByRole('button', { name: /^いいね \d+件/ })).toHaveCount(0);
       await expect(w.ownerPage.getByText('コメントは、あなたのフォロワーにも表示されます。')).toBeVisible();
@@ -120,7 +122,7 @@ test.describe('US2: comments', () => {
       await expect(ownerItems.nth(1)).toContainText('ありがとう');
 
       // 別のフォロワーにも投稿順に見える
-      await t.thirdPage.goto(viewPath(w.owner));
+      await t.thirdPage.goto(commentsPath(w.owner));
       const items = t.thirdPage.getByRole('list', { name: 'コメント一覧' }).getByRole('listitem');
       await expect(items).toHaveCount(2);
       await expect(items.nth(0)).toContainText('すてきな にっきですね');
@@ -134,12 +136,12 @@ test.describe('US2: comments', () => {
   test('shows markup as text and never runs it (US2-5)', async ({ browser, context, page }) => {
     const w = await world(browser, context, page);
     try {
-      await w.followerPage.goto(viewPath(w.owner));
+      await w.followerPage.goto(commentsPath(w.owner));
       const markup = '<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script>';
       await w.followerPage.getByLabel('コメントを書く').fill(markup);
       await w.followerPage.getByRole('button', { name: '投稿する' }).click();
       await expect(w.followerPage.getByRole('list', { name: 'コメント一覧' })).toContainText(markup);
-      await w.ownerPage.goto(viewPath(w.owner));
+      await w.ownerPage.goto(commentsPath(w.owner));
       await expect(w.ownerPage.getByRole('list', { name: 'コメント一覧' })).toContainText(markup);
       for (const p of [w.followerPage, w.ownerPage]) {
         expect(await p.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
@@ -153,7 +155,7 @@ test.describe('US2: comments', () => {
   test('can be written and posted with the keyboard only (US2-7)', async ({ browser, context, page }) => {
     const w = await world(browser, context, page);
     try {
-      await w.followerPage.goto(viewPath(w.owner));
+      await w.followerPage.goto(commentsPath(w.owner));
       await expect(w.followerPage.getByText('みんなに みせる にっき')).toBeVisible();
       await tabTo(w.followerPage, 'コメントを書く', 'textbox');
       await w.followerPage.keyboard.type('きーぼーど だけで かいた');
@@ -168,7 +170,7 @@ test.describe('US2: comments', () => {
   test('asks before leaving while a comment is being written, and keeps the text when cancelled (M2)', async ({ browser, context, page }) => {
     const w = await world(browser, context, page);
     try {
-      await w.followerPage.goto(viewPath(w.owner));
+      await w.followerPage.goto(commentsPath(w.owner));
       await w.followerPage.getByLabel('コメントを書く').fill('かきかけの こめんと');
       const messages: string[] = [];
       w.followerPage.once('dialog', (dialog) => {
@@ -178,7 +180,7 @@ test.describe('US2: comments', () => {
       await w.followerPage.getByRole('link', { name: 'カレンダー' }).click();
       await expect.poll(() => messages.length).toBe(1);
       expect(messages[0]).toContain('入力中のコメント');
-      await expect(w.followerPage).toHaveURL(viewPath(w.owner));
+      await expect(w.followerPage).toHaveURL(commentsPath(w.owner));
       await expect(w.followerPage.getByLabel('コメントを書く')).toHaveValue('かきかけの こめんと');
       // 空にすれば確認なしで移動できる
       await w.followerPage.getByLabel('コメントを書く').fill('');
@@ -194,7 +196,7 @@ test.describe('US4: delete comments', () => {
   test('the writer and the owner delete after confirming, and cancelling keeps the comment', async ({ browser, context, page }) => {
     const w = await world(browser, context, page);
     try {
-      await w.followerPage.goto(viewPath(w.owner));
+      await w.followerPage.goto(commentsPath(w.owner));
       for (const text of ['のこす こめんと', 'ぶんしゃが けす', 'ほんにんが けす']) {
         await w.followerPage.getByLabel('コメントを書く').fill(text);
         await w.followerPage.getByRole('button', { name: '投稿する' }).click();
@@ -215,7 +217,7 @@ test.describe('US4: delete comments', () => {
       await expect(w.followerPage.getByText('ぶんしゃが けす')).toHaveCount(0);
 
       // 本人は、フォロワーのコメントを削除できる
-      await w.ownerPage.goto(viewPath(w.owner));
+      await w.ownerPage.goto(commentsPath(w.owner));
       const ownerItems = w.ownerPage.getByRole('list', { name: 'コメント一覧' }).getByRole('listitem');
       await expect(ownerItems).toHaveCount(2);
       w.ownerPage.once('dialog', (dialog) => void dialog.accept());
@@ -238,14 +240,14 @@ test.describe('US5: blocked users’ reactions', () => {
     const t = await withThirdFollower(browser, w);
     try {
       // B と F(third)が反応する
-      await w.followerPage.goto(viewPath(w.owner));
+      await w.followerPage.goto(commentsPath(w.owner));
       await w.followerPage.getByRole('button', { name: /^いいね \d+件$/ }).click();
       // 「いいね」の反映が済んでから入力する(反映の再描画と入力が重なると、WebKit で入力が失われて不安定になる)
       await expect(w.followerPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
       await w.followerPage.getByLabel('コメントを書く').fill('びーの こめんと');
       await w.followerPage.getByRole('button', { name: '投稿する' }).click();
       await expect(w.followerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('びーの こめんと');
-      await t.thirdPage.goto(viewPath(w.owner));
+      await t.thirdPage.goto(commentsPath(w.owner));
       await expect(t.thirdPage.getByRole('list', { name: 'コメント一覧' })).toContainText('びーの こめんと');
       await expect(t.thirdPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
 
@@ -258,7 +260,7 @@ test.describe('US5: blocked users’ reactions', () => {
       await expect(t.thirdPage.getByText('びーの こめんと')).toHaveCount(0);
 
       // 本人には残っている
-      await w.ownerPage.goto(viewPath(w.owner));
+      await w.ownerPage.goto(commentsPath(w.owner));
       await expect(w.ownerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('びーの こめんと');
       await expect(w.ownerPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
     } finally {
@@ -283,10 +285,10 @@ test.describe('US6: new reactions', () => {
       await expect(w.ownerPage.getByRole('link', { name: '新しい反応', exact: true })).toBeVisible();
 
       // B が2件の日記に反応する(1件は「いいね」、1件はコメント)
-      await w.followerPage.goto(viewPath(w.owner));
+      await w.followerPage.goto(likesPath(w.owner));
       await w.followerPage.getByRole('button', { name: /^いいね \d+件$/ }).click();
       await expect(w.followerPage.getByRole('button', { name: /^いいね \d+件$/ })).toHaveAttribute('aria-pressed', 'true');
-      await w.followerPage.goto(`/users/${w.owner.handle}/diaries/${SECOND}`);
+      await w.followerPage.goto(`/users/${w.owner.handle}/diaries/${SECOND}/comments`);
       await w.followerPage.getByLabel('コメントを書く').fill('ふつかめも すてき');
       await w.followerPage.getByRole('button', { name: '投稿する' }).click();
       await expect(w.followerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('ふつかめも すてき');
@@ -309,8 +311,8 @@ test.describe('US6: new reactions', () => {
       await w.ownerPage.getByRole('link', { name: /^新しい反応/ }).click();
       await expect(w.ownerPage.getByRole('link', { name: /^コメントを見る/ })).toHaveCount(1);
 
-      // 2件目を開くと、印が消える
-      await w.ownerPage.getByRole('link', { name: /^コメントを見る/ }).click();
+      // 2件目(「いいね」)は、「いいね」のページを開くと、印が消える(042 FR-018)
+      await w.ownerPage.getByRole('link', { name: /^いいねを見る/ }).click();
       await expect(w.ownerPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
       await expect(w.ownerPage.getByRole('link', { name: '新しい反応', exact: true })).toBeVisible();
       await w.ownerPage.getByRole('link', { name: '新しい反応', exact: true }).click();
@@ -325,12 +327,13 @@ test.describe('US6: new reactions', () => {
   });
 });
 
+// 042 FR-012・FR-024 による仕様変更: コメントの確認は、閲覧画面ではなくコメントのページで行う
 test.describe('US7: after unfollowing', () => {
   test('keeps the comment for the owner and shows the writer the same page as a missing diary', async ({ browser, context, page }) => {
     const w = await world(browser, context, page);
     const t = await withThirdFollower(browser, w);
     try {
-      await w.followerPage.goto(viewPath(w.owner));
+      await w.followerPage.goto(commentsPath(w.owner));
       await w.followerPage.getByLabel('コメントを書く').fill('フォローを やめても のこる');
       await w.followerPage.getByRole('button', { name: '投稿する' }).click();
       await expect(w.followerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('フォローを やめても のこる');
@@ -341,12 +344,12 @@ test.describe('US7: after unfollowing', () => {
 
       // 本人と他のフォロワーには、コメントが残っている
       for (const p of [w.ownerPage, t.thirdPage]) {
-        await p.goto(viewPath(w.owner));
+        await p.goto(commentsPath(w.owner));
         await expect(p.getByRole('list', { name: 'コメント一覧' })).toContainText('フォローを やめても のこる');
       }
 
       // B が URL を直接開くと、存在しない日記と同じ表示になり、コメントの欄も出ない
-      await w.followerPage.goto(viewPath(w.owner));
+      await w.followerPage.goto(commentsPath(w.owner));
       await expect(w.followerPage.getByRole('alert')).toContainText('見つかりません');
       await expect(w.followerPage.getByText('フォローを やめても のこる')).toHaveCount(0);
       await expect(w.followerPage.getByRole('heading', { name: 'コメント' })).toHaveCount(0);

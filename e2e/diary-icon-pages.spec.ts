@@ -41,6 +41,10 @@ async function openOwnNotebookPage(page: Page, owner: SeededUser) {
   await page.getByRole('button', { name: '前のページ' }).click();
 }
 
+const commentBy = async (page: Page, owner: SeededUser, body: string) => {
+  expect((await page.request.post(apiPath(owner, 'comments'), { data: { body }, headers })).status()).toBe(201);
+};
+
 const likesLink = (scope: Page | Locator, count?: number) => scope.getByRole('link', { name: new RegExp(`^いいねを見る ${count ?? '\\d+'}件`) });
 const commentsLink = (scope: Page | Locator, count?: number) => scope.getByRole('link', { name: new RegExp(`^コメントを見る ${count ?? '\\d+'}件`) });
 const unreadMark = (page: Page, count: number) => page.getByRole('link', { name: new RegExp(`^新しい反応\\s*${count}件$`) });
@@ -90,6 +94,66 @@ test.describe('US2: the likes page', () => {
       // 色だけでなく下線でも示す(WCAG 1.4.1)
       const underline = await current.evaluate((el) => getComputedStyle(el).borderBottomColor);
       expect(underline).not.toBe('rgba(0, 0, 0, 0)');
+    } finally {
+      await w.close();
+    }
+  });
+});
+
+test.describe('US3: the comments page', () => {
+  test('opens from the comment icon, shows the comments and the writing field (US3-1)', async ({ browser, context, page }) => {
+    const w = await world(browser, context);
+    try {
+      await commentBy(page, w.owner, 'ふぉろわーの こめんと');
+      await openOwnNotebookPage(w.ownerPage, w.owner);
+      await commentsLink(w.ownerPage, 1).click();
+      await expect(w.ownerPage).toHaveURL(`${viewPath(w.owner)}/comments`);
+      await expect(w.ownerPage.getByRole('heading', { level: 1 })).toContainText('の日記のコメント');
+      await expect(w.ownerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('ふぉろわーの こめんと');
+      await expect(w.ownerPage.getByLabel('コメントを書く')).toBeVisible();
+      await expect(commentsLink(w.ownerPage)).toHaveAttribute('aria-current', 'page');
+    } finally {
+      await w.close();
+    }
+  });
+
+  test('adds a posted comment to the list and to the count in the icons (US3-2)', async ({ browser, context, page }) => {
+    const w = await world(browser, context);
+    try {
+      await page.goto(`${viewPath(w.owner)}/comments`);
+      await expect(commentsLink(page, 0)).toBeVisible();
+      await page.getByLabel('コメントを書く').fill('はじめての こめんと');
+      await page.getByRole('button', { name: '投稿する' }).click();
+      await expect(page.getByRole('list', { name: 'コメント一覧' })).toContainText('はじめての こめんと');
+      await expect(commentsLink(page, 1)).toBeVisible();
+    } finally {
+      await w.close();
+    }
+  });
+
+  test('clears the unread mark by opening the comments page (US3-3)', async ({ browser, context, page }) => {
+    const w = await world(browser, context);
+    try {
+      await commentBy(page, w.owner, 'みどくの こめんと');
+      await w.ownerPage.goto('/calendar');
+      await expect(unreadMark(w.ownerPage, 1)).toBeVisible();
+      const read = readResponse(w.ownerPage);
+      await w.ownerPage.goto(`${viewPath(w.owner)}/comments`);
+      await expect(w.ownerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('みどくの こめんと');
+      expect((await read).status()).toBe(204);
+      await w.ownerPage.goto('/calendar');
+      await expect(w.ownerPage.getByRole('link', { name: '新しい反応', exact: true })).toBeVisible();
+      await expect(unreadMark(w.ownerPage, 1)).toHaveCount(0);
+    } finally {
+      await w.close();
+    }
+  });
+
+  test('says there are no comments yet (US3-4)', async ({ browser, context }) => {
+    const w = await world(browser, context);
+    try {
+      await w.ownerPage.goto(`${viewPath(w.owner)}/comments`);
+      await expect(w.ownerPage.getByText('まだコメントはありません')).toBeVisible();
     } finally {
       await w.close();
     }

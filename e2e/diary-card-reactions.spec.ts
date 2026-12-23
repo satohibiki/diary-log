@@ -183,7 +183,8 @@ test.describe('US2: view comments from the diary cards', () => {
       await expectSideBySide(listLikes(page, w.owner), link);
       await expect(page.getByText('この日記を開く')).toHaveCount(0);
       await link.click();
-      await expect(page).toHaveURL(viewPath(w.owner));
+      // 042 FR-009 による仕様変更: コメントのリンクの移動先はコメントのページ
+      await expect(page).toHaveURL(`${viewPath(w.owner)}/comments`);
       await expect(page.getByRole('list', { name: 'コメント一覧' })).toContainText('ほんにんの へんじ');
 
       await seedBlock(w.other, w.viewer);
@@ -207,7 +208,7 @@ test.describe('US2: view comments from the diary cards', () => {
       await page.keyboard.press(tab);
       await expect(commentLink(page, w.owner)).toBeFocused();
       await page.keyboard.press('Enter');
-      await expect(page).toHaveURL(viewPath(w.owner));
+      await expect(page).toHaveURL(`${viewPath(w.owner)}/comments`);
     } finally {
       await w.close();
     }
@@ -272,7 +273,7 @@ test.describe('US3: your own diary cards', () => {
       }
       await tabTo(w.ownerPage, new RegExp(`^コメントを見る 1件\\(${w.owner.handle}さんの`), 'link');
       await w.ownerPage.keyboard.press('Enter');
-      await expect(w.ownerPage).toHaveURL(viewPath(w.owner));
+      await expect(w.ownerPage).toHaveURL(`${viewPath(w.owner)}/comments`);
     } finally {
       await w.close();
     }
