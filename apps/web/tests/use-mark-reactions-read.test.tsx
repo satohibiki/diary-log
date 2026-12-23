@@ -19,7 +19,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
   </MemoryRouter>
 );
 const idsOf = (calls: { url: string; init: RequestInit | undefined }[]) =>
-  calls.filter((c) => c.url === READ_URL).map((c) => (JSON.parse(String(c.init?.body)) as { ids: string[] }).ids);
+  calls.filter((c) => c.url === READ_URL).map((c) => (JSON.parse(c.init?.body as string) as { ids: string[] }).ids);
 
 describe('useMarkReactionsRead', () => {
   it('sends nothing when it is not enabled (someone else’s diary)', async () => {
