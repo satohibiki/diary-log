@@ -168,6 +168,8 @@ describe('DiaryLikesPage like button (someone else’s diary)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'いいね 0件' }));
     expect((await screen.findByText('サーバーでエラーが発生しました')).getAttribute('role')).toBe('alert');
     expect(screen.getByRole('button', { name: 'いいね 0件' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('button', { name: 'いいね 0件' }).textContent).toBe('♡');
+    expect(screen.getByRole('link', { name: 'いいねを見る 0件' }).querySelector('.like-link__count')?.textContent).toBe('0');
     expect(screen.getByText('まだ「いいね」はありません')).toBeTruthy();
   });
 });

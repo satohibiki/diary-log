@@ -1132,7 +1132,8 @@ fieldset.visibility legend {
 
 /* 名前の吹き出しは、リンクの左端にそろえる(右端にそろえると、行の左側で画面の外へ出るため) */
 .comment-link:is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name,
-.like-link:is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name {
+.like-link:is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name,
+.friends-link:is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name {
   inset-inline-start: 0;
   inset-inline-end: auto;
 }

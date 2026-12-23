@@ -9,7 +9,7 @@ import { diaryPath } from '../diary/diary-path.ts';
  */
 export function FriendsDiariesLink({ handle, date, target, current = false }: { handle: string; date: string; target?: string; current?: boolean }) {
   return (
-    <Link to={diaryPath(handle, date, 'friends')} className="icon-link" {...(current ? { 'aria-current': 'page' as const } : {})}>
+    <Link to={diaryPath(handle, date, 'friends')} className="icon-link friends-link" {...(current ? { 'aria-current': 'page' as const } : {})}>
       <BookIcon />
       <span className="icon-link__name">みんなの日記を見る</span>
       {target !== undefined && <span className="visually-hidden">({target})</span>}

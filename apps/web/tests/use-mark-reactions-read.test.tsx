@@ -32,6 +32,16 @@ describe('useMarkReactionsRead', () => {
     expect(idsOf(calls)).toEqual([]);
   });
 
+  it('sends nothing for an empty report', async () => {
+    const calls = mockFetch({ [UNREAD_URL]: { status: 200, body: { count: 0 } } });
+    const { result } = renderHook(() => useMarkReactionsRead('2026-12-05', true), { wrapper });
+    act(() => {
+      result.current.report([]);
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(idsOf(calls)).toEqual([]);
+  });
+
   it('sends only the ids it has not sent yet and refreshes the unread count afterwards', async () => {
     const calls = mockFetch({
       [UNREAD_URL]: { status: 200, body: { count: 0 } },

@@ -9,7 +9,7 @@ import { formatJapaneseDate, todayLocal } from '../../lib/dates.ts';
 import { useActionTracker } from '../../lib/use-action.ts';
 import { UserFacingError } from '../../lib/errors.ts';
 import { DiaryCard } from '../diary/DiaryView.tsx';
-import { OwnDiaryActions } from '../diary/OwnDiaryActions.tsx';
+import { OwnDiaryIcons } from '../diary/OwnDiaryIcons.tsx';
 import { diaryTarget } from '../reactions/CardReactions.tsx';
 import { DiaryListItem } from '../social/DiaryListItem.tsx';
 import { TodayPage } from './TodayPage.tsx';
@@ -748,9 +748,9 @@ export function Notebook({
                 onLikeChange={likeFor(sheet.date)}
                 {...(own
                   ? {
-                      // 039: 自分のノートの日記のページだけ、コメントのリンクの右に4つの操作を置く(FR-001、FR-006)
+                      // 039・042: 自分のノートの日記のページだけ、コメントのリンクの右に、みんなの日記と4つの操作を置く(039 FR-001、FR-006。042 FR-001)
                       actions: (
-                        <OwnDiaryActions
+                        <OwnDiaryIcons
                           diary={sheet}
                           visibility={visibility}
                           target={diaryTarget(sheet)}
