@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,4 +31,5 @@
 
 ## Notes
 
-- [NEEDS CLARIFICATION] が2件残っている(QH1: 他人の日記の扱い、QH2: 自分の日記がない日付の画面)。プロダクトの方向性に関わるため、Issue PALH-42 で人間に質問中。回答後に FR-024・FR-025 を確定する。
+- 2026-12-23: 人間の回答(QH1 = B、QH2 = A)を受けて FR-024・FR-025 を確定し、[NEEDS CLARIFICATION] をすべて解消した。回答に伴う細部(他人の日記の♡と件数の分け方、カードへの適用範囲など)は spec.md の Clarifications Q12〜Q15 に根拠とともに記録した。
+- すべての項目を満たしている。`/speckit-plan` に進める。
