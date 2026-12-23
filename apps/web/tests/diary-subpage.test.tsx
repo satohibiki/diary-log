@@ -14,7 +14,7 @@ afterEach(() => {
 
 const DATE = '2026-12-05';
 const FULL = formatJapaneseDate(DATE);
-const listed = (handle: string, nickname: string, over: Partial<ListedDiary> = {}): ListedDiary => ({
+const listed = (handle: string, nickname: string, over: { date?: string } = {}): ListedDiary => ({
   date: DATE,
   style: 'text',
   body: 'にっき',
@@ -47,9 +47,19 @@ function renderPage(kind: 'likes' | 'comments', path: string) {
 
 describe('DiarySubpage', () => {
   it('shows a loading message, then the back link, the heading, the icons and the content for your own diary', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     mockFetch({ [`/api/v1/users/alice/diaries/${DATE}`]: { status: 200, body: listed('alice', 'ありす') } });
+    const inner = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (typeof input === 'string' && input.includes('/diaries/')) await gate;
+      return inner(input, init);
+    });
     renderPage('likes', `/users/alice/diaries/${DATE}/likes`);
-    expect(screen.getByText('読み込んでいます')).toBeTruthy();
+    expect(await screen.findByText('読み込んでいます')).toBeTruthy();
+    release();
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(`${FULL}の日記の「いいね」`);
     expect(screen.getByRole('link', { name: '日記に戻る' }).getAttribute('href')).toBe(`/users/alice/diaries/${DATE}`);
     expect(screen.getByText('中身 2')).toBeTruthy();
