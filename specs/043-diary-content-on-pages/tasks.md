@@ -94,7 +94,7 @@ description: "Task list for 043-diary-content-on-pages"
 
 > このストーリーは新しい実装を要しない(既存の 042 の振る舞いで満たす)。追加するテストは、T009・T012 の変更で保護が崩れないことを固定する回帰テストであり、追加時点で成功してよい。
 
-- [ ] T013 [US4] `apps/web/tests/diary-subpage.test.tsx` の "shows only the error, without heading, icons or content, on %s"(404・500)に、`.diary-page` がなく本文 `にっき` が出ないことの確認を加える。`apps/web/tests/friends-page.test.tsx` の "DayFriendsPage failures and someone else’s URL" の各テストに、`.diary-page` がなく本人の日記の本文が出ないことの確認を加える(US4-1〜US4-3、FR-006、脅威 T2)。あわせて、中身だけが失敗するテスト(`apps/web/tests/likes-page.test.tsx`・`apps/web/tests/comments-page.test.tsx` の「反応を読み込めませんでした」、`apps/web/tests/friends-page.test.tsx` の "keeps the heading and the icons and shows the error in the section when only the list fails")に、`.diary-page` と本文が残ることの確認を加える(Edge Cases「中身だけが失敗」)(`test: assert no diary content on subpages when not allowed (043)`)
+- [x] T013 [US4] `apps/web/tests/diary-subpage.test.tsx` の "shows only the error, without heading, icons or content, on %s"(404・500)に、`.diary-page` がなく本文 `にっき` が出ないことの確認を加える。`apps/web/tests/friends-page.test.tsx` の "DayFriendsPage failures and someone else’s URL" の各テストに、`.diary-page` がなく本人の日記の本文が出ないことの確認を加える(US4-1〜US4-3、FR-006、脅威 T2)。あわせて、中身だけが失敗するテスト(`apps/web/tests/likes-page.test.tsx`・`apps/web/tests/comments-page.test.tsx` の「反応を読み込めませんでした」、`apps/web/tests/friends-page.test.tsx` の "keeps the heading and the icons and shows the error in the section when only the list fails")に、`.diary-page` と本文が残ることの確認を加える(Edge Cases「中身だけが失敗」)(`test: assert no diary content on subpages when not allowed (043)`)
 
 **Checkpoint**: 単体テストで US1〜US4 を確かめられる
 

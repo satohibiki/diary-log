@@ -95,6 +95,8 @@ describe('DiaryLikesPage', () => {
     });
     renderPage();
     expect((await screen.findByText('反応を読み込めませんでした')).getAttribute('role')).toBe('alert');
+    // 043 Edge: 中身だけが失敗しても、日記は残る
+    expect(document.querySelector('.diary-page')?.textContent).toContain('にっき');
     expect(screen.queryByText('まだ「いいね」はありません')).toBeNull();
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: '再読み込み' }));

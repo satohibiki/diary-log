@@ -93,6 +93,8 @@ describe('DiaryCommentsPage', () => {
     });
     renderPage(handle);
     expect((await screen.findByText('反応を読み込めませんでした')).getAttribute('role')).toBe('alert');
+    // 043 Edge: 中身だけが失敗しても、日記は残る
+    expect(document.querySelector('.diary-page')?.textContent).toContain('にっき');
     expect(screen.queryByText('まだコメントはありません')).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
     fail = false;

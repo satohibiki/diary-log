@@ -91,6 +91,8 @@ describe('DayFriendsPage for a date with your own diary', () => {
     expect((await within(section).findByRole('alert')).textContent).toBe(message);
     expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
     expect(screen.getAllByRole('link', { name: 'みんなの日記を見る' })).toHaveLength(1);
+    // 043 Edge: 一覧だけが失敗しても、自分の日記は残る
+    expect(screen.getByText('じぶんの日記')).toBeTruthy();
     expect(screen.queryByText('この日のみんなの日記はありません。')).toBeNull();
   });
 
@@ -161,6 +163,9 @@ describe('DayFriendsPage failures and someone else’s URL', () => {
     expect(screen.queryByRole('heading')).toBeNull();
     expect(container.querySelector('.card-reactions')).toBeNull();
     expect(screen.queryByText('きゃろるの日記')).toBeNull();
+    // 043 FR-006: 日記の内容も出さない
+    expect(container.querySelector('.diary-page')).toBeNull();
+    expect(screen.queryByText('じぶんの日記')).toBeNull();
     expect(calls.some((c) => c.url.startsWith('/api/v1/feed'))).toBe(false);
   });
 
@@ -169,9 +174,10 @@ describe('DayFriendsPage failures and someone else’s URL', () => {
     ['an invalid date', 'alice', '2026-13-40'],
   ])('shows only “見つかりません” without any request for %s (US8-1、US8-4)', async (_name, handle, date) => {
     const calls = mockFetch({});
-    renderPage(handle, date);
+    const { container } = renderPage(handle, date);
     expect((await screen.findByRole('alert')).textContent).toBe('見つかりません');
     expect(screen.queryByRole('heading')).toBeNull();
+    expect(container.querySelector('.diary-page')).toBeNull();
     expect(calls.filter((c) => c.url !== '/api/v1/me')).toHaveLength(0);
   });
 });

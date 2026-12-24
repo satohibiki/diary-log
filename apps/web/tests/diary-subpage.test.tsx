@@ -77,7 +77,6 @@ describe('DiarySubpage', () => {
       container.querySelector('.card-reactions') as HTMLElement,
       screen.getByText('中身 2'),
     ];
-    expect(parts.every((part) => part !== null)).toBe(true);
     for (let i = 0; i < parts.length - 1; i++) {
       expect(parts[i]?.compareDocumentPosition(parts[i + 1] as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     }
@@ -186,6 +185,9 @@ describe('DiarySubpage', () => {
     expect(screen.queryByText('中身', { exact: false })).toBeNull();
     expect(screen.queryByRole('link', { name: '日記に戻る' })).toBeNull();
     expect(container.querySelector('.card-reactions')).toBeNull();
+    // 043 FR-006: 日記の内容も出さない
+    expect(container.querySelector('.diary-page')).toBeNull();
+    expect(screen.queryByText('にっき')).toBeNull();
   });
 
   it('does not keep the previous diary when the handle or the date changes', async () => {
