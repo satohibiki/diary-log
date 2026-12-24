@@ -75,8 +75,8 @@ description: "Task list for 043-diary-content-on-pages"
 
 ### Tests(先に書き、失敗を確認する)
 
-- [ ] T010 [US2] `apps/web/tests/friends-page.test.tsx` の先頭のテストを、名前を "shows the back link, the heading, your diary, the 7 icons with みんなの日記 as the current page, and the friends’ diaries (US4-1、043 US2-1)" に変え、既存の確認はそのまま残して、`日記に戻る` → `h1` → `region` の外の `.diary-page`(本文 `じぶんの日記`)→ ページの先頭の `.card-reactions` → `region「みんなの日記」` が DOM でこの順に並ぶことの確認を加える(仕様変更 043 FR-003 による名前・確認の更新。research.md §6)。"says there are none when nobody wrote on the date" に、本人の日記(`じぶんの日記`)が表示されていることの確認を加える(US2-2)(`test: expect your diary on the friends page (043)`)
-- [ ] T011 [US2] `apps/web/tests/friends-page.test.tsx` に次を加える: (a) 本人の日記がない日付(404)のページで、`region「みんなの日記」` の外に `.diary-page` がなく、「日記がありません」の文言も出ない(US2-3、FR-005)。(b) 本人の日記の本文・タグに `<script>`・`<img onerror>` を含むとき、文字のまま表示され要素が生成されない(US1-5、FR-007、脅威 T1)(`test: cover the friends page without your diary and with markup in it (043)`)
+- [x] T010 [US2] `apps/web/tests/friends-page.test.tsx` の先頭のテストを、名前を "shows the back link, the heading, your diary, the 7 icons with みんなの日記 as the current page, and the friends’ diaries (US4-1、043 US2-1)" に変え、既存の確認はそのまま残して、`日記に戻る` → `h1` → `region` の外の `.diary-page`(本文 `じぶんの日記`)→ ページの先頭の `.card-reactions` → `region「みんなの日記」` が DOM でこの順に並ぶことの確認を加える(仕様変更 043 FR-003 による名前・確認の更新。research.md §6)。"says there are none when nobody wrote on the date" に、本人の日記(`じぶんの日記`)が表示されていることの確認を加える(US2-2)(`test: expect your diary on the friends page (043)`)
+- [x] T011 [US2] `apps/web/tests/friends-page.test.tsx` に次を加える: (a) 本人の日記がない日付(404)のページで、`region「みんなの日記」` の外に `.diary-page` がなく、「日記がありません」の文言も出ない(US2-3、FR-005)。(b) 本人の日記の本文・タグに `<script>`・`<img onerror>` を含むとき、文字のまま表示され要素が生成されない(US1-5、FR-007、脅威 T1)(`test: cover the friends page without your diary and with markup in it (043)`)
 
 ### Implementation
 
