@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import type { LikeState, ListedDiary } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { useMe } from '../../components/RequireAuth.tsx';
@@ -7,9 +7,8 @@ import { api } from '../../lib/api-client.ts';
 import { nextAvatarVersion } from '../../lib/avatar.ts';
 import { formatJapaneseDate } from '../../lib/dates.ts';
 import { useAction } from '../../lib/use-action.ts';
-import { CardReactions } from '../reactions/CardReactions.tsx';
 import { diaryPath, type DiaryPageKind } from './diary-path.ts';
-import { OwnDiaryIcons } from './OwnDiaryIcons.tsx';
+import { DiaryWithIcons } from './DiaryWithIcons.tsx';
 
 /**
  * 閲覧画面・各ページで読む日記1件(042)。応答の ListedDiary の件数・状態から、アイコンの列を描く。
@@ -53,7 +52,7 @@ export function useViewedDiary(handle: string, date: string) {
 const TITLES: Record<Exclude<DiaryPageKind, 'friends'>, string> = { likes: 'の日記の「いいね」', comments: 'の日記のコメント' };
 
 /**
- * 「いいね」・コメントのページの共通の枠(042 contracts/ui.md)。上から 戻るリンク・見出し(h1)・アイコンの列・中身。
+ * 「いいね」・コメントのページの共通の枠(042 contracts/ui.md)。上から 戻るリンク・見出し(h1)・日記・アイコンの列・中身(043)。
  * 日記の読み込み中は「読み込んでいます」、404 などの失敗は ErrorMessage だけ(見出し・列・中身を出さない。存在の手がかりを出さない)。
  * ニックネームは React のテキストとして描く
  */
@@ -65,9 +64,8 @@ export function DiarySubpage({
   children: (context: { diary: ListedDiary; reloadDiary: () => Promise<void>; likeChanged: (state: LikeState) => void }) => ReactNode;
 }) {
   const me = useMe();
-  const navigate = useNavigate();
   const { handle = '', date = '' } = useParams();
-  const { diary, setDiary, error, loading, reload, likeChanged } = useViewedDiary(handle, date);
+  const { diary, setDiary, avatarVersion, error, loading, reload, likeChanged } = useViewedDiary(handle, date);
 
   if (error !== null) return <ErrorMessage error={error} />;
   if (loading || diary === null) return <p>読み込んでいます</p>;
@@ -81,23 +79,14 @@ export function DiarySubpage({
         <Link to={diaryPath(handle, date)}>日記に戻る</Link>
       </p>
       <h1>{heading}</h1>
-      <CardReactions
+      <DiaryWithIcons
         diary={diary}
-        onLikeChange={likeChanged}
-        withTarget={false}
+        avatarVersion={avatarVersion}
         current={kind}
-        actions={
-          isOwn ? (
-            <OwnDiaryIcons
-              diary={diary}
-              visibility={me.visibility}
-              onFavoriteChange={(favorite) => {
-                setDiary({ ...diary, favorite });
-              }}
-              onDeleted={() => navigate('/calendar', { replace: true })}
-            />
-          ) : undefined
-        }
+        onLikeChange={likeChanged}
+        onFavoriteChange={(favorite) => {
+          setDiary({ ...diary, favorite });
+        }}
       />
       {children({ diary, reloadDiary: reload, likeChanged })}
     </>

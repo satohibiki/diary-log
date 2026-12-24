@@ -61,7 +61,7 @@ description: "Task list for 043-diary-content-on-pages"
 
 ### Implementation
 
-- [ ] T009 [US1] `apps/web/src/features/diary/DiarySubpage.tsx` の `DiarySubpage` で、`useViewedDiary` から `avatarVersion` も受け取り、`h1` と `children` の間の `CardReactions`(+ `OwnDiaryIcons`)を `<DiaryWithIcons diary={diary} avatarVersion={avatarVersion} current={kind} onLikeChange={likeChanged} onFavoriteChange={(favorite) => setDiary({ ...diary, favorite })} />` に置き換える。読み込み中・失敗の表示は変えない。不要になった import を消し、コメント(並びの説明)を「戻るリンク・見出し・日記・アイコンの列・中身」に直す。T005〜T008 と 042 の既存テストを通す(`feat: show the diary on likes and comments pages (043)`)
+- [x] T009 [US1] `apps/web/src/features/diary/DiarySubpage.tsx` の `DiarySubpage` で、`useViewedDiary` から `avatarVersion` も受け取り、`h1` と `children` の間の `CardReactions`(+ `OwnDiaryIcons`)を `<DiaryWithIcons diary={diary} avatarVersion={avatarVersion} current={kind} onLikeChange={likeChanged} onFavoriteChange={(favorite) => setDiary({ ...diary, favorite })} />` に置き換える。読み込み中・失敗の表示は変えない。不要になった import を消し、コメント(並びの説明)を「戻るリンク・見出し・日記・アイコンの列・中身」に直す。T005〜T008 と 042 の既存テストを通す(`feat: show the diary on likes and comments pages (043)`)
 
 **Checkpoint**: US1・US3 を単独で確かめられる(MVP)
 
