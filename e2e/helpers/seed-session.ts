@@ -64,6 +64,11 @@ export async function seedBlock(blocker: SeededUser, blocked: SeededUser): Promi
   );
 }
 
+/** 利用者のアカウントの公開設定を変える(users.visibility。043 の E2E で、公開中の相手を非公開にする) */
+export async function seedVisibility(user: SeededUser, visibility: 'private' | 'public'): Promise<void> {
+  await withClient((client) => client.query('update users set visibility = $1 where id = $2', [visibility, user.id]));
+}
+
 /** セッションを作成し、ブラウザのコンテキストに Cookie を設定する */
 export async function signInAs(context: BrowserContext, user: SeededUser): Promise<void> {
   const token = randomBytes(32).toString('base64url');
