@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Diary, ListedDiary } from '@diary/shared';
-import { DiaryCard, DiaryView } from '../src/features/diary/DiaryView.tsx';
+import { DiaryCard } from '../src/features/diary/DiaryCard.tsx';
+import { DiaryView } from '../src/features/diary/DiaryView.tsx';
 import { me, mockFetch, renderRoutes } from './helpers.ts';
 
 vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));

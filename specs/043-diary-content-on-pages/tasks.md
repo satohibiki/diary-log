@@ -26,7 +26,7 @@ description: "Task list for 043-diary-content-on-pages"
 
 **Purpose**: `DiaryCard` を単独のファイルにし、`DiarySubpage.tsx` ⇄ `DiaryView.tsx` の循環 import を起こさずに使えるようにする(research.md §3)
 
-- [ ] T001 `DiaryCard` を `apps/web/src/features/diary/DiaryView.tsx` から新しい `apps/web/src/features/diary/DiaryCard.tsx` へ中身を変えずに移し(必要な import も移す)、import 先を `apps/web/src/features/diary/DiaryView.tsx`・`apps/web/src/features/social/DiaryListItem.tsx`・`apps/web/src/features/notebook/Notebook.tsx`・`apps/web/tests/diary-view.test.tsx` で `./DiaryCard.tsx`(テストは `../src/features/diary/DiaryCard.tsx`)に変える。`DiaryView.tsx` から再 export は残さない。テストの変更は import 文だけ(理由: research.md §6)。`npm run typecheck && npx vitest run apps/web/tests` が変更前と同じく通ることを確かめる(`refactor: move DiaryCard to its own file (043)`)
+- [x] T001 `DiaryCard` を `apps/web/src/features/diary/DiaryView.tsx` から新しい `apps/web/src/features/diary/DiaryCard.tsx` へ中身を変えずに移し(必要な import も移す)、import 先を `apps/web/src/features/diary/DiaryView.tsx`・`apps/web/src/features/social/DiaryListItem.tsx`・`apps/web/src/features/notebook/Notebook.tsx`・`apps/web/tests/diary-view.test.tsx` で `./DiaryCard.tsx`(テストは `../src/features/diary/DiaryCard.tsx`)に変える。`DiaryView.tsx` から再 export は残さない。テストの変更は import 文だけ(理由: research.md §6)。`npm run typecheck && npx vitest run apps/web/tests` が変更前と同じく通ることを確かめる(`refactor: move DiaryCard to its own file (043)`)
 
 **Checkpoint**: 既存のテストがすべて通る。画面の見た目は変わらない
 

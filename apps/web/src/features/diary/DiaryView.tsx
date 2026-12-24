@@ -1,60 +1,14 @@
 import { Link, useNavigate, useParams } from 'react-router';
-import { diaryDateSchema, type Diary } from '@diary/shared';
-import { DiaryPage } from '../../components/DiaryPage.tsx';
+import { diaryDateSchema } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { useMe } from '../../components/RequireAuth.tsx';
 import { ApiError } from '../../lib/api-client.ts';
-import { formatDiaryDay, formatJapaneseDate, todayLocal } from '../../lib/dates.ts';
+import { todayLocal } from '../../lib/dates.ts';
 import { CardReactions } from '../reactions/CardReactions.tsx';
 import { FriendsDiariesLink } from '../social/FriendsDiariesLink.tsx';
-import { AuthorIcon } from './AuthorIcon.tsx';
 import { OwnDiaryIcons } from './OwnDiaryIcons.tsx';
+import { DiaryCard } from './DiaryCard.tsx';
 import { useViewedDiary } from './DiarySubpage.tsx';
-import { FavoriteStar } from './FavoriteStar.tsx';
-import { DiaryTags } from './DiaryTags.tsx';
-import { WEATHER_ICONS, WEATHER_LABELS } from '../../lib/weather.ts';
-
-/** avatarVersion: 日記を読み込んだときに採った番号。書き手のアイコンの URL に付ける(021) */
-export function DiaryCard({ diary, avatarVersion }: { diary: Diary; avatarVersion: number }) {
-  const fullDate = formatJapaneseDate(diary.date);
-  return (
-    <DiaryPage
-      heading={
-        <header className="diary-page__heading">
-          <h2>{fullDate}</h2>
-          <FavoriteStar favorite={diary.favorite} />
-          <p className="diary-page__author">
-            <AuthorIcon author={diary.author} version={avatarVersion} />
-            <span className="diary-page__nickname">{diary.author.nickname}</span>
-          </p>
-        </header>
-      }
-      // 008: 絵の枠は絵日記だけ。1行日記は罫線1行のページ(FR-011)
-      picture={diary.style === 'picture' ? <img src={diary.imageUrl} alt={`${fullDate}の絵`} /> : undefined}
-      {...(diary.style === 'line' ? { variant: 'line' as const } : {})}
-      day={formatDiaryDay(diary.date)}
-      weather={
-        <p className="diary-page__weather-text">
-          <span className="diary-page__label">天気</span>
-          {/* 天気のない1行日記は見出しだけを残し、値を空欄にする(FR-009) */}
-          {diary.weather !== null && (
-            <>
-              <span aria-hidden="true">{WEATHER_ICONS[diary.weather]}</span> {WEATHER_LABELS[diary.weather]}
-            </>
-          )}
-        </p>
-      }
-      body={
-        <>
-          <p className="ruled-text" aria-label="文章">
-            {diary.body}
-          </p>
-          <DiaryTags tags={diary.tags} />
-        </>
-      }
-    />
-  );
-}
 
 /**
  * 閲覧画面・日付の画面(042)。日記と、アイコンの列だけを出す。「いいね」・コメント・みんなの日記は、アイコンから別のページで見る。
