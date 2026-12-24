@@ -93,6 +93,8 @@ describe('DiaryCommentsPage', () => {
     });
     renderPage(handle);
     expect((await screen.findByText('反応を読み込めませんでした')).getAttribute('role')).toBe('alert');
+    // 043 Edge: 中身だけが失敗しても、日記は残る
+    expect(document.querySelector('.diary-page')?.textContent).toContain('にっき');
     expect(screen.queryByText('まだコメントはありません')).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
     fail = false;
@@ -163,6 +165,37 @@ describe('DiaryCommentsPage counts in the icons (US3-2、research.md §7)', () =
     expect(await screen.findByRole('link', { name: 'コメントを見る 2件' })).toBeTruthy();
     expect(screen.getByText('とうこう')).toBeTruthy();
     expect(calls.filter((c) => c.url === VIEW('bob'))).toHaveLength(2);
+  });
+
+  // 043 US1-4、FR-004: コメントの投稿・削除の後も、日記が表示されたまま
+  it('keeps the diary shown while posting and deleting comments, and updates the count (US1-4)', async () => {
+    let count = 1;
+    mockFetch({
+      [VIEW('alice')]: () => ({ status: 200, body: diaryOf('alice', count) }),
+      [comments('alice')]: () => ({ status: 200, body: page(count === 1 ? [comment('c1', 'いち')] : count === 2 ? [comment('c1', 'いち'), comment('c2', 'とうこう')] : [comment('c2', 'とうこう')]) }),
+      [`POST ${VIEW('alice')}/comments`]: () => {
+        count = 2;
+        return { status: 201, body: comment('c2', 'とうこう') };
+      },
+      [`DELETE ${VIEW('alice')}/comments/c1`]: () => {
+        count = 1;
+        return { status: 204 };
+      },
+      [`POST ${READ}`]: { status: 204 },
+      [UNREAD]: { status: 200, body: { count: 0 } },
+    });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { container } = renderPage();
+    expect(await screen.findByRole('link', { name: 'コメントを見る 1件' })).toBeTruthy();
+    const shown = () => container.querySelector('.diary-page')?.textContent ?? '';
+    expect(shown()).toContain('にっき');
+    fireEvent.change(await screen.findByRole('textbox', { name: 'コメントを書く' }), { target: { value: 'とうこう' } });
+    await userEvent.click(screen.getByRole('button', { name: '投稿する' }));
+    expect(await screen.findByRole('link', { name: 'コメントを見る 2件' })).toBeTruthy();
+    expect(shown()).toContain('にっき');
+    await userEvent.click((await screen.findAllByRole('button', { name: 'ぼびさんのコメントを削除' }))[0] as HTMLElement);
+    expect(await screen.findByRole('link', { name: 'コメントを見る 1件' })).toBeTruthy();
+    expect(shown()).toContain('にっき');
   });
 
   it('reads the diary again after deleting a comment', async () => {

@@ -8,7 +8,7 @@ import { nextAvatarVersion } from '../../lib/avatar.ts';
 import { formatJapaneseDate, todayLocal } from '../../lib/dates.ts';
 import { useActionTracker } from '../../lib/use-action.ts';
 import { UserFacingError } from '../../lib/errors.ts';
-import { DiaryCard } from '../diary/DiaryView.tsx';
+import { DiaryCard } from '../diary/DiaryCard.tsx';
 import { OwnDiaryIcons } from '../diary/OwnDiaryIcons.tsx';
 import { diaryTarget } from '../reactions/CardReactions.tsx';
 import { DiaryListItem } from '../social/DiaryListItem.tsx';

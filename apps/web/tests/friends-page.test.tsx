@@ -39,7 +39,7 @@ const FEED = (date = DAY) => `/api/v1/feed?date=${date}`;
 const friendsFeed = (date = DAY) => ({ status: 200, body: { items: [listed('carol', 'きゃろる', 'きゃろるの日記', date), listed('ann', 'あん', 'あんの日記', date)], nextCursor: null } });
 
 describe('DayFriendsPage for a date with your own diary', () => {
-  it('shows the back link, the heading, the 7 icons with みんなの日記 as the current page, and the friends’ diaries (US4-1)', async () => {
+  it('shows the back link, the heading, your diary, the 7 icons with みんなの日記 as the current page, and the friends’ diaries (US4-1, 043 US2-1)', async () => {
     const calls = mockFetch({ [`/api/v1/users/alice/diaries/${DAY}`]: { status: 200, body: own() }, [FEED()]: friendsFeed() });
     const { container } = renderPage();
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(`${formatJapaneseDate(DAY)}のみんなの日記`);
@@ -53,6 +53,13 @@ describe('DayFriendsPage for a date with your own diary', () => {
     const names = [...(row?.querySelectorAll('.icon-link') ?? [])].map((e) => e.getAttribute('aria-label') ?? e.querySelector('.icon-link__name')?.textContent);
     expect(names).toEqual(['いいねを見る 0件', 'コメントを見る 0件', 'みんなの日記を見る', 'お気に入り', '編集する', '削除する', '共有する']);
     expect(screen.getAllByRole('link', { name: 'みんなの日記を見る' })[0]?.getAttribute('aria-current')).toBe('page');
+    // 043 FR-003: 戻る → 見出し → 自分の日記(欄の外)→ 列 → みんなの日記の欄
+    const ownPage = [...container.querySelectorAll('.diary-page')].find((e) => !friends.contains(e)) as HTMLElement;
+    expect(ownPage.textContent).toContain('じぶんの日記');
+    const order = [screen.getByRole('link', { name: '日記に戻る' }), screen.getByRole('heading', { level: 1 }), ownPage, row as HTMLElement, friends];
+    for (let i = 0; i < order.length - 1; i++) {
+      expect(order[i]?.compareDocumentPosition(order[i + 1] as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
   });
 
   it('gives each friend’s diary the like button and the comment link of the list, and the author icon (013 US1-1〜US1-3、021 FR-002)', async () => {
@@ -84,6 +91,8 @@ describe('DayFriendsPage for a date with your own diary', () => {
     expect((await within(section).findByRole('alert')).textContent).toBe(message);
     expect(screen.getByRole('heading', { level: 1 })).toBeTruthy();
     expect(screen.getAllByRole('link', { name: 'みんなの日記を見る' })).toHaveLength(1);
+    // 043 Edge: 一覧だけが失敗しても、自分の日記は残る
+    expect(screen.getByText('じぶんの日記')).toBeTruthy();
     expect(screen.queryByText('この日のみんなの日記はありません。')).toBeNull();
   });
 
@@ -91,6 +100,16 @@ describe('DayFriendsPage for a date with your own diary', () => {
     mockFetch({ [`/api/v1/users/alice/diaries/${DAY}`]: { status: 200, body: own() }, [FEED()]: { status: 200, body: { items: [], nextCursor: null } } });
     renderPage();
     expect(await screen.findByText('この日のみんなの日記はありません。')).toBeTruthy();
+    expect(screen.getByText('じぶんの日記')).toBeTruthy();
+  });
+
+  // 043 M3: 自分の日記の書き手のアイコンの URL に番号が付く
+  it('passes avatarVersion to your diary so the avatar URL has a numeric version (043)', async () => {
+    const withAvatar = { ...own(), author: { handle: 'alice', nickname: 'ありす', hasAvatar: true } };
+    mockFetch({ [`/api/v1/users/alice/diaries/${DAY}`]: { status: 200, body: withAvatar }, [FEED()]: { status: 200, body: { items: [], nextCursor: null } } });
+    const { container } = renderPage();
+    await screen.findByText('この日のみんなの日記はありません。');
+    expect(container.querySelector('.diary-page__author img')?.getAttribute('src')).toMatch(/^\/api\/v1\/users\/alice\/avatar\?v=\d+$/);
   });
 });
 
@@ -106,6 +125,10 @@ describe('DayFriendsPage for a date without your own diary (FR-025)', () => {
     expect(row?.querySelectorAll('.icon-link')).toHaveLength(1);
     expect(within(row as HTMLElement).getByRole('link', { name: 'みんなの日記を見る' }).getAttribute('aria-current')).toBe('page');
     expect(await screen.findByText('きゃろるの日記')).toBeTruthy();
+    // 043 FR-005: 自分の日記の欄も「日記がありません」も出さない。日記は友達のものだけ
+    expect(screen.queryByText(/日記がありません/)).toBeNull();
+    const region = screen.getByRole('region', { name: 'みんなの日記' });
+    expect([...container.querySelectorAll('.diary-page')].filter((e) => !region.contains(e))).toHaveLength(0);
   });
 
   it('has no write link for a future date but still shows the friends and the icon', async () => {
@@ -117,6 +140,21 @@ describe('DayFriendsPage for a date without your own diary (FR-025)', () => {
   });
 });
 
+// 043 US1-5、FR-007、脅威 T1
+describe('DayFriendsPage shows your diary as text (043)', () => {
+  it('shows markup in the body, tags and nickname as text and creates no elements', async () => {
+    const risky: ListedDiary = { ...own(), body: '<script>alert(1)</script>', tags: ['<img src=x onerror=alert(1)>'], author: { handle: 'alice', nickname: '<b>ありす</b>', hasAvatar: false } };
+    mockFetch({ [`/api/v1/users/alice/diaries/${DAY}`]: { status: 200, body: risky }, [FEED()]: { status: 200, body: { items: [], nextCursor: null } } });
+    const { container } = renderPage();
+    await screen.findByText('この日のみんなの日記はありません。');
+    const page = container.querySelector('.diary-page') as HTMLElement;
+    expect(within(page).getByLabelText('文章').textContent).toBe('<script>alert(1)</script>');
+    expect(page.textContent).toContain('#<img src=x onerror=alert(1)>');
+    expect(page.querySelector('.diary-page__nickname')?.textContent).toBe('<b>ありす</b>');
+    expect(page.querySelector('script, img[onerror], b')).toBeNull();
+  });
+});
+
 describe('DayFriendsPage failures and someone else’s URL', () => {
   it('shows only the error for other failures, without a list or icons', async () => {
     const calls = mockFetch({ [`/api/v1/users/alice/diaries/${DAY}`]: failure, [FEED()]: friendsFeed() });
@@ -125,6 +163,9 @@ describe('DayFriendsPage failures and someone else’s URL', () => {
     expect(screen.queryByRole('heading')).toBeNull();
     expect(container.querySelector('.card-reactions')).toBeNull();
     expect(screen.queryByText('きゃろるの日記')).toBeNull();
+    // 043 FR-006: 日記の内容も出さない
+    expect(container.querySelector('.diary-page')).toBeNull();
+    expect(screen.queryByText('じぶんの日記')).toBeNull();
     expect(calls.some((c) => c.url.startsWith('/api/v1/feed'))).toBe(false);
   });
 
@@ -133,9 +174,10 @@ describe('DayFriendsPage failures and someone else’s URL', () => {
     ['an invalid date', 'alice', '2026-13-40'],
   ])('shows only “見つかりません” without any request for %s (US8-1、US8-4)', async (_name, handle, date) => {
     const calls = mockFetch({});
-    renderPage(handle, date);
+    const { container } = renderPage(handle, date);
     expect((await screen.findByRole('alert')).textContent).toBe('見つかりません');
     expect(screen.queryByRole('heading')).toBeNull();
+    expect(container.querySelector('.diary-page')).toBeNull();
     expect(calls.filter((c) => c.url !== '/api/v1/me')).toHaveLength(0);
   });
 });

@@ -95,6 +95,8 @@ describe('DiaryLikesPage', () => {
     });
     renderPage();
     expect((await screen.findByText('反応を読み込めませんでした')).getAttribute('role')).toBe('alert');
+    // 043 Edge: 中身だけが失敗しても、日記は残る
+    expect(document.querySelector('.diary-page')?.textContent).toContain('にっき');
     expect(screen.queryByText('まだ「いいね」はありません')).toBeNull();
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: '再読み込み' }));
@@ -128,6 +130,32 @@ describe('DiaryLikesPage', () => {
     renderPage();
     expect((await screen.findByText('新しい反応の印を更新できませんでした')).getAttribute('role')).toBe('alert');
     expect(screen.getByRole('list', { name: 'いいねした人' })).toBeTruthy();
+  });
+});
+
+// 043 US3-2・US3-3、FR-004
+describe('DiaryLikesPage shows the diary (043)', () => {
+  it('shows someone else’s diary with the writer and only the like button and the two links', async () => {
+    mockFetch(baseRoutes('bob', diaryOf('bob'), likeList()));
+    const { container } = renderPage(`/users/bob/diaries/${DATE}/likes`);
+    await screen.findByRole('list', { name: 'いいねした人' });
+    const page = container.querySelector('.diary-page') as HTMLElement;
+    expect(page.textContent).toContain('にっき');
+    expect(page.querySelector('.diary-page__nickname')?.textContent).toBe('ぼぶ');
+    expect([...container.querySelectorAll('.card-reactions .icon-link')].map((e) => e.getAttribute('aria-label'))).toEqual(['いいねを見る 2件', 'コメントを見る 0件']);
+    expect(screen.getByRole('button', { name: 'いいね 2件' })).toBeTruthy();
+  });
+
+  it('keeps the diary shown after pressing ♡, and the count follows the response', async () => {
+    const calls = mockFetch({
+      ...baseRoutes('bob', diaryOf('bob', { likeCount: 0 }), likeList({ items: [], liked: false })),
+      [`PUT /api/v1/users/bob/diaries/${DATE}/like`]: { status: 200, body: { liked: true, likeCount: 1 } },
+    });
+    const { container } = renderPage(`/users/bob/diaries/${DATE}/likes`);
+    await userEvent.click(await screen.findByRole('button', { name: 'いいね 0件' }));
+    expect(await screen.findByRole('button', { name: 'いいね 1件' })).toBeTruthy();
+    expect(container.querySelector('.diary-page')?.textContent).toContain('にっき');
+    expect(calls.some((c) => c.init?.method === 'PUT')).toBe(true);
   });
 });
 

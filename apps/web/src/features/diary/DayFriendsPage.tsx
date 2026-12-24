@@ -1,15 +1,14 @@
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { diaryDateSchema } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { useMe } from '../../components/RequireAuth.tsx';
 import { ApiError } from '../../lib/api-client.ts';
 import { formatJapaneseDate, todayLocal } from '../../lib/dates.ts';
 import { UserFacingError } from '../../lib/errors.ts';
-import { CardReactions } from '../reactions/CardReactions.tsx';
 import { FriendsDiaries } from '../social/FriendsDiaries.tsx';
 import { FriendsDiariesLink } from '../social/FriendsDiariesLink.tsx';
 import { diaryPath } from './diary-path.ts';
-import { OwnDiaryIcons } from './OwnDiaryIcons.tsx';
+import { DiaryWithIcons } from './DiaryWithIcons.tsx';
 import { useViewedDiary } from './DiarySubpage.tsx';
 
 /** 他人の URL・形式の不正は、日記がない場合・閲覧を許されない場合と同じ文言にする(存在の有無を区別させない。FR-020・FR-021) */
@@ -29,9 +28,7 @@ export function DayFriendsPage() {
 }
 
 function OwnDayFriends({ handle, date }: { handle: string; date: string }) {
-  const me = useMe();
-  const navigate = useNavigate();
-  const { diary, setDiary, error, loading, likeChanged } = useViewedDiary(handle, date);
+  const { diary, setDiary, avatarVersion, error, loading, likeChanged } = useViewedDiary(handle, date);
 
   if (loading) return <p>読み込んでいます</p>;
   // 自分の日記がない日(404)でも、今日以前なら書くリンクと「みんなの日記」のアイコンを出す(013 FR-011、042 FR-025)
@@ -64,21 +61,14 @@ function OwnDayFriends({ handle, date }: { handle: string; date: string }) {
         <Link to={diaryPath(handle, date)}>日記に戻る</Link>
       </p>
       {heading}
-      <CardReactions
+      <DiaryWithIcons
         diary={diary}
+        avatarVersion={avatarVersion}
+        current="friends"
         onLikeChange={likeChanged}
-        withTarget={false}
-        actions={
-          <OwnDiaryIcons
-            diary={diary}
-            visibility={me.visibility}
-            current
-            onFavoriteChange={(favorite) => {
-              setDiary({ ...diary, favorite });
-            }}
-            onDeleted={() => navigate('/calendar', { replace: true })}
-          />
-        }
+        onFavoriteChange={(favorite) => {
+          setDiary({ ...diary, favorite });
+        }}
       />
       <FriendsDiaries date={date} />
     </>

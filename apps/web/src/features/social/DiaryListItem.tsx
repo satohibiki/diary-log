@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { CountedDiary, LikeState, ListedDiary } from '@diary/shared';
-import { DiaryCard } from '../diary/DiaryView.tsx';
+import { DiaryCard } from '../diary/DiaryCard.tsx';
 import { CardReactions } from '../reactions/CardReactions.tsx';
 
 /** avatarVersion: その項目を含むページを読み込んだときの番号(021) */

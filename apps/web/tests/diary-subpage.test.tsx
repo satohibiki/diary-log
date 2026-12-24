@@ -1,5 +1,5 @@
 // 042: 「いいね」・コメントのページの共通の枠(contracts/ui.md「共通の枠」)
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ListedDiary } from '@diary/shared';
@@ -46,7 +46,7 @@ function renderPage(kind: 'likes' | 'comments', path: string) {
 }
 
 describe('DiarySubpage', () => {
-  it('shows a loading message, then the back link, the heading, the icons and the content for your own diary', async () => {
+  it('shows a loading message, then the back link, the heading, the diary, the icons and the content for your own diary', async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -65,6 +65,64 @@ describe('DiarySubpage', () => {
     expect(screen.getByText('中身 2')).toBeTruthy();
   });
 
+  // 043 FR-003: 戻るリンク → 見出し → 日記 → アイコンの列 → 中身
+  it('puts the back link, the heading, the diary, the icons and the content in this order (043 FR-003)', async () => {
+    mockFetch({ [`/api/v1/users/alice/diaries/${DATE}`]: { status: 200, body: listed('alice', 'ありす') } });
+    const { container } = renderPage('likes', `/users/alice/diaries/${DATE}/likes`);
+    await screen.findByRole('heading', { level: 1 });
+    const parts = [
+      screen.getByRole('link', { name: '日記に戻る' }),
+      screen.getByRole('heading', { level: 1 }),
+      container.querySelector('.diary-page') as HTMLElement,
+      container.querySelector('.card-reactions') as HTMLElement,
+      screen.getByText('中身 2'),
+    ];
+    for (let i = 0; i < parts.length - 1; i++) {
+      expect(parts[i]?.compareDocumentPosition(parts[i + 1] as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+    expect(container.querySelector('.diary-page')?.textContent).toContain('にっき');
+  });
+
+  // 043 US1-1〜US1-3: 閲覧画面と同じ内容
+  it('shows the whole picture diary with its date, picture, weather, body and tags (US1-1, US1-2)', async () => {
+    const picture = listed('alice', 'ありす', {});
+    mockFetch({
+      [`/api/v1/users/alice/diaries/${DATE}`]: {
+        status: 200,
+        body: { ...picture, style: 'picture', imageUrl: `/api/v1/users/alice/diaries/${DATE}/image?v=1`, body: 'ながい\nぶんしょう', tags: ['旅行', '家族'] },
+      },
+    });
+    const { container } = renderPage('comments', `/users/alice/diaries/${DATE}/comments`);
+    await screen.findByRole('heading', { level: 1 });
+    const page = container.querySelector('.diary-page') as HTMLElement;
+    expect(page.querySelector('h2')?.textContent).toBe(FULL);
+    expect(within(page).getByRole('img', { name: `${FULL}の絵` })).toBeTruthy();
+    expect(page.querySelector('.diary-page__weather')?.textContent).toContain('晴れ');
+    expect(within(page).getByLabelText('文章').textContent).toBe('ながい\nぶんしょう');
+    expect(within(within(page).getByRole('list', { name: 'タグ' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['#旅行', '#家族']);
+  });
+
+  it('shows a one line diary without a picture frame (US1-3)', async () => {
+    mockFetch({
+      [`/api/v1/users/alice/diaries/${DATE}`]: { status: 200, body: { ...listed('alice', 'ありす'), style: 'line', body: 'いちぎょう' } },
+    });
+    const { container } = renderPage('likes', `/users/alice/diaries/${DATE}/likes`);
+    await screen.findByRole('heading', { level: 1 });
+    expect(container.querySelector('.diary-page--line')).not.toBeNull();
+    expect(container.querySelector('.diary-page__picture')).toBeNull();
+    expect(container.querySelector('.diary-page img')).toBeNull();
+  });
+
+  // 043 M3: avatarVersion が DiaryCard に渡る
+  it('passes avatarVersion to the diary card so the avatar URL has a numeric version', async () => {
+    mockFetch({
+      [`/api/v1/users/bob/diaries/${DATE}`]: { status: 200, body: { ...listed('bob', 'ボブ'), author: { handle: 'bob', nickname: 'ボブ', hasAvatar: true } } },
+    });
+    const { container } = renderPage('likes', `/users/bob/diaries/${DATE}/likes`);
+    await screen.findByRole('heading', { level: 1 });
+    expect(container.querySelector('.diary-page__author img')?.getAttribute('src')).toMatch(/^\/api\/v1\/users\/bob\/avatar\?v=\d+$/);
+  });
+
   it('puts the 7 icons in order for your own diary, with names that do not include the diary, and marks the current page', async () => {
     mockFetch({ [`/api/v1/users/alice/diaries/${DATE}`]: { status: 200, body: listed('alice', 'ありす') } });
     const { container } = renderPage('comments', `/users/alice/diaries/${DATE}/comments`);
@@ -74,6 +132,39 @@ describe('DiarySubpage', () => {
     expect(names).toEqual(['いいねを見る 2件', 'コメントを見る 3件', 'みんなの日記を見る', 'お気に入り', '編集する', '削除する', '共有する']);
     expect(screen.getByRole('link', { name: 'コメントを見る 3件' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: 'いいねを見る 2件' }).hasAttribute('aria-current')).toBe(false);
+  });
+
+  // 043 US1-5、FR-007、脅威 T1: 日記の内容は文字として表示する
+  it('shows markup in the body, tags and nickname as text and creates no elements', async () => {
+    mockFetch({
+      [`/api/v1/users/bob/diaries/${DATE}`]: {
+        status: 200,
+        body: { ...listed('bob', '<b>ボブ</b>'), body: '<script>alert(1)</script>', tags: ['<img src=x onerror=alert(1)>'] },
+      },
+    });
+    const { container } = renderPage('likes', `/users/bob/diaries/${DATE}/likes`);
+    await screen.findByRole('heading', { level: 1 });
+    const page = container.querySelector('.diary-page') as HTMLElement;
+    expect(within(page).getByLabelText('文章').textContent).toBe('<script>alert(1)</script>');
+    expect(page.textContent).toContain('#<img src=x onerror=alert(1)>');
+    expect(page.querySelector('.diary-page__nickname')?.textContent).toBe('<b>ボブ</b>');
+    expect(page.querySelector('script, img[onerror], b')).toBeNull();
+  });
+
+  // 043 監査 L2: ページでお気に入りを押すと、日記の星が切り替わる
+  it('toggles the favorite star on the diary when the favorite is pressed on the page', async () => {
+    mockFetch({
+      [`/api/v1/users/alice/diaries/${DATE}`]: { status: 200, body: listed('alice', 'ありす') },
+      [`PUT /api/v1/me/diaries/${DATE}/favorite`]: { status: 200, body: { favorite: true } },
+    });
+    const { container } = renderPage('comments', `/users/alice/diaries/${DATE}/comments`);
+    const toggle = await screen.findByRole('button', { name: 'お気に入り' });
+    expect(container.querySelector('.diary-page')?.querySelector('[role="img"][aria-label="お気に入り"]')).toBeNull();
+    await userEvent.click(toggle);
+    await waitFor(() => {
+      expect(container.querySelector('.diary-page [role="img"][aria-label="お気に入り"]')).not.toBeNull();
+    });
+    expect(screen.getByRole('button', { name: 'お気に入り' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('shows only the like button, its count link and the comment link for someone else’s diary, with the nickname in the heading as text', async () => {
@@ -94,6 +185,9 @@ describe('DiarySubpage', () => {
     mockFetch({ [`/api/v1/users/bob/diaries/${DATE}`]: { status: 200, body: listed('bob', 'ボブ') } });
     renderPage('comments', `/users/bob/diaries/${DATE}/comments`);
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(`ボブさんの${FULL}の日記のコメント`);
+    // 043 US3-1: 他人の日記のコメントのページにも日記が出る
+    expect(document.querySelector('.diary-page')?.textContent).toContain('にっき');
+    expect(document.querySelector('.diary-page__nickname')?.textContent).toBe('ボブ');
   });
 
   it.each([
@@ -107,6 +201,9 @@ describe('DiarySubpage', () => {
     expect(screen.queryByText('中身', { exact: false })).toBeNull();
     expect(screen.queryByRole('link', { name: '日記に戻る' })).toBeNull();
     expect(container.querySelector('.card-reactions')).toBeNull();
+    // 043 FR-006: 日記の内容も出さない
+    expect(container.querySelector('.diary-page')).toBeNull();
+    expect(screen.queryByText('にっき')).toBeNull();
   });
 
   it('does not keep the previous diary when the handle or the date changes', async () => {
