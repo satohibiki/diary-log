@@ -170,6 +170,9 @@ describe('DiarySubpage', () => {
     mockFetch({ [`/api/v1/users/bob/diaries/${DATE}`]: { status: 200, body: listed('bob', 'ボブ') } });
     renderPage('comments', `/users/bob/diaries/${DATE}/comments`);
     expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(`ボブさんの${FULL}の日記のコメント`);
+    // 043 US3-1: 他人の日記のコメントのページにも日記が出る
+    expect(document.querySelector('.diary-page')?.textContent).toContain('にっき');
+    expect(document.querySelector('.diary-page__nickname')?.textContent).toBe('ボブ');
   });
 
   it.each([
