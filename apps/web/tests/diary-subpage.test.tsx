@@ -135,6 +135,23 @@ describe('DiarySubpage', () => {
     expect(screen.getByRole('link', { name: 'いいねを見る 2件' }).hasAttribute('aria-current')).toBe(false);
   });
 
+  // 043 US1-5、FR-007、脅威 T1: 日記の内容は文字として表示する
+  it('shows markup in the body, tags and nickname as text and creates no elements', async () => {
+    mockFetch({
+      [`/api/v1/users/bob/diaries/${DATE}`]: {
+        status: 200,
+        body: { ...listed('bob', '<b>ボブ</b>'), body: '<script>alert(1)</script>', tags: ['<img src=x onerror=alert(1)>'] },
+      },
+    });
+    const { container } = renderPage('likes', `/users/bob/diaries/${DATE}/likes`);
+    await screen.findByRole('heading', { level: 1 });
+    const page = container.querySelector('.diary-page') as HTMLElement;
+    expect(within(page).getByLabelText('文章').textContent).toBe('<script>alert(1)</script>');
+    expect(page.textContent).toContain('#<img src=x onerror=alert(1)>');
+    expect(page.querySelector('.diary-page__nickname')?.textContent).toBe('<b>ボブ</b>');
+    expect(page.querySelector('script, img[onerror], b')).toBeNull();
+  });
+
   it('shows only the like button, its count link and the comment link for someone else’s diary, with the nickname in the heading as text', async () => {
     mockFetch({ [`/api/v1/users/bob/diaries/${DATE}`]: { status: 200, body: listed('bob', '<b>ボブ</b>') } });
     const { container } = renderPage('likes', `/users/bob/diaries/${DATE}/likes`);
