@@ -151,6 +151,22 @@ describe('DiarySubpage', () => {
     expect(page.querySelector('script, img[onerror], b')).toBeNull();
   });
 
+  // 043 監査 L2: ページでお気に入りを押すと、日記の星が切り替わる
+  it('toggles the favorite star on the diary when the favorite is pressed on the page', async () => {
+    mockFetch({
+      [`/api/v1/users/alice/diaries/${DATE}`]: { status: 200, body: listed('alice', 'ありす') },
+      [`PUT /api/v1/me/diaries/${DATE}/favorite`]: { status: 200, body: { favorite: true } },
+    });
+    const { container } = renderPage('comments', `/users/alice/diaries/${DATE}/comments`);
+    const toggle = await screen.findByRole('button', { name: 'お気に入り' });
+    expect(container.querySelector('.diary-page')?.querySelector('[role="img"][aria-label="お気に入り"]')).toBeNull();
+    await userEvent.click(toggle);
+    await waitFor(() => {
+      expect(container.querySelector('.diary-page [role="img"][aria-label="お気に入り"]')).not.toBeNull();
+    });
+    expect(screen.getByRole('button', { name: 'お気に入り' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('shows only the like button, its count link and the comment link for someone else’s diary, with the nickname in the heading as text', async () => {
     mockFetch({ [`/api/v1/users/bob/diaries/${DATE}`]: { status: 200, body: listed('bob', '<b>ボブ</b>') } });
     const { container } = renderPage('likes', `/users/bob/diaries/${DATE}/likes`);
