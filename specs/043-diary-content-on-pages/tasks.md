@@ -80,7 +80,7 @@ description: "Task list for 043-diary-content-on-pages"
 
 ### Implementation
 
-- [ ] T012 [US2] `apps/web/src/features/diary/DayFriendsPage.tsx` の `OwnDayFriends` で、日記がある日の `CardReactions`(+ `OwnDiaryIcons current`)を `<DiaryWithIcons diary={diary} avatarVersion={avatarVersion} current="friends" onLikeChange={likeChanged} onFavoriteChange={(favorite) => setDiary({ ...diary, favorite })} />` に置き換える(`useViewedDiary` から `avatarVersion` も受け取る)。日記がない日(404)・他人の URL・失敗の表示は変えない。不要な import(`useNavigate`・`CardReactions`・`OwnDiaryIcons`)を消す。T010・T011 と 042 の既存テストを通す(`feat: show your diary on the friends page (043)`)
+- [x] T012 [US2] `apps/web/src/features/diary/DayFriendsPage.tsx` の `OwnDayFriends` で、日記がある日の `CardReactions`(+ `OwnDiaryIcons current`)を `<DiaryWithIcons diary={diary} avatarVersion={avatarVersion} current="friends" onLikeChange={likeChanged} onFavoriteChange={(favorite) => setDiary({ ...diary, favorite })} />` に置き換える(`useViewedDiary` から `avatarVersion` も受け取る)。日記がない日(404)・他人の URL・失敗の表示は変えない。不要な import(`useNavigate`・`CardReactions`・`OwnDiaryIcons`)を消す。T010・T011 と 042 の既存テストを通す(`feat: show your diary on the friends page (043)`)
 
 **Checkpoint**: US1〜US3 がすべて動く
 
