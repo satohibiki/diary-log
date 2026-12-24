@@ -1,13 +1,11 @@
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { diaryDateSchema } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { useMe } from '../../components/RequireAuth.tsx';
 import { ApiError } from '../../lib/api-client.ts';
 import { todayLocal } from '../../lib/dates.ts';
-import { CardReactions } from '../reactions/CardReactions.tsx';
 import { FriendsDiariesLink } from '../social/FriendsDiariesLink.tsx';
-import { OwnDiaryIcons } from './OwnDiaryIcons.tsx';
-import { DiaryCard } from './DiaryCard.tsx';
+import { DiaryWithIcons } from './DiaryWithIcons.tsx';
 import { useViewedDiary } from './DiarySubpage.tsx';
 
 /**
@@ -18,7 +16,6 @@ import { useViewedDiary } from './DiarySubpage.tsx';
  */
 export function DiaryView() {
   const me = useMe();
-  const navigate = useNavigate();
   const { handle = '', date = '' } = useParams();
   const { diary, setDiary, avatarVersion, error, likeChanged } = useViewedDiary(handle, date);
 
@@ -42,27 +39,15 @@ export function DiaryView() {
       ) : (
         <ErrorMessage error={error} />
       )}
-      {diary && <DiaryCard diary={diary} avatarVersion={avatarVersion} />}
       {diary && (
-        <div className="diary-view__icons">
-          <CardReactions
-            diary={diary}
-            onLikeChange={likeChanged}
-            withTarget={false}
-            actions={
-              diary.author.handle === me.handle ? (
-                <OwnDiaryIcons
-                  diary={diary}
-                  visibility={me.visibility}
-                  onFavoriteChange={(favorite) => {
-                    setDiary({ ...diary, favorite });
-                  }}
-                  onDeleted={() => navigate('/calendar', { replace: true })}
-                />
-              ) : undefined
-            }
-            />
-        </div>
+        <DiaryWithIcons
+          diary={diary}
+          avatarVersion={avatarVersion}
+          onLikeChange={likeChanged}
+          onFavoriteChange={(favorite) => {
+            setDiary({ ...diary, favorite });
+          }}
+        />
       )}
     </>
   );
