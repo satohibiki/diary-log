@@ -1132,6 +1132,13 @@ button.like-button__toggle {
   white-space: nowrap;
 }
 
+/* 044: 操作できない表示は、見える部分(ハートと件数)を1つの入れ物に入れる(読み上げる隠し文字と分けるため)。ハートと件数のあいだは、ボタンと同じ間隔にする */
+.like-count__shown {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
 /* 044: 「いいねした人」のリンクは、件数より小さい文字で下線を付け、「♡ 件数」のボタンと見分ける。押せる範囲は 44px 以上(FR-008)。
    今いるページの下線(3px)の分を .icon-link と同じく確保する */
 .likers-link {

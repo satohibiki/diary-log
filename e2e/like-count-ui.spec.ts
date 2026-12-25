@@ -326,6 +326,11 @@ test.describe('US3: the same look on every screen', () => {
       await expect(count.locator('a, button')).toHaveCount(0);
       // .icon-link の既定(色 --muted)ではなく、コメントのリンクと同じ色(--accent)
       expect((await style(count, ['color'])).color).toBe((await style(viewComments(w.ownerPage), ['color'])).color);
+      // ハートと件数のあいだは、ボタンと同じ 0.25rem(4px)
+      const heart = await box(heartOf(count));
+      const number = await box(countOf(count));
+      expect(number.x - (heart.x + heart.width)).toBeGreaterThanOrEqual(3);
+      expect(number.x - (heart.x + heart.width)).toBeLessThanOrEqual(5);
       await count.click();
       await expect(w.ownerPage).toHaveURL(viewPath(w.owner));
       await expect(countOf(count)).toHaveText('1');
