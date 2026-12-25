@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserPage } from '../src/features/social/UserPage.tsx';
 import { formatJapaneseDate } from '../src/lib/dates.ts';
-import { me, mockFetch, renderRoutes, signedIn } from './helpers.ts';
+import { heartOf, me, mockFetch, renderRoutes, signedIn, tallyOf } from './helpers.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -189,10 +189,12 @@ describe('Notebook first display (023 US1)', () => {
     renderUser();
     expect(await screen.findByText('みっかめ')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^いいね/ })).toBeNull();
-    // 042 FR-008 による仕様変更: 押せない件数は「いいね」のページへのリンク(♡ と件数)
-    const likes = screen.getByRole('link', { name: /^いいねを見る 2件/ });
-    expect(likes.querySelector('.like-link__count')?.textContent).toBe('2');
-    expect(likes.querySelector('[aria-hidden="true"]')?.textContent).toBe('♡');
+    // 044 FR-004〜FR-006 による仕様変更: 押せない件数は操作できない表示(♡ と件数。LikeCount)で、「いいねした人」のリンクが続く
+    const likes = document.querySelector('.like-count') as HTMLElement;
+    expect(tallyOf(likes)).toBe('2');
+    expect(heartOf(likes)).toBe('♡');
+    expect(likes.querySelector('.visually-hidden')?.textContent).toMatch(/^いいね 2件/);
+    expect(screen.getByRole('link', { name: /^いいねした人を見る 2件/ })).toBeTruthy();
   });
 });
 
@@ -2193,13 +2195,14 @@ describe('Notebook own page actions (039 US1・US2)', () => {
     const row = container.querySelector('.card-reactions');
     expect(row).not.toBeNull();
     const kids = [...(row?.children ?? [])];
-    expect(kids[0]?.getAttribute('aria-label')).toMatch(/^いいねを見る 0件/);
+    // 044 FR-004・FR-006 による仕様変更: 0件の日記は、操作できない「♡ 0」の表示から始まり、「いいねした人」は出ない
+    expect(kids[0]?.classList.contains('like-count')).toBe(true);
+    expect(kids[0]?.querySelector('.visually-hidden')?.textContent).toMatch(/^いいね 0件/);
     expect(kids[1]?.getAttribute('aria-label')).toMatch(/^コメントを見る 0件/);
     expect(kids[2]?.textContent).toBe(`みんなの日記を見る(${named(3)})`);
     expect(kids[3]?.classList.contains('diary-actions')).toBe(true);
-    const names = [...(row?.querySelectorAll('.icon-link, .diary-actions__row > .icon-link') ?? [])].map((e) => e.getAttribute('aria-label') ?? e.textContent);
+    const names = [...(row?.querySelectorAll('.icon-link:not(.like-count), .diary-actions__row > .icon-link') ?? [])].map((e) => e.getAttribute('aria-label') ?? e.textContent);
     expect(names).toEqual([
-      expect.stringMatching(/^いいねを見る 0件/),
       expect.stringMatching(/^コメントを見る 0件/),
       `みんなの日記を見る(${named(3)})`,
       `お気に入り(${named(3)})`,

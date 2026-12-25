@@ -50,8 +50,9 @@ describe('DayFriendsPage for a date with your own diary', () => {
     expect(calls.some((c) => c.url === FEED())).toBe(true);
     // 7つの列(ページの先頭の列)。今のページは みんなの日記
     const row = container.querySelector('.card-reactions');
-    const names = [...(row?.querySelectorAll('.icon-link') ?? [])].map((e) => e.getAttribute('aria-label') ?? e.querySelector('.icon-link__name')?.textContent);
-    expect(names).toEqual(['いいねを見る 0件', 'コメントを見る 0件', 'みんなの日記を見る', 'お気に入り', '編集する', '削除する', '共有する']);
+    const names = [...(row?.querySelectorAll('.icon-link:not(.like-count), .likers-link') ?? [])].map((e) => e.getAttribute('aria-label') ?? e.querySelector('.icon-link__name')?.textContent);
+    // 044 FR-006 による仕様変更: 0件の日記には「いいねした人」が出ない(「いいね」のページではないため)
+    expect(names).toEqual(['コメントを見る 0件', 'みんなの日記を見る', 'お気に入り', '編集する', '削除する', '共有する']);
     expect(screen.getAllByRole('link', { name: 'みんなの日記を見る' })[0]?.getAttribute('aria-current')).toBe('page');
     // 043 FR-003: 戻る → 見出し → 自分の日記(欄の外)→ 列 → みんなの日記の欄
     const ownPage = [...container.querySelectorAll('.diary-page')].find((e) => !friends.contains(e)) as HTMLElement;

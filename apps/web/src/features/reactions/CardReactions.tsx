@@ -5,14 +5,16 @@ import { formatJapaneseDate } from '../../lib/dates.ts';
 import type { DiaryPageKind } from '../diary/diary-path.ts';
 import { CommentLink } from './CommentLink.tsx';
 import { LikeButton } from './LikeButton.tsx';
-import { LikeLink } from './LikeLink.tsx';
+import { LikeCount } from './LikeCount.tsx';
+import { LikersLink } from './LikersLink.tsx';
 
 /** 読み上げ用の名前で、どの日記かを表す(すべての一覧で同じ。020 FR-014) */
 export const diaryTarget = (diary: CountedDiary) => `${diary.author.nickname}さんの${formatJapaneseDate(diary.date)}の日記`;
 
 /**
  * アイコンの列(日記カード・ノート・閲覧画面・各ページで共通。042): 「いいね」、コメントのリンク(吹き出しと件数)、actions の順(020 FR-008a。DOM・見た目・キーボードの順をそろえる)。
- * 「いいね」は、付けられるとき ♡ のボタン + 件数のリンク(「いいね」のページへ)、付けられないとき(本人の日記など)は ♡ と件数のリンクだけ。
+ * 「いいね」は、付けられるとき「♡ 件数」のボタン(044。押すと付け外し)、付けられないとき(本人の日記など)は操作できない「♡ 件数」の表示。
+ * その右に「いいねした人」のリンク(「いいね」のページへ)を、件数が 1 以上のとき(「いいね」のページでは 0 件でも)だけ置く。
  * 件数はサーバーが返した値だけを表示し、既定値を使わない(FR-012)
  */
 export function CardReactions({
@@ -39,12 +41,12 @@ export function CardReactions({
   return (
     <div className="card-reactions" {...nameHandlers}>
       {diary.canLike === true ? (
-        <>
-          <LikeButton handle={handle} date={diary.date} liked={diary.liked === true} count={diary.likeCount} onChange={onLikeChange} {...targetProps} />
-          <LikeLink handle={handle} date={diary.date} count={diary.likeCount} showSymbol={false} current={current === 'likes'} {...targetProps} />
-        </>
+        <LikeButton handle={handle} date={diary.date} liked={diary.liked === true} count={diary.likeCount} onChange={onLikeChange} {...targetProps} />
       ) : (
-        <LikeLink handle={handle} date={diary.date} count={diary.likeCount} showSymbol current={current === 'likes'} {...targetProps} />
+        <LikeCount count={diary.likeCount} {...targetProps} />
+      )}
+      {(diary.likeCount > 0 || current === 'likes') && (
+        <LikersLink handle={handle} date={diary.date} count={diary.likeCount} current={current === 'likes'} {...targetProps} />
       )}
       <CommentLink handle={handle} date={diary.date} count={diary.commentCount} current={current === 'comments'} {...targetProps} />
       {actions}

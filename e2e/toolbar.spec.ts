@@ -597,7 +597,11 @@ test.describe('US3: header icons', () => {
   test('underlines the current screen and has no violations (US3-5、SC-006)', async ({ page, context }) => {
     await signedIn(context);
     await page.goto('/calendar');
-    await expect(page.getByRole('button', { name: '前の月' })).toBeVisible();
+    // Firefox は、expect(...) やロールでの検索、evaluate の後に axe を実行するとページが落ちることがある(accessibility.spec.ts と同じ)。
+    // そのため、画面が表示された状態(月の移動ボタンと現在の画面のリンク)を waitFor() で待ち、axe を先に実行してから、ほかの確認を行う
+    await page.getByRole('button', { name: '前の月' }).waitFor();
+    await headerLink(page, 'カレンダー').waitFor();
+    await expectNoSeriousViolations(page);
     await expect(headerLink(page, 'カレンダー')).toHaveAttribute('aria-current', 'page');
     const underline = (name: string) =>
       headerLink(page, name).evaluate((el) => {
@@ -606,6 +610,5 @@ test.describe('US3: header icons', () => {
       });
     expect(await underline('カレンダー')).toBe(3);
     expect(await underline('書く')).toBe(0);
-    await expectNoSeriousViolations(page);
   });
 });

@@ -6,6 +6,9 @@ export default defineConfig({
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
+  // 開発サーバー(Vite)では、まれに 1 つの API 要求が 5.0 秒遅れて届く(診断は specs/044-like-count-ui/research.md §11)。
+  // expect の既定(5 秒)がその遅れと同じ長さのため、状態が現れるのを待つ上限だけを 15 秒にする。待つ条件(表示・属性・件数)は各テストが明示している
+  expect: { timeout: 15_000 },
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: 'https://localhost:5173',

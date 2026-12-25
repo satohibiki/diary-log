@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LikeState } from '@diary/shared';
 import { LikeButton } from '../src/features/reactions/LikeButton.tsx';
-import { mockFetch } from './helpers.ts';
+import { heartOf, mockFetch, tallyOf } from './helpers.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -23,19 +23,22 @@ const renderButton = (props: { liked?: boolean; count?: number; onChange?: (stat
   );
 
 describe('LikeButton', () => {
-  // 042 FR-024b による仕様変更: 見える文字は記号だけ(件数は隣の LikeLink が見せる)。名前に件数を含める(020 FR-014、WCAG 2.5.3)
-  it('shows only the symbol, and names itself いいね <n>件 with aria-pressed', () => {
+  // 044 FR-002・FR-003 による仕様変更: 見える内容はハート + 件数(042 の「記号だけ」をやめる)。状態は aria-pressed とハートの fill(線だけ/塗りつぶし)で確かめる。名前に件数を含める(020 FR-014、WCAG 2.5.3)
+  it('shows the heart and the count, and names itself いいね <n>件 with aria-pressed', () => {
     const { rerender } = renderButton({ liked: false, count: 0 });
     const off = screen.getByRole('button', { name: 'いいね 0件' });
     expect(off.getAttribute('aria-pressed')).toBe('false');
-    expect(off.textContent).toBe('♡');
+    expect(heartOf(off)).toBe('♡');
+    expect(tallyOf(off)).toBe('0');
+    expect(off.classList.contains('icon-link')).toBe(true);
+    expect(off.classList.contains('like-button__toggle')).toBe(true);
     rerender(<LikeButton handle="alice" date="2026-12-01" liked count={1234} onChange={() => undefined} />);
     const on = screen.getByRole('button', { name: 'いいね 1234件' });
     expect(on.getAttribute('aria-pressed')).toBe('true');
-    expect(on.textContent).toBe('♥');
-    expect(on.textContent).not.toMatch(/いいね|1234/);
-    // 記号は読み上げから隠す
-    expect(on.querySelector('[aria-hidden="true"]')?.textContent).toBe('♥');
+    expect(heartOf(on)).toBe('♥');
+    expect(tallyOf(on)).toBe('1234');
+    // ハートは読み上げから隠す
+    expect(on.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('sends the opposite state without confirmation, is disabled while sending, and reports the response after success', async () => {
@@ -89,7 +92,8 @@ describe('LikeButton', () => {
     expect((await screen.findByRole('alert')).textContent).toBe(message);
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'いいね 3件' }).getAttribute('aria-pressed')).toBe('false');
-    expect(screen.getByRole('button', { name: 'いいね 3件' }).textContent).toBe('♡');
+    expect(heartOf(screen.getByRole('button', { name: 'いいね 3件' }))).toBe('♡');
+    expect(tallyOf(screen.getByRole('button', { name: 'いいね 3件' }))).toBe('3');
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'いいね 3件' }).disabled).toBe(false);
   });
 
@@ -125,11 +129,12 @@ describe('LikeButton', () => {
   });
 
   // 012・020: 一覧では、どの日記への「いいね」かを名前で伝える
-  it('adds the target to the accessible name while keeping the visible text and aria-pressed', () => {
+  it('adds the target to the accessible name while keeping the heart, the count and aria-pressed', () => {
     render(<LikeButton handle="alice" date="2026-12-01" liked count={3} target="ありすさんの2026年12月1日の日記" onChange={() => undefined} />);
     const button = screen.getByRole('button', { name: 'いいね 3件(ありすさんの2026年12月1日の日記)' });
     expect(button.getAttribute('aria-pressed')).toBe('true');
-    expect(button.textContent).toBe('♥');
+    expect(heartOf(button)).toBe('♥');
+    expect(tallyOf(button)).toBe('3');
     expect(screen.queryByRole('button', { name: /^いいね \d+件$/ })).toBeNull();
   });
 

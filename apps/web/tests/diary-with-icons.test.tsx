@@ -60,7 +60,7 @@ describe('DiaryWithIcons', () => {
   it('shows 7 icons on your own diary', () => {
     const { container } = renderIt(own);
     const row = container.querySelector('.card-reactions') as HTMLElement;
-    for (const name of ['いいねを見る 2件', 'コメントを見る 3件', 'みんなの日記を見る', '編集する']) {
+    for (const name of ['いいねした人を見る 2件', 'コメントを見る 3件', 'みんなの日記を見る', '編集する']) {
       expect(within(row).getByRole('link', { name })).toBeTruthy();
     }
     for (const name of ['お気に入り', '削除する', '共有する']) expect(within(row).getByRole('button', { name })).toBeTruthy();
@@ -70,7 +70,7 @@ describe('DiaryWithIcons', () => {
   it('shows 2 icons and the nickname of the writer on someone else’s diary', () => {
     const { container } = renderIt(other);
     const row = container.querySelector('.card-reactions') as HTMLElement;
-    expect(within(row).getByRole('link', { name: 'いいねを見る 2件' })).toBeTruthy();
+    expect(within(row).getByRole('link', { name: 'いいねした人を見る 2件' })).toBeTruthy();
     expect(within(row).getByRole('link', { name: 'コメントを見る 3件' })).toBeTruthy();
     expect(within(row).queryByRole('link', { name: 'みんなの日記を見る' })).toBeNull();
     expect(within(row).queryByRole('button', { name: '削除する' })).toBeNull();
@@ -78,7 +78,7 @@ describe('DiaryWithIcons', () => {
   });
 
   it.each([
-    ['likes', 'いいねを見る 2件'],
+    ['likes', 'いいねした人を見る 2件'],
     ['comments', 'コメントを見る 3件'],
     ['friends', 'みんなの日記を見る'],
   ] as const)('marks only the %s icon as the current page', (current, name) => {

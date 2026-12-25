@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LikeList, ListedDiary } from '@diary/shared';
 import { DiaryLikesPage } from '../src/features/diary/DiaryLikesPage.tsx';
 import { UnreadProvider } from '../src/features/reactions/unread.tsx';
-import { mockFetch, renderRoutes, signedIn } from './helpers.ts';
+import { heartOf, mockFetch, tallyOf, renderRoutes, signedIn } from './helpers.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -142,7 +142,8 @@ describe('DiaryLikesPage shows the diary (043)', () => {
     const page = container.querySelector('.diary-page') as HTMLElement;
     expect(page.textContent).toContain('にっき');
     expect(page.querySelector('.diary-page__nickname')?.textContent).toBe('ぼぶ');
-    expect([...container.querySelectorAll('.card-reactions .icon-link')].map((e) => e.getAttribute('aria-label'))).toEqual(['いいねを見る 2件', 'コメントを見る 0件']);
+    // 044 FR-005 による仕様変更: 「いいねを見る N件」は「いいねした人を見る N件」になり、ボタンの後ろに並ぶ
+    expect([...container.querySelectorAll('.card-reactions .icon-link, .card-reactions .likers-link')].map((e) => e.getAttribute('aria-label'))).toEqual(['いいね 2件', 'いいねした人を見る 2件', 'コメントを見る 0件']);
     expect(screen.getByRole('button', { name: 'いいね 2件' })).toBeTruthy();
   });
 
@@ -171,7 +172,7 @@ describe('DiaryLikesPage like button (someone else’s diary)', () => {
     });
     renderPage(`/users/bob/diaries/${DATE}/likes`);
     const button = await screen.findByRole('button', { name: 'いいね 0件' });
-    expect(button.textContent).toBe('♡');
+    expect(heartOf(button)).toBe('♡');
     const user = userEvent.setup();
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('link', { name: '日記に戻る' }));
@@ -180,8 +181,9 @@ describe('DiaryLikesPage like button (someone else’s diary)', () => {
     await user.keyboard('{Enter}');
     const pressed = await screen.findByRole('button', { name: 'いいね 1件' });
     expect(pressed.getAttribute('aria-pressed')).toBe('true');
-    expect(pressed.textContent).toBe('♥');
-    expect(screen.getByRole('link', { name: 'いいねを見る 1件' }).querySelector('.like-link__count')?.textContent).toBe('1');
+    expect(heartOf(pressed)).toBe('♥');
+    expect(tallyOf(pressed)).toBe('1');
+    expect(screen.getByRole('link', { name: 'いいねした人を見る 1件' })).toBeTruthy();
     expect((await screen.findAllByRole('listitem')).map((i) => i.textContent)).toEqual(['わたし(あなた)']);
     expect(calls.filter((c) => c.url === `/api/v1/users/bob/diaries/${DATE}/likes`)).toHaveLength(2);
     expect(JSON.parse(calls.find((c) => c.init?.method === 'PUT')?.init?.body as string)).toEqual({ liked: true });
@@ -196,8 +198,10 @@ describe('DiaryLikesPage like button (someone else’s diary)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'いいね 0件' }));
     expect((await screen.findByText('サーバーでエラーが発生しました')).getAttribute('role')).toBe('alert');
     expect(screen.getByRole('button', { name: 'いいね 0件' }).getAttribute('aria-pressed')).toBe('false');
-    expect(screen.getByRole('button', { name: 'いいね 0件' }).textContent).toBe('♡');
-    expect(screen.getByRole('link', { name: 'いいねを見る 0件' }).querySelector('.like-link__count')?.textContent).toBe('0');
+    expect(heartOf(screen.getByRole('button', { name: 'いいね 0件' }))).toBe('♡');
+    expect(tallyOf(screen.getByRole('button', { name: 'いいね 0件' }))).toBe('0');
+    // 044 FR-006: 「いいね」のページでは 0件でも出す
+    expect(screen.getByRole('link', { name: 'いいねした人を見る 0件' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByText('まだ「いいね」はありません')).toBeTruthy();
   });
 });
@@ -206,7 +210,7 @@ describe('DiaryLikesPage like button (someone else’s diary)', () => {
 describe('DiaryLikesPage ignores a likes reload that was overtaken', () => {
   const mine = { id: 'like-mine', author: { nickname: 'ぼび', avatarUrl: null, isMe: true } };
   const button = () => screen.getByRole('button', { name: /^いいね \d+件$/ });
-  const countLink = () => screen.getByRole('link', { name: /^いいねを見る/ });
+  const countLink = () => screen.getByRole('link', { name: /^いいねした人を見る/ });
 
   async function toggleTwiceWithHeldReload(held: (response: Response) => Response) {
     let liked = true;
@@ -250,9 +254,10 @@ describe('DiaryLikesPage ignores a likes reload that was overtaken', () => {
   }
 
   const expectLatest = () => {
-    expect(button().textContent).toBe('♥');
+    expect(heartOf(button())).toBe('♥');
     expect(button().getAttribute('aria-pressed')).toBe('true');
-    expect(countLink().querySelector('.like-link__count')?.textContent).toBe('1');
+    expect(tallyOf(button())).toBe('1');
+    expect(countLink().getAttribute('aria-label')).toBe('いいねした人を見る 1件');
     expect(within(screen.getByRole('list', { name: 'いいねした人' })).getAllByRole('listitem')).toHaveLength(1);
   };
 

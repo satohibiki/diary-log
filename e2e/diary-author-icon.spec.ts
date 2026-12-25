@@ -333,7 +333,11 @@ test.describe('US3: viewing rules, failures and accessibility', () => {
     });
     // B の絵日記は、絵も表示される
     await page.goto(viewPath(w.b));
-    await expect.poll(() => page.locator('figure img').evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+    // 絵の画像の読み込み完了(デコード)を明示的に待つ。失敗(壊れた画像)なら decode() が拒否されてテストも失敗する
+    const picture = page.locator('figure img');
+    await expect(picture).toBeVisible();
+    await picture.evaluate((el: HTMLImageElement) => el.decode());
+    expect(await picture.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
   });
 
   test('reads out the date and the name but not the icon, with no serious violations (US3-4)', async ({ context, page }) => {

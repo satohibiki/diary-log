@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Diary, ListedDiary } from '@diary/shared';
 import { DiaryCard } from '../src/features/diary/DiaryCard.tsx';
 import { DiaryView } from '../src/features/diary/DiaryView.tsx';
-import { me, mockFetch, renderRoutes } from './helpers.ts';
+import { heartOf, me, tallyOf, mockFetch, renderRoutes } from './helpers.ts';
 
 vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
 
@@ -645,9 +645,11 @@ describe('DiaryView icon row (042)', () => {
     const { container } = renderView('alice');
     await screen.findByRole('button', { name: '共有する' });
     const row = container.querySelector('.card-reactions');
-    const names = [...(row?.querySelectorAll('.icon-link') ?? [])].map((e) => e.getAttribute('aria-label') ?? e.querySelector('.icon-link__name')?.textContent);
-    expect(names).toEqual(['いいねを見る 2件', 'コメントを見る 3件', 'みんなの日記を見る', 'お気に入り', '編集する', '削除する', '共有する']);
-    expect(screen.getByRole('link', { name: 'いいねを見る 2件' }).getAttribute('href')).toBe('/users/alice/diaries/2026-11-08/likes');
+    const names = [...(row?.querySelectorAll('.icon-link:not(.like-count), .likers-link') ?? [])].map((e) => e.getAttribute('aria-label') ?? e.querySelector('.icon-link__name')?.textContent);
+    // 044 FR-004〜FR-007 による仕様変更: 件数のリンク「いいねを見る N件」は、文字のリンク「いいねした人を見る N件」(1件以上、または「いいね」のページ)に置き換わった。
+    // 付けられない日記の「♡ N」は操作できない表示(LikeCount)なので、操作できるものの並びからは外す
+    expect(names).toEqual(['いいねした人を見る 2件', 'コメントを見る 3件', 'みんなの日記を見る', 'お気に入り', '編集する', '削除する', '共有する']);
+    expect(screen.getByRole('link', { name: 'いいねした人を見る 2件' }).getAttribute('href')).toBe('/users/alice/diaries/2026-11-08/likes');
     expect(screen.getByRole('link', { name: 'コメントを見る 3件' }).getAttribute('href')).toBe('/users/alice/diaries/2026-11-08/comments');
     expect(screen.getByRole('link', { name: 'みんなの日記を見る' }).getAttribute('href')).toBe('/users/alice/diaries/2026-11-08/friends');
     // 本人の日記には「いいね」のボタンがない。今のページの印もない
@@ -659,12 +661,12 @@ describe('DiaryView icon row (042)', () => {
     expect(calls.map((c) => c.url)).toEqual([PATH]);
   });
 
-  it('shows only the like button, the count link and the comment link on someone else’s diary, and no section (US6-1、SC-007)', async () => {
+  it('shows only the like button, the likers link and the comment link on someone else’s diary, and no section (US6-1、SC-007)', async () => {
     const calls = mockFetch({ [BOBBY]: { status: 200, body: other } });
     const { container } = renderView('bobby');
     await screen.findByRole('button', { name: 'いいね 4件' });
     expect(container.querySelectorAll('.card-reactions .icon-link')).toHaveLength(2);
-    expect(screen.getByRole('link', { name: 'いいねを見る 4件' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'いいねした人を見る 4件' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'コメントを見る 5件' })).toBeTruthy();
     for (const name of ['お気に入り', '編集する', '削除する', '共有する', 'みんなの日記を見る']) {
       expect(screen.queryByRole('button', { name })).toBeNull();
@@ -680,8 +682,10 @@ describe('DiaryView icon row (042)', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'いいね 4件' }));
     const pressed = await screen.findByRole('button', { name: 'いいね 5件' });
     expect(pressed.getAttribute('aria-pressed')).toBe('true');
-    expect(pressed.textContent).toBe('♥');
-    expect(screen.getByRole('link', { name: 'いいねを見る 5件' }).querySelector('.like-link__count')?.textContent).toBe('5');
+    expect(heartOf(pressed)).toBe('♥');
+    expect(tallyOf(pressed)).toBe('5');
+    // 044 FR-006: 件数が 1 以上のあいだ「いいねした人」が出る
+    expect(screen.getByRole('link', { name: 'いいねした人を見る 5件' })).toBeTruthy();
     expect(router.state.location.pathname).toBe('/users/bobby/diaries/2026-11-08');
   });
 });

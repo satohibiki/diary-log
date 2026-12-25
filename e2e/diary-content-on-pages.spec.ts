@@ -106,7 +106,7 @@ test.describe('US3: someone else’s diary', () => {
       const like = page.getByRole('button', { name: /^いいね/ });
       await like.click();
       await expect(like).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.getByRole('link', { name: /^いいねを見る 1件/ })).toBeVisible();
+      await expect(page.getByRole('link', { name: /^いいねした人を見る 1件/ })).toBeVisible();
       await expect(diaryPage(page)).toContainText(BODY);
     } finally {
       await w.close();

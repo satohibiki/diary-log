@@ -45,7 +45,8 @@ const commentBy = async (page: Page, owner: SeededUser, body: string) => {
   expect((await page.request.post(apiPath(owner, 'comments'), { data: { body }, headers })).status()).toBe(201);
 };
 
-const likesLink = (scope: Page | Locator, count?: number) => scope.getByRole('link', { name: new RegExp(`^いいねを見る ${count ?? '\\d+'}件`) });
+// 044 FR-005〜FR-007 による仕様変更: 件数のリンク「いいねを見る N件」は、文字のリンク「いいねした人を見る N件」(件数が 1 以上、または「いいね」のページ)になった
+const likesLink = (scope: Page | Locator, count?: number) => scope.getByRole('link', { name: new RegExp(`^いいねした人を見る ${count ?? '\\d+'}件`) });
 const commentsLink = (scope: Page | Locator, count?: number) => scope.getByRole('link', { name: new RegExp(`^コメントを見る ${count ?? '\\d+'}件`) });
 const unreadMark = (page: Page, count: number) => page.getByRole('link', { name: new RegExp(`^新しい反応\\s*${count}件$`) });
 const readResponse = (page: Page) => page.waitForResponse((res) => res.url().endsWith(`/reactions/read`) && res.request().method() === 'POST');
@@ -225,11 +226,12 @@ test.describe('US4: the friends diaries page', () => {
   });
 });
 
-const ICON_NAMES = [/^いいねを見る/, /^コメントを見る/, /^みんなの日記を見る/, /^お気に入り/, /^編集する/, /^削除する/, /^共有する/];
+// 044 FR-004・FR-006 による仕様変更: 0件の日記の先頭は、操作できない「♡ 0」の表示(読み上げは「いいね 0件」)。「いいねした人」は出ない
+const ICON_NAMES = [/いいね 0件/, /^コメントを見る/, /^みんなの日記を見る/, /^お気に入り/, /^編集する/, /^削除する/, /^共有する/];
 
 /** ページ内の7つのアイコンの名前が、この順に並んでいるか */
 async function expectSevenInOrder(scope: Locator) {
-  const items = scope.locator('a, button').filter({ hasNot: scope.page().locator('[aria-hidden="true"]:only-child') });
+  const items = scope.locator('a, button, .like-count').filter({ hasNot: scope.page().locator('[aria-hidden="true"]:only-child') });
   const names: string[] = [];
   for (const item of await items.all()) names.push((await item.getAttribute('aria-label')) ?? (await item.innerText()));
   let from = 0;
@@ -256,7 +258,7 @@ test.describe('US1: seven icons on the notebook and the view screen', () => {
     await expectSevenInOrder(viewRow);
 
     const boxes = [];
-    for (const item of await viewRow.locator('a, button').all()) {
+    for (const item of await viewRow.locator('a, button, .like-count').all()) {
       const b = await item.boundingBox();
       if (b && b.width > 1) boxes.push(b);
     }
@@ -296,7 +298,6 @@ test.describe('US1: seven icons on the notebook and the view screen', () => {
     await seedStyledDiary(a, DATE, { style: 'text', body: 'いどうの にっき', weather: 'sunny' });
     await signInAs(context, a);
     for (const [link, suffix] of [
-      [/^いいねを見る/, 'likes'],
       [/^コメントを見る/, 'comments'],
       [/^みんなの日記を見る/, 'friends'],
     ] as const) {
@@ -304,6 +305,11 @@ test.describe('US1: seven icons on the notebook and the view screen', () => {
       await page.getByRole('link', { name: link }).click();
       await expect(page).toHaveURL(`${viewPath(a)}/${suffix}`);
     }
+    // 044 FR-006: 0件の日記の閲覧画面には「いいねした人」が出ない。「いいね」のページでは、0件でも出て今いるページを示す
+    await page.goto(viewPath(a));
+    await expect(likesLink(page)).toHaveCount(0);
+    await page.goto(`${viewPath(a)}/likes`);
+    await expect(likesLink(page, 0)).toHaveAttribute('aria-current', 'page');
   });
 });
 
@@ -314,7 +320,7 @@ test.describe('US5・US6: another person’s diary and the unread mark', () => {
       await page.goto(viewPath(w.owner));
       await expect(page.getByText('ななつの あいこんの にっき')).toBeVisible();
       const row = page.locator('.diary-view__icons .card-reactions');
-      await expect(likesLink(row)).toBeVisible();
+      await expect(likesLink(row)).toHaveCount(0);
       await expect(commentsLink(row)).toBeVisible();
       await expect(row.getByRole('button', { name: /^(お気に入り|削除する|共有する)/ })).toHaveCount(0);
       await expect(row.getByRole('link', { name: /^(編集する|みんなの日記を見る)/ })).toHaveCount(0);
@@ -327,13 +333,16 @@ test.describe('US5・US6: another person’s diary and the unread mark', () => {
       await expect(likesLink(row, 1)).toBeVisible();
       await expect(page).toHaveURL(viewPath(w.owner));
       await like.click();
-      await expect(likesLink(row, 0)).toBeVisible();
+      await expect(like).toHaveAttribute('aria-pressed', 'false');
+      await expect(likesLink(row)).toHaveCount(0);
 
       await commentsLink(row).click();
       await expect(page).toHaveURL(`${viewPath(w.owner)}/comments`);
       await expect(page.getByLabel('コメントを書く')).toBeVisible();
       await expect(commentsLink(page)).toHaveAttribute('aria-current', 'page');
       await page.goto(viewPath(w.owner));
+      await like.click();
+      await expect(like).toHaveAttribute('aria-pressed', 'true');
       await likesLink(row).click();
       await expect(page).toHaveURL(`${viewPath(w.owner)}/likes`);
       await expect(likesLink(page)).toHaveAttribute('aria-current', 'page');

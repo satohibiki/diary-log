@@ -45,6 +45,13 @@ export const StarIcon = ({ filled = false }: { filled?: boolean }) => (
   </Icon>
 );
 
+/** 「いいね」のハート(044)。filled で塗りつぶし(付けている)と線だけ(付けていない)を形で区別する(StarIcon と同じ作り。FR-002) */
+export const HeartIcon = ({ filled = false }: { filled?: boolean }) => (
+  <Icon filled={filled}>
+    <path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2Z" />
+  </Icon>
+);
+
 /** プロフィール(人) */
 export const PersonIcon = () => (
   <Icon>

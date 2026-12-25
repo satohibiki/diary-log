@@ -1,12 +1,18 @@
 // 020: 日記カードの「いいね」と「コメントを見る」の1行(contracts/ui.md の CommentLink・CardReactions)
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CountedDiary, ListedDiary } from '@diary/shared';
 import { CardReactions } from '../src/features/reactions/CardReactions.tsx';
 import { CommentLink } from '../src/features/reactions/CommentLink.tsx';
 import { formatJapaneseDate } from '../src/lib/dates.ts';
+import { heartOf, mockFetch, tallyOf } from './helpers.ts';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const TARGET = `ありすさんの${formatJapaneseDate('2026-12-05')}の日記`;
 
@@ -55,25 +61,27 @@ describe('CommentLink', () => {
 });
 
 describe('CardReactions', () => {
-  // 042 FR-024b〜d による仕様変更: 「いいね」のボタンの右に、件数のリンク(「いいね」のページへ)が並ぶ
-  it('puts the like button, its count link and the comment link in this order, in the DOM and in the Tab order (FR-008a、US2-6)', async () => {
+  // 044 FR-003〜FR-008 による仕様変更: 「いいね」のボタン(ハート + 件数)の右に、文字のリンク「いいねした人」が並ぶ(042 の件数のリンクをやめた)
+  it('puts the like button, the likers link and the comment link in this order, in the DOM and in the Tab order (FR-008、US3-3)', async () => {
     const { container } = inRouter(<CardReactions diary={listed()} onLikeChange={() => undefined} />);
     const like = screen.getByRole('button', { name: `いいね 1件(${TARGET})` });
-    const likes = screen.getByRole('link', { name: `いいねを見る 1件(${TARGET})` });
+    const likers = screen.getByRole('link', { name: `いいねした人を見る 1件(${TARGET})` });
     const link = screen.getByRole('link', { name: `コメントを見る 2件(${TARGET})` });
     const row = container.querySelector('.card-reactions');
     expect(row?.children).toHaveLength(3);
     expect(row?.children[0]?.contains(like)).toBe(true);
-    expect(row?.children[1]).toBe(likes);
+    expect(row?.children[1]).toBe(likers);
     expect(row?.children[2]).toBe(link);
-    // ボタンの見える内容は記号だけ。件数は隣のリンクが見せる
-    expect(like.textContent).toBe('♡');
-    expect(likes.querySelector('[aria-hidden="true"]')).toBeNull();
+    // ボタンの見える内容はハート + 件数。「いいねした人」の見える文字はそれだけ
+    expect(heartOf(like)).toBe('♡');
+    expect(tallyOf(like)).toBe('1');
+    expect(likers.textContent).toBe('いいねした人');
+    expect(screen.queryByRole('link', { name: /^いいねを見る/ })).toBeNull();
     const user = userEvent.setup();
     await user.tab();
     expect(document.activeElement).toBe(like);
     await user.tab();
-    expect(document.activeElement).toBe(likes);
+    expect(document.activeElement).toBe(likers);
     await user.tab();
     expect(document.activeElement).toBe(link);
   });
@@ -81,21 +89,98 @@ describe('CardReactions', () => {
   it('leaves the target out of every name with withTarget false', () => {
     inRouter(<CardReactions diary={listed()} onLikeChange={() => undefined} withTarget={false} />);
     expect(screen.getByRole('button', { name: 'いいね 1件' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'いいねを見る 1件' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'いいねした人を見る 1件' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'コメントを見る 2件' })).toBeTruthy();
   });
 
   it('marks only the link of the current page', () => {
     const { rerender } = inRouter(<CardReactions diary={listed()} onLikeChange={() => undefined} current="likes" />);
-    expect(screen.getByRole('link', { name: `いいねを見る 1件(${TARGET})` }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: `いいねした人を見る 1件(${TARGET})` }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: `コメントを見る 2件(${TARGET})` }).hasAttribute('aria-current')).toBe(false);
     rerender(
       <MemoryRouter>
         <CardReactions diary={listed()} onLikeChange={() => undefined} current="comments" />
       </MemoryRouter>,
     );
-    expect(screen.getByRole('link', { name: `いいねを見る 1件(${TARGET})` }).hasAttribute('aria-current')).toBe(false);
+    expect(screen.getByRole('link', { name: `いいねした人を見る 1件(${TARGET})` }).hasAttribute('aria-current')).toBe(false);
     expect(screen.getByRole('link', { name: `コメントを見る 2件(${TARGET})` }).getAttribute('aria-current')).toBe('page');
+  });
+
+  // 044 FR-006: 0件のときは出さない。「いいね」のページだけは、今いるページを示すために 0件でも出す
+  it('shows no likers link with 0 likes, except on the likes page', () => {
+    const { rerender } = inRouter(<CardReactions diary={listed({ likeCount: 0 })} onLikeChange={() => undefined} />);
+    expect(screen.queryByRole('link', { name: /^いいねした人/ })).toBeNull();
+    rerender(
+      <MemoryRouter>
+        <CardReactions diary={listed({ likeCount: 0 })} onLikeChange={() => undefined} current="comments" />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('link', { name: /^いいねした人/ })).toBeNull();
+    rerender(
+      <MemoryRouter>
+        <CardReactions diary={listed({ likeCount: 0 })} onLikeChange={() => undefined} current="likes" />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: `いいねした人を見る 0件(${TARGET})` }).getAttribute('aria-current')).toBe('page');
+  });
+
+  // Edge Cases: 0 ⇔ 1 の付け外しで、リンクは成功の応答の後に現れる・消える。フォーカスはボタンのまま
+  it('shows the likers link after a successful like from 0 and keeps the focus on the button', async () => {
+    mockFetch({ 'PUT /api/v1/users/alice/diaries/2026-12-05/like': { status: 200, body: { liked: true, likeCount: 1 } } });
+    function Harness() {
+      const [diary, setDiary] = useState(() => listed({ likeCount: 0 }));
+      return (
+        <CardReactions
+          diary={diary}
+          onLikeChange={(state) => {
+            setDiary({ ...diary, liked: state.liked, likeCount: state.likeCount });
+          }}
+        />
+      );
+    }
+    inRouter(<Harness />);
+    const user = userEvent.setup();
+    expect(screen.queryByRole('link', { name: /^いいねした人/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: `いいね 0件(${TARGET})` }));
+    const pressed = await screen.findByRole('button', { name: `いいね 1件(${TARGET})` });
+    expect(pressed.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('link', { name: `いいねした人を見る 1件(${TARGET})` })).toBeTruthy();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(pressed);
+    });
+  });
+
+  it('shows no likers link when the like from 0 fails', async () => {
+    mockFetch({ 'PUT /api/v1/users/alice/diaries/2026-12-05/like': { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } } });
+    inRouter(<CardReactions diary={listed({ likeCount: 0 })} onLikeChange={() => undefined} />);
+    await userEvent.click(screen.getByRole('button', { name: `いいね 0件(${TARGET})` }));
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('link', { name: /^いいねした人/ })).toBeNull();
+  });
+
+  // Edge Cases: 送信中もボタンだけが無効になり、「いいねした人」は押せるまま(L2)
+  it('keeps the likers link enabled and focusable while the like is being sent', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockFetch({ 'PUT /api/v1/users/alice/diaries/2026-12-05/like': { status: 200, body: { liked: true, likeCount: 2 } } });
+    const mocked = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      await gate;
+      return mocked(input, init);
+    });
+    inRouter(<CardReactions diary={listed()} onLikeChange={() => undefined} />);
+    await userEvent.click(screen.getByRole('button', { name: `いいね 1件(${TARGET})` }));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: `いいね 1件(${TARGET})` }).disabled).toBe(true);
+    const likers = screen.getByRole('link', { name: `いいねした人を見る 1件(${TARGET})` });
+    expect(likers.hasAttribute('aria-disabled')).toBe(false);
+    likers.focus();
+    expect(document.activeElement).toBe(likers);
+    release();
+    await waitFor(() => {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: `いいね 1件(${TARGET})` }).disabled).toBe(false);
+    });
   });
 });
 
@@ -115,20 +200,26 @@ describe('CardReactions on the owner’s own diary (US3-1〜3、FR-008a)', () =>
     return diary;
   };
 
-  // 042 FR-008・FR-024b による仕様変更: 押せない件数(LikeCount)の代わりに、「いいね」のページへの件数のリンク(見た目は ♡ N)
+  // 044 FR-004・FR-006 による仕様変更: 「♡ と件数のリンク」をやめ、操作できない表示(LikeCount)と「いいねした人」のリンクにする
   it.each([
     ['an item with canLike false', () => listed({ canLike: false })],
     ['an item without liked and canLike (favorites, new reactions)', own],
-  ])('shows a like link with ♡ and the count and no like button for %s', (_name, diary) => {
+  ])('shows a non-interactive ♡ count and the likers link and no like button for %s', (_name, diary) => {
     const { container } = inRouter(<CardReactions diary={diary()} onLikeChange={() => undefined} />);
     expect(screen.queryByRole('button')).toBeNull();
     const row = container.querySelector('.card-reactions');
-    expect(row?.children).toHaveLength(2);
-    const likes = screen.getByRole('link', { name: `いいねを見る 1件(${TARGET})` });
-    expect(row?.children[0]).toBe(likes);
-    expect(likes.getAttribute('href')).toBe('/users/alice/diaries/2026-12-05/likes');
-    expect(likes.querySelector('[aria-hidden="true"]')?.textContent).toBe('♡');
-    expect(row?.children[1]).toBe(screen.getByRole('link', { name: `コメントを見る 2件(${TARGET})` }));
+    expect(row?.children).toHaveLength(3);
+    const count = row?.children[0] as HTMLElement;
+    expect(count.classList.contains('like-count')).toBe(true);
+    expect(count.querySelector('a, button, [tabindex]')).toBeNull();
+    expect(heartOf(count)).toBe('♡');
+    expect(tallyOf(count)).toBe('1');
+    expect(count.querySelector('.visually-hidden')?.textContent).toBe(`いいね 1件(${TARGET})`);
+    const likers = screen.getByRole('link', { name: `いいねした人を見る 1件(${TARGET})` });
+    expect(row?.children[1]).toBe(likers);
+    expect(likers.getAttribute('href')).toBe('/users/alice/diaries/2026-12-05/likes');
+    expect(row?.children[2]).toBe(screen.getByRole('link', { name: `コメントを見る 2件(${TARGET})` }));
+    expect(screen.queryByRole('link', { name: /^いいねを見る/ })).toBeNull();
   });
 });
 
