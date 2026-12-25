@@ -3,6 +3,8 @@ import { seedDiary, seedFollow, seedStyledDiary, seedTextDiaries, seedUser, sign
 import { uniqueHandle } from './helpers/auth.ts';
 
 test.skip(({ browserName }) => browserName !== 'chromium', '性能の測定は1つのブラウザで行う');
+// 045 FR-007: 性能の測定は、同じ実行環境の他のテストが止まっている間に行う(テストの同時実行で測る値が変わらないように)
+test.use({ exclusive: 'performance' });
 
 /** 本番用にビルドした画面(playwright.config.ts の2つ目の webServer) */
 const PRODUCTION_PREVIEW = process.env.PREVIEW_ORIGIN ?? 'https://localhost:4173'; // notebook-look.spec.ts と同じ切り替え

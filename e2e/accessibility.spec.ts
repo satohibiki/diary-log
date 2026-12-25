@@ -280,25 +280,31 @@ test.describe('signed-in pages', () => {
 
 // 004: パスワードでのログインをキーボードだけで行える。表示の切り替えボタンも操作できる。
 // 初めて使う端末の確認の画面と、本人確認のダイアログにも重大な違反がない
-test('logs in with a password using only the keyboard, and the device check page is accessible', async ({ page, browserName }) => {
-  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
-  const password = 'correct horse battery staple';
-  const user = await seedUser(uniqueHandle('a11yp'), 'private', password);
-  await page.goto('/login');
-  await page.getByLabel('ID').focus();
-  await page.keyboard.type(user.handle);
-  await page.keyboard.press(tab);
-  await expect(page.getByLabel('パスワード', { exact: true })).toBeFocused();
-  await page.keyboard.type(password);
-  await page.keyboard.press(tab);
-  await expect(page.getByRole('button', { name: 'パスワードを表示' })).toBeFocused();
-  await page.keyboard.press('Space');
-  await expect(page.getByLabel('パスワード', { exact: true })).toHaveAttribute('type', 'text');
-  await page.keyboard.press(tab);
-  await expect(page.getByRole('button', { name: 'ログイン', exact: true })).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.getByLabel('ワンタイムパスワード')).toBeVisible();
-  await expectNoSeriousViolations(page);
+// 045 FR-006: パスワードでのログインは、IP 単位の回数制限(1 分に 5 回)を使うため、同じ指定のテストと同時に実行しない。
+// test.use を使うために describe で囲んでいる(テストの名前に describe の名前が加わる。件数は変わらない)
+test.describe('004: password login with the keyboard', () => {
+  test.use({ exclusive: 'ip-rate-limit' });
+
+  test('logs in with a password using only the keyboard, and the device check page is accessible', async ({ page, browserName }) => {
+    const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    const password = 'correct horse battery staple';
+    const user = await seedUser(uniqueHandle('a11yp'), 'private', password);
+    await page.goto('/login');
+    await page.getByLabel('ID').focus();
+    await page.keyboard.type(user.handle);
+    await page.keyboard.press(tab);
+    await expect(page.getByLabel('パスワード', { exact: true })).toBeFocused();
+    await page.keyboard.type(password);
+    await page.keyboard.press(tab);
+    await expect(page.getByRole('button', { name: 'パスワードを表示' })).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(page.getByLabel('パスワード', { exact: true })).toHaveAttribute('type', 'text');
+    await page.keyboard.press(tab);
+    await expect(page.getByRole('button', { name: 'ログイン', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByLabel('ワンタイムパスワード')).toBeVisible();
+    await expectNoSeriousViolations(page);
+  });
 });
 
 test('the re-authentication dialog has no serious accessibility violations', async ({ page, context }) => {

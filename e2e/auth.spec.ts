@@ -3,13 +3,12 @@
 import { expect, test } from './helpers/test.ts';
 import type { Browser, Page } from '@playwright/test';
 import { addVirtualAuthenticator, fetchOtp, uniqueHandle, waitForMail } from './helpers/auth.ts';
-import { resetRateLimits } from './helpers/seed-session.ts';
 
 const PASSWORD = 'correct horse battery staple';
 
-test.beforeEach(async () => {
-  await resetRateLimits();
-});
+// 045 FR-006: 登録・ログイン・復旧は、IP 単位の回数制限(rate_limits)を使う。全テストが同じ IP からアクセスするため、
+// 同時に実行すると上限に達する。他の同じ指定のテストと同時に実行せず、実行の前に回数を消す(以前の beforeEach の resetRateLimits と同じ処理を、fixture が行う)
+test.use({ exclusive: 'ip-rate-limit' });
 
 async function signUp(page: Page, handle: string, email: string) {
   await page.goto('/signup');
