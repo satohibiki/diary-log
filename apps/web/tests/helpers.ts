@@ -69,3 +69,12 @@ export function withImplicitMe(
     return other(input, init);
   };
 }
+
+/** 044: 「いいね」のボタンの状態を、ハートの塗りつぶし(付けている)と線だけ(付けていない)で読む。文字の ♥/♡ ではなく svg の fill で見分ける(FR-002) */
+export const heartOf = (element: Element): '♥' | '♡' | undefined => {
+  const fill = element.querySelector('svg')?.getAttribute('fill');
+  return fill === 'currentColor' ? '♥' : fill === 'none' ? '♡' : undefined;
+};
+
+/** 044: 「ハート + 件数」の件数の数字(.like-tally__count) */
+export const tallyOf = (element: Element): string | null | undefined => element.querySelector('.like-tally__count')?.textContent;

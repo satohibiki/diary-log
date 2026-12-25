@@ -128,10 +128,12 @@ describe('DiarySubpage', () => {
     const { container } = renderPage('comments', `/users/alice/diaries/${DATE}/comments`);
     await screen.findByRole('heading', { level: 1 });
     const row = container.querySelector('.card-reactions');
-    const names = [...(row?.querySelectorAll('.icon-link') ?? [])].map((e) => e.getAttribute('aria-label') ?? e.querySelector('.icon-link__name')?.textContent);
-    expect(names).toEqual(['いいねを見る 2件', 'コメントを見る 3件', 'みんなの日記を見る', 'お気に入り', '編集する', '削除する', '共有する']);
+    const names = [...(row?.querySelectorAll('.icon-link:not(.like-count), .likers-link') ?? [])].map((e) => e.getAttribute('aria-label') ?? e.querySelector('.icon-link__name')?.textContent);
+    // 044 FR-004〜FR-007 による仕様変更: 件数のリンク「いいねを見る N件」は、文字のリンク「いいねした人を見る N件」(1件以上、または「いいね」のページ)に置き換わった。
+    // 付けられない日記の「♡ N」は操作できない表示(LikeCount)なので、操作できるものの並びからは外す
+    expect(names).toEqual(['いいねした人を見る 2件', 'コメントを見る 3件', 'みんなの日記を見る', 'お気に入り', '編集する', '削除する', '共有する']);
     expect(screen.getByRole('link', { name: 'コメントを見る 3件' }).getAttribute('aria-current')).toBe('page');
-    expect(screen.getByRole('link', { name: 'いいねを見る 2件' }).hasAttribute('aria-current')).toBe(false);
+    expect(screen.getByRole('link', { name: 'いいねした人を見る 2件' }).hasAttribute('aria-current')).toBe(false);
   });
 
   // 043 US1-5、FR-007、脅威 T1: 日記の内容は文字として表示する
@@ -167,14 +169,14 @@ describe('DiarySubpage', () => {
     expect(screen.getByRole('button', { name: 'お気に入り' }).getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('shows only the like button, its count link and the comment link for someone else’s diary, with the nickname in the heading as text', async () => {
+  it('shows only the like button, the likers link and the comment link for someone else’s diary, with the nickname in the heading as text', async () => {
     mockFetch({ [`/api/v1/users/bob/diaries/${DATE}`]: { status: 200, body: listed('bob', '<b>ボブ</b>') } });
     const { container } = renderPage('likes', `/users/bob/diaries/${DATE}/likes`);
     const heading = await screen.findByRole('heading', { level: 1 });
     expect(heading.textContent).toBe(`<b>ボブ</b>さんの${FULL}の日記の「いいね」`);
     expect(heading.querySelector('b')).toBeNull();
     expect(screen.getByRole('button', { name: 'いいね 2件' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'いいねを見る 2件' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: 'いいねした人を見る 2件' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: 'コメントを見る 3件' })).toBeTruthy();
     for (const name of ['お気に入り', '編集する', '削除する', '共有する']) expect(screen.queryByRole('button', { name })).toBeNull();
     expect(screen.queryByRole('link', { name: /編集する|みんなの日記を見る/ })).toBeNull();
