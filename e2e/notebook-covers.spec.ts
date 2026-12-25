@@ -636,8 +636,10 @@ test.describe('US4: arrow buttons above the page', () => {
           expect(box.width).toBeGreaterThanOrEqual(44);
           expect(box.height).toBeGreaterThanOrEqual(44);
         }
+        // 044 FR-007・research.md §7 による仕様変更(E9): .like-button は列の中では display: contents で大きさを持たない(0×0 で何も確かめずに通ってしまう)ため、
+        // 実際に押せる・見える「♡ 件数」(ボタンまたは操作できない表示)と「いいねした人」の範囲が、めくる矢印と重ならないことを確かめる
         const contents = await page.locator('.notebook__page').evaluate((root) =>
-          [...root.querySelectorAll('.diary-page__meta, .diary-page__body, .diary-page__picture, .diary-page__heading, .card-reactions, .like-button')].map((el) => {
+          [...root.querySelectorAll('.diary-page__meta, .diary-page__body, .diary-page__picture, .diary-page__heading, .card-reactions, .like-button__toggle, .like-count, .likers-link')].map((el) => {
             const r = el.getBoundingClientRect();
             return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
           }),

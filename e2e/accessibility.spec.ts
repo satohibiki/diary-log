@@ -335,7 +335,7 @@ test('the diary views with reactions and the new reactions page have no serious 
     // フォロワーの画面: 042 FR-017 による仕様変更(E9)。閲覧画面は日記とアイコンの列だけ。コメントはコメントのページ、いいねはいいねのページ
     const viewUrl = `/users/${owner.handle}/diaries/${date}`;
     await followerPage.goto(viewUrl);
-    await followerPage.getByRole('link', { name: /^いいねを見る/ }).waitFor();
+    await followerPage.getByRole('link', { name: /^いいねした人を見る/ }).waitFor();
     await expectNoSeriousViolations(followerPage);
     await expectNoHorizontalScroll(followerPage);
     await followerPage.goto(`${viewUrl}/comments`);

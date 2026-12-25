@@ -69,8 +69,9 @@ test.describe('US1: register and unregister', () => {
     await seedStyledDiary(owner, date, { style: 'line', body: 'おふらいんの いちぎょう' });
     await page.goto(`/users/${handle}/diaries/${date}`);
     await expect(page.getByText('おふらいんの いちぎょう')).toBeVisible();
-    // 042 FR-017 による仕様変更(E8): 反応の欄(いいね一覧)は閲覧画面から無くなった。アイコンの列(いいねのリンク)が出てからオフラインにする
-    await expect(page.getByRole('link', { name: /^いいねを見る/ })).toBeVisible();
+    // 042 FR-017 による仕様変更(E8): 反応の欄(いいね一覧)は閲覧画面から無くなった。アイコンの列が出てからオフラインにする
+    // 044 FR-006 による仕様変更: 0件の日記には「いいねした人」のリンクが出ないため、列のコメントのリンクが出るのを待つ
+    await expect(page.getByRole('link', { name: /^コメントを見る/ })).toBeVisible();
     await context.setOffline(true);
     await page.getByRole('button', { name: 'お気に入り', exact: true }).click();
     // お気に入りのボタンの通知だけを確かめる(反応の欄の通知と取り違えない)。

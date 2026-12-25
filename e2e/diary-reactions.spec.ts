@@ -71,6 +71,7 @@ test.describe('US1: likes', () => {
       await w.followerPage.context().setOffline(true);
       await like.click();
       // オフラインでは他の通知も出うるので、押した「いいね」の通知に絞る
+      // 044: .like-button は列の中では display: contents(大きさを持たない)だが、locator で絞り込むだけなので変えない
       const likeArea = w.followerPage.locator('.like-button').filter({ has: like });
       await expect(likeArea.getByRole('alert')).toHaveText('インターネットに接続できません。接続を確認してから、もう一度お試しください');
       await expect(like).toHaveAttribute('aria-pressed', 'false');
@@ -315,7 +316,7 @@ test.describe('US6: new reactions', () => {
       await expect(w.ownerPage.getByRole('link', { name: /^コメントを見る/ })).toHaveCount(1);
 
       // 2件目(「いいね」)は、「いいね」のページを開くと、印が消える(042 FR-018)
-      await w.ownerPage.getByRole('link', { name: /^いいねを見る/ }).click();
+      await w.ownerPage.getByRole('link', { name: /^いいねした人を見る/ }).click();
       await expect(w.ownerPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
       await expect(w.ownerPage.getByRole('link', { name: '新しい反応', exact: true })).toBeVisible();
       await w.ownerPage.getByRole('link', { name: '新しい反応', exact: true }).click();

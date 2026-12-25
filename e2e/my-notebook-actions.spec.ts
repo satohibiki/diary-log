@@ -33,8 +33,8 @@ async function openLatest(page: Page, user: SeededUser) {
 }
 
 const stack = (page: Page, user: SeededUser, day: number) => ({
-  // 042 FR-008 による仕様変更: 押せない件数は「いいね」のページへのリンク(見た目は ♡ と件数)
-  like: page.locator('.notebook__page').getByRole('link', { name: /^いいねを見る/ }),
+  // 044 FR-004 による仕様変更: 押せない件数は、リンクではなく操作できない表示(♡ と件数。LikeCount)。0件の日記には「いいねした人」が出ない
+  like: page.locator('.notebook__page .like-count'),
   comment: page.locator('.notebook__page').getByRole('link', { name: /^コメントを見る/ }),
   // 042 FR-001: コメントの次に「みんなの日記」のアイコンが入る(自分のノートのみ)
   friends: page.locator('.notebook__page').getByRole('link', { name: /^みんなの日記を見る/ }),

@@ -31,7 +31,7 @@ async function world(
 
 const viewPath = (owner: SeededUser) => `/users/${owner.handle}/diaries/${DATE}`;
 const listLike = (page: Page, owner: SeededUser) => page.getByRole('button', { name: new RegExp(`^いいね \\d+件\\(${owner.handle}さんの`) });
-const likesLink = (page: Page, owner: SeededUser) => page.getByRole('link', { name: new RegExp(`^いいねを見る \\d+件\\(${owner.handle}さんの`) });
+const likesLink = (page: Page, owner: SeededUser) => page.getByRole('link', { name: new RegExp(`^いいねした人を見る \\d+件\\(${owner.handle}さんの`) });
 const openLink = (page: Page, owner: SeededUser) => page.getByRole('link', { name: new RegExp(`^コメントを見る \\d+件\\(${owner.handle}さんの`) });
 
 test.describe('US1: like from the list', () => {
@@ -44,7 +44,7 @@ test.describe('US1: like from the list', () => {
       await listLike(w.followerPage, w.owner).click();
       await expect(listLike(w.followerPage, w.owner)).toHaveAttribute('aria-pressed', 'true');
 
-      // 042 FR-013 による仕様変更: 件数のリンクから「いいね」のページへ移り、そこで付け外しを確かめる
+      // 044 FR-005 による仕様変更(042 FR-013 の件数のリンクを「いいねした人」に置き換え): 「いいねした人」のリンクから「いいね」のページへ移り、そこで付け外しを確かめる
       await likesLink(w.followerPage, w.owner).click();
       await expect(w.followerPage).toHaveURL(`${viewPath(w.owner)}/likes`);
       const viewLike = w.followerPage.getByRole('button', { name: /^いいね \d+件$/ });

@@ -72,6 +72,10 @@ spec.md に `[NEEDS CLARIFICATION]` は残っていない。ここでは、実�
 | E7 | `e2e/diary-icon-pages.spec.ts`・`e2e/my-notebook-actions.spec.ts`・`e2e/diary-content-on-pages.spec.ts`・`e2e/diary-favorites.spec.ts` | `ICON_NAMES` の先頭・`likesLink`・「いいねを見る」での移動と `aria-current` | 「いいねした人を見る」に置き換える。0件の日記で件数のリンクを前提にした確認は、「いいねした人」がない確認と、「いいね」のページでは出る確認に分ける | FR-006・FR-007 |
 | E8 | `e2e/accessibility.spec.ts` | 「いいねを見る」が現れるのを待つ | 「いいねした人を見る」または「いいね」のボタンを待つ。axe の検査は変えずに通す | FR-007・FR-009 |
 
+| E9 | `e2e/notebook-covers.spec.ts`(640 行付近) | めくる矢印が、内容の範囲(`.diary-page__*`・`.card-reactions`・`.like-button`)と重ならないことの確認 | セレクターの `.like-button` を `.like-button__toggle, .like-count, .likers-link` に置き換える。理由: §7 で `.card-reactions .like-button` を `display: contents` にすると、この要素の範囲は 0×0 になり、何も確かめないまま通ってしまう(失敗しないので、実装中に気づけない)。実際に押せる・見える「♡ 件数」と「いいねした人」の範囲で確かめる(Spec Auditor の M1) | FR-007・FR-008、§7 |
+
+**変えずに通す E2E(L1)**: 名前「いいね N件」でボタンを探すだけの `e2e/notebook.spec.ts`・`e2e/calendar-friends.spec.ts`・`e2e/my-notebook.spec.ts` は変更しない(ボタンの名前・`aria-pressed` は変わらないため)。`e2e/notebook-covers.spec.ts` はこの 1 か所(E9)だけを置き換え、ほかは変えずに通す。E5〜E8 の表と合わせて、洗い出した 12 ファイルすべてを扱った。
+
 上の表にない既存テストが失敗した場合は、実装を止めてここに E9 以降として追記してから進める。サーバーのテスト(011 の権限・020 の件数・042 のページの権限)は**変えずに**通す。
 
 ## §10 対比(FR-009)
