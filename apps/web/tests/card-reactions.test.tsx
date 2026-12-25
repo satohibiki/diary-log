@@ -128,8 +128,15 @@ describe('CardReactions', () => {
   it('shows the likers link after a successful like from 0 and keeps the focus on the button', async () => {
     mockFetch({ 'PUT /api/v1/users/alice/diaries/2026-12-05/like': { status: 200, body: { liked: true, likeCount: 1 } } });
     function Harness() {
-      const [diary, setDiary] = useState(listed({ likeCount: 0 }));
-      return <CardReactions diary={diary} onLikeChange={(state) => setDiary({ ...diary, liked: state.liked, likeCount: state.likeCount })} />;
+      const [diary, setDiary] = useState(() => listed({ likeCount: 0 }));
+      return (
+        <CardReactions
+          diary={diary}
+          onLikeChange={(state) => {
+            setDiary({ ...diary, liked: state.liked, likeCount: state.likeCount });
+          }}
+        />
+      );
     }
     inRouter(<Harness />);
     const user = userEvent.setup();
