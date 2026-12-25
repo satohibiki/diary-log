@@ -64,10 +64,10 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 
 **Purpose**: ハート、「ハート + 件数」、操作できない表示、「いいねした人」のリンクを、列に組み込む前に単独で作る(contracts/ui.md)。この Phase では既存の画面は変わらない。
 
-- [ ] T001 [P] `HeartIcon`・`LikeTally`・`LikeCount` のテストを書き、失敗を確かめる in `apps/web/tests/like-count.test.tsx`: `HeartIcon` は `filled` で `fill="currentColor"`、なしで `fill="none"`、`aria-hidden="true"`・`focusable="false"`(FR-002)/ `LikeTally` の子の順はハート → `.like-tally__count`、件数は省略しない(1234 をそのまま)/ `LikeCount` は `button`・`link` の役割を持たず(`queryByRole` が null)、フォーカスを受けず、見える部分は `aria-hidden`、隠し文字が「いいね 3件」・`target` ありで「いいね 3件(target)」、ハートは線だけ(FR-004)
-- [ ] T002 `HeartIcon` を加え、`LikeTally`・`LikeCount` を作って T001 を通す in `apps/web/src/components/icons.tsx`、`apps/web/src/features/reactions/LikeCount.tsx`(research.md §1・§4。`Icon` を使い、`style` 属性を使わない)
-- [ ] T003 [P] `LikersLink` のテストを書き、失敗を確かめる in `apps/web/tests/likers-link.test.tsx`(044 FR-005・FR-007 による仕様変更として `like-link.test.tsx` の確認を移す): リンク先が `/users/alice/diaries/2026-12-05/likes` / 見える文字が「いいねした人」だけ / 名前が「いいねした人を見る 3件」・`target` ありで「いいねした人を見る 3件(target)」/ `current` で `aria-current="page"`、なしで属性なし / class `likers-link` を持ち、`icon-link` を持たない
-- [ ] T004 `LikersLink` を作って T003 を通す in `apps/web/src/features/reactions/LikersLink.tsx`(research.md §5。既存の `diaryPath` を使う。まだ `CardReactions` からは使わない)
+- [x] T001 [P] `HeartIcon`・`LikeTally`・`LikeCount` のテストを書き、失敗を確かめる in `apps/web/tests/like-count.test.tsx`: `HeartIcon` は `filled` で `fill="currentColor"`、なしで `fill="none"`、`aria-hidden="true"`・`focusable="false"`(FR-002)/ `LikeTally` の子の順はハート → `.like-tally__count`、件数は省略しない(1234 をそのまま)/ `LikeCount` は `button`・`link` の役割を持たず(`queryByRole` が null)、フォーカスを受けず、見える部分は `aria-hidden`、隠し文字が「いいね 3件」・`target` ありで「いいね 3件(target)」、ハートは線だけ(FR-004)
+- [x] T002 `HeartIcon` を加え、`LikeTally`・`LikeCount` を作って T001 を通す in `apps/web/src/components/icons.tsx`、`apps/web/src/features/reactions/LikeCount.tsx`(research.md §1・§4。`Icon` を使い、`style` 属性を使わない)
+- [x] T003 [P] `LikersLink` のテストを書き、失敗を確かめる in `apps/web/tests/likers-link.test.tsx`(044 FR-005・FR-007 による仕様変更として `like-link.test.tsx` の確認を移す): リンク先が `/users/alice/diaries/2026-12-05/likes` / 見える文字が「いいねした人」だけ / 名前が「いいねした人を見る 3件」・`target` ありで「いいねした人を見る 3件(target)」/ `current` で `aria-current="page"`、なしで属性なし / class `likers-link` を持ち、`icon-link` を持たない
+- [x] T004 `LikersLink` を作って T003 を通す in `apps/web/src/features/reactions/LikersLink.tsx`(research.md §5。既存の `diaryPath` を使う。まだ `CardReactions` からは使わない)
 
 **Checkpoint**: push の区切り 1。
 
