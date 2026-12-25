@@ -17,6 +17,8 @@ export type Counts = Record<TestStatus, number>;
 export type Interval = { name: string; project: string; start: number; end: number; exclusive: Exclusive | undefined };
 export type Analysis = { projects: Map<string, Counts>; total: Counts; intervals: Interval[]; problems: string[] };
 
+const MAX_PROBLEMS_SHOWN = 20;
+
 export class ReportError extends Error {}
 
 const emptyCounts = (): Counts => ({ expected: 0, unexpected: 0, flaky: 0, skipped: 0 });
@@ -187,7 +189,9 @@ function main(): number {
   if (summaryPath) appendFileSync(summaryPath, formatSummaryTable(analysis));
 
   const problems = [...analysis.problems, ...findOverlaps(analysis.intervals)];
-  for (const problem of problems) console.error(problem);
+  // 問題が多いとログが読めなくなるため、先頭の 20 件だけ出す
+  for (const problem of problems.slice(0, MAX_PROBLEMS_SHOWN)) console.error(problem);
+  if (problems.length > MAX_PROBLEMS_SHOWN) console.error(`…ほか ${String(problems.length - MAX_PROBLEMS_SHOWN)} 件`);
   return problems.length === 0 ? 0 : 1;
 }
 
