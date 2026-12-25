@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain(見た目の案の選択を人間に質問中)
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -26,9 +26,9 @@
 
 - [x] All functional requirements have clear acceptance criteria
 - [x] User scenarios cover primary flows
-- [ ] Feature meets measurable outcomes defined in Success Criteria(案の決定後に確定)
+- [x] Feature meets measurable outcomes defined in Success Criteria
 - [x] No implementation details leak into specification
 
 ## Notes
 
-- 案 A・B・C の選択を Issue で人間に質問中。回答を受けて FR-008 と受け入れ条件を具体化し、`/speckit-clarify` を経て plan へ進む。
+- 2026-12-25: 人間が案 C を選択。FR-001〜FR-012 と Clarifications Q4〜Q9 に反映し、[NEEDS CLARIFICATION] は残っていない。`/speckit-plan` に進める。
