@@ -77,6 +77,16 @@ npm run verify:encryption  # DB に平文の本文やメールアドレスがな
 `npm ci` で `.githooks/pre-push` が有効になり、push の前に `npm run verify` が実行されます。失敗した状態では
 push できません(憲章の品質ゲート)。
 
+### E2E の実行(045)
+
+E2E は、複数のテストを同時に実行します(`npm run test:e2e` の 1 つのコマンドのままです)。
+
+- 同時に動く数(worker)は、Playwright の既定(論理コア数の半分)です。`npm run test:e2e -- --workers=N` で変えられます。`--workers=1` にすると、1 本ずつ実行します。
+- 性能の測定(`e2e/performance.spec.ts`)は、他のテストを止めて、1 本だけで測ります(測る値が他のテストの負荷で変わらないようにするためです)。
+- 登録・ログイン・復旧の認証のテスト(`e2e/auth.spec.ts` など)は、IP ごとの回数制限を使うため、1 本ずつ実行します。
+- この排他は `e2e/helpers/test.ts` が行います。テストの `test`・`expect` は、`@playwright/test` ではなく、このファイルから import してください(lint が確かめます)。
+- CI では、E2E を 4 台の実行環境に分けて実行し、`verify` のチェックが全体の結果をまとめます。
+
 パスキーの E2E は Chromium の仮想認証器で実行します。Firefox と Safari のパスキーは手動で確認します。
 
 ## 本番環境の起動
