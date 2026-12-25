@@ -142,7 +142,8 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 ## Phase 6: Polish & Cross-Cutting Concerns
 
 - [ ] T022 (確認のタスク)quickstart.md の手で確かめる手順 1〜11 を行い、すべて期待どおりであることを確かめる(SC-001 の判断の材料として、閲覧画面のライト・ダークのスクリーンショットを Issue に添える)
-- [ ] T023 (確認のタスク)`npm run verify` と `npm run test:e2e` を実行し、すべて通ることを確かめる(SC-006)
+  - 実装者の確認: 自動で確かめられる部分(手順の各場面)は `e2e/like-count-ui.spec.ts` で確認済み。閲覧画面のライト・ダークのスクリーンショットは Issue に添付。実機での目視(quickstart.md の全手順)は人間の確認として残す
+- [x] T023 (確認のタスク)`npm run verify` と `npm run test:e2e` を実行し、すべて通ることを確かめる(SC-006)
 
 **Checkpoint**: push の区切り 4。
 
