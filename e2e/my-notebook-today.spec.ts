@@ -1,7 +1,8 @@
 // 029: 自分のノートの裏表紙の前の「今日のページ」で、今日の日記を書く。031: 今日の日記があれば今日のページ(編集)は置かない。
 // ブラウザの時計の日付を過去の日付(2026-01-05)に固定して「今日」を決める(research.md §14)。タイマー・動きは止めない
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { BrowserContext, Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { seedFollow, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 

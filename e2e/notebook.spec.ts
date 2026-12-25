@@ -1,5 +1,6 @@
 // 023: みんなの日記をノートとして、ページをめくって読む
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Browser, Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { seedBlock, seedFollow, seedStyledDiary, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 

@@ -48,6 +48,24 @@ export default tseslint.config(
     },
   },
   {
+    // 045: 排他のロック(e2e/helpers/test.ts)を通らないテストができないように、spec は test・expect をそこから import する。型の import は許す
+    files: ['e2e/**/*.spec.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@playwright/test',
+              allowTypeImports: true,
+              message: "test・expect は './helpers/test.ts' から import してください(045: 排他のロックを通すため)。型の import は @playwright/test のままでかまいません",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['eslint.config.js'],
     ...tseslint.configs.disableTypeChecked,
   },

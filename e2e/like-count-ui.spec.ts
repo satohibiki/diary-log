@@ -1,6 +1,7 @@
 // 044: 「♥ 件数」を1つのいいねボタンにし、いいねした人の一覧へは「いいねした人」のリンクから移る(spec.md の US1〜US3)
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { tabTo } from './helpers/keyboard.ts';
 import { seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';

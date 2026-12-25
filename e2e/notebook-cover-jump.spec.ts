@@ -1,5 +1,6 @@
 // 028: 表紙へ・裏表紙へ一度にめくるボタン(矢印の行の4つのボタン、続けてめくる動き、端の読み込み)
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Browser, Locator, Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { tabTo } from './helpers/keyboard.ts';
 import { seedFollow, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';

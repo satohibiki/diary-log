@@ -1,5 +1,5 @@
 // 022: 日記のタグ付けと、タグ・本文キーワードによる検索
-import { expect, test } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
 import { uniqueHandle } from './helpers/auth.ts';
 import { tabTo } from './helpers/keyboard.ts';
 import { seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';

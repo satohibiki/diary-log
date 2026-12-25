@@ -1,6 +1,7 @@
 // 008: 日記のスタイル(絵日記・テキスト日記・1行日記)の記入と表示
 import { readFileSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { uniqueHandle } from './helpers/auth.ts';
 import { readJpeg, shares, stubShare } from './helpers/share.ts';

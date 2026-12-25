@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
 import { seedDiary, seedFollow, seedStyledDiary, seedTextDiaries, seedUser, signInAs } from './helpers/seed-session.ts';
 import { uniqueHandle } from './helpers/auth.ts';
 import { contrastRatio } from './helpers/contrast.ts';

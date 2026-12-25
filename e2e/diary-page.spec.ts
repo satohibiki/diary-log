@@ -1,5 +1,6 @@
 // 002-handwritten-diary-ui: 絵日記帳のページ(絵の枠、日付と天気の行、横書きの罫線の文章欄)
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Locator, Page } from '@playwright/test';
 import sharp from 'sharp';
 import { seedDiary, seedFollow, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 import { uniqueHandle } from './helpers/auth.ts';

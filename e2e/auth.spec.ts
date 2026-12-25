@@ -1,6 +1,7 @@
 // 004: ID とパスワードが標準のログイン。パスワードでの登録とログインは仮想認証器が不要なため、全ブラウザで実行する。
 // パスキーでの登録を前提にしたテストは、仕様の変更(004 FR-001)により書き換えた
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Browser, Page } from '@playwright/test';
 import { addVirtualAuthenticator, fetchOtp, uniqueHandle, waitForMail } from './helpers/auth.ts';
 import { resetRateLimits } from './helpers/seed-session.ts';
 

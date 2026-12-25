@@ -1,6 +1,7 @@
 // 006-diary-share: 絵日記の共有。端末の共有機能(navigator.share)は記録用のスタブに置き換えて、渡された内容を検査する
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Page } from '@playwright/test';
 import { TAG_NOTE_LIGHT_COLORS, tagColor } from '../apps/web/src/lib/tag-color.ts';
 import { seedDiary, seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 import { uniqueHandle } from './helpers/auth.ts';

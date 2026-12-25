@@ -1,7 +1,8 @@
 // 012: みんなの日記の一覧・ユーザーページでの「いいね」と、閲覧画面へのコメント導線
 // 023: /feed は表紙の一覧になり、日記はユーザーページのノートのページに並ぶ。同じ操作・期待値を、表紙→ノートのページの上で確かめる
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { tabTo } from './helpers/keyboard.ts';
 import { seedDiary, seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';

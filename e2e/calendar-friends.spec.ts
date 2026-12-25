@@ -1,7 +1,8 @@
 // 013: カレンダーの色と印、日付の画面の「みんなの日記」
 // 042 FR-010・FR-017・FR-025 による仕様変更(E7): 「みんなの日記」の欄は、日付の画面の「みんなの日記を見る」から移るページ(/friends)になった
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { BrowserContext, Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { tabTo } from './helpers/keyboard.ts';
 import { seedBlock, seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
