@@ -12,7 +12,7 @@ spec.md に `[NEEDS CLARIFICATION]` は残っていない。ここでは、実�
 
 ## §2 見た目の規則の共有
 
-- **Decision**: `styles.css` の `.comment-link, .like-link` の規則(幅は中身に合わせる、`min-width: 44px`、`gap: 0.25rem`、`padding-inline: 0.25rem`、`color: var(--accent)`)を、`.comment-link, .like-button__toggle, .like-count` に改める。アイコンの大きさは既存の `.card-reactions .icon`(1.25em)がそのまま効く。件数の要素(`.like-tally__count`)には、コメントの件数(`.comment-link__count`)と同じく独自の装飾を付けない。ボタンは既存の `button.icon-link`(余白・枠・角丸・背景を打ち消す)で枠をなくす。
+- **Decision**: `styles.css` の `.comment-link, .like-link` の規則(幅は中身に合わせる、`min-width: 44px`、`gap: 0.25rem`、`padding-inline: 0.25rem`、`color: var(--accent)`)を、`.comment-link, .like-button__toggle, .like-count` に改める。アイコンの大きさは既存の `.card-reactions .icon`(1.25em)がそのまま効く。件数の要素(`.like-tally__count`)には独自の装飾を付けない。コメントの件数(`.comment-link__count`)はリンク(`a`)の中にあるためリンクの既定の下線が付くが、「いいね」の件数はボタン・`span` の中にあるため下線が付かない。この違いは意図したもので、下線はリンクだけに付ける(spec FR-002・SC-002・Clarifications Q10。数字がリンクに見えて「押すと付ける」と「押すと移る」の見分けが弱まるのを防ぐ)。そろえるのは件数の文字の大きさ・太さ・色だけとし、E2E では、これに加えて「いいね」の件数に下線がない(`text-decoration-line` が `none`)ことを確かめる。ボタンは既存の `button.icon-link`(余白・枠・角丸・背景を打ち消す)で枠をなくす。
 - **Rationale**: SC-002(件数の文字の見た目が 100% 一致)を、同じ規則を共有することで満たす(憲章 VII)。ハートと件数のあいだ(0.25rem)は、列の項目のあいだ(`.card-reactions` の `gap: 1rem`)より狭い(FR-001)。
 - **Alternatives considered**: 「いいね」用に別の値を書く → 2か所に同じ知識を持つことになる。却下。
 - **注意**: `button.icon-link` の `padding: 0` は `.like-button__toggle` より詳細度が高い。左右の余白をコメントのリンクとそろえるため、セレクターは `button.like-button__toggle` のように詳細度を合わせる(実装で確認)。
