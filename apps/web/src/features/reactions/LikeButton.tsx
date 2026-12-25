@@ -4,6 +4,7 @@ import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
 import { UserFacingError } from '../../lib/errors.ts';
 import { useAction } from '../../lib/use-action.ts';
+import { LikeTally } from './LikeCount.tsx';
 
 export const TOO_MANY_REQUESTS = '操作が多すぎます。しばらく待ってから再度お試しください';
 
@@ -14,7 +15,8 @@ export function friendlyError(error: unknown): unknown {
 
 /**
  * 「いいね」の切り替えボタン(本人以外のみ)。確認なしで付け外しする(FR-002)。
- * 見える文字は記号(♡ / ♥)だけ(042: 件数は隣の LikeLink が見せる)。名前に「いいね」と件数を含める(020 FR-001・FR-014、WCAG 2.5.3)。押下状態は aria-pressed。
+ * 見える内容は「ハート + 件数」(044。LikeTally)。付けているときはハートが塗りつぶし、付けていないときは線だけで、形でも区別できる。名前に「いいね」と件数を含める(020 FR-001・FR-014、WCAG 2.5.3)。押下状態は aria-pressed。
+ * 件数の部分を押しても画面は移らず、付け外しだけをする(「いいねした人」の一覧へは LikersLink が移る)。
  * 楽観的な更新はせず、件数も自分で持たない。成功の応答を受けてから onChange で表示を変え、失敗では表示を変えずにエラーを示す(US1-6)
  */
 export function LikeButton({
@@ -55,6 +57,7 @@ export function LikeButton({
       <button
         ref={buttonRef}
         type="button"
+        className="icon-link like-button__toggle"
         aria-label={target === undefined ? `いいね ${count}件` : `いいね ${count}件(${target})`}
         aria-pressed={liked}
         disabled={toggle.pending}
@@ -63,7 +66,7 @@ export function LikeButton({
           void toggle.run();
         }}
       >
-        <span aria-hidden="true">{liked ? '♥' : '♡'}</span>
+        <LikeTally liked={liked} count={count} />
       </button>
       <ErrorMessage error={toggle.error} />
     </div>

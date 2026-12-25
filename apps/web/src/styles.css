@@ -1103,10 +1103,6 @@ fieldset.visibility legend {
   margin: 1rem 0 0.5rem;
 }
 
-.like-button {
-  margin: 0.5rem 0;
-}
-
 /* 020: 日記カードの「いいね」とコメントのリンク(039: 吹き出しと件数だけ)の1行。件数は省略せず、狭い幅では折り返して横スクロールを出さない */
 .card-reactions {
   display: flex;
@@ -1117,24 +1113,47 @@ fieldset.visibility legend {
   overflow-wrap: anywhere;
 }
 
+/* 044: 「いいね」の外枠は枠を持たない。ボタンと失敗の文言が、列(.card-reactions)の項目になる */
 .card-reactions .like-button {
-  margin: 0;
+  display: contents;
 }
 
 /* 039: コメントのリンクは吹き出しと件数だけ。幅は中身に合わせ、押せる範囲は 44px 以上(FR-025)。
-   042: 「いいね」の件数のリンク(.like-link)も同じ。件数の桁が増えたら横に伸びる */
+   044: 「♡ 件数」のボタン(.like-button__toggle)と操作できない表示(.like-count)も同じ規則を共有する(SC-002)。件数の桁が増えたら横に伸びる。
+   button.icon-link の余白の打ち消し(詳細度が高い)に負けないよう、ボタンは button.like-button__toggle で書く */
 .comment-link,
-.like-link {
+.like-count,
+button.like-button__toggle {
   width: auto;
   min-width: 44px;
   gap: 0.25rem;
   padding-inline: 0.25rem;
   color: var(--accent);
+  white-space: nowrap;
+}
+
+/* 044: 「いいねした人」のリンクは、件数より小さい文字で下線を付け、「♡ 件数」のボタンと見分ける。押せる範囲は 44px 以上(FR-008)。
+   今いるページの下線(3px)の分を .icon-link と同じく確保する */
+.likers-link {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding-inline: 0.25rem;
+  border-block: 3px solid transparent;
+  color: var(--accent);
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
+.likers-link[aria-current='page'] {
+  border-bottom-color: var(--accent);
 }
 
 /* 名前の吹き出しは、リンクの左端にそろえる(右端にそろえると、行の左側で画面の外へ出るため) */
 .comment-link:is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name,
-.like-link:is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name,
 .friends-link:is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name {
   inset-inline-start: 0;
   inset-inline-end: auto;
@@ -1158,9 +1177,13 @@ fieldset.visibility legend {
 }
 
 .card-reactions .diary-actions__note,
-.card-reactions > .error,
-.card-reactions .diary-actions .error {
+.card-reactions .error {
   flex-basis: 100%;
+}
+
+/* 044: 失敗の文言は、「♡ 件数」と「いいねした人」のあいだに挟まらないよう、列の最後の行に出す */
+.card-reactions .error {
+  order: 1;
 }
 
 .card-reactions .icon {
@@ -1686,10 +1709,4 @@ h1 {
 /* 042: 閲覧画面のアイコンの列は、日記のページ(.diary-page)の左右の端にそろえる(032 FR-005 を7つの列にも保つ) */
 .diary-view__icons .card-reactions {
   margin: 0.5rem max(var(--stack-depth), (100% - var(--page-max)) / 2) 0.5rem max(var(--ring-overhang), (100% - var(--page-max)) / 2);
-}
-
-/* 042: 「いいね」のボタンは記号だけ(件数は隣のリンク)。押せる範囲は縦横 44px 以上 */
-.like-button button {
-  min-width: 44px;
-  min-height: 44px;
 }
