@@ -103,6 +103,11 @@ test.describe('US1: the like count is one button', () => {
         const likeCount = await style(countOf(like), ['font-size', 'font-weight', 'color']);
         const commentCount = await style(comments.locator('.comment-link__count'), ['font-size', 'font-weight', 'color']);
         expect(likeCount).toEqual(commentCount);
+        // 044 FR-002・SC-002(案 A): 下線はリンクだけに付ける。いいねの件数(ボタンの中)には、ボタン自身にも件数の要素にも下線がない。
+        // 比べる相手のコメントの件数はリンクの中にあり、下線はリンク(a)に付く
+        expect((await style(like, ['text-decoration-line']))['text-decoration-line']).toBe('none');
+        expect((await style(countOf(like), ['text-decoration-line']))['text-decoration-line']).toBe('none');
+        expect((await style(comments, ['text-decoration-line']))['text-decoration-line']).toContain('underline');
         expect((await style(heartOf(like), ['color'])).color).toBe(comment.color);
         // ハートと件数のあいだは、列の項目のあいだより狭い
         const heart = await box(heartOf(like));
@@ -324,6 +329,9 @@ test.describe('US3: the same look on every screen', () => {
       await expect(row.getByRole('button', { name: /^いいね/ })).toHaveCount(0);
       await expect(row.getByRole('link', { name: /^いいね \d+件$/ })).toHaveCount(0);
       await expect(count.locator('a, button')).toHaveCount(0);
+      // 044 FR-002・SC-002(案 A): 付けられない日記の件数の表示にも下線がない(リンクではないため)
+      expect((await style(count, ['text-decoration-line']))['text-decoration-line']).toBe('none');
+      expect((await style(countOf(count), ['text-decoration-line']))['text-decoration-line']).toBe('none');
       // .icon-link の既定(色 --muted)ではなく、コメントのリンクと同じ色(--accent)
       expect((await style(count, ['color'])).color).toBe((await style(viewComments(w.ownerPage), ['color'])).color);
       // ハートと件数のあいだは、ボタンと同じ 0.25rem(4px)
