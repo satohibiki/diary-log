@@ -130,11 +130,14 @@ test.describe('FR-010・SC-005: small screens', () => {
         // 200% では日記のページの天気欄(032 より前から)が 360px を超えるため、閲覧画面と同じ幅を超えないことを確かめる
         const limit = fontSize === '100%' ? 0 : await (async () => {
           await page.goto(viewPath(a));
+          // 045: 日記の表示を待ってから測る。読み込み中の画面ではずれが 0 になり、同時実行の負荷で、読み込み後のずれと比べて失敗していた
+          await expect(diaryPage(page)).toContainText(BODY);
           await page.evaluate((size) => {
             document.documentElement.style.fontSize = size;
           }, fontSize);
           const base = await overflow();
           await page.goto(`${viewPath(a)}/${kind}`);
+          await expect(diaryPage(page)).toContainText(BODY);
           await page.evaluate((size) => {
             document.documentElement.style.fontSize = size;
           }, fontSize);
