@@ -41,9 +41,28 @@
 - `checks` は 4.1 分。shard の偏りが大きく（8.1〜13.0 分）、中央値が 13 分を超える見込みのため、plan.md の見積もりの手順（T015）に従い、shard を 6 にする。
 - YAML のアンカー（`&services`・`*services`）は GitHub Actions で使えた。必須チェック `verify` と `CI` は success。
 
-#### 6 shard
+#### 6 shard（コミット `3b9eb7e`、実行 51896602265 の再実行。判定には使わない。webkit のテストを直す前）
 
-（T015 で、`ci.yml` を 6 shard にしたコミットで 5 回測り、ここに記録する）
+| 試行 | 結果 | CI の所要時間（分） | 失敗の内容 |
+|---|---|---|---|
+| 1 | failure | 13.2 | `e2e (4)`: webkit の `diary-tags-search.spec.ts:240`、`my-notebook-today.spec.ts:171` |
+| 2 | failure | 9.9 | `checks`: 統合テスト `recovery.test.ts`（「ワンタイムパスワードのメールがありません」）。E2E の 6 shard は成功 |
+| 3 | success | 10.5 | |
+| 4 | failure | 12.2 | `e2e (1)`: chromium の `cover-decorations.spec.ts:278`（`toBeFocused`） |
+| 5 | 取り消し | — | `e2e (4)` の webkit が極端に遅かったため |
+| 6 | failure | 13.6 | `e2e (4)`: webkit の `my-notebook-today.spec.ts:171` |
+
+#### `my-notebook-today.spec.ts:171`（webkit）の調査と直し
+
+- 6 shard の試行 1・6 の同じ位置で失敗した。過去の失敗した CI には出ていなかった。別の一時的なブランチ（`debug-045-webkit`）で、CI と同じ `--shard=4/6` を 4 回並べて実行すると 1 回再現した（実行が遅い 12.0 分の回）。
+- エラーは `locator.setInputFiles` の `waiting for getByLabel('絵(画像)')`。原因: 直前の入力（テキスト日記）の書きかけが保存されていると、次に開いたときの書きかけの復元（`loadNewDraft`）で入力欄がテキスト日記になり、絵（画像）の欄がない。復元が終わる時間は実行環境の速さで変わるため、遅い実行で失敗する。アプリの不具合ではなく、テストが入力欄のスタイルに頼っていた。
+- 直し: 絵（画像）を使う前に、絵日記のタブを自分で選び、選ばれるのを待つ。期待値・上限・`retries` は変えていない。
+- 直した後、同じ形の 8 回で、このテストは 8 回成功（11.7 分かかった遅い回を含む）。別の 1 回で、`diary-icon-pages.spec.ts:355`（webkit、「新しい反応」のリンクが 15 秒現れない）が 1 回だけ失敗した。未特定で、直していない。
+- 一時的なワークフローは PR のブランチには入れていない（`debug-045-webkit` ブランチだけ）。調査が終わったら、このブランチを削除する。
+
+#### 6 shard（直した後のコミットで測る 3 回）
+
+（判定の spec が確定した後に、ここに記録する）
 
 ## 2. 手元の所要時間（SC-004）
 
