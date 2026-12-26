@@ -210,6 +210,8 @@ test.describe('US4: delete comments', () => {
         await w.followerPage.getByLabel('コメントを書く').fill(text);
         await w.followerPage.getByRole('button', { name: '投稿する' }).click();
         await expect(w.followerPage.getByRole('list', { name: 'コメント一覧' })).toContainText(text);
+        // 045: 投稿の後の読み直し(一覧・日記)が終わってから、次を書く。読み直しの途中の古い応答が、次のコメントを消さないようにする
+        await w.followerPage.waitForLoadState('networkidle');
       }
       const items = w.followerPage.getByRole('list', { name: 'コメント一覧' }).getByRole('listitem');
       await expect(items).toHaveCount(3);
