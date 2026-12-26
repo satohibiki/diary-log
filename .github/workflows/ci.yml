@@ -20,7 +20,7 @@ env:
   PORT: "3000"
 
 # 045: 以前は 1 つのジョブ(verify)で、npm run verify と E2E を順に実行していた(約 50 分)。
-# E2E を 4 台の実行環境に分け(各 2 worker で同時に実行)、npm run verify は別のジョブで同時に進める。
+# E2E を 6 台の実行環境に分け(各 2 worker で同時に実行)、npm run verify は別のジョブで同時に進める。
 # 必須チェックの verify は、全ジョブの結果を集約するジョブとして残す(main の保護規則の名前を変えない)
 jobs:
   checks:
@@ -61,10 +61,10 @@ jobs:
       # 1 つの shard が失敗しても、他の shard を最後まで実行して、失敗をすべて表示する
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       # --shard の分母。matrix.shard の数と同じにする(scripts/tests/workflows.test.ts が確かめる)
-      E2E_SHARD_TOTAL: "4"
+      E2E_SHARD_TOTAL: "6"
       PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/e2e-report.json
     steps:
       - uses: actions/checkout@v5
