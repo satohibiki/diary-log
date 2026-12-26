@@ -179,6 +179,9 @@ test.describe('view', () => {
   test('(i) wraps the same text into the same number of lines as the editor', async ({ page }) => {
     await page.goto('/diaries/new');
     const editor = page.getByLabel('文章');
+    // 045: 書体(Klee One)を先に読み込む。文字を入れた後で読み込みが終わると、折り返しが変わるのに、文章欄の高さは入力のときにしか合わせ直されないため、
+    // 文章欄が 1 行足りないまま測ってしまう(同時実行の負荷で、読み込みが遅れたときに起きた)。読み込んだ書体で測るのは、利用者が見る状態と同じである
+    await page.evaluate((text) => document.fonts.load('18px "Klee One"', text), LONG_TEXT);
     await editor.fill(LONG_TEXT);
     const gap = await ruleGap(editor);
     const editorLines = await expect
