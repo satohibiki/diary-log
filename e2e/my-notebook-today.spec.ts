@@ -2,6 +2,7 @@
 // ブラウザの時計の日付を過去の日付(2026-01-05)に固定して「今日」を決める(research.md §14)。タイマー・動きは止めない
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from './helpers/test.ts';
+import { expectDraftSaved } from './helpers/draft.ts';
 import type { BrowserContext, Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { seedFollow, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
@@ -23,39 +24,6 @@ const editHeading = (page: Page) => page.getByRole('heading', { name: '今日の
 // 024: 「前」にめくる間は入ってくる日記の写しがめくる紙にもあるため、動かない層(.notebook__page)で確かめる
 const shows = (page: Page, text: string) => expect(page.locator('.notebook__page').getByText(text, { exact: true })).toBeVisible();
 const showsDiary = (page: Page, date: string) => shows(page, bodyOf(date));
-/** 045: 端末の下書き(IndexedDB の diary-drafts)に、この本文が書かれるのを待つ */
-const expectDraftSaved = (page: Page, text: string) =>
-  expect
-    .poll(() =>
-      page.evaluate(
-        (needle) =>
-          new Promise<boolean>((resolve) => {
-            const request = indexedDB.open('diary-drafts', 1);
-            // まだ作られていないときは、空の DB を作ってしまわないよう作成を取り消す(待つ側が繰り返す)
-            request.onupgradeneeded = () => {
-              request.transaction?.abort();
-            };
-            request.onsuccess = () => {
-              const db = request.result;
-              const all = db.transaction('drafts').objectStore('drafts').getAll();
-              all.onsuccess = () => {
-                db.close();
-                resolve(JSON.stringify(all.result).includes(needle));
-              };
-              all.onerror = () => {
-                db.close();
-                resolve(false);
-              };
-            };
-            request.onerror = () => {
-              resolve(false);
-            };
-          }),
-        text,
-      ),
-    )
-    .toBe(true);
-
 const saveButton = (page: Page) => page.getByRole('button', { name: '保存する' });
 
 /** 時計を固定したページを作る */

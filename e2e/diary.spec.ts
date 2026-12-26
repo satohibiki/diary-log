@@ -2,6 +2,7 @@ import { expect, test } from './helpers/test.ts';
 import sharp from 'sharp';
 import { seedUser, signInAs } from './helpers/seed-session.ts';
 import { uniqueHandle } from './helpers/auth.ts';
+import { expectDraftSaved } from './helpers/draft.ts';
 
 const PHOTO = 'e2e/fixtures/photo-with-gps.jpg';
 
@@ -41,7 +42,8 @@ test('creates, views, edits, and deletes a picture diary', async ({ page }) => {
 test('restores the draft after the tab is closed', async ({ page, context }) => {
   await page.goto('/diaries/new');
   await page.getByLabel('文章').fill('とちゅうまで かいた');
-  await page.waitForTimeout(800);
+  // 045: 固定の時間待ちではなく、端末の下書きに書かれるのを待つ
+  await expectDraftSaved(page, 'とちゅうまで かいた');
   await page.close();
   const again = await context.newPage();
   await again.goto('/diaries/new');
@@ -66,7 +68,7 @@ test('does not carry a draft of an earlier day into today', async ({ page, conte
   await page.clock.setFixedTime(new Date(2026, 10, 8, 9, 0));
   await page.goto('/diaries/new');
   await page.getByLabel('文章').fill('8かのぶん');
-  await page.waitForTimeout(800);
+  await expectDraftSaved(page, '8かのぶん');
   await page.close();
 
   const later = await context.newPage();

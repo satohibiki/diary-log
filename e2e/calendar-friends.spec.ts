@@ -71,6 +71,8 @@ async function openFriendsPage(page: Page, w: World, date: string) {
   await friendsIcon(page).click();
   await expect(page).toHaveURL(`/users/${w.b.handle}/diaries/${date}/friends`);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('のみんなの日記');
+  // 045: 開発用の画面では、一覧が同時に 2 回読み込まれる。遅れた古い応答が「いいね」の結果を上書きしないよう、読み込みが終わってから操作する
+  await page.waitForLoadState('networkidle');
 }
 
 test.describe('calendar marks (US2、SC-003)', () => {
@@ -206,6 +208,7 @@ test.describe('keyboard, layout and accessibility (FR-020、FR-021、US2-8)', ()
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(`/users/${w.b.handle}/diaries/${day(11)}/friends`);
     await expect(sectionOf(page).getByText('えーの じゅういちにち')).toBeVisible();
+    await page.waitForLoadState('networkidle');
     await tabTo(page, new RegExp(`^いいね \\d+件\\(${w.a.handle}さんの`), 'button');
     await page.keyboard.press('Enter');
     await expect(sectionOf(page).getByRole('button', { name: new RegExp(`^いいね \\d+件\\(${w.a.handle}さんの`) })).toHaveAttribute('aria-pressed', 'true');
