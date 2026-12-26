@@ -20,6 +20,8 @@ test('follow request, approval, feed, privacy, direct URL, and block', async ({ 
   page.once('dialog', (d) => void d.accept());
   await page.getByRole('radio', { name: /公開する/ }).click();
   await expect(page.getByRole('radio', { name: /公開する/ })).toBeChecked();
+  // 045: 設定の保存の通信が終わってから、読者が探す(終わる前だと、まだ公開されていない)
+  await page.waitForLoadState('networkidle');
 
   // 読者がフォローを申請する。承認前は読めない
   const readerContext = await browser.newContext({ ignoreHTTPSErrors: true });
