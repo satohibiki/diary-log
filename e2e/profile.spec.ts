@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
 import { seedFollow, seedUser, signInAs } from './helpers/seed-session.ts';
 import { uniqueHandle } from './helpers/auth.ts';
 

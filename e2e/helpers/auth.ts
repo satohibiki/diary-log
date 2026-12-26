@@ -1,4 +1,5 @@
 // E2E 用: Chromium の仮想認証器と、開発用メールサーバー(Mailpit)からのワンタイムパスワード取得
+import { randomInt } from 'node:crypto';
 import type { BrowserContext, Page } from '@playwright/test';
 
 export async function addVirtualAuthenticator(context: BrowserContext, page: Page): Promise<void> {
@@ -51,6 +52,9 @@ export async function waitForMail(to: string, subject: string, after = new Date(
   throw new Error(`${to} 宛ての「${subject}」が届きませんでした`);
 }
 
+// 045 FR-006: テストを同時に実行すると、同じ接頭辞の ID を同じミリ秒に作ることがある。
+// 乱数を 36 進の 4 文字(36^4 通り)にして衝突を防ぐ。最長の接頭辞(6 文字)でも 6 + 1 + 8 + 4 = 19 文字で、ID の規則(20 文字以下)に収まる
 export function uniqueHandle(prefix: string): string {
-  return `${prefix}_${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`.slice(0, 20);
+  const random = randomInt(36 ** 4).toString(36).padStart(4, '0');
+  return `${prefix}_${Date.now().toString(36)}${random}`.slice(0, 20);
 }

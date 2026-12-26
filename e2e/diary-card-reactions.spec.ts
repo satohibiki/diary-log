@@ -1,7 +1,8 @@
 // 020: 日記カードの「いいね」(記号と件数)と「コメントを見る」、閲覧画面の「いいね」ボタン
 // 023: /feed は表紙の一覧になったため、日記のカードはユーザーページのノートのページの上で確かめる(期待値は同じ)
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { tabTo } from './helpers/keyboard.ts';
 import { seedBlock, seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';

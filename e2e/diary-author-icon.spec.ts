@@ -1,7 +1,8 @@
 // 021: 日記の見出しの書き手のアイコン(6つの画面、変更・削除の反映、閲覧の規則、読み込みの失敗、読み上げ、狭い画面)
 // 023: /feed は表紙の一覧になったため、書き手ごとの日記の見出しは、その人のノートのページ(ユーザーページ)の上で同じに確かめる
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 import sharp from 'sharp';
 import { uniqueHandle } from './helpers/auth.ts';
 import { seedBlock, seedDiary, seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';

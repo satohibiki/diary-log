@@ -1,6 +1,7 @@
 // 038: ノートの裏表紙にも、表紙と同じようにテキスト・絵文字を配置して飾る(US1〜US6、SC-002〜SC-008)
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
 import { uniqueHandle } from './helpers/auth.ts';
 import { seedFollow, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';

@@ -1,5 +1,6 @@
 // 023: みんなの日記をノートとして、ページをめくって読む
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Browser, Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { seedBlock, seedFollow, seedStyledDiary, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 
@@ -311,6 +312,8 @@ test.describe('US3: reactions on the page', () => {
       await page.getByRole('link', { name: /^コメントを見る/ }).click();
       // 042 FR-009・FR-012 による仕様変更: コメントのページでコメントを書く
       await expect(page).toHaveURL(`/users/${w.b.handle}/diaries/${jan(2)}/comments`);
+      // 045: コメントの一覧は開発用の画面で 2 回読み込まれる。遅れた古い応答が投稿の後に届くと、投稿したコメントが消えるため、読み込みが終わってから書く
+      await page.waitForLoadState('networkidle');
       await page.getByLabel('コメントを書く').fill('めくって よみました');
       await page.getByRole('button', { name: '投稿する' }).click();
       await expect(page.getByRole('list', { name: 'コメント一覧' })).toContainText('めくって よみました');

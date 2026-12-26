@@ -1,5 +1,6 @@
 // 002-handwritten-diary-ui: 絵日記帳のページ(絵の枠、日付と天気の行、横書きの罫線の文章欄)
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Locator, Page } from '@playwright/test';
 import sharp from 'sharp';
 import { seedDiary, seedFollow, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 import { uniqueHandle } from './helpers/auth.ts';
@@ -115,6 +116,8 @@ test.describe('editor', () => {
     await page.goto('/diaries/new');
     const body = page.getByLabel('文章');
     await expect(body).toHaveClass(/\bruled-text\b/);
+    // 045: 書きかけの復元が終わる(保存ボタンが押せる)のを待ってから入力する。復元が後から来ると、入力した文字が上書きされる
+    await expect(page.getByRole('button', { name: '保存する' })).toBeEnabled();
     await body.fill('あ'.repeat(400));
     await expect(page.getByText('残り 0 文字')).toBeVisible();
     await expect
@@ -178,6 +181,9 @@ test.describe('view', () => {
   test('(i) wraps the same text into the same number of lines as the editor', async ({ page }) => {
     await page.goto('/diaries/new');
     const editor = page.getByLabel('文章');
+    // 045: 書体(Klee One)を先に読み込む。文字を入れた後で読み込みが終わると、折り返しが変わるのに、文章欄の高さは入力のときにしか合わせ直されないため、
+    // 文章欄が 1 行足りないまま測ってしまう(同時実行の負荷で、読み込みが遅れたときに起きた)。読み込んだ書体で測るのは、利用者が見る状態と同じである
+    await page.evaluate((text) => document.fonts.load('18px "Klee One"', text), LONG_TEXT);
     await editor.fill(LONG_TEXT);
     const gap = await ruleGap(editor);
     const editorLines = await expect

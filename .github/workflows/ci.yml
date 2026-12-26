@@ -8,10 +8,25 @@ on:
 permissions:
   contents: read
 
+# 3 つのジョブに共通の環境変数(DRY)。鍵はここに書かず、各ジョブが実行のたびに生成する(下の「テスト用の鍵を生成する」)
+env:
+  DATABASE_URL: postgres://diary:diary@localhost:5432/diary
+  APP_ORIGIN: https://localhost:5173
+  RP_ID: localhost
+  RP_NAME: diary-log
+  ACTIVE_KEY_VERSION: "1"
+  SMTP_URL: smtp://localhost:1025
+  MAIL_FROM: diary-log <no-reply@localhost>
+  PORT: "3000"
+
+# 045: 以前は 1 つのジョブ(verify)で、npm run verify と E2E を順に実行していた(約 50 分)。
+# E2E を 6 台の実行環境に分け(各 2 worker で同時に実行)、npm run verify は別のジョブで同時に進める。
+# 必須チェックの verify は、全ジョブの結果を集約するジョブとして残す(main の保護規則の名前を変えない)
 jobs:
-  verify:
+  checks:
     runs-on: ubuntu-latest
-    services:
+    # service container の定義は e2e と同じため、アンカーでまとめる
+    services: &services
       db:
         image: postgres:18
         env:
@@ -24,15 +39,33 @@ jobs:
       mail:
         image: axllent/mailpit:v1.27
         ports: ["1025:1025", "8025:8025"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: テスト用の鍵を生成する
+        run: |
+          echo "DATA_ENCRYPTION_KEYS=1:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          echo "HMAC_SECRET=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: env | grep -E '^(DATABASE_URL|APP_ORIGIN|RP_ID|RP_NAME|DATA_ENCRYPTION_KEYS|ACTIVE_KEY_VERSION|HMAC_SECRET|SMTP_URL|MAIL_FROM|PORT)=' > .env
+      - run: npm run db:migrate
+      - run: npm run verify
+
+  e2e:
+    runs-on: ubuntu-latest
+    services: *services
+    strategy:
+      # 1 つの shard が失敗しても、他の shard を最後まで実行して、失敗をすべて表示する
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
     env:
-      DATABASE_URL: postgres://diary:diary@localhost:5432/diary
-      APP_ORIGIN: https://localhost:5173
-      RP_ID: localhost
-      RP_NAME: diary-log
-      ACTIVE_KEY_VERSION: "1"
-      SMTP_URL: smtp://localhost:1025
-      MAIL_FROM: diary-log <no-reply@localhost>
-      PORT: "3000"
+      # --shard の分母。matrix.shard の数と同じにする(scripts/tests/workflows.test.ts が確かめる)
+      E2E_SHARD_TOTAL: "6"
+      PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/e2e-report.json
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -51,6 +84,28 @@ jobs:
           sh scripts/dev-certs.sh
       - run: env | grep -E '^(DATABASE_URL|APP_ORIGIN|RP_ID|RP_NAME|DATA_ENCRYPTION_KEYS|ACTIVE_KEY_VERSION|HMAC_SECRET|SMTP_URL|MAIL_FROM|PORT)=' > .env
       - run: npm run db:migrate
-      - run: npm run verify
       - run: npx playwright install --with-deps
-      - run: npm run test:e2e
+      - name: E2E を実行する(shard ${{ matrix.shard }}/${{ env.E2E_SHARD_TOTAL }})
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ env.E2E_SHARD_TOTAL }} --reporter=list,json
+      # 件数をログとジョブの要約に出し、性能の測定などの排他の区間に重なりがないことを確かめる。テストが失敗したときも実行する
+      - name: 件数と排他の区間を確かめる
+        if: always()
+        run: node scripts/e2e-report.ts "$PLAYWRIGHT_JSON_OUTPUT_NAME"
+
+  # 必須チェック。checks と e2e のすべてが成功したときだけ成功する。どれかが失敗・取り消し・省略なら失敗にする
+  # (成功扱いにすると、main への push で本番へ自動デプロイされる。deploy.yml は、この CI の結論が success のときだけ動く)
+  verify:
+    needs: [checks, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: すべてのジョブの結果を確かめる
+        run: |
+          failed=0
+          for pair in "checks=${{ needs.checks.result }}" "e2e=${{ needs.e2e.result }}"; do
+            if [ "${pair#*=}" != "success" ]; then
+              echo "::error::${pair%%=*} の結果が success ではありません: ${pair#*=}"
+              failed=1
+            fi
+          done
+          [ "$failed" = 0 ] || exit 1

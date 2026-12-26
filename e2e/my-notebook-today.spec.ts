@@ -1,7 +1,9 @@
 // 029: 自分のノートの裏表紙の前の「今日のページ」で、今日の日記を書く。031: 今日の日記があれば今日のページ(編集)は置かない。
 // ブラウザの時計の日付を過去の日付(2026-01-05)に固定して「今日」を決める(research.md §14)。タイマー・動きは止めない
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import { expectDraftSaved } from './helpers/draft.ts';
+import type { BrowserContext, Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { seedFollow, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 
@@ -176,11 +178,18 @@ test.describe('US1: write today in my notebook', () => {
       return (await page.getByRole('alert').first().textContent()) ?? '';
     };
     const tooLong = async () => {
+      // 045: 書きかけの復元が終わる(保存ボタンが押せる)のを待ってから操作する。復元が後から来ると、選んだスタイルが上書きされる
+      await expect(saveButton(page)).toBeEnabled();
       await page.getByRole('tab', { name: 'テキスト日記' }).click();
       await page.getByLabel('晴れ').check();
       await page.getByLabel('文章').fill('あ'.repeat(500));
     };
     const wrongImage = async () => {
+      // 045: 直前の入力(テキスト日記)の書きかけが残っていると、書きかけの復元で入力欄がテキスト日記になり、絵(画像)の欄がない。
+      // 書きかけを読み込む時間は実行環境の速さで変わるため、復元が終わる(保存ボタンが押せる)のを待ってから、絵日記のスタイルを自分で選んで入力する
+      await expect(saveButton(page)).toBeEnabled();
+      await page.getByRole('tab', { name: '絵日記' }).click();
+      await expect(page.getByRole('tab', { name: '絵日記' })).toHaveAttribute('aria-selected', 'true');
       await page.getByLabel('晴れ').check();
       await page.getByLabel('文章').fill('えが ちがう');
       await page.getByLabel('絵(画像)').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('これは画像ではありません') });
@@ -367,11 +376,12 @@ test.describe('US3: keep the input', () => {
     await prev(page).click();
     await showsDiary(page, jan(3));
     // めくって離れたときの書きかけの保存が終わるのを待ってから、文書ごと読み直す(遅い端末での競合を避ける)
-    await page.waitForTimeout(300);
+    // 045: 固定の時間待ちではなく、端末の下書き(IndexedDB)に書かれたのを待つ
+    await expectDraftSaved(page, 'こちらからかく');
     await page.goto('/diaries/new');
     await expect(page.getByLabel('文章')).toHaveValue('こちらからかく');
     await page.getByLabel('文章').fill('こちらからかく つづき');
-    await page.waitForTimeout(800);
+    await expectDraftSaved(page, 'こちらからかく つづき');
     await page.goto(`/users/${a.handle}`);
     await expect(writeHeading(page)).toBeVisible();
     await expect(page.getByLabel('文章')).toHaveValue('こちらからかく つづき');
