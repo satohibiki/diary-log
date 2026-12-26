@@ -48,7 +48,7 @@ const expectDraftSaved = (page: Page, text: string) =>
               };
             };
             request.onerror = () => {
-              resolve(absent ? false : false);
+              resolve(false);
             };
           }),
         text,
