@@ -182,6 +182,10 @@ test.describe('US1: write today in my notebook', () => {
       await page.getByLabel('文章').fill('あ'.repeat(500));
     };
     const wrongImage = async () => {
+      // 045: 直前の入力(テキスト日記)の書きかけが残っていると、書きかけの復元で入力欄がテキスト日記になり、絵(画像)の欄がない。
+      // 書きかけを読み込む時間は実行環境の速さで変わるため、絵日記のスタイルを自分で選んでから入力する
+      await page.getByRole('tab', { name: '絵日記' }).click();
+      await expect(page.getByRole('tab', { name: '絵日記' })).toHaveAttribute('aria-selected', 'true');
       await page.getByLabel('晴れ').check();
       await page.getByLabel('文章').fill('えが ちがう');
       await page.getByLabel('絵(画像)').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('これは画像ではありません') });
