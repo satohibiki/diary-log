@@ -414,6 +414,9 @@ test.describe('US3: the same look on every screen', () => {
         await page.evaluate((size) => {
           document.documentElement.style.fontSize = size;
         }, fontSize);
+        // 045: 画面の読み込みと書体の読み込みが終わってから測る(途中の折り返しを測らない)
+        await page.waitForLoadState('networkidle');
+        await page.evaluate(() => document.fonts.ready);
         // 「♥ 件数」は1行に収まる(途中で折り返さない)
         const heart = await box(heartOf(like));
         const count = await box(countOf(like));

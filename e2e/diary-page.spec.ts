@@ -116,6 +116,8 @@ test.describe('editor', () => {
     await page.goto('/diaries/new');
     const body = page.getByLabel('文章');
     await expect(body).toHaveClass(/\bruled-text\b/);
+    // 045: 書きかけの復元が終わる(保存ボタンが押せる)のを待ってから入力する。復元が後から来ると、入力した文字が上書きされる
+    await expect(page.getByRole('button', { name: '保存する' })).toBeEnabled();
     await body.fill('あ'.repeat(400));
     await expect(page.getByText('残り 0 文字')).toBeVisible();
     await expect
