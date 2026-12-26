@@ -118,7 +118,7 @@ Technical Context に `NEEDS CLARIFICATION` は残っていない。以下は、
 
 - `npx playwright install --with-deps` は約 30 秒。shard ごとに必要になる。
 - **Decision**: キャッシュ（`actions/cache`）は加えない。
-- **Rationale**: 1 ジョブあたり約 30 秒で、見積もり（約 11.5 分）に対して小さい。新しい Action を加えるとサプライチェーンの危険が増える（憲章 I、VI）。計測の中央値が 15 分に近い場合は、shard の数で調整する。
+- **Rationale**: 1 ジョブあたり約 30 秒で、見積もり（約 11.5 分）に対して小さい。新しい Action を加えるとサプライチェーンの危険が増える（憲章 I、VI）。15 分に近い場合は、shard の数で調整する（実際に 4 から 6 にした。plan.md の「実測と台数の判断」）。
 
 ## §7 件数の集計（FR-010、SC-002）
 

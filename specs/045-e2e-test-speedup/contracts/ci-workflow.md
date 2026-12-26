@@ -13,11 +13,11 @@
 | job id | 役割 | 実行環境 | 前提 |
 |---|---|---|---|
 | `checks` | `npm run verify`（型検査・lint・単体テスト・脆弱性検査・秘密情報の検査）と、その準備 | `ubuntu-latest` | なし |
-| `e2e` | `strategy.matrix.shard: [1, 2, 3, 4]`、`fail-fast: false`。各ジョブで `npm run test:e2e -- --shard=${shard}/4` と件数の集計 | `ubuntu-latest` × 4 | なし |
+| `e2e` | `strategy.matrix.shard: [1, 2, 3, 4, 5, 6]`、`fail-fast: false`。各ジョブで `npm run test:e2e -- --shard=${shard}/6` と件数の集計 | `ubuntu-latest` × 6 | なし |
 | `verify` | 集約（必須チェック） | `ubuntu-latest` | `needs: [checks, e2e]`、`if: always()` |
 
 - `e2e` の各ジョブは、自分の PostgreSQL と Mailpit（service container）、自分で生成した鍵、自分の `.env` を持つ。ジョブの間でデータや鍵を受け渡さない。
-- shard の数は、計測の結果で 6 まで増やせる（plan.md の見積もり）。数を変えるときは、`matrix.shard` と `--shard` の分母の 2 か所を同時に変える。分母は matrix から計算できないため、`e2e` の `env` に 1 回だけ書き、両方から参照する。
+- shard の数は 6（4 で始め、実測で 6 にした。plan.md の「実測と台数の判断」）。数を変えるときは、`matrix.shard` と `--shard` の分母の 2 か所を同時に変える。分母は matrix から計算できないため、`e2e` の `env` に 1 回だけ書き、両方から参照する。
 
 ## C3. 成否の規則（FR-005）
 
