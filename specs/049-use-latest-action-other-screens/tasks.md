@@ -133,15 +133,15 @@ description: "Task list for 049-use-latest-action-other-screens"
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T013 [US5] `apps/web/tests/social.test.tsx` に `describe('UserPage stale responses (049)')` を追加し、US5-1 の再現のテストを書く: `deferredFetch` と `renderRoutes` で `/users/alice2`(A さん)を開き、`/users/alice2` の応答を保留したまま `router.navigate('/users/bob')` で B さんに移る。`/users/bob` を先に、`/users/alice2` を後に解決し、見出し(`h1`)が B さんのニックネームで、ノートが B さんのもの(ノートの読み込みの URL が `/users/bob/...` で、A さんのノートの読み込みが始まらない)であることを確かめる(ハンドル名は既存の `UserPage` のテストに合わせてよい)。修正の前に実行し、失敗することを確かめる
-  - 記録(修正の前):
-- [ ] T014 [US5] `apps/web/tests/social.test.tsx` の同じ `describe` に、US5-2・US5-3 のテストを追加する: (US5-2) T013 の状況で A さんの読み込みを失敗(404・500)にしても、エラーが出ない。(US5-3) 読み込みが 1 つのときの表示(見出しは読み上げにだけ出す、ノート、エラー)は、既存の `UserPage` のテスト(`has one h1 that is visually hidden ...`・`keeps the notice for an unreadable notebook ...` など)で足りる項目をテスト名で記録する。修正の前に実行し、結果を記録する
-  - 記録(修正の前):
+- [x] T013 [US5] `apps/web/tests/social.test.tsx` に `describe('UserPage stale responses (049)')` を追加し、US5-1 の再現のテストを書く: `deferredFetch` と `renderRoutes` で `/users/alice2`(A さん)を開き、`/users/alice2` の応答を保留したまま `router.navigate('/users/bob')` で B さんに移る。`/users/bob` を先に、`/users/alice2` を後に解決し、見出し(`h1`)が B さんのニックネームで、ノートが B さんのもの(ノートの読み込みの URL が `/users/bob/...` で、A さんのノートの読み込みが始まらない)であることを確かめる(ハンドル名は既存の `UserPage` のテストに合わせてよい)。修正の前に実行し、失敗することを確かめる
+  - 記録(修正の前): US5-1 が失敗(A さんの応答が後に届くと見出しが A さんになる)
+- [x] T014 [US5] `apps/web/tests/social.test.tsx` の同じ `describe` に、US5-2・US5-3 のテストを追加する: (US5-2) T013 の状況で A さんの読み込みを失敗(404・500)にしても、エラーが出ない。(US5-3) 読み込みが 1 つのときの表示(見出しは読み上げにだけ出す、ノート、エラー)は、既存の `UserPage` のテスト(`has one h1 that is visually hidden ...`・`keeps the notice for an unreadable notebook ...` など)で足りる項目をテスト名で記録する。修正の前に実行し、結果を記録する
+  - 記録(修正の前): US5-2 の 2 件(古い 404・500 でエラー表示)が失敗。US5-3 は既存の UserPage のテストで足りる
 
 ### Implementation for User Story 5
 
-- [ ] T015 [US5] `apps/web/src/features/social/UserPage.tsx` の `load` を `useLatestAction((target: string) => api<UserSummary>(`/users/${target}`), setUser)` に替え、`useEffect(() => { void run(handle); }, [run, handle])` にする(plan.md「US5」)。表示・`Notebook` の `key` は今のまま。T013・T014 と、`social.test.tsx`・`notebook.test.tsx`・`notebook-today.test.tsx` の既存のテストを通す
-  - 記録(修正の後):
+- [x] T015 [US5] `apps/web/src/features/social/UserPage.tsx` の `load` を `useLatestAction((target: string) => api<UserSummary>(`/users/${target}`), setUser)` に替え、`useEffect(() => { void run(handle); }, [run, handle])` にする(plan.md「US5」)。表示・`Notebook` の `key` は今のまま。T013・T014 と、`social.test.tsx`・`notebook.test.tsx`・`notebook-today.test.tsx` の既存のテストを通す
+  - 記録(修正の後): social・notebook・notebook-today・notebook-covers の 281 件がすべて成功、型検査も成功
 
 **Checkpoint**: US5 の受け入れシナリオ 1〜3 のテストが通る。ここで T013〜T015 を push できる。
 
@@ -155,15 +155,15 @@ description: "Task list for 049-use-latest-action-other-screens"
 
 ### Tests for User Story 6 ⚠️
 
-- [ ] T016 [US6] `apps/web/tests/social.test.tsx` に `describe('FeedPage stale responses (049)')` を追加し、US6-1 の再現のテストを書く: `deferredFetch` で `FeedPage` を `<StrictMode>` で描き、`/feed/notebooks` の 2 件のうち後の方(続きあり)を解決し、「もっと見る」を押して続きを解決した後に、先の方を解決して、続きの表紙が残り、「もっと見る」が続きの位置のまま(または続きがなければ出ない)であることを確かめる。修正の前に実行し、失敗することを確かめる
-  - 記録(修正の前):
-- [ ] T017 [US6] `apps/web/tests/social.test.tsx` の同じ `describe` に、US6-2・US6-3 のテストを追加する: (US6-2) T016 の状況で先の方を失敗にしても、エラーが出ない。(US6-3) 読み込みが 1 つのときの成功(0 件の文を含む)・失敗は、既存のテスト(`notebook-covers.test.tsx`、`social.test.tsx` の該当するもの)で足りる項目をテスト名で記録する。修正の前に実行し、結果を記録する
-  - 記録(修正の前):
+- [x] T016 [US6] `apps/web/tests/social.test.tsx` に `describe('FeedPage stale responses (049)')` を追加し、US6-1 の再現のテストを書く: `deferredFetch` で `FeedPage` を `<StrictMode>` で描き、`/feed/notebooks` の 2 件のうち後の方(続きあり)を解決し、「もっと見る」を押して続きを解決した後に、先の方を解決して、続きの表紙が残り、「もっと見る」が続きの位置のまま(または続きがなければ出ない)であることを確かめる。修正の前に実行し、失敗することを確かめる
+  - 記録(修正の前): US6-1 が失敗(続きの表紙が、古い最初の読み込みで消える)
+- [x] T017 [US6] `apps/web/tests/social.test.tsx` の同じ `describe` に、US6-2・US6-3 のテストを追加する: (US6-2) T016 の状況で先の方を失敗にしても、エラーが出ない。(US6-3) 読み込みが 1 つのときの成功(0 件の文を含む)・失敗は、既存のテスト(`notebook-covers.test.tsx`、`social.test.tsx` の該当するもの)で足りる項目をテスト名で記録する。修正の前に実行し、結果を記録する
+  - 記録(修正の前): US6-2(古い失敗でエラー表示)が失敗。US6-3 は既存の FeedPage covers (023) のテストで足りる
 
 ### Implementation for User Story 6
 
-- [ ] T018 [US6] `apps/web/src/features/social/FeedPage.tsx` の `load` を `useLatestAction` に替える(plan.md「US6」): `read(next)` は `api<NotebookCoverPage>(...)` を `{ next, page }` にして返し、`apply` で `nextAvatarVersion()` を採って `setCovers`(連結は今と同じ)・`setCursor`。`useEffect(() => { void run(null); }, [run])`。T016・T017 と `notebook-covers.test.tsx`・`social.test.tsx` の既存のテストを通す
-  - 記録(修正の後):
+- [x] T018 [US6] `apps/web/src/features/social/FeedPage.tsx` の `load` を `useLatestAction` に替える(plan.md「US6」): `read(next)` は `api<NotebookCoverPage>(...)` を `{ next, page }` にして返し、`apply` で `nextAvatarVersion()` を採って `setCovers`(連結は今と同じ)・`setCursor`。`useEffect(() => { void run(null); }, [run])`。T016・T017 と `notebook-covers.test.tsx`・`social.test.tsx` の既存のテストを通す
+  - 記録(修正の後): 上と同じ 281 件がすべて成功
 
 **Checkpoint**: US6 の受け入れシナリオ 1〜3 のテストが通る。ここで T016〜T018 を push できる。
 

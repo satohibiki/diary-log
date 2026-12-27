@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { NotebookCover, NotebookCoverPage } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api } from '../../lib/api-client.ts';
 import { nextAvatarVersion } from '../../lib/avatar.ts';
-import { useAction } from '../../lib/use-action.ts';
+import { useLatestAction } from '../../lib/use-action.ts';
 import { FrontCover } from '../notebook/Covers.tsx';
 
 /** avatarVersion: その表紙を含むページを読み込んだときの番号(021) */
@@ -18,14 +18,18 @@ export function FeedPage() {
   const [covers, setCovers] = useState<Cover[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
 
-  const load = useAction(
-    useCallback(async (next: string | null) => {
-      const page = await api<NotebookCoverPage>(next ? `/feed/notebooks?cursor=${encodeURIComponent(next)}` : '/feed/notebooks');
+  // 049: 最初の読み込みと「もっと見る」は、1 つの規則(最後に始めた読み込みだけを反映する)に通す
+  const load = useLatestAction(
+    async (next: string | null) => ({
+      next,
+      page: await api<NotebookCoverPage>(next ? `/feed/notebooks?cursor=${encodeURIComponent(next)}` : '/feed/notebooks'),
+    }),
+    ({ next, page }) => {
       const avatarVersion = nextAvatarVersion();
       const loaded = page.items.map((c) => ({ ...c, avatarVersion }));
       setCovers((prev) => (next && prev ? [...prev, ...loaded] : loaded));
       setCursor(page.nextCursor);
-    }, []),
+    },
   );
   const { run } = load;
   useEffect(() => {
