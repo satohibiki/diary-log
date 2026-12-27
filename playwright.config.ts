@@ -16,7 +16,10 @@ export default defineConfig({
   use: {
     baseURL: 'https://localhost:5173',
     ignoreHTTPSErrors: true,
-    trace: 'retain-on-failure',
+    // 045: 手元(`CI` がないとき)は trace を記録しない。失敗したテストの trace を残す `retain-on-failure` は、webkit の画面の記録のために、
+    // 手元の Mac の WindowServer を止めることがあった(specs/045-e2e-test-speedup/research.md §10)。CI では、これまでどおり失敗したテストの trace を残す。
+    // 手元で trace を見たいときは、対象のテストを絞って `--trace=retain-on-failure` を付ける(例: `npm run test:e2e -- e2e/xxx.spec.ts --project=chromium --trace=retain-on-failure`)
+    trace: process.env.CI ? 'retain-on-failure' : 'off',
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },

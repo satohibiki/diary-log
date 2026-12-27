@@ -86,6 +86,8 @@ E2E は、複数のテストを同時に実行します(`npm run test:e2e` の 1
 - 登録・ログイン・復旧の認証のテスト(`e2e/auth.spec.ts` など)は、IP ごとの回数制限を使うため、1 本ずつ実行します。
 - この排他は `e2e/helpers/test.ts` が行います。テストの `test`・`expect` は、`@playwright/test` ではなく、このファイルから import してください(lint が確かめます)。
 - CI では、E2E を 6 台の実行環境に分けて実行し、`verify` のチェックが全体の結果をまとめます。
+- 手元(環境変数 `CI` がないとき)では、trace を記録しません(`playwright.config.ts` の `use.trace` が `off`)。trace の記録が、手元の Mac の WindowServer を止めることがあったためです(`specs/045-e2e-test-speedup/research.md` §10)。CI では、失敗したテストの trace を残します。
+- 手元で失敗の trace を調べたいときは、対象のテストとプロジェクトを絞って `--trace=retain-on-failure` を付けます(例: `npm run test:e2e -- e2e/xxx.spec.ts --project=chromium --trace=retain-on-failure`)。全体を trace 付きで実行すると、Mac の WindowServer が止まるおそれがあります。
 
 パスキーの E2E は Chromium の仮想認証器で実行します。Firefox と Safari のパスキーは手動で確認します。
 
