@@ -129,7 +129,7 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 
 ## Phase 5: Polish & Cross-Cutting Concerns
 
-- [ ] T016 (確認のタスク) `npm run verify` と `npm run test:e2e` をすべて実行し、サーバーのテスト(FR-017、SC-006)・`/profile` のテスト(FR-016)・`e2e/accessibility.spec.ts` が変更なしで通ることを確かめる。quickstart.md の手で確かめる手順 1〜12 を行う。research.md §7 にない既存テストの失敗があれば、追記してから直すコミットを足す → **最終**
+- [x] T016 (確認のタスク) `npm run verify` と `npm run test:e2e` をすべて実行し、サーバーのテスト(FR-017、SC-006)・`/profile` のテスト(FR-016)・`e2e/accessibility.spec.ts` が変更なしで通ることを確かめる。quickstart.md の手で確かめる手順 1〜12 を行う。research.md §7 にない既存テストの失敗があれば、追記してから直すコミットを足す → **最終**
 
 ---
 
