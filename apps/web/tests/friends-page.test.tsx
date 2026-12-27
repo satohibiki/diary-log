@@ -114,6 +114,24 @@ describe('DayFriendsPage for a date with your own diary', () => {
   });
 });
 
+// 046 US3-1、US3-5、US3-6、FR-011: 戻るリンクは、見える文字を持たない戻るアイコンで、見出しより前にある
+describe('DayFriendsPage back icon (046)', () => {
+  it.each([
+    ['with your diary', '日記に戻る', { status: 200, body: own() }],
+    ['without your diary', 'この日の画面に戻る', notFound],
+  ] as const)('shows the back link as an icon without visible text, before the heading, %s', async (_label, name, reply) => {
+    mockFetch({ [`/api/v1/users/alice/diaries/${DAY}`]: reply, [FEED()]: friendsFeed() });
+    renderPage();
+    const heading = await screen.findByRole('heading', { level: 1 });
+    const link = screen.getByRole('link', { name });
+    expect(link.classList.contains('back-link')).toBe(true);
+    expect(link.querySelector('svg')).not.toBeNull();
+    expect(link.textContent).toBe(name);
+    expect(link.querySelector('.icon-link__name')?.textContent).toBe(name);
+    expect(link.compareDocumentPosition(heading)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+});
+
 describe('DayFriendsPage for a date without your own diary (FR-025)', () => {
   it('offers to write and shows only the friends icon, with the back link to the date screen', async () => {
     mockFetch({ [`/api/v1/users/alice/diaries/${DAY}`]: notFound, [FEED()]: friendsFeed() });

@@ -82,6 +82,19 @@ describe('DiarySubpage', () => {
     expect(screen.getByText('中身 2')).toBeTruthy();
   });
 
+  // 046 US3-1、US3-6、FR-011: 戻るリンクは、見える文字を持たない戻るアイコン。見出しより前にある
+  it.each(['likes', 'comments'] as const)('shows the back link on the %s page as an icon without visible text, before the heading (046 US3-1, FR-011)', async (kind) => {
+    mockFetch({ [`/api/v1/users/alice/diaries/${DATE}`]: { status: 200, body: listed('alice', 'ありす') } });
+    renderPage(kind, `/users/alice/diaries/${DATE}/${kind}`);
+    const heading = await screen.findByRole('heading', { level: 1 });
+    const link = screen.getByRole('link', { name: '日記に戻る' });
+    expect(link.classList.contains('back-link')).toBe(true);
+    expect(link.querySelector('svg')).not.toBeNull();
+    expect(link.textContent).toBe('日記に戻る');
+    expect(link.querySelector('.icon-link__name')?.textContent).toBe('日記に戻る');
+    expect(link.compareDocumentPosition(heading)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   // 043 FR-003: 戻るリンク → 見出し → 日記 → アイコンの列 → 中身
   it('puts the back link, the heading, the diary, the icons and the content in this order (043 FR-003)', async () => {
     mockFetch({ [`/api/v1/users/alice/diaries/${DATE}`]: { status: 200, body: listed('alice', 'ありす') } });
