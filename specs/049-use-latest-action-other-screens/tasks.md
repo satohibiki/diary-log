@@ -87,15 +87,15 @@ description: "Task list for 049-use-latest-action-other-screens"
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T007 [US3] `apps/web/tests/social.test.tsx` に `describe('ConnectionsPage stale responses (049)')` を追加し、US3-1 の再現のテストを書く: `deferredFetch` で最初の読み込み(`/me/following`・`/me/followers`・`/me/blocks`)を、「フォロー中」に X さん、「申請中」に Y さんがいる内容で解決する。X さんの「解除」を押して `DELETE` を成功させ、1 回目の読み直しを保留したまま、Y さんの「取り消し」を押して `DELETE` を成功させる(1 つの一覧の中のボタンは読み直しの間押せないため、別の一覧で行う。research.md §3)。2 回目の読み直し(X・Y を含まない)を先に、1 回目(Y を含む)を後に解決し、X さんも Y さんも表示されないことを確かめる。修正の前に実行し、失敗することを確かめる
-  - 記録(修正の前):
-- [ ] T008 [US3] `apps/web/tests/social.test.tsx` の同じ `describe` に、US3-2〜US3-4 のテストを追加する: (US3-2) 最初の読み込みを StrictMode で 2 回起こし、後の方を解決した後に操作をして読み直しを解決し、その後に先の方(操作の前の内容)を解決しても、一覧は操作の後のまま。(US3-3) US3-1・US3-2 の状況で古い方を失敗にしても、エラーが出ない。(US3-4) 読み込みが 1 つのときの表示と、操作の案内の文(フォローの申請)は既存の `ConnectionsPage` のテストで足りる項目をテスト名で記録する。修正の前に実行し、結果を記録する
-  - 記録(修正の前):
+- [x] T007 [US3] `apps/web/tests/social.test.tsx` に `describe('ConnectionsPage stale responses (049)')` を追加し、US3-1 の再現のテストを書く: `deferredFetch` で最初の読み込み(`/me/following`・`/me/followers`・`/me/blocks`)を、「フォロー中」に X さん、「申請中」に Y さんがいる内容で解決する。X さんの「解除」を押して `DELETE` を成功させ、1 回目の読み直しを保留したまま、Y さんの「取り消し」を押して `DELETE` を成功させる(1 つの一覧の中のボタンは読み直しの間押せないため、別の一覧で行う。research.md §3)。2 回目の読み直し(X・Y を含まない)を先に、1 回目(Y を含む)を後に解決し、X さんも Y さんも表示されないことを確かめる。修正の前に実行し、失敗することを確かめる
+  - 記録(修正の前): US3-1 が失敗(1 つ目の操作の読み直しが最後に届くと、取り消したはずの y が戻る)
+- [x] T008 [US3] `apps/web/tests/social.test.tsx` の同じ `describe` に、US3-2〜US3-4 のテストを追加する: (US3-2) 最初の読み込みを StrictMode で 2 回起こし、後の方を解決した後に操作をして読み直しを解決し、その後に先の方(操作の前の内容)を解決しても、一覧は操作の後のまま。(US3-3) US3-1・US3-2 の状況で古い方を失敗にしても、エラーが出ない。(US3-4) 読み込みが 1 つのときの表示と、操作の案内の文(フォローの申請)は既存の `ConnectionsPage` のテストで足りる項目をテスト名で記録する。修正の前に実行し、結果を記録する
+  - 記録(修正の前): US3-2(古い最初の読み込みで解除した x が戻る)・US3-3(古い失敗でエラー表示)が失敗。US3-4 は既存の ConnectionsPage のテストで足りる
 
 ### Implementation for User Story 3
 
-- [ ] T009 [US3] `apps/web/src/features/social/ConnectionsPage.tsx` の `load` を `useLatestAction` に替える(plan.md「US3」): `read` は 3 つの一覧の `Promise.all` を `{ following, followers, blocks }` にして返し、`apply` は `setLists`。`const { run: reload } = load;`・effect・各操作の `await reload()`・`ErrorMessage error={load.error}` は今のまま。T007・T008 と `social.test.tsx` の既存の `ConnectionsPage` のテストを通す
-  - 記録(修正の後):
+- [x] T009 [US3] `apps/web/src/features/social/ConnectionsPage.tsx` の `load` を `useLatestAction` に替える(plan.md「US3」): `read` は 3 つの一覧の `Promise.all` を `{ following, followers, blocks }` にして返し、`apply` は `setLists`。`const { run: reload } = load;`・effect・各操作の `await reload()`・`ErrorMessage error={load.error}` は今のまま。T007・T008 と `social.test.tsx` の既存の `ConnectionsPage` のテストを通す
+  - 記録(修正の後): social.test.tsx の 51 件がすべて成功、型検査も成功
 
 **Checkpoint**: US3 の受け入れシナリオ 1〜4 のテストが通る。ここで T007〜T009 を push できる。
 
