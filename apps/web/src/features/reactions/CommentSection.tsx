@@ -22,6 +22,7 @@ export function CommentSection({
   isOwner,
   page,
   reload,
+  supersedeReload,
   onShown,
   onChanged,
 }: {
@@ -31,6 +32,11 @@ export function CommentSection({
   /** 最初のページ。読み込み直されると(投稿・削除の後)、続きのページは捨てる */
   page: CommentPage;
   reload: () => Promise<void>;
+  /**
+   * 047: 投稿の POST が成功した時点で呼ぶ。一覧の読み込み(例: 削除の後の読み直し)が進んでいれば、それを捨てて true を返す。
+   * true のときは、古い一覧に投稿を足さず、最初から読み込み直す(その読み込みが、投稿より前の一覧で投稿を消さないように)
+   */
+  supersedeReload?: () => boolean;
   /** 表示している(読み込んだ)コメントの ID。本人の画面が、表示したものだけを既読にするために使う */
   onShown?: (ids: string[]) => void;
   /** 042: 投稿・削除が成功して、一覧を更新した後に呼ぶ。コメントのページが日記を読み直し、アイコンの列の件数を更新するために使う */
@@ -59,6 +65,11 @@ export function CommentSection({
     try {
       const created = await api<CommentPage['items'][number]>(`/users/${handle}/diaries/${date}/comments`, { method: 'POST', json: { body } });
       setBody('');
+      if (supersedeReload?.() === true) {
+        await reload();
+        await onChanged?.();
+        return;
+      }
       // 一覧は投稿順。続きのページが残っていれば、投稿したコメントが見えるまで続きを読む(読み込み済みのページは捨てない)
       let all = [...items];
       let next = cursor;

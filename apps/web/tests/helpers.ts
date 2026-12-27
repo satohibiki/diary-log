@@ -78,3 +78,44 @@ export const heartOf = (element: Element): '♥' | '♡' | undefined => {
 
 /** 044: 「ハート + 件数」の件数の数字(.like-tally__count) */
 export const tallyOf = (element: Element): string | null | undefined => element.querySelector('.like-tally__count')?.textContent;
+
+/** 047: 保留中の応答。テストが解決する順序を決める */
+export type DeferredCall = {
+  url: string;
+  method: string;
+  init: RequestInit | undefined;
+  resolve: (reply: Reply) => void;
+  reject: (error: unknown) => void;
+};
+
+/**
+ * 047: fetch を差し替え、呼ばれるたびに保留中の応答を返す。テストが URL と呼ばれた順で選び、好きな順に解決できる。
+ * GET /me は mockFetch と同じく me をすぐ返し、記録しない
+ */
+export function deferredFetch() {
+  const calls: DeferredCall[] = [];
+  const fn = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const method = init?.method ?? 'GET';
+    if (url === ME_URL && method === 'GET') {
+      return Promise.resolve(new Response(JSON.stringify(me), { status: 200, headers: { 'content-type': 'application/json' } }));
+    }
+    const { promise, resolve, reject } = Promise.withResolvers<Response>();
+    calls.push({
+      url,
+      method,
+      init,
+      resolve: (reply) => {
+        const headers = new Headers();
+        if (reply.body !== undefined) {
+          headers.set('content-type', reply.contentType ?? (reply.status >= 400 ? 'application/problem+json' : 'application/json'));
+        }
+        resolve(new Response(reply.body === undefined ? null : JSON.stringify(reply.body), { status: reply.status, headers }));
+      },
+      reject,
+    });
+    return promise;
+  });
+  vi.stubGlobal('fetch', fn);
+  return calls;
+}
