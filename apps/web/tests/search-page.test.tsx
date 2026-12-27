@@ -319,7 +319,7 @@ describe('SearchPage stale responses (049)', () => {
 
   // contracts §4 Q6: 件数のない応答は失敗として扱い、件数の文を出さない(今は件数の文と失敗の文が両方出る)
   it('Q6: shows the failure without a count when the response has no counts (049)', async () => {
-    const { likeCount: _likeCount, ...noCount } = item('2026-12-01', 'やま');
+    const noCount = { ...item('2026-12-01', 'やま'), likeCount: undefined };
     mockFetch({ ...OWN_TAGS, [SEARCH]: page([noCount]) });
     renderSearch();
     await userEvent.type(tagField(), '旅行{Enter}');
@@ -329,7 +329,7 @@ describe('SearchPage stale responses (049)', () => {
   });
 
   it('Q6: does not add to the count when the continuation has no counts (049)', async () => {
-    const { likeCount: _likeCount, ...noCount } = item('2026-11-01', 'ふるい');
+    const noCount = { ...item('2026-11-01', 'ふるい'), likeCount: undefined };
     let n = 0;
     mockFetch({ ...OWN_TAGS, [SEARCH]: () => (n++ === 0 ? page([item('2026-12-01', 'やま')], 'c1') : page([noCount])) });
     renderSearch();
