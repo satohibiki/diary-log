@@ -294,10 +294,10 @@ describe('stale month responses (047)', () => {
     const first = setup();
     await first.user.click(await screen.findByRole('button', { name: '前の月' }));
     await settle(first.of('2026-12')[0], serverError);
-    expect(screen.getByRole('alert').textContent).toBe('');
+    expect(screen.queryByRole('alert')).toBeNull();
     await settle(first.of('2026-11')[0], month(['2026-11-15']));
     expect(await screen.findByRole('link', { name: '11月15日 絵日記あり' })).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toBe('');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('US1-5: the latest failure is shown once, even after a stale success', async () => {
