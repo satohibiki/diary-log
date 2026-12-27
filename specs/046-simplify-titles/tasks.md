@@ -56,12 +56,12 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T001 [US1] `apps/web/tests/diary-subpage.test.tsx` を変更する(E1、046 FR-001・FR-002 による仕様変更): `:63` の期待値を `いいね`、`:189` を `コメント` にする。`:176` の見出しの期待値を `いいね` にし、「ニックネームを文字のまま描く」確認(`<b>` が要素にならない)は見出しの下の日記の `.diary-page__nickname` の `textContent === '<b>ボブ</b>'` と `querySelector('b') === null` に移す。追加: 自分の日記のコメントのページ・他人の日記の「いいね」のページでも、h1 の `textContent` が `コメント`/`いいね` と完全に一致し、ニックネーム・日付(`FULL`)・「「」を含まない(US1-1〜US1-3、FR-003)。h1 が1つだけで、その直後に `.diary-page` が続く順(043 FR-003 の既存の順のテスト)は変えない。`npx vitest run apps/web/tests/diary-subpage.test.tsx` で失敗を確かめる
-- [ ] T002 [P] [US1] 新規 `e2e/simplify-titles.spec.ts` を作り、`test.describe('US1: …')` に次を書く(既存の `e2e/diary-content-on-pages.spec.ts` のシードの関数・`viewPath` の組み立てを参考にし、同じ helpers を使う): フォロワーが他人の日記のコメント・「いいね」のページ、本人が自分の日記の両ページを開くと、`getByRole('heading', { level: 1 })` が `toHaveText('コメント')`/`toHaveText('いいね')`。見出しの下の日記にニックネームと日付が表示される(US1-1〜US1-3、US1-5 の読み上げの順は DOM の順で確かめる: h1 → `.diary-page`)。同じコミットで `e2e/diary-reactions.spec.ts:41,74` を `toHaveText('いいね')`、`:168` と `e2e/diary-favorites.spec.ts:115` を `toHaveText('コメント')` にする(E3・E4、各箇所に「046 FR-001・FR-002 による仕様変更」のコメント)。ローカルで失敗を確かめる
+- [x] T001 [US1] `apps/web/tests/diary-subpage.test.tsx` を変更する(E1、046 FR-001・FR-002 による仕様変更): `:63` の期待値を `いいね`、`:189` を `コメント` にする。`:176` の見出しの期待値を `いいね` にし、「ニックネームを文字のまま描く」確認(`<b>` が要素にならない)は見出しの下の日記の `.diary-page__nickname` の `textContent === '<b>ボブ</b>'` と `querySelector('b') === null` に移す。追加: 自分の日記のコメントのページ・他人の日記の「いいね」のページでも、h1 の `textContent` が `コメント`/`いいね` と完全に一致し、ニックネーム・日付(`FULL`)・「「」を含まない(US1-1〜US1-3、FR-003)。h1 が1つだけで、その直後に `.diary-page` が続く順(043 FR-003 の既存の順のテスト)は変えない。`npx vitest run apps/web/tests/diary-subpage.test.tsx` で失敗を確かめる
+- [x] T002 [P] [US1] 新規 `e2e/simplify-titles.spec.ts` を作り、`test.describe('US1: …')` に次を書く(既存の `e2e/diary-content-on-pages.spec.ts` のシードの関数・`viewPath` の組み立てを参考にし、同じ helpers を使う): フォロワーが他人の日記のコメント・「いいね」のページ、本人が自分の日記の両ページを開くと、`getByRole('heading', { level: 1 })` が `toHaveText('コメント')`/`toHaveText('いいね')`。見出しの下の日記にニックネームと日付が表示される(US1-1〜US1-3、US1-5 の読み上げの順は DOM の順で確かめる: h1 → `.diary-page`)。同じコミットで `e2e/diary-reactions.spec.ts:41,74` を `toHaveText('いいね')`、`:168` と `e2e/diary-favorites.spec.ts:115` を `toHaveText('コメント')` にする(E3・E4、各箇所に「046 FR-001・FR-002 による仕様変更」のコメント)。ローカルで失敗を確かめる
 
 ### Implementation for User Story 1
 
-- [ ] T003 [US1] `apps/web/src/features/diary/DiarySubpage.tsx` の `TITLES` を `{ likes: 'いいね', comments: 'コメント' }` にし、`<h1>{TITLES[kind]}</h1>` で描く。`isOwn`・`fullDate`・`heading` の組み立てと、使われなくなる `useMe`・`formatJapaneseDate` の import を取り除く。部品のコメント(JSDoc)の「見出し」の説明を 046 に合わせて更新する(research.md §1、contracts/ui.md C1)。T001・T002 を通す → **P1**
+- [x] T003 [US1] `apps/web/src/features/diary/DiarySubpage.tsx` の `TITLES` を `{ likes: 'いいね', comments: 'コメント' }` にし、`<h1>{TITLES[kind]}</h1>` で描く。`isOwn`・`fullDate`・`heading` の組み立てと、使われなくなる `useMe`・`formatJapaneseDate` の import を取り除く。部品のコメント(JSDoc)の「見出し」の説明を 046 に合わせて更新する(research.md §1、contracts/ui.md C1)。T001・T002 を通す → **P1**
 
 **Checkpoint**: US1 の文言が完了。360px での1行の確認は US2(T004)で行う。
 
