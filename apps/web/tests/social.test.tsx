@@ -6,13 +6,14 @@ import type { ListedDiaryPage } from '@diary/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DiaryList } from '../src/features/social/DiaryList.tsx';
 import { ConnectionsPage } from '../src/features/social/ConnectionsPage.tsx';
+import { FeedPage } from '../src/features/social/FeedPage.tsx';
 import { FriendsDiaries } from '../src/features/social/FriendsDiaries.tsx';
 import { UserPage } from '../src/features/social/UserPage.tsx';
 import { FavoritesPage } from '../src/features/favorites/FavoritesPage.tsx';
 import { NewReactionsPage } from '../src/features/reactions/NewReactionsPage.tsx';
 import { formatJapaneseDate } from '../src/lib/dates.ts';
 import { act } from '@testing-library/react';
-import { deferredFetch, type DeferredCall, heartOf, me, mockFetch, tallyOf } from './helpers.ts';
+import { deferredFetch, type DeferredCall, heartOf, me, mockFetch, renderRoutes, tallyOf } from './helpers.ts';
 
 vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
 
@@ -865,5 +866,109 @@ describe('ConnectionsPage stale responses (049)', () => {
     await settle(gets(calls, BLOCKS)[0], failure);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('えっくす')).toBeTruthy();
+  });
+});
+
+// 049: UserPage が表示する利用者は、URL の handle の最後の読み込みの結果になる
+describe('UserPage stale responses (049)', () => {
+  const settle = async (call: DeferredCall | undefined, reply: Parameters<DeferredCall['resolve']>[0]) => {
+    await act(async () => {
+      call?.resolve(reply);
+      await Promise.resolve();
+    });
+  };
+  const gets = (calls: DeferredCall[], url: string) => calls.filter((c) => c.method === 'GET' && c.url === url);
+  const A = { handle: 'alice2', nickname: 'ありす2', hasAvatar: false };
+  const B = { handle: 'bob', nickname: 'ぼぶ', hasAvatar: false };
+
+  /** A さんの読み込みを保留したまま B さんのページに移る */
+  async function moveToBWhileAHeld() {
+    const calls = deferredFetch();
+    const { router } = renderRoutes([{ path: '/users/:handle', element: <UserPage /> }], ['/users/alice2']);
+    await waitFor(() => {
+      expect(gets(calls, '/api/v1/users/alice2')).toHaveLength(1);
+    });
+    await act(async () => {
+      await router.navigate('/users/bob');
+    });
+    await waitFor(() => {
+      expect(gets(calls, '/api/v1/users/bob')).toHaveLength(1);
+    });
+    return { calls, a: gets(calls, '/api/v1/users/alice2')[0], b: gets(calls, '/api/v1/users/bob')[0] };
+  }
+
+  it('US5-1: shows the user of the last page when the older response arrives last (049)', async () => {
+    const { calls, a, b } = await moveToBWhileAHeld();
+    await settle(b, { status: 200, body: B });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, hidden: true }).textContent).toBe('ぼぶ');
+    });
+    await settle(a, { status: 200, body: A });
+    expect(screen.getByRole('heading', { level: 1, hidden: true }).textContent).toBe('ぼぶ');
+    expect(calls.some((c) => c.url.startsWith('/api/v1/users/alice2/notebook'))).toBe(false);
+  });
+
+  it.each([
+    ['not found', { status: 404, body: { type: 'not-found', title: 'x', status: 404 } }],
+    ['a server error', { status: 500, body: { type: 'server-error', title: 'x', status: 500 } }],
+  ])('US5-2: ignores %s of the older response (049)', async (_name, reply) => {
+    const { a, b } = await moveToBWhileAHeld();
+    await settle(b, { status: 200, body: B });
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, hidden: true }).textContent).toBe('ぼぶ');
+    });
+    await settle(a, reply);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1, hidden: true }).textContent).toBe('ぼぶ');
+  });
+});
+
+// 049: FeedPage の最初の読み込みと「もっと見る」は、最後に始めた読み込みの応答だけを表示に反映する
+describe('FeedPage stale responses (049)', () => {
+  const COVERS = '/api/v1/feed/notebooks';
+  const cover = (handle: string, nickname: string) => ({ author: { handle, nickname, hasAvatar: false }, latestDate: '2026-01-05', coverDecorations: [] });
+  const settle = async (call: DeferredCall | undefined, reply: Parameters<DeferredCall['resolve']>[0]) => {
+    await act(async () => {
+      call?.resolve(reply);
+      await Promise.resolve();
+    });
+  };
+  const gets = (calls: DeferredCall[], url: string) => calls.filter((c) => c.method === 'GET' && c.url === url);
+
+  async function renderTwice() {
+    const calls = deferredFetch();
+    render(
+      <StrictMode>
+        <MemoryRouter>
+          <FeedPage />
+        </MemoryRouter>
+      </StrictMode>,
+    );
+    await waitFor(() => {
+      expect(gets(calls, COVERS)).toHaveLength(2);
+    });
+    const [older, newer] = gets(calls, COVERS);
+    return { calls, older, newer };
+  }
+
+  it('US6-1: keeps the next covers when an older first load arrives after them (049)', async () => {
+    const { calls, older, newer } = await renderTwice();
+    await settle(newer, { status: 200, body: { items: [cover('c_san', 'シー')], nextCursor: 'n1' } });
+    await userEvent.click(await screen.findByRole('button', { name: 'もっと見る' }));
+    await settle(gets(calls, `${COVERS}?cursor=n1`)[0], { status: 200, body: { items: [cover('b_san', 'ビー')], nextCursor: 'n2' } });
+    await screen.findByRole('link', { name: /ビーさんのノート/ });
+    await settle(older, { status: 200, body: { items: [cover('c_san', 'シー')], nextCursor: 'n1' } });
+    expect(screen.getByRole('link', { name: /ビーさんのノート/ })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'もっと見る' }));
+    expect(gets(calls, `${COVERS}?cursor=n2`)).toHaveLength(1);
+  });
+
+  it('US6-2: ignores a failure of an older load (049)', async () => {
+    const { older, newer } = await renderTwice();
+    await settle(newer, { status: 200, body: { items: [cover('c_san', 'シー')], nextCursor: null } });
+    await screen.findByRole('link', { name: /シーさんのノート/ });
+    await settle(older, { status: 500, body: { type: 'server-error', title: 'x', status: 500 } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('link', { name: /シーさんのノート/ })).toBeTruthy();
   });
 });
