@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { FollowList, UserSummary } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api } from '../../lib/api-client.ts';
-import { useAction } from '../../lib/use-action.ts';
+import { useAction, useLatestAction } from '../../lib/use-action.ts';
 
 type Lists = { following: FollowList; followers: FollowList; blocks: UserSummary[] };
 type Action = { label: string; run: (user: UserSummary) => Promise<void>; confirm?: (user: UserSummary) => string };
@@ -44,16 +44,15 @@ export function ConnectionsPage() {
   const [found, setFound] = useState<UserSummary | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const load = useAction(
-    useCallback(async () => {
-      const [following, followers, blocks] = await Promise.all([
-        api<FollowList>('/me/following'),
-        api<FollowList>('/me/followers'),
-        api<UserSummary[]>('/me/blocks'),
-      ]);
-      setLists({ following, followers, blocks });
-    }, []),
-  );
+  // 049: 最初の読み込みと操作の後の読み直しは、1 つの規則(最後に始めた読み込みだけを反映する)に通す
+  const load = useLatestAction(async (): Promise<Lists> => {
+    const [following, followers, blocks] = await Promise.all([
+      api<FollowList>('/me/following'),
+      api<FollowList>('/me/followers'),
+      api<UserSummary[]>('/me/blocks'),
+    ]);
+    return { following, followers, blocks };
+  }, setLists);
   const { run: reload } = load;
   useEffect(() => {
     void reload();
