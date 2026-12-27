@@ -87,7 +87,8 @@ description: "Task list for 047-fix-stale-calendar-load"
   - 記録(修正の後): 成功。T007・T008 と既存の `comments-page.test.tsx`・`comment-section.test.tsx` の44件がすべて通った。
 - [x] T010 [US2] `apps/web/tests/comments-page.test.tsx` に、US2-2 のテストを追加する(テスト名に `US2-2` を含める): 一覧が表示された後にコメントを削除し、削除の後の一覧の読み直しを保留したまま、コメントを投稿して成功させる。その後に、削除の後の読み直し(投稿を含まない一覧)を解決し、さらに投稿の後の読み直し(投稿を含む一覧)を解決して、投稿したコメントが一覧にあり、削除したコメントがないことを確かめる。解決の順を逆にした場合(投稿の後の読み直しが先)も確かめる。T009 の後のコードで失敗することを確かめ、このタスクの下に記録する。
   - 記録(T011 の前): 失敗(2件。解決の順が両方)。`US2-2: a post made while a reload after deleting is in flight is kept` が、投稿したコメント(「とうこう」)が一覧にない(`Unable to find an element with the text`)で失敗した。投稿が、進行中の読み直しを捨てず、遅れた読み直し(投稿を含まない一覧)が投稿の結果を置き換えたため。
-- [ ] T011 [US2] `apps/web/src/features/reactions/CommentSection.tsx` に props `supersedeReload?: () => boolean` を追加し、`post` で `POST` の成功と `setBody('')` の直後に呼ぶ。`true` なら `await reload(); await onChanged?.(); return;`、`false` なら今と同じ(contracts §3 M3・M4、research.md §5)。`CommentsPanel.tsx` から `load.supersede` を渡す。props の JSDoc に、呼ぶ時点と意味を書く。T010 と、既存の `comment-section.test.tsx`・`comments-page.test.tsx` のすべてを通す。T010 の記録の下に「T011 の後: 成功」と書く。
+- [x] T011 [US2] `apps/web/src/features/reactions/CommentSection.tsx` に props `supersedeReload?: () => boolean` を追加し、`post` で `POST` の成功と `setBody('')` の直後に呼ぶ。`true` なら `await reload(); await onChanged?.(); return;`、`false` なら今と同じ(contracts §3 M3・M4、research.md §5)。`CommentsPanel.tsx` から `load.supersede` を渡す。props の JSDoc に、呼ぶ時点と意味を書く。T010 と、既存の `comment-section.test.tsx`・`comments-page.test.tsx` のすべてを通す。T010 の記録の下に「T011 の後: 成功」と書く。
+  - 記録(T011 の後): 成功。T010(2件)と、`apps/web/tests` のすべて(65ファイル・1396件)が通った。
 
 **Checkpoint**: US2 の受け入れシナリオ 1〜4 のテストが通る。ここで T007〜T011 を push できる。
 

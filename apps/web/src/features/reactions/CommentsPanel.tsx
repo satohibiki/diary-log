@@ -79,7 +79,7 @@ export function CommentsPanel({ handle, date, isOwner, reloadDiary }: { handle: 
   }
   return (
     <section className="reactions" aria-label="コメント">
-      <CommentSection handle={handle} date={date} isOwner={isOwner} page={comments} reload={reloadComments} onShown={report} onChanged={refreshDiary} />
+      <CommentSection handle={handle} date={date} isOwner={isOwner} page={comments} reload={reloadComments} supersedeReload={load.supersede} onShown={report} onChanged={refreshDiary} />
       <ErrorMessage error={diaryError} />
       {markError !== null && <ErrorMessage error={MARK_FAILED} />}
     </section>
