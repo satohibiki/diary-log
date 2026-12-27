@@ -248,6 +248,22 @@ describe('ConnectionsPage', () => {
     await userEvent.click(within(followers).getByRole('button', { name: 'ブロック' }));
     expect(calls.some((c) => c.url === '/api/v1/me/blocks/carol' && c.init?.method === 'PUT')).toBe(true);
   });
+
+  // 048: CSS の規則 `.connections h2` が前提とする構造(h1 の下に5つの h2、各一覧の名前)
+  it('has one h1 followed by the five list headings inside .connections (048)', async () => {
+    mockFetch({ ...emptyLists });
+    const { container } = renderAt('/connections');
+    const names = ['承認待ちの申請', 'フォロワー', 'フォロー中', '申請中', 'ブロック中'];
+    await screen.findByRole('region', { name: names[0] });
+    const root = container.querySelector('.connections');
+    if (!root) throw new Error('.connections がありません');
+    const h2s = Array.from(root.querySelectorAll('h2'));
+    expect(h2s.map((h) => h.textContent)).toEqual(names);
+    const h1s = root.querySelectorAll('h1');
+    expect(h1s).toHaveLength(1);
+    for (const h2 of h2s) expect((h1s[0]?.compareDocumentPosition(h2) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const name of names) expect(screen.getByRole('region', { name }).tagName).toBe('SECTION');
+  });
 });
 
 // 023: 相手のページの一覧はノート(最新のページ1件)になった。見た目・リンク・移動・承認前の文の期待値は同じに確かめる
