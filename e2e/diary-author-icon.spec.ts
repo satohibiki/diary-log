@@ -222,7 +222,11 @@ test.describe('US2: one’s own icon follows the profile', () => {
         .poll(() =>
           shownColor(page.getByRole('img', { name: 'プロフィール画像' })).then(
             (c) => c.b,
-            () => 0,
+            (error: unknown) => {
+              // EncodingError(読み込み中で変換できない)のときだけ「まだ青くない」とみなす。ほかの失敗は、そのまま失敗にする
+              if (error instanceof Error && error.message.includes('EncodingError')) return 0;
+              throw error;
+            },
           ),
         )
         .toBeGreaterThan(150);
