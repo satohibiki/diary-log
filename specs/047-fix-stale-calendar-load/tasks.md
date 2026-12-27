@@ -31,7 +31,7 @@ description: "Task list for 047-fix-stale-calendar-load"
 
 **Purpose**: 応答の届く順序をテストで制御できるようにする(research.md §3)
 
-- [ ] T001 `apps/web/tests/helpers.ts` に、テストの補助 `deferredFetch()` を追加する: `fetch` を `vi.stubGlobal` で差し替え、呼ばれるたびに `Promise.withResolvers<Response>()` で作った保留中の応答を返す。呼び出しを `{ url, method, resolve(reply), reject(error) }` の配列で記録し、テストが URL と呼ばれた順で選んで、好きな順に解決できるようにする(`reply` は既存の `mockFetch` と同じ `{ status, body }`。`GET /api/v1/me` は `mockFetch` と同じく `me` をすぐ返し、記録しない)。既存の `mockFetch` は変えない。補助だけのコミットで、動作の変更はない(憲章 V の TDD の対象外)。
+- [x] T001 `apps/web/tests/helpers.ts` に、テストの補助 `deferredFetch()` を追加する: `fetch` を `vi.stubGlobal` で差し替え、呼ばれるたびに `Promise.withResolvers<Response>()` で作った保留中の応答を返す。呼び出しを `{ url, method, resolve(reply), reject(error) }` の配列で記録し、テストが URL と呼ばれた順で選んで、好きな順に解決できるようにする(`reply` は既存の `mockFetch` と同じ `{ status, body }`。`GET /api/v1/me` は `mockFetch` と同じく `me` をすぐ返し、記録しない)。既存の `mockFetch` は変えない。補助だけのコミットで、動作の変更はない(憲章 V の TDD の対象外)。
 
 ---
 
@@ -39,8 +39,8 @@ description: "Task list for 047-fix-stale-calendar-load"
 
 **Purpose**: `useLatestAction`(FR-001〜FR-004・FR-008、contracts §1)
 
-- [ ] T002 `apps/web/tests/use-latest-action.test.tsx` を作り、`renderHook` と手で解決する Promise で、contracts §1 の L1〜L8・L10 を確かめる: (L1) 2回 `run` して先のものが後に成功しても `apply` は後の値だけで呼ばれる(順序を変えた両方)。(L2) 先のものの失敗は `error` を変えず、後のものの失敗は `error` に入る。(L3) 先のものが終わっても `pending` は `true` のまま、後のものの終わりで `false`。(L4) `run` の始めに `error` が `null`。(L5) `unmount` の後に終わった読み込みは `apply` を呼ばない。(L6) 進行中の `supersede()` は `true` を返し、その読み込みは反映されず `pending` が `false`。進行中でなければ `false`。(L7) 捨てられた `run` の Promise も解決し、失敗でも reject しない。(L8) 捨てた失敗で `console.error` などが呼ばれない。(L10) 再描画で `run`・`supersede` の参照が変わらない。フックがまだないので失敗することを確かめる。
-- [ ] T003 `apps/web/src/lib/use-action.ts` に `useLatestAction` を実装し(plan.md「修正の方針・共通」、data-model.md の状態遷移)、T002 を通す。通し番号は `useRef`、画面を離れたときは effect の後片付けで番号を進める(StrictMode の作り直しでも壊れないよう、「外れた」の印は使わない)。`useAction`・`useTrackedAction`・`useActionTracker` は変えない。JSDoc に、規則(最後に始めた読み込みだけを反映する)と、通信を止めない理由(research.md §2)を一文で書く。
+- [x] T002 `apps/web/tests/use-latest-action.test.tsx` を作り、`renderHook` と手で解決する Promise で、contracts §1 の L1〜L8・L10 を確かめる: (L1) 2回 `run` して先のものが後に成功しても `apply` は後の値だけで呼ばれる(順序を変えた両方)。(L2) 先のものの失敗は `error` を変えず、後のものの失敗は `error` に入る。(L3) 先のものが終わっても `pending` は `true` のまま、後のものの終わりで `false`。(L4) `run` の始めに `error` が `null`。(L5) `unmount` の後に終わった読み込みは `apply` を呼ばない。(L6) 進行中の `supersede()` は `true` を返し、その読み込みは反映されず `pending` が `false`。進行中でなければ `false`。(L7) 捨てられた `run` の Promise も解決し、失敗でも reject しない。(L8) 捨てた失敗で `console.error` などが呼ばれない。(L10) 再描画で `run`・`supersede` の参照が変わらない。フックがまだないので失敗することを確かめる。
+- [x] T003 `apps/web/src/lib/use-action.ts` に `useLatestAction` を実装し(plan.md「修正の方針・共通」、data-model.md の状態遷移)、T002 を通す。通し番号は `useRef`、画面を離れたときは effect の後片付けで番号を進める(StrictMode の作り直しでも壊れないよう、「外れた」の印は使わない)。`useAction`・`useTrackedAction`・`useActionTracker` は変えない。JSDoc に、規則(最後に始めた読み込みだけを反映する)と、通信を止めない理由(research.md §2)を一文で書く。
 
 **Checkpoint**: フックの単体のテストが通る。画面はまだ変わっていない。
 
@@ -54,8 +54,8 @@ description: "Task list for 047-fix-stale-calendar-load"
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T004 [US1] `apps/web/tests/calendar.test.tsx` に、US1-1 の再現のテストを追加する(テスト名に `US1-1` を含める): 今日を 2026年12月(`vi.setSystemTime`)にし、`deferredFetch` で `/me/diaries?month=2026-12` を保留したままカレンダーを開き、「前の月」を押し、`month=2026-11`(`dates: ['2026-11-15']`)を先に、`month=2026-12` を後に解決する。見出しが「2026年11月」で、「11月15日 絵日記あり」のリンクがあることを確かめる。**修正の前のコードで失敗することを確かめ、失敗したテスト名と理由の要点をこのタスクの下に記録する**(FR-007・SC-001)。
-  - 記録(修正の前): _未実施_
+- [x] T004 [US1] `apps/web/tests/calendar.test.tsx` に、US1-1 の再現のテストを追加する(テスト名に `US1-1` を含める): 今日を 2026年12月(`vi.setSystemTime`)にし、`deferredFetch` で `/me/diaries?month=2026-12` を保留したままカレンダーを開き、「前の月」を押し、`month=2026-11`(`dates: ['2026-11-15']`)を先に、`month=2026-12` を後に解決する。見出しが「2026年11月」で、「11月15日 絵日記あり」のリンクがあることを確かめる。**修正の前のコードで失敗することを確かめ、失敗したテスト名と理由の要点をこのタスクの下に記録する**(FR-007・SC-001)。
+  - 記録(修正の前): 失敗。`stale month responses (047) > US1-1: keeps the previous month links when the current month answers late` が、「11月15日 絵日記あり」のリンクが見つからない(`Unable to find role="link"`)で失敗した。遅れた12月の応答が11月の表示を上書きしたため。
 - [ ] T005 [US1] `apps/web/tests/calendar.test.tsx` に、US1-2〜US1-6 のテストを追加する(テスト名に番号を含める): (US1-2) 12月 → 11月の順に解決し、12月の解決の後は表(`table`)がなく、11月の解決の後にリンクが出る。(US1-3) 12月 → 11月 → 10月と押し、10月・11月・12月の順に解決して、表示は 10月の内容だけ。(US1-4) 12月 → 11月 → 「次の月」で 12月に戻り、3つの応答を複数の順(少なくとも「2回目の 12月が最初」「11月が最後」「最初の 12月が最後」)で解決して、最後の表示が2回目の 12月の内容で、11月の印がない。(US1-5) 12月を失敗(500)させ、11月の成功・失敗のそれぞれで、12月のエラーが表示されず 11月の結果だけが出る。(US1-6) 切り替えない1回の読み込みの成功・失敗の表示が今と同じ(既存のテストで足りる項目は、既存のテスト名を記録して重複させない)。US1-6 以外のうち、修正の前に失敗するものを確かめ、このタスクの下に記録する。
 
 ### Implementation for User Story 1

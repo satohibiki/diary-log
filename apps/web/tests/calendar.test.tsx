@@ -1,10 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CalendarPage } from '../src/features/calendar/CalendarPage.tsx';
 import { NETWORK_ERROR_TITLE } from '../src/lib/api-client.ts';
-import { me, mockFetch } from './helpers.ts';
+import { deferredFetch, me, mockFetch } from './helpers.ts';
 
 vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
 
@@ -208,5 +208,34 @@ describe('CalendarPage', () => {
     renderAt('/calendar');
     expect((await screen.findByRole('alert')).textContent).toBe(NETWORK_ERROR_TITLE);
     expect(screen.queryByRole('table')).toBeNull();
+  });
+});
+
+// 047: 遅れて届いた古い月の応答で、新しい月の表示を上書きしない
+describe('stale month responses (047)', () => {
+  const month = (dates: string[]) => ({ status: 200, body: { dates, favoriteDates: [], followingDates: [] } });
+  const setup = () => {
+    vi.setSystemTime(new Date(2026, 11, 7, 12, 0, 0));
+    const calls = deferredFetch();
+    renderAt('/calendar');
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+    const of = (m: string) => calls.filter((c) => c.url === `/api/v1/me/diaries?month=${m}`);
+    return { calls, user, of };
+  };
+
+  it('US1-1: keeps the previous month links when the current month answers late', async () => {
+    const { user, of } = setup();
+    await user.click(await screen.findByRole('button', { name: '前の月' }));
+    await act(async () => {
+      of('2026-11')[0]?.resolve(month(['2026-11-15']));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      of('2026-12')[0]?.resolve(month(['2026-12-01']));
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('heading', { name: '2026年11月' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: '11月15日 絵日記あり' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: '12月1日 絵日記あり' })).toBeNull();
   });
 });
