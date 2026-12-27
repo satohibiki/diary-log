@@ -38,7 +38,8 @@ test.describe('US1: likes', () => {
     const w = await world(browser, context, page);
     try {
       await w.followerPage.goto(likesPath(w.owner));
-      await expect(w.followerPage.getByRole('heading', { level: 1 })).toContainText('の日記の「いいね」');
+      // 046 FR-001・FR-002 による仕様変更: 見出しは日付・ニックネームを含まず固定の文言だけ
+      await expect(w.followerPage.getByRole('heading', { level: 1 })).toHaveText('いいね');
       const like = w.followerPage.getByRole('button', { name: /^いいね \d+件$/ });
       await expect(like).toHaveAttribute('aria-pressed', 'false');
       await expect(w.followerPage.getByText('まだ「いいね」はありません')).toBeVisible();
@@ -71,7 +72,8 @@ test.describe('US1: likes', () => {
     const w = await world(browser, context, page);
     try {
       await w.followerPage.goto(likesPath(w.owner));
-      await expect(w.followerPage.getByRole('heading', { level: 1 })).toContainText('の日記の「いいね」');
+      // 046 FR-001・FR-002 による仕様変更: 見出しは日付・ニックネームを含まず固定の文言だけ
+      await expect(w.followerPage.getByRole('heading', { level: 1 })).toHaveText('いいね');
       // 反応の欄は本文の後に別の通信で読み込まれる。読み込みの前にオフラインにすると、ボタンが出ない
       const like = w.followerPage.getByRole('button', { name: /^いいね \d+件$/ });
       await expect(like).toHaveAttribute('aria-pressed', 'false');
@@ -165,7 +167,8 @@ test.describe('US2: comments', () => {
     const w = await world(browser, context, page);
     try {
       await openComments(w.followerPage, w.owner);
-      await expect(w.followerPage.getByRole('heading', { level: 1 })).toContainText('の日記のコメント');
+      // 046 FR-001・FR-002 による仕様変更: 見出しは日付・ニックネームを含まず固定の文言だけ
+      await expect(w.followerPage.getByRole('heading', { level: 1 })).toHaveText('コメント');
       await tabTo(w.followerPage, 'コメントを書く', 'textbox');
       await w.followerPage.keyboard.type('きーぼーど だけで かいた');
       await tabTo(w.followerPage, '投稿する', 'button');

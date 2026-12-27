@@ -119,4 +119,8 @@ spec.md の Clarifications で要件上の未決事項はない。ここでは�
 | E5 | `e2e/notebook-covers.spec.ts:561` 付近 | `header.user-header` の下端より矢印の行が下 | 046 FR-013 で header がなくなる。`header.user-header` の数が 0 で、矢印の行(`.notebook__controls`)の上に `img.avatar`・「ID:」の文字がないことの確認に置き換える。矢印と紙・表紙が交わらない確認はそのまま |
 | E6 | `e2e/notebook-cover-jump.spec.ts:526` 付近 | ボタンが `header.user-header` と交わらない | header がなくなるため、その比較だけを取り除き、ボタンがアプリのヘッダー(`.app-header`)と交わらない確認に置き換える。紙・横スクロールの確認はそのまま |
 
+| E7 | `e2e/diary-icon-pages.spec.ts:66`(「いいね」)・`:113`(コメント) | `toContainText('の日記の「いいね」')`・`toContainText('の日記のコメント')`(Spec Auditor M1) | `toHaveText('いいね')`・`toHaveText('コメント')`(FR-001・FR-002) |
+| E8 | 同 `:472`(FR-006 の長いニックネーム) | 見出しに `owner.handle` が入る | 見出しの下の日記(`.diary-page__nickname`)に `owner.handle` が入る確認に置き換える。横スクロールがない確認(042 FR-006 の意図)は緩めず残す |
+| E9 | `apps/web/tests/diary-subpage.test.tsx` の「does not keep the previous diary…」 | `findByText(/^ボブさんの/)` など、見出しのニックネームで日記の入れ替わりを確かめる | 見出しにニックネームが入らないため、`.diary-page__nickname` の `textContent`(ボブ → キャロル)で同じ入れ替わりを確かめる(013 FR-011 の意図を保つ) |
+
 E2 は欠番(`friends-page.test.tsx` は追加だけで変更なし)。上の表にない既存テストが失敗した場合は、実装を止めて本節に追記してから進める。
