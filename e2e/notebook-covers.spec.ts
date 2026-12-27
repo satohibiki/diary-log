@@ -558,14 +558,16 @@ test.describe('US4: arrow buttons above the page', () => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.goto(`/users/${w.b.handle}`);
       await shows(page, jan(3));
-      const header = await boxOf(page, 'header.user-header');
+      // 046 FR-013 による仕様変更: 相手のページの上部の header.user-header(プロフィール画像・ニックネーム・ID)をなくした。
+      // 「矢印の行が header の下にある」確認は、header がないことと、矢印の行の上に画像・「ID:」の文字がないことの確認に置き換える。矢印と紙・表紙が交わらない確認は変えない
+      await expect(page.locator('header.user-header')).toHaveCount(0);
+      await expect(page.getByText(/^ID: /)).toHaveCount(0);
       const nav = await boxOf(page, '.notebook__controls');
       const frontButton = await boxOf(page, '.notebook__arrow--front');
       const prevBox = await boxOf(page, '.notebook__arrow--prev');
       const nextBox = await boxOf(page, '.notebook__arrow--next');
       const backButton = await boxOf(page, '.notebook__arrow--back');
       const paper = await boxOf(page, '.notebook__page .diary-page');
-      expect(nav.top).toBeGreaterThanOrEqual(header.bottom - 0.5);
       expect(nav.bottom).toBeLessThanOrEqual(paper.top + 0.5);
       // 1行: 4つのボタンの縦の位置が同じ。左端から「表紙へ」「前のページ」、右端から「裏表紙へ」「次のページ」
       const row = [frontButton, prevBox, nextBox, backButton];

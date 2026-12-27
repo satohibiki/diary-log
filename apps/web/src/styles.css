@@ -977,20 +977,6 @@ fieldset.visibility legend {
   padding: 0.25rem 0.75rem;
 }
 
-.user-header {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1rem;
-  align-items: center;
-}
-
-.user-header h1 {
-  margin: 0;
-  /* 023: 長いニックネームでも、ノートの上で横にスクロールさせない(360px) */
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 /* ---------- 共有ダイアログ(006-diary-share) ---------- */
 
 /* 360px の幅でも横にはみ出さず、縦にあふれたらダイアログの中でスクロールする(FR-021) */
@@ -1711,6 +1697,25 @@ button.like-button__toggle {
 /* 042: ページの見出し(h1)には利用者のニックネーム(英数字だけの20文字まである)が入る。360px でも折り返して横スクロールを出さない(FR-006) */
 h1 {
   overflow-wrap: anywhere;
+}
+
+/* 046: スマートフォンの幅(30rem = 480px 以下。024 と同じ境目)では、ページの見出しをカレンダーの見出し(.calendar-nav h1)と同じ 1.25rem にする(FR-004〜FR-006)。
+   要素セレクターで詳細度が最も低いため、すでに大きさを決めている見出しは変えない。h2・h3・本文・ボタンは変えない(FR-007)。rem なので文字の大きさの設定に従う */
+@media (max-width: 30rem) {
+  h1 {
+    font-size: 1.25rem;
+  }
+}
+
+/* 046: 戻るアイコンは見出しの上の左端。名前の吹き出しは左端にそろえ、画面の左へはみ出さない(FR-010・FR-011)。
+   大きさ・色・フォーカス・強制カラーは .icon-link の規則に従う。詳細度は表示の規則(.icon-link:is(...):not(...) .icon-link__name)と同じで、後に書くので上書きできる */
+.back-link-row {
+  margin: 0;
+}
+
+.back-link:is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name {
+  inset-inline-start: 0;
+  inset-inline-end: auto;
 }
 
 /* 042: 閲覧画面のアイコンの列は、日記のページ(.diary-page)の左右の端にそろえる(032 FR-005 を7つの列にも保つ) */

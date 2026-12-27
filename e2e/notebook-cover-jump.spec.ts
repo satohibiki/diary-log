@@ -523,7 +523,8 @@ test.describe('US4: every notebook and every width', () => {
         }
         for (const box of boxes) expect(Math.abs(box.top - (boxes[0]?.top ?? 0))).toBeLessThanOrEqual(1);
         for (const [i, box] of boxes.entries()) for (const other of boxes.slice(i + 1)) expect(intersects(box, other)).toBe(false);
-        const header = await boxOf(page, 'header.user-header');
+        // 046 FR-013 による仕様変更: header.user-header がなくなったため、その比較をアプリのヘッダー(.app-header)との比較に置き換える
+        const header = await boxOf(page, '.app-header');
         const paper = await boxOf(page, '.notebook__page .diary-page');
         for (const box of boxes) {
           expect(intersects(box, header)).toBe(false);
@@ -914,7 +915,9 @@ test.describe('030: the riffle covers the whole page area', () => {
 
   test('360px, scrolled down: the frame stays on the outgoing paper while the page shrinks to the placeholder (D1、D4、D9)', async ({ browser }) => {
     const w = await seedWorld();
-    const { context, page } = await readerPage(browser, w.a, MOBILE);
+    // 046 FR-013 による仕様変更(E10): 相手のページの上部の header.user-header(約 100px)をなくしたため、高さ 740px では文書が画面に収まり、
+    // スクロールできなくなった。この確認は「文書の一番下までスクロールした状態」が前提なので、画面の高さを 600px にしてスクロールできる状態を保つ(確認の中身・期待値は変えない)
+    const { context, page } = await readerPage(browser, w.a, { ...MOBILE, viewport: { width: 360, height: 600 } });
     try {
       await page.clock.install();
       await page.goto(`/users/${w.thirty.handle}`);

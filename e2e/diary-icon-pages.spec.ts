@@ -63,7 +63,8 @@ test.describe('US2: the likes page', () => {
       await likesLink(w.ownerPage, 1).click();
       const read = readResponse(w.ownerPage);
       await expect(w.ownerPage).toHaveURL(`${viewPath(w.owner)}/likes`);
-      await expect(w.ownerPage.getByRole('heading', { level: 1 })).toContainText('の日記の「いいね」');
+      // 046 FR-001・FR-002 による仕様変更: 見出しは日付・ニックネームを含まず固定の文言だけ
+      await expect(w.ownerPage.getByRole('heading', { level: 1 })).toHaveText('いいね');
       await expect(w.ownerPage.getByRole('list', { name: 'いいねした人' })).toContainText(w.follower.handle);
       expect((await read).status()).toBe(204);
       await w.ownerPage.goto('/calendar');
@@ -110,7 +111,8 @@ test.describe('US3: the comments page', () => {
       await openOwnNotebookPage(w.ownerPage, w.owner);
       await commentsLink(w.ownerPage, 1).click();
       await expect(w.ownerPage).toHaveURL(`${viewPath(w.owner)}/comments`);
-      await expect(w.ownerPage.getByRole('heading', { level: 1 })).toContainText('の日記のコメント');
+      // 046 FR-001・FR-002 による仕様変更: 見出しは日付・ニックネームを含まず固定の文言だけ
+      await expect(w.ownerPage.getByRole('heading', { level: 1 })).toHaveText('コメント');
       await expect(w.ownerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('ふぉろわーの こめんと');
       await expect(w.ownerPage.getByLabel('コメントを書く')).toBeVisible();
       await expect(commentsLink(w.ownerPage)).toHaveAttribute('aria-current', 'page');
@@ -465,10 +467,11 @@ test.describe('FR-006: long nicknames in the page headings', () => {
     await seedStyledDiary(owner, DATE, { style: 'text', body: 'ながい なまえの にっき', weather: 'sunny' });
     await signInAs(context, follower);
     await page.setViewportSize({ width: 360, height: 740 });
-    // 見出しにニックネームが入る他人の日記のページ
+    // 他人の日記のページ。046 FR-001・FR-002 による仕様変更: 見出しにニックネームが入らなくなったため、
+    // 長いニックネームは見出しの下の日記(.diary-page__nickname)に入ることを確かめる。横スクロールがないことの確認(042 FR-006 の意図)は変えない
     for (const kind of ['likes', 'comments']) {
       await page.goto(`${viewPath(owner)}/${kind}`);
-      await expect(page.getByRole('heading', { level: 1 })).toContainText(owner.handle);
+      await expect(page.locator('.diary-page__nickname')).toContainText(owner.handle);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     }
   });

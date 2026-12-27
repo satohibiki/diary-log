@@ -46,6 +46,22 @@ function renderPage(kind: 'likes' | 'comments', path: string) {
 }
 
 describe('DiarySubpage', () => {
+  // 046 US1-1〜US1-3、FR-003: 本人・他人のどちらでも、見出しは固定の文言だけ
+  it.each([
+    ['likes', 'alice', 'いいね'],
+    ['likes', 'bob', 'いいね'],
+    ['comments', 'alice', 'コメント'],
+    ['comments', 'bob', 'コメント'],
+  ] as const)('shows only "%s" heading text on the %s page of %s diary (046)', async (kind, owner, text) => {
+    mockFetch({ [`/api/v1/users/${owner}/diaries/${DATE}`]: { status: 200, body: listed(owner, 'ニックネーム') } });
+    renderPage(kind, `/users/${owner}/diaries/${DATE}/${kind}`);
+    const heading = await screen.findByRole('heading', { level: 1 });
+    expect(heading.textContent).toBe(text);
+    expect(heading.textContent).not.toContain('ニックネーム');
+    expect(heading.textContent).not.toContain(FULL);
+    expect(heading.textContent).not.toContain('「');
+  });
+
   it('shows a loading message, then the back link, the heading, the diary, the icons and the content for your own diary', async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {
@@ -60,9 +76,23 @@ describe('DiarySubpage', () => {
     renderPage('likes', `/users/alice/diaries/${DATE}/likes`);
     expect(await screen.findByText('読み込んでいます')).toBeTruthy();
     release();
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(`${FULL}の日記の「いいね」`);
+    // 046 FR-001・FR-003 による仕様変更: 見出しは日付・ニックネームを含まず「いいね」だけ
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('いいね');
     expect(screen.getByRole('link', { name: '日記に戻る' }).getAttribute('href')).toBe(`/users/alice/diaries/${DATE}`);
     expect(screen.getByText('中身 2')).toBeTruthy();
+  });
+
+  // 046 US3-1、US3-6、FR-011: 戻るリンクは、見える文字を持たない戻るアイコン。見出しより前にある
+  it.each(['likes', 'comments'] as const)('shows the back link on the %s page as an icon without visible text, before the heading (046 US3-1, FR-011)', async (kind) => {
+    mockFetch({ [`/api/v1/users/alice/diaries/${DATE}`]: { status: 200, body: listed('alice', 'ありす') } });
+    renderPage(kind, `/users/alice/diaries/${DATE}/${kind}`);
+    const heading = await screen.findByRole('heading', { level: 1 });
+    const link = screen.getByRole('link', { name: '日記に戻る' });
+    expect(link.classList.contains('back-link')).toBe(true);
+    expect(link.querySelector('svg')).not.toBeNull();
+    expect(link.textContent).toBe('日記に戻る');
+    expect(link.querySelector('.icon-link__name')?.textContent).toBe('日記に戻る');
+    expect(link.compareDocumentPosition(heading)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   // 043 FR-003: 戻るリンク → 見出し → 日記 → アイコンの列 → 中身
@@ -173,8 +203,10 @@ describe('DiarySubpage', () => {
     mockFetch({ [`/api/v1/users/bob/diaries/${DATE}`]: { status: 200, body: listed('bob', '<b>ボブ</b>') } });
     const { container } = renderPage('likes', `/users/bob/diaries/${DATE}/likes`);
     const heading = await screen.findByRole('heading', { level: 1 });
-    expect(heading.textContent).toBe(`<b>ボブ</b>さんの${FULL}の日記の「いいね」`);
-    expect(heading.querySelector('b')).toBeNull();
+    // 046 FR-001 による仕様変更: 見出しは「いいね」だけ。ニックネームを文字のまま描く確認(042)は、見出しの下の日記に移した
+    expect(heading.textContent).toBe('いいね');
+    expect(container.querySelector('.diary-page__nickname')?.textContent).toBe('<b>ボブ</b>');
+    expect(container.querySelector('.diary-page b')).toBeNull();
     expect(screen.getByRole('button', { name: 'いいね 2件' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'いいねした人を見る 2件' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: 'コメントを見る 3件' })).toBeTruthy();
@@ -186,7 +218,8 @@ describe('DiarySubpage', () => {
   it('uses the comments heading for the comments page', async () => {
     mockFetch({ [`/api/v1/users/bob/diaries/${DATE}`]: { status: 200, body: listed('bob', 'ボブ') } });
     renderPage('comments', `/users/bob/diaries/${DATE}/comments`);
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(`ボブさんの${FULL}の日記のコメント`);
+    // 046 FR-002 による仕様変更: 見出しは「コメント」だけ
+    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('コメント');
     // 043 US3-1: 他人の日記のコメントのページにも日記が出る
     expect(document.querySelector('.diary-page')?.textContent).toContain('にっき');
     expect(document.querySelector('.diary-page__nickname')?.textContent).toBe('ボブ');
@@ -223,12 +256,17 @@ describe('DiarySubpage', () => {
       return inner(input, init);
     });
     const { router } = renderPage('likes', `/users/bob/diaries/${DATE}/likes`);
-    await screen.findByText(/^ボブさんの/);
+    // 046 FR-001 による仕様変更: 見出しにニックネームが入らないため、日記の欄のニックネームで入れ替わりを確かめる
+    await waitFor(() => {
+      expect(document.querySelector('.diary-page__nickname')?.textContent).toBe('ボブ');
+    });
     await router.navigate('/users/carol/diaries/2026-12-06/likes');
     expect(await screen.findByText('読み込んでいます')).toBeTruthy();
-    expect(screen.queryByText(/^ボブさんの/)).toBeNull();
+    expect(document.querySelector('.diary-page__nickname')).toBeNull();
     release();
-    expect(await screen.findByText(/^キャロルさんの/)).toBeTruthy();
+    await waitFor(() => {
+      expect(document.querySelector('.diary-page__nickname')?.textContent).toBe('キャロル');
+    });
   });
 
   it('goes to the calendar with replace after deleting from the page', async () => {
