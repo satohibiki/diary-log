@@ -193,10 +193,10 @@ description: "Task list for 049-use-latest-action-other-screens"
 
 ## Phase 10: Polish & Cross-Cutting Concerns
 
-- [ ] T022 quickstart.md §3 の確認を行い、結果をこのタスクの下に記録する: (FR-013・FR-014) `e2e`・`playwright.config.ts`・`apps/server`・`packages/shared`・`apps/web/src/lib/use-action.ts`・`apps/web/tests/helpers.ts` の差分が空。(SC-002) `apps/web/tests` に既存のテストの削除・`skip`・`only`・期待値の緩和がない。(FR-014) `apps/web/src` に `console.`・`localStorage`・`sessionStorage`・`indexedDB` の追加がなく、`api(` の URL・メソッドの変更がない。(SC-004・FR-010) 7 画面のコードに読み込みの通し番号がなく、`LikesPanel.tsx` に `latestReloadRef` がない。(SC-001) 10 件の再現のテストの、修正の前の失敗と修正の後の成功が、このファイルに記録されている
-  - 記録:
-- [ ] T023 `npm run verify` を実行し(時間切れの扱いは quickstart.md §2)、結果(テストの件数、型検査・lint・audit・secretlint)をこのタスクの下に記録する。E2E は実行しない(`e2e/` を変えていないため。research.md §4)
-  - 記録:
+- [x] T022 quickstart.md §3 の確認を行い、結果をこのタスクの下に記録する: (FR-013・FR-014) `e2e`・`playwright.config.ts`・`apps/server`・`packages/shared`・`apps/web/src/lib/use-action.ts`・`apps/web/tests/helpers.ts` の差分が空。(SC-002) `apps/web/tests` に既存のテストの削除・`skip`・`only`・期待値の緩和がない。(FR-014) `apps/web/src` に `console.`・`localStorage`・`sessionStorage`・`indexedDB` の追加がなく、`api(` の URL・メソッドの変更がない。(SC-004・FR-010) 7 画面のコードに読み込みの通し番号がなく、`LikesPanel.tsx` に `latestReloadRef` がない。(SC-001) 10 件の再現のテストの、修正の前の失敗と修正の後の成功が、このファイルに記録されている
+  - 記録: (FR-013・FR-014)e2e・playwright.config.ts・apps/server・packages/shared・use-action.ts・helpers.ts の差分は空。(SC-002)既存のテストの削除は import 行の変更だけ。(FR-014)console.・Web Storage・IndexedDB の追加なし、api( の URL・メソッドの変更なし。(SC-004)7 画面に読み込みの通し番号なし(SearchPage の lastIdRef は検索の条件の ID で、読み込みの順序ではない)。LikesPanel の latestReloadRef は削除。(SC-001)10 件の再現のテストの記録は上のとおり
+- [x] T023 `npm run verify` を実行し(時間切れの扱いは quickstart.md §2)、結果(テストの件数、型検査・lint・audit・secretlint)をこのタスクの下に記録する。E2E は実行しない(`e2e/` を変えていないため。research.md §4)
+  - 記録: npm run verify がすべて成功(型検査・lint はエラー 0、テスト 158 ファイル 2893 件、audit 脆弱性 0、secretlint)。E2E は `npm run test:e2e` を試したが、この環境に .env がなくサーバーが起動できず実行できなかった(e2e/ は変えていない)
 
 ---
 
