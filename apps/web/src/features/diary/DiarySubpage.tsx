@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import type { LikeState, ListedDiary } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api } from '../../lib/api-client.ts';
 import { nextAvatarVersion } from '../../lib/avatar.ts';
 import { useAction } from '../../lib/use-action.ts';
+import { BackLink } from './BackLink.tsx';
 import { diaryPath, type DiaryPageKind } from './diary-path.ts';
 import { DiaryWithIcons } from './DiaryWithIcons.tsx';
 
@@ -70,9 +71,7 @@ export function DiarySubpage({
 
   return (
     <>
-      <p>
-        <Link to={diaryPath(handle, date)}>日記に戻る</Link>
-      </p>
+      <BackLink to={diaryPath(handle, date)} name="日記に戻る" />
       <h1>{TITLES[kind]}</h1>
       <DiaryWithIcons
         diary={diary}

@@ -7,6 +7,7 @@ import { formatJapaneseDate, todayLocal } from '../../lib/dates.ts';
 import { UserFacingError } from '../../lib/errors.ts';
 import { FriendsDiaries } from '../social/FriendsDiaries.tsx';
 import { FriendsDiariesLink } from '../social/FriendsDiariesLink.tsx';
+import { BackLink } from './BackLink.tsx';
 import { diaryPath } from './diary-path.ts';
 import { DiaryWithIcons } from './DiaryWithIcons.tsx';
 import { useViewedDiary } from './DiarySubpage.tsx';
@@ -39,9 +40,7 @@ function OwnDayFriends({ handle, date }: { handle: string; date: string }) {
   if (diary === null) {
     return (
       <>
-        <p>
-          <Link to={diaryPath(handle, date)}>この日の画面に戻る</Link>
-        </p>
+        <BackLink to={diaryPath(handle, date)} name="この日の画面に戻る" />
         {heading}
         {date <= todayLocal() && (
           <p>
@@ -57,9 +56,7 @@ function OwnDayFriends({ handle, date }: { handle: string; date: string }) {
   }
   return (
     <>
-      <p>
-        <Link to={diaryPath(handle, date)}>日記に戻る</Link>
-      </p>
+      <BackLink to={diaryPath(handle, date)} name="日記に戻る" />
       {heading}
       <DiaryWithIcons
         diary={diary}
