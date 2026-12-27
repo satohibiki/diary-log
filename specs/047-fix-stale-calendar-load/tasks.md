@@ -61,7 +61,8 @@ description: "Task list for 047-fix-stale-calendar-load"
 
 ### Implementation for User Story 1
 
-- [ ] T006 [US1] `apps/web/src/features/calendar/CalendarPage.tsx` の `load` を `useLatestAction` に替える(plan.md「カレンダー」): `read` は `setDates(null)` の後に `api<CalendarMonth>(...)` を返し、`apply` で `favoriteDates`・`followingDates`・`dates` を反映する。`useEffect` と `ErrorMessage`、`month` の検証、見た目は変えない(contracts §2 C4・C5)。T004・T005 と既存の `calendar.test.tsx` のすべてを通す。T004 の記録の下に「修正の後: 成功」と書く。
+- [x] T006 [US1] `apps/web/src/features/calendar/CalendarPage.tsx` の `load` を `useLatestAction` に替える(plan.md「カレンダー」): `read` は `setDates(null)` の後に `api<CalendarMonth>(...)` を返し、`apply` で `favoriteDates`・`followingDates`・`dates` を反映する。`useEffect` と `ErrorMessage`、`month` の検証、見た目は変えない(contracts §2 C4・C5)。T004・T005 と既存の `calendar.test.tsx` のすべてを通す。T004 の記録の下に「修正の後: 成功」と書く。
+  - 記録(修正の後): 成功。T004・T005 と既存の `calendar.test.tsx` の24件がすべて通った。
 
 **Checkpoint**: US1 の受け入れシナリオ 1〜6 のテストが通る。ここで T004〜T006 を push できる。
 

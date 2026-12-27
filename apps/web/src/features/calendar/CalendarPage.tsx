@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CalendarMonth } from '@diary/shared';
 import { Link, useSearchParams } from 'react-router';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { useMe } from '../../components/RequireAuth.tsx';
 import { api } from '../../lib/api-client.ts';
 import { todayLocal } from '../../lib/dates.ts';
-import { useAction } from '../../lib/use-action.ts';
+import { useLatestAction } from '../../lib/use-action.ts';
 import { dayState } from './day-state.ts';
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
@@ -39,14 +39,16 @@ export function CalendarPage() {
   // 013: 閲覧を許可されたフォロー中の人の日記がある日付(書いた人・件数は持たない)
   const [followingDates, setFollowingDates] = useState<Set<string>>(() => new Set());
 
-  const load = useAction(
-    useCallback(async (target: string) => {
+  const load = useLatestAction(
+    (target: string) => {
       setDates(null);
-      const res = await api<CalendarMonth>(`/me/diaries?month=${target}`);
+      return api<CalendarMonth>(`/me/diaries?month=${target}`);
+    },
+    (res) => {
       setFavoriteDates(new Set(res.favoriteDates));
       setFollowingDates(new Set(res.followingDates));
       setDates(new Set(res.dates));
-    }, []),
+    },
   );
   const { run } = load;
   useEffect(() => {
