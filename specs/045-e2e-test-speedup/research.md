@@ -133,3 +133,27 @@ Technical Context に `NEEDS CLARIFICATION` は残っていない。以下は、
 ## §9 ADR の要否
 
 - 憲章の ADR の対象（技術スタック・実行時依存の選定、保存形式、セキュリティに関わる設計判断、憲章からの逸脱）に当たる変更はない。CI のジョブの構成は、既存の ADR-0012（自動デプロイ）の前提（`CI` の成功を条件にする）を変えない。ADR は作らない。
+
+## §10 手元の WindowServer の停止と trace（2026-12-27 追加）
+
+- **事実**: 手元（macOS 27.2.1、M1 Pro）で E2E を同時に実行している間に、WindowServer が 7 回止まった（12/26 01:14・18:32・20:28・22:18、12/27 07:05・10:56・13:21、日本時間）。どれも同じ形である。
+  - `SIGABRT` で、`CaptureSurfaceMetal::Populate` → `MetalIOSurfaceBacking::PrepareForUse` → `MetalBacking::AbortWithTextureInfo` の順に止まる。ウィンドウの画像を作る処理の中である。
+  - 直前に `MTLTexture creation failed ... Size=[1280 x 720]` が出る。1280×720 は、Desktop のプロジェクトの画面の大きさと同じである。
+  - 止まると、ログインのセッションが作り直され、Docker Desktop・システムの名前解決・システムログが使えなくなる。それまでの「環境が壊れた」報告は、すべてこの停止の後だった。
+  - Multica の障害の記録（`ExcUserFault_Multica`）は、停止の 3〜5 秒後に出ている。Multica のアプリには画面キャプチャの処理がない。Multica は原因ではない。
+- **検証**（2026-12-27、最終のコード、webkit だけ、5 worker、`--trace` の引数だけを切り替えた）:
+
+  | trace | 回数 | 結果 | WindowServer の CPU（平均） |
+  |---|---|---|---|
+  | off | 3 | 3 回とも合格 498・省略 10、2.7 分、停止なし、確保の失敗 0 | 約 6% |
+  | `retain-on-failure` | 1 | 開始から約 3.4 分で停止。停止の 0.1 秒前に 1280×720 の確保の失敗 | 約 28% |
+
+- **原因の判断**: `retain-on-failure` は、合格するテストも含めて全テストで trace を記録し、失敗したものだけを残す設定である。macOS の WebKit では、trace の画面の画像が WindowServer を通して作られる。そのため、同時実行の数だけ WindowServer の負荷が増え、描画の面を確保できなくなったときに WindowServer が止まる。止まり方そのものは macOS の弱さ（確保の失敗をエラーにせず、プロセスごと止める）である。
+- **Decision**: 手元だけ trace を `off` にする（`process.env.CI ? 'retain-on-failure' : 'off'`）。人間が 2026-12-27 に案 (a) として選んだ。
+- **Rationale**: 手元の同時実行（US3）を保ったまま、停止を防げる。CI の挙動は変わらない（`CI` の環境変数があるため）。依存の追加はなく、設定の 1 行の変更である。
+- **代償**: 手元で失敗したテストの trace が残らない。必要なときは `--trace=retain-on-failure` で記録できる。ただし、その場合は WindowServer が止まりうるため、対象のテストを絞って（ファイルやプロジェクトを指定して）実行する。
+- **Alternatives considered**:
+  - (b) 手元の webkit の worker の数だけを減らす: Playwright には、プロジェクトごとに worker の数を変える簡単な方法がなく、設定が複雑になる。全体の worker を減らすと、手元の短縮（US3）が小さくなる。
+  - (c) 対策しない: 手元の全体の実行のたびに、Mac の再起動が必要になるおそれがある。
+  - `trace: 'on-first-retry'` などに変える: `retries: 0` のため、実質的に `off` と同じになる。意図が分かりにくい。
+- **影響の範囲**: FR-003（`retries`・期待値・上限・skip）にも、FR-011（アーティファクトを公開しない）にも当たらない。trace は確かめる内容ではなく、失敗の調べ方の補助である。CI では今までどおり残り、公開もしない。

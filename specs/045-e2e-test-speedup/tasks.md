@@ -123,9 +123,21 @@ description: "E2E テストの実行時間を短縮する の実装タスク"
 
 ---
 
-## Phase 6: Polish & Cross-Cutting Concerns
+## Phase 6: 手元の WindowServer の停止への対策（2026-12-27 追加）
 
-- [ ] T020 `measurements.md` を仕上げる: 短縮前の中央値と、短縮後の CI の最大 3 回の結果（SC-001・SC-003）、手元の 3 回ずつの中央値、SC-001〜SC-006 の判定（SC-004 の合格の条件は未確定（人間に確認中））、新しく起きた失敗とその直し方（FR-008）。`npm run verify` を実行して通ることを確かめる。
+**Purpose**: 手元の同時実行で WindowServer が止まる問題を、trace を手元だけ off にすることで防ぐ（research.md §10、人間の決定（案 a））。
+
+- [ ] T021 `playwright.config.ts` の `use.trace` を `process.env.CI ? 'retain-on-failure' : 'off'` にする。コメントに、045 の理由（手元の WindowServer の停止。research.md §10）と、手元で trace を記録したいときは `--trace=retain-on-failure` を対象を絞って使うことを書く。`README.md` の「E2E の実行(045)」にも、同じことを短く書く。設定の変更なので TDD の対象外（憲章 V）。
+- [ ] T022 （確認のタスク）T021 の後のコードで、手元の T019（3 回）をやり直し、`measurements.md` に記録する。3 回とも WindowServer が止まらないこと（`/Library/Logs/DiagnosticReports` に新しい `WindowServer-*.ips` がないこと）も記録する。止まった場合は、そこで止めて報告する。
+- [ ] T023 （確認のタスク）T021 は `playwright.config.ts` を変えるため、「T014 の後のコミットの制限」により T014（CI の最大 3 回）を新しいコードでやり直す。CI では `CI` の環境変数があるため trace は `retain-on-failure` のままで、実行の内容は変わらない見込みだが、計測は最終のコードで行う。
+
+**Checkpoint**: 手元の 3 回で WindowServer が止まらない。CI の判定（SC-001・SC-003）と手元の判定（SC-004）を、最終のコードで満たす。
+
+---
+
+## Phase 7: Polish & Cross-Cutting Concerns
+
+- [ ] T020 （T021〜T023 の後に行う）`measurements.md` を仕上げる: 短縮前の中央値と、短縮後の CI の最大 3 回の結果（SC-001・SC-003）、手元の 3 回ずつの中央値、SC-001〜SC-006 の判定（SC-004 の合格の条件は未確定（人間に確認中））、新しく起きた失敗とその直し方（FR-008）。`npm run verify` を実行して通ることを確かめる。
 
 ---
 
@@ -151,7 +163,7 @@ description: "E2E テストの実行時間を短縮する の実装タスク"
 
 ## Dependencies & Execution Order
 
-- Phase 1 → Phase 2 → Phase 3 → Phase 4・Phase 5 → Phase 6。
+- Phase 1 → Phase 2 → Phase 3 → Phase 4・Phase 5 → Phase 6（T021 → T022・T023）→ Phase 7（T020）。
 - Phase 2 の中: T002 → T003、T004 → T005 は、それぞれ組で順に進める。T002 と T004 は別のファイルなので並べて書ける。T006 → T007 → T008 → T009 → T010（T006 には T005 が要る）。T010 には T003・T005・T009 が要る。
 - Phase 3: T011 → T012 → T013 → T014 →（必要なら）T015。
 - Phase 4・Phase 5: T014 の後。T016・T017・T018 は別のファイル（記録の行は別の節）なので並べて進められる。T019 は T014 の後のコミットで行う。

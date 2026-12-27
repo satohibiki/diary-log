@@ -6,7 +6,7 @@
   - worker の数は Playwright の既定（論理コア数の半分）。`npm run test:e2e -- --workers=N` で変えられる。
   - Playwright の他の引数（`--project`、ファイルの指定など）も今と同じように渡せる。
 - CI: `npm run test:e2e -- --shard=<n>/<total> --reporter=list,json`（`PLAYWRIGHT_JSON_OUTPUT_NAME` でレポートの置き場所を指定）。`CI` の環境変数があるため worker は 2。
-- `playwright.config.ts` の変更は `fullyParallel: true` と `workers` だけ。`retries: 0`、`expect.timeout: 15_000`、`forbidOnly`、プロジェクト、`webServer`、`reporter`（既定の `list` と `html`）は変えない。
+- `playwright.config.ts` の変更は `fullyParallel: true`、`workers`、`trace`（CI は `retain-on-failure`、手元は `off`。research.md §10）だけ。`retries: 0`、`expect.timeout: 15_000`、`forbidOnly`、プロジェクト、`webServer`、`reporter`（既定の `list` と `html`）は変えない。
 
 ## R2. テストの書き方（`e2e/helpers/test.ts`）
 

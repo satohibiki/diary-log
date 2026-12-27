@@ -97,6 +97,7 @@ CI の所要時間（中央値 50.2 分）を 15 分以下にし（SC-001）、�
 
 - `fullyParallel: true`: ファイルの中のテストも別の worker に配る。shard への配分が、ファイルの単位（最大 1.56 分の塊）からテストの単位（最大約 10 秒）になり、偏りが小さくなる（research.md §2）。
 - `workers: process.env.CI ? 2 : undefined`。CI の 4 vCPU には、開発サーバー（Vite と API）、PostgreSQL、Mailpit も載るため 2 にする。手元は Playwright の既定（論理コア数の半分）とし、端末に合わせて `--workers` で変えられる（Playwright の標準の機能）。
+- `trace: process.env.CI ? 'retain-on-failure' : 'off'`（2026-12-27 に追加。人間の決定）。手元（macOS）では、全テストで trace を記録すると、WebKit の画面の画像の記録が WindowServer に集中し、WindowServer が止まる（研究の記録は research.md §10）。止まると、ログインのセッションごと Docker・名前解決・Multica への接続が使えなくなる。CI（Linux）には WindowServer がないため、今までどおり `retain-on-failure` とする。手元で失敗を調べるときは、`npm run test:e2e -- --trace=retain-on-failure` で一時的に記録できる。
 - `retries: 0`、`expect.timeout: 15_000`、プロジェクトの定義、`webServer` は変えない。
 
 ### 3. 干渉の解消（`e2e/helpers/test.ts`）
