@@ -43,15 +43,15 @@ description: "Task list for 049-use-latest-action-other-screens"
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T001 [US1] `apps/web/tests/social.test.tsx` に `describe('DiaryList stale responses (049)')` を追加し、3 つの再現のテストを書く: (US1-1) `deferredFetch` で、`likes` 付きの `DiaryList`(`path` の一覧)を `<StrictMode>` で描き、最初の読み込みの 2 件のうち後の方を解決して一覧を出し、ある日記の「いいね」を押して送信を成功させ(件数・状態が変わるのを待つ)、その後に先の方(「いいね」の前の内容)を解決して、状態(`heartOf`)と件数(`tallyOf`)が「いいね」の後のままであることを確かめる。(US1-2) 同じく後の方を解決した後に「もっと見る」を押して続きのページを解決し、その後に先の方を解決して、続きのページの項目が残り、「もっと見る」が続きの位置(2 ページ目の `nextCursor`)のままであることを確かめる。(US1-3) `FriendsDiaries` を `date="2026-12-01"` で描き、`rerender` で `date="2026-12-02"` に変え、`/feed?date=2026-12-02` を先に、`/feed?date=2026-12-01` を後に解決して、12-02 の日記だけが表示されることを確かめる。修正の前に実行し、3 件とも失敗することを確かめる
-  - 記録(修正の前):
-- [ ] T002 [US1] `apps/web/tests/social.test.tsx` の同じ `describe` に、US1-4・US1-5 のテストを追加する: (US1-4) T001 の 3 つの状況のそれぞれで、古い方の読み込みを失敗(500)にしても、エラー(「一覧を読み込めませんでした」など)が表示されず、最後の読み込みの結果だけが表示される。`notFound` 付きの一覧で古い方が 404 のときも、`notFound` の文が出ない。(US1-5) 読み込みが 1 つのときの成功・0 件の文・失敗・404 の `notFound` の文・件数のない応答の失敗は、既存のテスト(`DiaryList with fetchPage (022)`・`DiaryList with a query in path (013)`・`likes on the lists (012)` など)で足りる項目を、テスト名でこのタスクの下に記録し、足りない項目だけを足す。修正の前に実行し、結果を記録する
-  - 記録(修正の前):
+- [x] T001 [US1] `apps/web/tests/social.test.tsx` に `describe('DiaryList stale responses (049)')` を追加し、3 つの再現のテストを書く: (US1-1) `deferredFetch` で、`likes` 付きの `DiaryList`(`path` の一覧)を `<StrictMode>` で描き、最初の読み込みの 2 件のうち後の方を解決して一覧を出し、ある日記の「いいね」を押して送信を成功させ(件数・状態が変わるのを待つ)、その後に先の方(「いいね」の前の内容)を解決して、状態(`heartOf`)と件数(`tallyOf`)が「いいね」の後のままであることを確かめる。(US1-2) 同じく後の方を解決した後に「もっと見る」を押して続きのページを解決し、その後に先の方を解決して、続きのページの項目が残り、「もっと見る」が続きの位置(2 ページ目の `nextCursor`)のままであることを確かめる。(US1-3) `FriendsDiaries` を `date="2026-12-01"` で描き、`rerender` で `date="2026-12-02"` に変え、`/feed?date=2026-12-02` を先に、`/feed?date=2026-12-01` を後に解決して、12-02 の日記だけが表示されることを確かめる。修正の前に実行し、3 件とも失敗することを確かめる
+  - 記録(修正の前): US1-1(『いいね』が古い一覧で ♡ に戻る)・US1-2(続きのページの項目が見つからない)・US1-3(12-02 の一覧が出ない)の 3 件とも失敗した
+- [x] T002 [US1] `apps/web/tests/social.test.tsx` の同じ `describe` に、US1-4・US1-5 のテストを追加する: (US1-4) T001 の 3 つの状況のそれぞれで、古い方の読み込みを失敗(500)にしても、エラー(「一覧を読み込めませんでした」など)が表示されず、最後の読み込みの結果だけが表示される。`notFound` 付きの一覧で古い方が 404 のときも、`notFound` の文が出ない。(US1-5) 読み込みが 1 つのときの成功・0 件の文・失敗・404 の `notFound` の文・件数のない応答の失敗は、既存のテスト(`DiaryList with fetchPage (022)`・`DiaryList with a query in path (013)`・`likes on the lists (012)` など)で足りる項目を、テスト名でこのタスクの下に記録し、足りない項目だけを足す。修正の前に実行し、結果を記録する
+  - 記録(修正の前): US1-4 の 2 件(古い失敗でエラーが出る、古い 404 で notFound の文が出る)が失敗した。US1-5 の読み込みが 1 つの場合は既存のテスト(`DiaryList with fetchPage (022)`・`likes on the lists (012)`・`DiaryList with a query in path (013)`)で足りるため追加なし
 
 ### Implementation for User Story 1
 
-- [ ] T003 [US1] `apps/web/src/features/social/DiaryList.tsx` の `load` を `useLatestAction` に替える(plan.md「US1」、research.md §5): `read(next)` は一覧の通信と件数の検証(`UserFacingError(LOAD_FAILED)`)だけを行い、`notFound` があり 404 なら `{ hidden: true }`、それ以外は `{ next, page }` を返す(`setState` を呼ばない)。`apply` で `setHidden(true)`、または `nextAvatarVersion()` を採って `setItems`(`next && prev` なら連結)・`setCursor`。`useEffect(() => { void run(null); }, [run, path, fetchPage, notFound])`。`ErrorMessage error={load.error}`・「もっと見る」の `disabled={load.pending}`・`onLikeChange` は今のまま。T001・T002 と、`social.test.tsx`・`favorites-page.test.tsx`・`new-reactions-page.test.tsx`・`own-diary-icons.test.tsx`・`search-page.test.tsx` の既存のテストを通す
-  - 記録(修正の後):
+- [x] T003 [US1] `apps/web/src/features/social/DiaryList.tsx` の `load` を `useLatestAction` に替える(plan.md「US1」、research.md §5): `read(next)` は一覧の通信と件数の検証(`UserFacingError(LOAD_FAILED)`)だけを行い、`notFound` があり 404 なら `{ hidden: true }`、それ以外は `{ next, page }` を返す(`setState` を呼ばない)。`apply` で `setHidden(true)`、または `nextAvatarVersion()` を採って `setItems`(`next && prev` なら連結)・`setCursor`。`useEffect(() => { void run(null); }, [run, path, fetchPage, notFound])`。`ErrorMessage error={load.error}`・「もっと見る」の `disabled={load.pending}`・`onLikeChange` は今のまま。T001・T002 と、`social.test.tsx`・`favorites-page.test.tsx`・`new-reactions-page.test.tsx`・`own-diary-icons.test.tsx`・`search-page.test.tsx` の既存のテストを通す
+  - 記録(修正の後): `social.test.tsx` ほか 5 ファイルの 78 件がすべて成功(T001・T002 の 5 件を含む)
 
 **Checkpoint**: US1 の受け入れシナリオ 1〜5 のテストが通る。ここで T001〜T003 を push できる。
 

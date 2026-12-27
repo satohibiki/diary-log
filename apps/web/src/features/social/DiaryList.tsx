@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CountedDiaryPage, ListedDiaryPage } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
 import { nextAvatarVersion } from '../../lib/avatar.ts';
 import { UserFacingError } from '../../lib/errors.ts';
-import { useAction } from '../../lib/use-action.ts';
+import { useLatestAction } from '../../lib/use-action.ts';
 import { DiaryListItem, type ListItem } from './DiaryListItem.tsx';
 
 /** likes: 項目を ListedDiary として扱い、本人以外の日記に「いいね」を付け外しするボタンを置く(012) */
@@ -25,37 +25,41 @@ export function DiaryList({ path, fetchPage, empty, notFound, likes = false, ope
   const [cursor, setCursor] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false);
 
-  const load = useAction(
-    useCallback(
-      async (next: string | null) => {
-        try {
-          const page = fetchPage
-            ? await fetchPage(next)
-            : await api<ListedDiaryPage | CountedDiaryPage>(next ? `${path}${path.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(next)}` : path);
-          // 件数のない応答は、空欄や 0 で表示せず、読み込みの失敗にする(020 FR-012、憲章 VIII)
-          if (!page.items.every((d) => Number.isInteger(d.likeCount) && Number.isInteger(d.commentCount))) {
-            throw new UserFacingError(LOAD_FAILED);
-          }
-          // ページごとに1つ採る。同じページの同じ書き手は同じ URL になり、画像の取得は1回で済む
-          const avatarVersion = nextAvatarVersion();
-          const loaded = page.items.map((d) => ({ ...d, avatarVersion }));
-          setItems((prev) => (next && prev ? [...prev, ...loaded] : loaded));
-          setCursor(page.nextCursor);
-        } catch (error) {
-          if (notFound && error instanceof ApiError && error.status === 404) {
-            setHidden(true);
-            return;
-          }
-          throw error;
+  // 049: 最初の読み込み・「もっと見る」・path の変化は、すべてこの 1 つの規則(最後に始めた読み込みだけを反映する)に通す。
+  // read は通信と検証だけで状態を変えず、状態は apply だけで変える(捨てた応答では何も変わらない)
+  const load = useLatestAction(
+    async (next: string | null): Promise<{ hidden: true } | { hidden: false; next: string | null; page: ListedDiaryPage | CountedDiaryPage }> => {
+      try {
+        const page = fetchPage
+          ? await fetchPage(next)
+          : await api<ListedDiaryPage | CountedDiaryPage>(next ? `${path}${path.includes('?') ? '&' : '?'}cursor=${encodeURIComponent(next)}` : path);
+        // 件数のない応答は、空欄や 0 で表示せず、読み込みの失敗にする(020 FR-012、憲章 VIII)
+        if (!page.items.every((d) => Number.isInteger(d.likeCount) && Number.isInteger(d.commentCount))) {
+          throw new UserFacingError(LOAD_FAILED);
         }
-      },
-      [path, fetchPage, notFound],
-    ),
+        return { hidden: false, next, page };
+      } catch (error) {
+        if (notFound && error instanceof ApiError && error.status === 404) return { hidden: true };
+        throw error;
+      }
+    },
+    (result) => {
+      if (result.hidden) {
+        setHidden(true);
+        return;
+      }
+      const { next, page } = result;
+      // ページごとに1つ採る。同じページの同じ書き手は同じ URL になり、画像の取得は1回で済む
+      const avatarVersion = nextAvatarVersion();
+      const loaded = page.items.map((d) => ({ ...d, avatarVersion }));
+      setItems((prev) => (next && prev ? [...prev, ...loaded] : loaded));
+      setCursor(page.nextCursor);
+    },
   );
   const { run } = load;
   useEffect(() => {
     void run(null);
-  }, [run]);
+  }, [run, path, fetchPage, notFound]);
 
   if (hidden) return <p>{notFound}</p>;
   return (
