@@ -1,25 +1,22 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 import type { UserSummary } from '@diary/shared';
 import { useMe } from '../../components/RequireAuth.tsx';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api } from '../../lib/api-client.ts';
-import { useAction } from '../../lib/use-action.ts';
+import { useLatestAction } from '../../lib/use-action.ts';
 import { Notebook } from '../notebook/Notebook.tsx';
 
 export function UserPage() {
   const { handle = '' } = useParams();
   const me = useMe();
   const [user, setUser] = useState<UserSummary | null>(null);
-  const load = useAction(
-    useCallback(async () => {
-      setUser(await api<UserSummary>(`/users/${handle}`));
-    }, [handle]),
-  );
+  // 049: 表示する利用者は、URL の handle の最後の読み込みの結果だけにする(前の人の応答は捨てる)
+  const load = useLatestAction((target: string) => api<UserSummary>(`/users/${target}`), setUser);
   const { run } = load;
   useEffect(() => {
-    void run();
-  }, [run]);
+    void run(handle);
+  }, [run, handle]);
 
   return (
     <section>
