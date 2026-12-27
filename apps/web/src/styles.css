@@ -1713,6 +1713,14 @@ h1 {
   overflow-wrap: anywhere;
 }
 
+/* 046: スマートフォンの幅(30rem = 480px 以下。024 と同じ境目)では、ページの見出しをカレンダーの見出し(.calendar-nav h1)と同じ 1.25rem にする(FR-004〜FR-006)。
+   要素セレクターで詳細度が最も低いため、すでに大きさを決めている見出しは変えない。h2・h3・本文・ボタンは変えない(FR-007)。rem なので文字の大きさの設定に従う */
+@media (max-width: 30rem) {
+  h1 {
+    font-size: 1.25rem;
+  }
+}
+
 /* 042: 閲覧画面のアイコンの列は、日記のページ(.diary-page)の左右の端にそろえる(032 FR-005 を7つの列にも保つ) */
 .diary-view__icons .card-reactions {
   margin: 0.5rem max(var(--stack-depth), (100% - var(--page-max)) / 2) 0.5rem max(var(--ring-overhang), (100% - var(--page-max)) / 2);

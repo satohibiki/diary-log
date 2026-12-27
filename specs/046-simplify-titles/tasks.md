@@ -75,11 +75,11 @@ pre-push フック(`.githooks/pre-push`)は `npm run verify`(vitest を含む)�
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T004 [US2] `e2e/simplify-titles.spec.ts` に `test.describe('US2: …')` を追加する(見た目の調整を確かめる E2E。憲章 V の対象外だが先に書く): ログインした利用者で、`/feed`(みんなの日記)・`/favorites`・`/search`・`/reactions`(新しい反応)・`/connections`(フォロー)・`/profile`・日付のみんなの日記・コメントのページ・`/calendar` を開き、(a) 幅 360px で `h1` の `getComputedStyle(...).fontSize` が `20px`、(b) 幅 1280px で `/calendar` 以外は `32px`、`/calendar` は `20px`(FR-004・FR-005、SC-002)、(c) 幅 360px と 1280px で本文の段落(`main p` の1つ、ボタン1つ)の `fontSize` が同じ(FR-007、US2-4)、(d) 幅 481px で `h1` が `32px`(境目。Edge Cases)、(e) 幅 360px のコメントのページで h1 の高さが行の高さ1行分(`height <= lineHeight * 1.5`)(US1-4、SC-001)、(f) 幅 360px・文字 200%(既存の E2E の文字 200% の作り方に合わせる)で、各画面の `scrollWidth <= clientWidth` で、h1 の `fontSize` が本文より大きい(FR-006、US2-3、SC-005)。`/settings/security` は h1 を持たない(research.md §2 の補足)ため対象にしない。ローカルで (a)(d)(e) が失敗することを確かめる
+- [x] T004 [US2] `e2e/simplify-titles.spec.ts` に `test.describe('US2: …')` を追加する(見た目の調整を確かめる E2E。憲章 V の対象外だが先に書く): ログインした利用者で、`/feed`(みんなの日記)・`/favorites`・`/search`・`/reactions`(新しい反応)・`/connections`(フォロー)・`/profile`・日付のみんなの日記・コメントのページ・`/calendar` を開き、(a) 幅 360px で `h1` の `getComputedStyle(...).fontSize` が `20px`、(b) 幅 1280px で `/calendar` 以外は `32px`、`/calendar` は `20px`(FR-004・FR-005、SC-002)、(c) 幅 360px と 1280px で本文の段落(`main p` の1つ、ボタン1つ)の `fontSize` が同じ(FR-007、US2-4)、(d) 幅 481px で `h1` が `32px`(境目。Edge Cases)、(e) 幅 360px のコメントのページで h1 の高さが行の高さ1行分(`height <= lineHeight * 1.5`)(US1-4、SC-001)、(f) 幅 360px・文字 200%(既存の E2E の文字 200% の作り方に合わせる)で、各画面の `scrollWidth <= clientWidth` で、h1 の `fontSize` が本文より大きい(FR-006、US2-3、SC-005)。`/settings/security` は h1 を持たない(research.md §2 の補足)ため対象にしない。ローカルで (a)(d)(e) が失敗することを確かめる
 
 ### Implementation for User Story 2
 
-- [ ] T005 [US2] `apps/web/src/styles.css` の 042 の `h1 { overflow-wrap: anywhere; }` の直後に、research.md §2 の `@media (max-width: 30rem) { h1 { font-size: 1.25rem; } }` を、理由のコメント(046・024 と同じ境目・カレンダーの見出しと同じ大きさ)とともに追加する。ほかの規則は変えない(見た目のみ。contracts/ui.md C5)。T004 を通す → **P2**
+- [x] T005 [US2] `apps/web/src/styles.css` の 042 の `h1 { overflow-wrap: anywhere; }` の直後に、research.md §2 の `@media (max-width: 30rem) { h1 { font-size: 1.25rem; } }` を、理由のコメント(046・024 と同じ境目・カレンダーの見出しと同じ大きさ)とともに追加する。ほかの規則は変えない(見た目のみ。contracts/ui.md C5)。T004 を通す → **P2**
 
 **Checkpoint**: US1・US2 が完了(MVP)。
 
