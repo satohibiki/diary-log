@@ -11,7 +11,9 @@ afterEach(() => {
 function setup() {
   const deferreds: PromiseWithResolvers<string>[] = [];
   const applied: string[] = [];
-  const read = (_label: string) => {
+  const argsLog: string[][] = [];
+  const read = (...args: string[]) => {
+    argsLog.push(args);
     const d = Promise.withResolvers<string>();
     deferreds.push(d);
     return d.promise;
@@ -179,7 +181,7 @@ describe('useLatestAction', () => {
   it('M1: run stays stable even when read and apply are new functions each render', () => {
     const { result, rerender } = renderHook(() =>
       useLatestAction(
-        (_x: string) => Promise.resolve('v'),
+        () => Promise.resolve('v'),
         () => undefined,
       ),
     );
