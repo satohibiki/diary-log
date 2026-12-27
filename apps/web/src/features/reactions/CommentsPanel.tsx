@@ -3,7 +3,7 @@ import type { CommentPage } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api } from '../../lib/api-client.ts';
 import { UserFacingError } from '../../lib/errors.ts';
-import { useAction } from '../../lib/use-action.ts';
+import { useLatestAction } from '../../lib/use-action.ts';
 import { CommentSection } from './CommentSection.tsx';
 import { useMarkReactionsRead } from './use-mark-reactions-read.ts';
 
@@ -24,38 +24,31 @@ export function CommentsPanel({ handle, date, isOwner, reloadDiary }: { handle: 
   const { report, error: markError } = useMarkReactionsRead(date, isOwner);
   const fetchComments = useCallback(() => api<CommentPage>(`/users/${handle}/diaries/${date}/comments`), [handle, date]);
 
-  /** 読み込みの失敗は、古い内容を残さず、エラーと再読み込みの表示に切り替える */
-  const guarded = useCallback(async (work: () => Promise<void>) => {
-    try {
-      await work();
-      setFailed(false);
-    } catch {
-      setComments(null);
-      setFailed(true);
-    }
-  }, []);
-
-  const load = useAction(
-    useCallback(
-      () =>
-        guarded(async () => {
-          setComments(await fetchComments());
-        }),
-      [guarded, fetchComments],
-    ),
-  );
-  const { run } = load;
-  useEffect(() => {
-    void run();
-  }, [run]);
-
-  const reloadComments = useCallback(
+  /**
+   * 最初の読み込みと、投稿・削除の後の読み直しは、1つの規則(最後に始めた読み込みだけを反映する)に従う。
+   * 読み込みの失敗は、古い内容を残さず、エラーと再読み込みの表示に切り替える(失敗を値にして apply に渡す)
+   */
+  const load = useLatestAction(
     () =>
-      guarded(async () => {
-        setComments(await fetchComments());
-      }),
-    [guarded, fetchComments],
+      fetchComments().then(
+        (page) => ({ ok: true as const, page }),
+        () => ({ ok: false as const }),
+      ),
+    (result) => {
+      if (result.ok) {
+        setComments(result.page);
+        setFailed(false);
+      } else {
+        setComments(null);
+        setFailed(true);
+      }
+    },
   );
+  const { run: reloadComments } = load;
+  useEffect(() => {
+    void reloadComments();
+  }, [reloadComments, fetchComments]);
+
   const refreshDiary = useCallback(async () => {
     try {
       await reloadDiary();
@@ -70,7 +63,7 @@ export function CommentsPanel({ handle, date, isOwner, reloadDiary }: { handle: 
       <section className="reactions" aria-label="コメント">
         <ErrorMessage error={LOAD_FAILED} />
         <p>
-          <button type="button" disabled={load.pending} onClick={() => void run()}>
+          <button type="button" disabled={load.pending} onClick={() => void reloadComments()}>
             再読み込み
           </button>
         </p>
