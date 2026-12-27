@@ -1,10 +1,10 @@
 // 022: 検索画面(contracts/ui.md の「検索画面」)
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SearchPage } from '../src/features/search/SearchPage.tsx';
 import { setPendingTag } from '../src/features/search/pending-tag.ts';
-import { me, mockFetch, renderRoutes } from './helpers.ts';
+import { deferredFetch, type DeferredCall, me, mockFetch, renderRoutes } from './helpers.ts';
 
 vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
 
@@ -241,5 +241,102 @@ describe('SearchPage add tag button (037 US2-9)', () => {
     await userEvent.click(searchButton());
     expect(await screen.findByText('やま')).toBeTruthy();
     expect(bodyOf(calls)).toEqual({ tags: ['旅行'], keywords: [] });
+  });
+});
+
+// 049: 件数と「検索中」の状態は、今の条件の一覧の最後に始めた読み込みだけに従う
+describe('SearchPage stale responses (049)', () => {
+  const settle = async (call: DeferredCall | undefined, reply: Parameters<DeferredCall['resolve']>[0]) => {
+    await act(async () => {
+      call?.resolve(reply);
+      await Promise.resolve();
+    });
+  };
+  const searches = (calls: DeferredCall[]) => calls.filter((c) => c.method === 'POST' && c.url === '/api/v1/search');
+  const failure = { status: 500, body: { type: 'server-error', title: 'x', status: 500 } };
+
+  /** 条件 A(旅行)の最初のページを出し、「もっと見る」で続きを保留したまま、結果のタグ(家族)で条件 B の検索を始める */
+  async function startBWhileAMoreHeld() {
+    const calls = deferredFetch();
+    renderSearch();
+    await settle(calls.find((c) => c.url === '/api/v1/me/tags'), { status: 200, body: { tags: ['旅行', '家族'] } });
+    await userEvent.type(tagField(), '旅行{Enter}');
+    await userEvent.click(searchButton());
+    await waitFor(() => {
+      expect(searches(calls)).toHaveLength(1);
+    });
+    await settle(searches(calls)[0], { status: 200, body: { items: [item('2026-12-01', 'やま', ['旅行', '家族'])], nextCursor: 'c1' } });
+    await userEvent.click(await screen.findByRole('button', { name: 'もっと見る' }));
+    await waitFor(() => {
+      expect(searches(calls)).toHaveLength(2);
+    });
+    const list = screen.getByRole('list', { name: 'タグ' });
+    await userEvent.click(within(list).getByRole('button', { name: '家族 のタグで検索' }));
+    await waitFor(() => {
+      expect(searches(calls)).toHaveLength(3);
+    });
+    const [, aMore, b] = searches(calls);
+    return { calls, aMore, b };
+  }
+  const bPage = { status: 200, body: { items: [item('2026-05-01', 'かぞく1', ['家族']), item('2026-05-02', 'かぞく2', ['家族'])], nextCursor: null } };
+  const aMorePage = { status: 200, body: { items: Array.from({ length: 5 }, (_, i) => item(`2026-11-0${String(i + 1)}`, `りょこう${String(i)}`)), nextCursor: null } };
+
+  it('US4-1: keeps the count of the last search when the older continuation arrives last (049)', async () => {
+    const { aMore, b } = await startBWhileAMoreHeld();
+    await settle(b, bPage);
+    await screen.findByText('かぞく1');
+    expect(screen.getByRole('status').textContent).toBe('2 件見つかりました');
+    await settle(aMore, aMorePage);
+    expect(screen.getByRole('status').textContent).toBe('2 件見つかりました');
+    expect(screen.queryByText('りょこう0')).toBeNull();
+    expect(screen.getByText('かぞく2')).toBeTruthy();
+  });
+
+  it('US4-2: keeps the search button busy and shows no count until the last search ends (049)', async () => {
+    const { aMore, b } = await startBWhileAMoreHeld();
+    expect(searchButton().getAttribute('aria-busy')).toBe('true');
+    await settle(aMore, aMorePage);
+    expect((searchButton() as HTMLButtonElement).disabled).toBe(true);
+    expect(searchButton().getAttribute('aria-busy')).toBe('true');
+    expect(screen.queryByRole('status')).toBeNull();
+    await settle(b, bPage);
+    await screen.findByText('かぞく1');
+    expect(screen.getByRole('status').textContent).toBe('2 件見つかりました');
+    expect((searchButton() as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it.each([
+    ['a failure', failure],
+    ['too many requests', { status: 429, body: { type: 'too-many-requests', title: 'x', status: 429 } }],
+  ])('US4-3: ignores %s of the older continuation (049)', async (_name, reply) => {
+    const { aMore, b } = await startBWhileAMoreHeld();
+    await settle(b, bPage);
+    await screen.findByText('かぞく1');
+    await settle(aMore, reply);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('2 件見つかりました');
+  });
+
+  // contracts §4 Q6: 件数のない応答は失敗として扱い、件数の文を出さない(今は件数の文と失敗の文が両方出る)
+  it('Q6: shows the failure without a count when the response has no counts (049)', async () => {
+    const { likeCount: _likeCount, ...noCount } = item('2026-12-01', 'やま');
+    mockFetch({ ...OWN_TAGS, [SEARCH]: page([noCount]) });
+    renderSearch();
+    await userEvent.type(tagField(), '旅行{Enter}');
+    await userEvent.click(searchButton());
+    expect((await screen.findByRole('alert')).textContent).toBe('一覧を読み込めませんでした');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('Q6: does not add to the count when the continuation has no counts (049)', async () => {
+    const { likeCount: _likeCount, ...noCount } = item('2026-11-01', 'ふるい');
+    let n = 0;
+    mockFetch({ ...OWN_TAGS, [SEARCH]: () => (n++ === 0 ? page([item('2026-12-01', 'やま')], 'c1') : page([noCount])) });
+    renderSearch();
+    await userEvent.type(tagField(), '旅行{Enter}');
+    await userEvent.click(searchButton());
+    await userEvent.click(await screen.findByRole('button', { name: 'もっと見る' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('一覧を読み込めませんでした');
+    expect(screen.getByRole('status').textContent).toBe('1 件以上見つかりました');
   });
 });
