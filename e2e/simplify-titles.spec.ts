@@ -50,3 +50,82 @@ test.describe('US1: the likes and comments page headings', () => {
     });
   }
 });
+
+// US2: スマートフォンの幅(480px 以下)でだけ、ページの見出し(h1)を小さくする。見た目の調整の確認
+test.describe('US2: the heading size on a narrow screen', () => {
+  const fontSizeOf = (page: Page, selector: string) => page.locator(selector).first().evaluate((el) => getComputedStyle(el).fontSize);
+
+  /** 見出しを持つ画面。calendar は、もともと PC でも 1.25rem */
+  async function screens(context: Parameters<typeof signInAs>[0]) {
+    const { owner, follower } = await seedWorld(context, 'follower');
+    return [
+      { name: 'feed', path: '/feed', desktop: '32px' },
+      { name: 'favorites', path: '/favorites', desktop: '32px' },
+      { name: 'search', path: '/search', desktop: '32px' },
+      { name: 'reactions', path: '/reactions', desktop: '32px' },
+      { name: 'connections', path: '/connections', desktop: '32px' },
+      { name: 'profile', path: '/profile', desktop: '32px' },
+      { name: 'friends', path: `${viewPath(owner)}/friends`, desktop: '32px' },
+      { name: 'comments', path: `${viewPath(owner)}/comments`, desktop: '32px' },
+      { name: 'calendar', path: '/calendar', desktop: '20px' },
+      { name: 'follower-self', path: `/users/${follower.handle}`, desktop: null },
+    ].filter((s) => s.desktop !== null) as { name: string; path: string; desktop: string }[];
+  }
+
+  test('makes every h1 20px at 360px and keeps 32px at 1280px, except the calendar (FR-004, FR-005, SC-002)', async ({ context, page }) => {
+    for (const screen of await screens(context)) {
+      await page.setViewportSize({ width: 360, height: 740 });
+      await page.goto(screen.path);
+      await expect(page.locator('h1').first()).toBeVisible();
+      expect(await fontSizeOf(page, 'h1'), `${screen.name} at 360px`).toBe('20px');
+      await page.setViewportSize({ width: 1280, height: 800 });
+      expect(await fontSizeOf(page, 'h1'), `${screen.name} at 1280px`).toBe(screen.desktop);
+    }
+  });
+
+  test('switches at 480px: 20px at 480px and 32px at 481px (Edge Cases)', async ({ context, page }) => {
+    const { owner } = await seedWorld(context, 'follower');
+    await page.goto(`${viewPath(owner)}/friends`);
+    await expect(page.locator('h1').first()).toBeVisible();
+    await page.setViewportSize({ width: 480, height: 740 });
+    expect(await fontSizeOf(page, 'h1')).toBe('20px');
+    await page.setViewportSize({ width: 481, height: 740 });
+    expect(await fontSizeOf(page, 'h1')).toBe('32px');
+  });
+
+  test('does not change the text size of the body and the buttons (FR-007, US2-4)', async ({ context, page }) => {
+    const { owner } = await seedWorld(context, 'follower');
+    const sizes: string[][] = [];
+    for (const width of [360, 1280]) {
+      await page.setViewportSize({ width, height: 740 });
+      await page.goto(`${viewPath(owner)}/comments`);
+      await expect(page.locator('h1')).toBeVisible();
+      sizes.push([await fontSizeOf(page, 'main p, .diary-page p'), await fontSizeOf(page, 'button'), await fontSizeOf(page, 'h2')]);
+    }
+    expect(sizes[0]).toEqual(sizes[1]);
+  });
+
+  test('keeps the comments heading on one line at 360px (US1-4, SC-001)', async ({ context, page }) => {
+    const { owner } = await seedWorld(context, 'follower');
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto(`${viewPath(owner)}/comments`);
+    const heading = page.getByRole('heading', { level: 1 });
+    await expect(heading).toHaveText('コメント');
+    const { height, lineHeight } = await heading.evaluate((el) => ({ height: el.getBoundingClientRect().height, lineHeight: parseFloat(getComputedStyle(el).lineHeight) || parseFloat(getComputedStyle(el).fontSize) * 1.2 }));
+    expect(height).toBeLessThanOrEqual(lineHeight * 1.5);
+  });
+
+  test('keeps the heading larger than the body and does not scroll sideways at 360px with the text at 200% (FR-006, US2-3, SC-005)', async ({ context, page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    for (const screen of await screens(context)) {
+      await page.goto(screen.path);
+      await expect(page.locator('h1').first()).toBeVisible();
+      await page.evaluate(() => {
+        document.documentElement.style.fontSize = '200%';
+      });
+      const [h1, body] = [parseFloat(await fontSizeOf(page, 'h1')), parseFloat(await fontSizeOf(page, 'body'))];
+      expect(h1, `${screen.name} heading vs body`).toBeGreaterThan(body);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${screen.name} scroll`).toBeLessThanOrEqual(0);
+    }
+  });
+});
