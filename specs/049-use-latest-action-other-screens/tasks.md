@@ -111,15 +111,15 @@ description: "Task list for 049-use-latest-action-other-screens"
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T010 [US4] `apps/web/tests/search-page.test.tsx` に `describe('SearchPage stale responses (049)')` を追加し、2 つの再現のテストを書く。どちらも `deferredFetch` で、条件 A(タグ「旅行」)の最初のページ(続きあり、結果の日記にタグ「家族」)を解決し、「もっと見る」を押して A の続きの読み込みを保留したまま、結果の日記の「家族 のタグで検索」を押して条件 B の検索を始める(research.md §3): (US4-1) B の応答(2 件、続きなし)を先に、A の続き(5 件)を後に解決し、件数の表示が「2 件見つかりました」のままで、一覧も B のものであることを確かめる。(US4-2) A の続きを先に解決した時点で、「検索」のボタンが押せない(`disabled`・`aria-busy="true"`)ままで、件数(`role="status"` の件数の文)が出ていないこと、その後に B を解決すると B の件数が出てボタンが押せるようになることを確かめる。修正の前に実行し、2 件とも失敗することを確かめる
-  - 記録(修正の前):
-- [ ] T011 [US4] `apps/web/tests/search-page.test.tsx` の同じ `describe` に、US4-3・US4-4 と research.md §2 の動作の差のテストを追加する: (US4-3) T010 の状況で、A の続きを失敗(500)・回数制限(429)にしても、`SEARCH_FAILED`・`SEARCH_RATE_LIMITED` の文が出ず、B の結果だけが表示される。(US4-4) 検索が 1 つのときの件数の文・「以上」・0 件の文・失敗・回数制限の文と、「もっと見る」での件数の足し方は、既存のテスト(`searches by tag, shows the results ...`・`loads more results with the cursor in the body (FR-014)`・`shows 該当する日記はありません。 ...` など)で足りる項目をテスト名で記録し、足りない項目だけを足す。(contracts §4 Q6) 件数のない応答(`likeCount` がない項目)のとき、失敗の文が出て、件数の文が出ない。修正の前に実行し、結果を記録する
-  - 記録(修正の前):
+- [x] T010 [US4] `apps/web/tests/search-page.test.tsx` に `describe('SearchPage stale responses (049)')` を追加し、2 つの再現のテストを書く。どちらも `deferredFetch` で、条件 A(タグ「旅行」)の最初のページ(続きあり、結果の日記にタグ「家族」)を解決し、「もっと見る」を押して A の続きの読み込みを保留したまま、結果の日記の「家族 のタグで検索」を押して条件 B の検索を始める(research.md §3): (US4-1) B の応答(2 件、続きなし)を先に、A の続き(5 件)を後に解決し、件数の表示が「2 件見つかりました」のままで、一覧も B のものであることを確かめる。(US4-2) A の続きを先に解決した時点で、「検索」のボタンが押せない(`disabled`・`aria-busy="true"`)ままで、件数(`role="status"` の件数の文)が出ていないこと、その後に B を解決すると B の件数が出てボタンが押せるようになることを確かめる。修正の前に実行し、2 件とも失敗することを確かめる
+  - 記録(修正の前): US4-1(古い続きで件数が 7 件になる)・US4-2(古い続きの完了で検索ボタンが押せるようになる)が失敗
+- [x] T011 [US4] `apps/web/tests/search-page.test.tsx` の同じ `describe` に、US4-3・US4-4 と research.md §2 の動作の差のテストを追加する: (US4-3) T010 の状況で、A の続きを失敗(500)・回数制限(429)にしても、`SEARCH_FAILED`・`SEARCH_RATE_LIMITED` の文が出ず、B の結果だけが表示される。(US4-4) 検索が 1 つのときの件数の文・「以上」・0 件の文・失敗・回数制限の文と、「もっと見る」での件数の足し方は、既存のテスト(`searches by tag, shows the results ...`・`loads more results with the cursor in the body (FR-014)`・`shows 該当する日記はありません。 ...` など)で足りる項目をテスト名で記録し、足りない項目だけを足す。(contracts §4 Q6) 件数のない応答(`likeCount` がない項目)のとき、失敗の文が出て、件数の文が出ない。修正の前に実行し、結果を記録する
+  - 記録(修正の前): Q6 の 2 件(件数のない応答で件数の文が出る・続きのページで件数が足される)が失敗。US4-3 は修正の前も成功(古い一覧は画面から外れているため)。US4-4 は既存の SearchPage のテストで足りる
 
 ### Implementation for User Story 4
 
-- [ ] T012 [US4] `apps/web/src/features/social/DiaryList.tsx` に props `onPageLoaded?: (page: ListedDiaryPage, cursor: string | null) => void` と `onPendingChange?: (pending: boolean) => void` を追加し(contracts/screens.md §1。JSDoc も)、`onPageLoaded` は `apply` の最後で呼び、`onPendingChange` は `useEffect(() => { onPendingChange?.(load.pending); }, [load.pending, onPendingChange])` で知らせる。`apps/web/src/features/search/SearchPage.tsx` の `fetchPage` から `setPending`・`setSummary`・`finally` を削除し(失敗の文の変換は残す)、`<DiaryList>` に `onPageLoaded`(今の足し方で `setSummary`)と `onPendingChange={setPending}` を渡す(plan.md「US4」)。T010・T011 と `search-page.test.tsx`・`social.test.tsx` の既存のテストを通す
-  - 記録(修正の後):
+- [x] T012 [US4] `apps/web/src/features/social/DiaryList.tsx` に props `onPageLoaded?: (page: ListedDiaryPage, cursor: string | null) => void` と `onPendingChange?: (pending: boolean) => void` を追加し(contracts/screens.md §1。JSDoc も)、`onPageLoaded` は `apply` の最後で呼び、`onPendingChange` は `useEffect(() => { onPendingChange?.(load.pending); }, [load.pending, onPendingChange])` で知らせる。`apps/web/src/features/search/SearchPage.tsx` の `fetchPage` から `setPending`・`setSummary`・`finally` を削除し(失敗の文の変換は残す)、`<DiaryList>` に `onPageLoaded`(今の足し方で `setSummary`)と `onPendingChange={setPending}` を渡す(plan.md「US4」)。T010・T011 と `search-page.test.tsx`・`social.test.tsx` の既存のテストを通す
+  - 記録(修正の後): search-page・social・favorites-page の 77 件がすべて成功、型検査も成功。onPendingChange は、作った直後の false を知らせない(監査 L1)。onPageLoaded は effect の依存に入れない(L3)
 
 **Checkpoint**: US4 の受け入れシナリオ 1〜4 のテストが通る。ここで T010〜T012 を push できる。
 

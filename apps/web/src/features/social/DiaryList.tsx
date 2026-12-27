@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CountedDiaryPage, ListedDiaryPage } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api, ApiError } from '../../lib/api-client.ts';
@@ -13,14 +13,22 @@ type Common = { empty: string; notFound?: string; likes?: boolean; /** 022: 各�
  * path: GET で読む一覧の URL。
  * fetchPage(022): 最初のページ(cursor が null)と続きを、この関数で読む(検索の結果は POST /search)。path とは同時に指定しない
  */
-type Props = Common & ({ path: string; fetchPage?: undefined } | { path?: undefined; fetchPage: (cursor: string | null) => Promise<ListedDiaryPage> });
+type Props = Common & Notify & ({ path: string; fetchPage?: undefined } | { path?: undefined; fetchPage: (cursor: string | null) => Promise<ListedDiaryPage> });
+/**
+ * 049: 検索の件数と「検索中」の状態を、一覧の外で持たせるための通知(どちらも、この一覧の最後に始めた読み込みだけを知らせる)。
+ * onPageLoaded: 反映したページ(と、その読み込みの cursor)ごとに呼ぶ。onPendingChange: 読み込み中かどうかが変わるたびに呼ぶ
+ */
+type Notify = {
+  onPageLoaded?: (page: ListedDiaryPage | CountedDiaryPage, cursor: string | null) => void;
+  onPendingChange?: (pending: boolean) => void;
+};
 /** avatarVersion: その項目を含むページを読み込んだときの番号(021) */
 type Item = ListItem;
 
 const LOAD_FAILED = '一覧を読み込めませんでした';
 
 /** カーソルで続きを読み込む絵日記の一覧 */
-export function DiaryList({ path, fetchPage, empty, notFound, likes = false, openLink = false }: Props) {
+export function DiaryList({ path, fetchPage, empty, notFound, likes = false, openLink = false, onPageLoaded, onPendingChange }: Props) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false);
@@ -54,12 +62,22 @@ export function DiaryList({ path, fetchPage, empty, notFound, likes = false, ope
       const loaded = page.items.map((d) => ({ ...d, avatarVersion }));
       setItems((prev) => (next && prev ? [...prev, ...loaded] : loaded));
       setCursor(page.nextCursor);
+      onPageLoaded?.(page, next);
     },
   );
   const { run } = load;
   useEffect(() => {
     void run(null);
   }, [run, path, fetchPage, notFound]);
+
+  // 読み込み中かどうかを知らせる。作った直後の 1 回(読み込みを始める前の false)は知らせない
+  const notifiedRef = useRef(false);
+  const pending = load.pending;
+  useEffect(() => {
+    if (!pending && !notifiedRef.current) return;
+    notifiedRef.current = true;
+    onPendingChange?.(pending);
+  }, [pending, onPendingChange]);
 
   if (hidden) return <p>{notFound}</p>;
   return (

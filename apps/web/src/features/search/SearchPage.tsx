@@ -69,19 +69,14 @@ export function SearchPage() {
   const fetchPage = useCallback(
     async (cursor: string | null): Promise<ListedDiaryPage> => {
       if (query === null) throw new Error('検索の条件がありません');
-      setPending(true);
       try {
-        const page = await api<ListedDiaryPage>('/search', {
+        return await api<ListedDiaryPage>('/search', {
           method: 'POST',
           json: { tags: query.tags, keywords: query.keywords, ...(cursor === null ? {} : { cursor }) },
         });
-        setSummary((previous) => ({ count: (cursor !== null && previous ? previous.count : 0) + page.items.length, more: page.nextCursor !== null }));
-        return page;
       } catch (error) {
         // 回数制限は原因が違うため文を分ける。検索語は含めない(FR-019)
         throw new UserFacingError(error instanceof ApiError && error.status === 429 ? SEARCH_RATE_LIMITED : SEARCH_FAILED);
-      } finally {
-        setPending(false);
       }
     },
     [query],
@@ -131,7 +126,20 @@ export function SearchPage() {
         </p>
       </form>
       {summary !== null && summary.count > 0 && <p role="status">{`${String(summary.count)} 件${summary.more ? '以上' : ''}見つかりました`}</p>}
-      {query && <DiaryList key={query.id} fetchPage={fetchPage} empty="該当する日記はありません。" likes openLink />}
+      {query && (
+        <DiaryList
+          key={query.id}
+          fetchPage={fetchPage}
+          empty="該当する日記はありません。"
+          likes
+          openLink
+          // 049: 件数と「検索中」は、今の条件の一覧の最後に始めた読み込みだけに従う
+          onPageLoaded={(page, cursor) => {
+            setSummary((previous) => ({ count: (cursor !== null && previous ? previous.count : 0) + page.items.length, more: page.nextCursor !== null }));
+          }}
+          onPendingChange={setPending}
+        />
+      )}
     </section>
   );
 }
