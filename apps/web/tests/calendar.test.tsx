@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CalendarPage } from '../src/features/calendar/CalendarPage.tsx';
 import { NETWORK_ERROR_TITLE } from '../src/lib/api-client.ts';
-import { deferredFetch, me, mockFetch } from './helpers.ts';
+import { deferredFetch, type DeferredCall, me, mockFetch } from './helpers.ts';
 
 vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
 
@@ -237,5 +237,85 @@ describe('stale month responses (047)', () => {
     expect(screen.getByRole('heading', { name: '2026年11月' })).toBeTruthy();
     expect(await screen.findByRole('link', { name: '11月15日 絵日記あり' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: '12月1日 絵日記あり' })).toBeNull();
+  });
+
+  const settle = async (call: DeferredCall | undefined, reply: Parameters<DeferredCall['resolve']>[0]) => {
+    await act(async () => {
+      call?.resolve(reply);
+      await Promise.resolve();
+    });
+  };
+  const serverError = { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } };
+
+  it('US1-2: shows no grid while the latest month is loading, then the links', async () => {
+    const { user, of } = setup();
+    await user.click(await screen.findByRole('button', { name: '前の月' }));
+    await settle(of('2026-12')[0], month(['2026-12-01']));
+    expect(screen.queryByRole('table')).toBeNull();
+    await settle(of('2026-11')[0], month(['2026-11-15']));
+    expect(await screen.findByRole('link', { name: '11月15日 絵日記あり' })).toBeTruthy();
+  });
+
+  it('US1-3: keeps only the last of three month changes whatever the arrival order', async () => {
+    const { user, of } = setup();
+    await user.click(await screen.findByRole('button', { name: '前の月' }));
+    await user.click(screen.getByRole('button', { name: '前の月' }));
+    await settle(of('2026-10')[0], month(['2026-10-20']));
+    await settle(of('2026-11')[0], month(['2026-11-15']));
+    await settle(of('2026-12')[0], month(['2026-12-01']));
+    expect(screen.getByRole('heading', { name: '2026年10月' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: '10月20日 絵日記あり' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: '11月15日 絵日記あり' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '12月1日 絵日記あり' })).toBeNull();
+  });
+
+  it.each([
+    ['second December first, November last', [1, 2, 0]],
+    ['first December last', [2, 1, 0]],
+    ['in request order', [0, 1, 2]],
+  ] as const)('US1-4: back to December shows the second December load (%s)', async (_name, order) => {
+    const { user, calls } = setup();
+    await user.click(await screen.findByRole('button', { name: '前の月' }));
+    await user.click(screen.getByRole('button', { name: '次の月' }));
+    expect(calls.map((c) => c.url)).toEqual([
+      '/api/v1/me/diaries?month=2026-12',
+      '/api/v1/me/diaries?month=2026-11',
+      '/api/v1/me/diaries?month=2026-12',
+    ]);
+    const replies = [month(['2026-12-01']), month(['2026-11-15']), month(['2026-12-05'])];
+    for (const i of order) await settle(calls[i], replies[i] ?? month([]));
+    expect(screen.getByRole('heading', { name: '2026年12月' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: '12月5日 絵日記あり' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: '12月1日 絵日記あり' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '11月15日 絵日記あり' })).toBeNull();
+  });
+
+  it('US1-5: a stale failure is not shown, whether the latest month succeeds or fails', async () => {
+    const first = setup();
+    await first.user.click(await screen.findByRole('button', { name: '前の月' }));
+    await settle(first.of('2026-12')[0], serverError);
+    expect(screen.getByRole('alert').textContent).toBe('');
+    await settle(first.of('2026-11')[0], month(['2026-11-15']));
+    expect(await screen.findByRole('link', { name: '11月15日 絵日記あり' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe('');
+  });
+
+  it('US1-5: the latest failure is shown once, even after a stale success', async () => {
+    const { user, of } = setup();
+    await user.click(await screen.findByRole('button', { name: '前の月' }));
+    await settle(of('2026-12')[0], month(['2026-12-01']));
+    await settle(of('2026-11')[0], serverError);
+    expect((await screen.findByRole('alert')).textContent).toContain('サーバーでエラー');
+    expect(screen.queryByRole('table')).toBeNull();
+  });
+
+  it('opens the month given in the URL and requests only that month', async () => {
+    vi.setSystemTime(new Date(2026, 11, 7, 12, 0, 0));
+    const calls = deferredFetch();
+    renderAt('/calendar?month=2026-10');
+    await settle(calls[0], month(['2026-10-20']));
+    expect(calls.map((c) => c.url)).toEqual(['/api/v1/me/diaries?month=2026-10']);
+    expect(screen.getByRole('heading', { name: '2026年10月' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: '10月20日 絵日記あり' })).toBeTruthy();
   });
 });
