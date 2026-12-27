@@ -78,7 +78,8 @@ description: "Task list for 047-fix-stale-calendar-load"
 
 - [x] T007 [US2] `apps/web/tests/comments-page.test.tsx` に、US2-1 の再現のテストを追加する(テスト名に `US2-1` を含める): `deferredFetch` を使い、コメントのページを `<StrictMode>` で描いて一覧の読み込みを2回始める(StrictMode で2回にならない場合は、同じ画面を描き直して2回目の読み込みを起こし、その方法をテストのコメントに書く)。**後に始めた方**の読み込みを解決して一覧を出し、コメントを投稿して成功させ(続きのページなし)、その後に先に始めた方(投稿前の一覧)を解決する。投稿したコメントが一覧に残ることを確かめる。日記の読み込み(`GET /users/:handle/diaries/:date`)・読み直しは成功で返す。**修正の前のコードで失敗することを確かめ、失敗したテスト名と理由の要点をこのタスクの下に記録する**(FR-007・SC-001)。
   - 記録(修正の前): 失敗。`DiaryCommentsPage stale comment responses (047) > US2-1: keeps a posted comment when an older list response arrives after the post` が、投稿したコメント(「とうこう」)が一覧にない(`Unable to find an element with the text`)で失敗した。投稿の後に届いた古い一覧の応答が、投稿の結果を置き換えたため。StrictMode で描き、effect の二重実行で一覧の読み込みを2回始めている。
-- [ ] T008 [US2] `apps/web/tests/comments-page.test.tsx` に、US2-3・US2-4 のテストを追加する(テスト名に番号を含める): (US2-3) 読み込みが1回のときの成功(一覧)・失敗(エラーと「再読み込み」、読み込み中は押せない)の表示が今と同じ(既存のテストで足りる項目は、既存のテスト名を記録して重複させない)。(US2-4) T007 と同じ状況で、本人の日記のとき、既読の送信(`POST /me/diaries/:date/reactions/read`)に、先に始めた方の応答にだけ含まれるコメントの ID が入らない。修正の前の結果(成功・失敗)を、このタスクの下に記録する。
+- [x] T008 [US2] `apps/web/tests/comments-page.test.tsx` に、US2-3・US2-4 のテストを追加する(テスト名に番号を含める): (US2-3) 読み込みが1回のときの成功(一覧)・失敗(エラーと「再読み込み」、読み込み中は押せない)の表示が今と同じ(既存のテストで足りる項目は、既存のテスト名を記録して重複させない)。(US2-4) T007 と同じ状況で、本人の日記のとき、既読の送信(`POST /me/diaries/:date/reactions/read`)に、先に始めた方の応答にだけ含まれるコメントの ID が入らない。修正の前の結果(成功・失敗)を、このタスクの下に記録する。
+  - 記録(修正の前): US2-4 は失敗。`US2-4: marks as read only the ids of the shown comments, not ones only in a dropped response` が、捨てるはずの古い応答だけにあるコメントが表示された(`expected <p class="comment__body"> to be null`)で失敗した(既読の送信にも含まれる)。US2-3 は既存のテストで足りる: `shows an error with a retry button, never "no comments yet", when loading fails for %s, then reloads (FR-015)`(本人・フォロワーの2件)、`switches to the error when reloading the comments fails after a post (stale content is not kept)`。
 
 ### Implementation for User Story 2
 

@@ -334,4 +334,16 @@ describe('DiaryCommentsPage stale comment responses (047)', () => {
     expect(screen.getByText('とうこう')).toBeTruthy();
     expect(screen.getByText('いち')).toBeTruthy();
   });
+
+  it('US2-4: marks as read only the ids of the shown comments, not ones only in a dropped response', async () => {
+    const { calls, answerOthers, settle, startedLists } = setup('alice');
+    const [older, newer] = await startedLists();
+    await settle(newer, { status: 200, body: page([comment('c1', 'いち')]) });
+    await screen.findByText('いち');
+    await settle(older, { status: 200, body: page([comment('c1', 'いち'), comment('x9', 'ふるい応答だけ')]) });
+    await answerOthers();
+    expect(screen.queryByText('ふるい応答だけ')).toBeNull();
+    const sent = calls.filter((c) => c.url === READ).map((c) => JSON.parse(c.init?.body as string) as { ids: string[] });
+    expect(sent.flatMap((body) => body.ids)).toEqual(['c1']);
+  });
 });
