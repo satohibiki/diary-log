@@ -762,3 +762,108 @@ describe('DiaryList stale responses (049)', () => {
     expect(screen.getByText('みっかめ')).toBeTruthy();
   });
 });
+
+// 049: ConnectionsPage の最初の読み込みと、操作の後の読み直しは、最後に始めた読み込みの応答だけを表示に反映する
+describe('ConnectionsPage stale responses (049)', () => {
+  const FOLLOWING = '/api/v1/me/following';
+  const FOLLOWERS = '/api/v1/me/followers';
+  const BLOCKS = '/api/v1/me/blocks';
+  const x = { handle: 'xx', nickname: 'えっくす', hasAvatar: false };
+  const y = { handle: 'yy', nickname: 'わい', hasAvatar: false };
+  const settle = async (call: DeferredCall | undefined, reply: Parameters<DeferredCall['resolve']>[0]) => {
+    await act(async () => {
+      call?.resolve(reply);
+      await Promise.resolve();
+    });
+  };
+  const gets = (calls: DeferredCall[], url: string) => calls.filter((c) => c.method === 'GET' && c.url === url);
+  /** n 回目の 3 つの一覧の読み込みに、同じ following を返し、followers・blocks は空で返す */
+  const answerLoad = async (calls: DeferredCall[], n: number, following: { approved: unknown[]; pending: unknown[] }) => {
+    await settle(gets(calls, FOLLOWING)[n], { status: 200, body: following });
+    await settle(gets(calls, FOLLOWERS)[n], { status: 200, body: { approved: [], pending: [] } });
+    await settle(gets(calls, BLOCKS)[n], { status: 200, body: [] });
+  };
+  const waitLoads = async (calls: DeferredCall[], n: number) => {
+    await waitFor(() => {
+      expect(gets(calls, FOLLOWING)).toHaveLength(n);
+      expect(gets(calls, FOLLOWERS)).toHaveLength(n);
+      expect(gets(calls, BLOCKS)).toHaveLength(n);
+    });
+  };
+  const inList = (name: string) => within(screen.getByRole('region', { name }));
+  const failure = { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } };
+
+  async function renderTwice() {
+    const calls = deferredFetch();
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/connections']}>
+          <Routes>
+            <Route path="/connections" element={<ConnectionsPage />} />
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>,
+    );
+    await waitLoads(calls, 2);
+    return calls;
+  }
+
+  it('US3-1: shows neither person when the reload of the first operation arrives last (049)', async () => {
+    const calls = deferredFetch();
+    renderAt('/connections');
+    await waitLoads(calls, 1);
+    await answerLoad(calls, 0, { approved: [x], pending: [y] });
+    await screen.findByText('えっくす');
+    // 1 つ目の操作: フォロー中の x を解除する。読み直しは保留する
+    await userEvent.click(inList('フォロー中').getByRole('button', { name: '解除' }));
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/v1/users/xx/follow')).toBe(true);
+    });
+    await settle(calls.find((c) => c.method === 'DELETE' && c.url === '/api/v1/users/xx/follow'), { status: 204 });
+    await waitLoads(calls, 2);
+    // 2 つ目の操作: 申請中の y を取り消す(別の一覧のボタンは押せる)
+    await userEvent.click(inList('申請中').getByRole('button', { name: '取り消し' }));
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/v1/users/yy/follow')).toBe(true);
+    });
+    await settle(calls.find((c) => c.method === 'DELETE' && c.url === '/api/v1/users/yy/follow'), { status: 204 });
+    await waitLoads(calls, 3);
+    await answerLoad(calls, 2, { approved: [], pending: [] });
+    await waitFor(() => {
+      expect(screen.queryByText('えっくす')).toBeNull();
+    });
+    // 1 つ目の操作の後の読み直し(y を含む)が、最後に届く
+    await answerLoad(calls, 1, { approved: [], pending: [y] });
+    expect(screen.queryByText('えっくす')).toBeNull();
+    expect(screen.queryByText('わい')).toBeNull();
+  });
+
+  it('US3-2: keeps the list after the operation when an older first load arrives last (049)', async () => {
+    const calls = await renderTwice();
+    await answerLoad(calls, 1, { approved: [x], pending: [] });
+    await screen.findByText('えっくす');
+    await userEvent.click(inList('フォロー中').getByRole('button', { name: '解除' }));
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === 'DELETE')).toBe(true);
+    });
+    await settle(calls.find((c) => c.method === 'DELETE'), { status: 204 });
+    await waitLoads(calls, 3);
+    await answerLoad(calls, 2, { approved: [], pending: [] });
+    await waitFor(() => {
+      expect(screen.queryByText('えっくす')).toBeNull();
+    });
+    await answerLoad(calls, 0, { approved: [x], pending: [] });
+    expect(screen.queryByText('えっくす')).toBeNull();
+  });
+
+  it('US3-3: ignores a failure of an older load (049)', async () => {
+    const calls = await renderTwice();
+    await answerLoad(calls, 1, { approved: [x], pending: [] });
+    await screen.findByText('えっくす');
+    await settle(gets(calls, FOLLOWING)[0], failure);
+    await settle(gets(calls, FOLLOWERS)[0], failure);
+    await settle(gets(calls, BLOCKS)[0], failure);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('えっくす')).toBeTruthy();
+  });
+});
