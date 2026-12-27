@@ -96,10 +96,10 @@ description: "Task list for 047-fix-stale-calendar-load"
 
 ## Phase 5: Polish & Cross-Cutting Concerns
 
-- [ ] T012 SC-003 の確認(quickstart.md §3): `git diff main --stat -- e2e playwright.config.ts` が空であることを確かめ(FR-011)、`npx playwright test e2e/calendar.spec.ts -g "opens a past diary from the calendar" --project=mobile-360 --repeat-each=20` を実行し、成功の数・所要時間をこのタスクの下に記録する。失敗があれば、原因(アプリの競合か、E2E の待ち方か)を記録し、後者なら別の Issue として提案する旨を引き継ぎに書く(spec Clarifications Q6)。`e2e/` は変えない。コミットは記録だけ。
-  - 記録: _未実施_
-- [ ] T013 最後の確認を行い、結果をこのタスクの下に記録する: (SC-002) `git diff main -- apps/web/tests` で、既存のテストの削除・`skip`・`only`・期待値の緩和がない。(FR-010) `git diff main -- apps/web/src` に `console.`・`localStorage`・`sessionStorage`・`indexedDB` の追加がなく、`api(` の URL・メソッドの変更がない。(FR-008) 規則の判定(通し番号の比較)が `useLatestAction` の中だけにあり、`CalendarPage.tsx`・`CommentsPanel.tsx`・`CommentSection.tsx` に番号の比較がない。`npm run verify` が通る。コミットは記録だけ。
-  - 記録: _未実施_
+- [x] T012 SC-003 の確認(quickstart.md §3): `git diff main --stat -- e2e playwright.config.ts` が空であることを確かめ(FR-011)、`npx playwright test e2e/calendar.spec.ts -g "opens a past diary from the calendar" --project=mobile-360 --repeat-each=20` を実行し、成功の数・所要時間をこのタスクの下に記録する。失敗があれば、原因(アプリの競合か、E2E の待ち方か)を記録し、後者なら別の Issue として提案する旨を引き継ぎに書く(spec Clarifications Q6)。`e2e/` は変えない。コミットは記録だけ。
+  - 記録: **SC-003 は未実施(満たしたことにしない)**。`git diff origin/main --stat -- e2e playwright.config.ts` は空(FR-011 は満たす)。`npx playwright test` は、開発サーバー(HTTPS)・PostgreSQL 18・メールサーバー・秘密の環境変数(`.env`)を起動する必要があり、この実行環境では用意しなかった(別の作業ツリーと共有する 5432 番のポートと DB を、勝手に起動・変更しないため)。CI の `e2e` のジョブ、または人間が quickstart.md §3 の手順で `--repeat-each=20` を実行して確かめる必要がある。
+- [x] T013 最後の確認を行い、結果をこのタスクの下に記録する: (SC-002) `git diff main -- apps/web/tests` で、既存のテストの削除・`skip`・`only`・期待値の緩和がない。(FR-010) `git diff main -- apps/web/src` に `console.`・`localStorage`・`sessionStorage`・`indexedDB` の追加がなく、`api(` の URL・メソッドの変更がない。(FR-008) 規則の判定(通し番号の比較)が `useLatestAction` の中だけにあり、`CalendarPage.tsx`・`CommentsPanel.tsx`・`CommentSection.tsx` に番号の比較がない。`npm run verify` が通る。コミットは記録だけ。
+  - 記録: (SC-002) 既存のテストの削除・`skip`・`only`・期待値の緩和はない(`apps/web/tests` の削除行は、`import` の行の差し替えだけ)。(FR-010) `apps/web/src` に `console.`・`localStorage`・`sessionStorage`・`indexedDB` の追加はなく、`api(` の URL・メソッドは変わらない(カレンダーの呼び出しは `return api<CalendarMonth>(...)` に形を変えただけ)。(FR-008) 通し番号の比較は `useLatestAction` の中だけ(`CalendarPage.tsx`・`CommentsPanel.tsx`・`CommentSection.tsx` にない。既存の `DiarySubpage.tsx`・`LikesPanel.tsx`・`unread.tsx` は plan.md の記録のとおり変えない)。`npm run verify` は通った(typecheck・lint・test 65ファイル 1396件・audit・secrets。lint の警告は既存の `DiaryForm.tsx` の1件だけ)。
 
 ---
 
