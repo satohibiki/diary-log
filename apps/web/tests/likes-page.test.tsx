@@ -2,11 +2,14 @@
 // reactions-panel.test.tsx の「いいね」の確認の移し先(E1)。件数の列は DiarySubpage、既読の送信は useMarkReactionsRead
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LikeList, ListedDiary } from '@diary/shared';
 import { DiaryLikesPage } from '../src/features/diary/DiaryLikesPage.tsx';
 import { UnreadProvider } from '../src/features/reactions/unread.tsx';
-import { heartOf, mockFetch, tallyOf, renderRoutes, signedIn } from './helpers.ts';
+import { deferredFetch, type DeferredCall, heartOf, mockFetch, tallyOf, renderRoutes, signedIn } from './helpers.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -272,5 +275,111 @@ describe('DiaryLikesPage ignores a likes reload that was overtaken', () => {
     await deliver();
     expect(screen.queryByText('反応を読み込めませんでした')).toBeNull();
     expectLatest();
+  });
+});
+
+// 049: 最初の読み込み・「再読み込み」・読み直しは 1 つの規則に従い、最後に始めた読み込みの応答だけを表示に反映する
+describe('DiaryLikesPage stale likes responses (049)', () => {
+  const mine = { id: 'like-mine', author: { nickname: 'わたし', avatarUrl: null, isMe: true } };
+  const old = { id: 'like-old', author: { nickname: 'ふるい', avatarUrl: null, isMe: false } };
+  const names = () => screen.queryAllByRole('listitem').map((i) => i.textContent);
+  const settle = async (call: DeferredCall | undefined, reply: Parameters<DeferredCall['resolve']>[0]) => {
+    await act(async () => {
+      call?.resolve(reply);
+      await Promise.resolve();
+    });
+  };
+
+  function setup(handle: string, strict: boolean) {
+    const calls = deferredFetch();
+    const LIKES = `/api/v1/users/${handle}/diaries/${DATE}/likes`;
+    const answered = new Set<DeferredCall>();
+    const likeCalls = () => calls.filter((c) => c.method === 'GET' && c.url === LIKES);
+    /** 一覧以外(日記・未読・既読・「いいね」の送信)は、日記と未読と既読だけすぐ返す */
+    const answerOthers = async () => {
+      await act(async () => {
+        for (const c of calls) {
+          if (answered.has(c) || c.url === LIKES || c.method === 'PUT') continue;
+          answered.add(c);
+          if (c.url === `/api/v1/users/${handle}/diaries/${DATE}`) c.resolve({ status: 200, body: diaryOf(handle, { likeCount: 0, liked: false }) });
+          else if (c.url === UNREAD) c.resolve({ status: 200, body: { count: 0 } });
+          else c.resolve({ status: 204 });
+        }
+        await Promise.resolve();
+      });
+    };
+    const router = createMemoryRouter(
+      [{ path: '/users/:handle/diaries/:date/likes', element: signedIn(<UnreadProvider><DiaryLikesPage /></UnreadProvider>) }],
+      { initialEntries: [`/users/${handle}/diaries/${DATE}/likes`] },
+    );
+    const view = <RouterProvider router={router} />;
+    render(strict ? <StrictMode>{view}</StrictMode> : view);
+    const waitLikeCalls = async (n: number) => {
+      await waitFor(async () => {
+        await answerOthers();
+        expect(likeCalls()).toHaveLength(n);
+      });
+      return likeCalls();
+    };
+    return { calls, answerOthers, likeCalls, waitLikeCalls };
+  }
+
+  /** 最初の読み込みを保留したまま「いいね」を付け、読み直しの呼び出しを返す */
+  async function likeWhileFirstLoadHeld() {
+    const ctx = setup('bob', false);
+    const [first] = await ctx.waitLikeCalls(1);
+    await userEvent.click(await screen.findByRole('button', { name: 'いいね 0件' }));
+    await waitFor(() => {
+      expect(ctx.calls.some((c) => c.method === 'PUT')).toBe(true);
+    });
+    await settle(ctx.calls.find((c) => c.method === 'PUT'), { status: 200, body: { liked: true, likeCount: 1 } });
+    const [, reload] = await ctx.waitLikeCalls(2);
+    return { ...ctx, first, reload };
+  }
+
+  it('US2-1: keeps my like in the list when the older first load arrives after the reload (049)', async () => {
+    const { first, reload } = await likeWhileFirstLoadHeld();
+    await settle(reload, { status: 200, body: likeList({ items: [mine], liked: true }) });
+    await waitFor(() => {
+      expect(names()).toEqual(['わたし(あなた)']);
+    });
+    await settle(first, { status: 200, body: likeList({ items: [], liked: false }) });
+    expect(names()).toEqual(['わたし(あなた)']);
+    expect(screen.queryByText('まだ「いいね」はありません')).toBeNull();
+  });
+
+  it('US2-2: does not show the error view when the older first load fails after the reload (049)', async () => {
+    const { first, reload } = await likeWhileFirstLoadHeld();
+    await settle(reload, { status: 200, body: likeList({ items: [mine], liked: true }) });
+    await waitFor(() => {
+      expect(names()).toEqual(['わたし(あなた)']);
+    });
+    await settle(first, ERROR_500);
+    expect(screen.queryByText('反応を読み込めませんでした')).toBeNull();
+    expect(screen.queryByRole('button', { name: '再読み込み' })).toBeNull();
+    expect(names()).toEqual(['わたし(あなた)']);
+  });
+
+  it('US2-3: shows the result of the reload when the first load arrives before it (049)', async () => {
+    const { first, reload } = await likeWhileFirstLoadHeld();
+    await settle(first, { status: 200, body: likeList({ items: [], liked: false }) });
+    await settle(reload, { status: 200, body: likeList({ items: [mine], liked: true }) });
+    await waitFor(() => {
+      expect(names()).toEqual(['わたし(あなた)']);
+    });
+  });
+
+  it('US2-4: does not mark as read an id that only a discarded load had (049)', async () => {
+    const { calls, waitLikeCalls } = setup('alice', true);
+    const [older, newer] = await waitLikeCalls(2);
+    await settle(newer, { status: 200, body: likeList({ items: [mine], liked: true }) });
+    await waitFor(() => {
+      expect(names()).toEqual(['わたし(あなた)']);
+    });
+    await settle(older, { status: 200, body: likeList({ items: [mine, old], liked: true }) });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const bodies = calls.filter((c) => c.method === 'POST' && c.url === READ).map((c) => JSON.parse(c.init?.body as string) as { ids: string[] });
+    expect(bodies.flatMap((b) => b.ids)).not.toContain('like-old');
+    expect(names()).toEqual(['わたし(あなた)']);
   });
 });
