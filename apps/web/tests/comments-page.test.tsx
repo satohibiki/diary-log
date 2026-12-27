@@ -346,4 +346,54 @@ describe('DiaryCommentsPage stale comment responses (047)', () => {
     const sent = calls.filter((c) => c.url === READ).map((c) => JSON.parse(c.init?.body as string) as { ids: string[] });
     expect(sent.flatMap((body) => body.ids)).toEqual(['c1']);
   });
+
+  it.each([
+    ['the older reload arrives first', 'older-first'],
+    ['the newer reload arrives first', 'newer-first'],
+  ] as const)('US2-2: a post made while a reload after deleting is in flight is kept (%s)', async (_name, order) => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { calls, answerOthers, listCalls, settle, startedLists } = setup('bob');
+    const [older, newer] = await startedLists();
+    await settle(older, { status: 200, body: page([comment('c0', 'けすやつ'), comment('c1', 'いち')]) });
+    await settle(newer, { status: 200, body: page([comment('c0', 'けすやつ'), comment('c1', 'いち')]) });
+    await screen.findByText('けすやつ');
+    // 削除して、その後の読み直し(R1)を保留したままにする
+    await userEvent.click(screen.getAllByRole('button', { name: 'ぼびさんのコメントを削除' })[0] as HTMLElement);
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === 'DELETE')).toBe(true);
+    });
+    await settle(
+      calls.find((c) => c.method === 'DELETE'),
+      { status: 204 },
+    );
+    await waitFor(() => {
+      expect(listCalls()).toHaveLength(3);
+    });
+    const reload1 = listCalls()[2];
+    // R1 が保留のまま投稿する
+    fireEvent.change(screen.getByRole('textbox', { name: 'コメントを書く' }), { target: { value: 'とうこう' } });
+    await userEvent.click(screen.getByRole('button', { name: '投稿する' }));
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === 'POST' && c.url === LIST('bob'))).toBe(true);
+    });
+    await settle(
+      calls.find((c) => c.method === 'POST' && c.url === LIST('bob')),
+      { status: 201, body: comment('c2', 'とうこう') },
+    );
+    // 投稿の後の読み直し(R2)が始まるのを待つ(投稿が読み込みを捨てない実装では始まらない)
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const reload2 = listCalls()[3];
+    const beforePost = page([comment('c1', 'いち')]);
+    const afterPost = page([comment('c1', 'いち'), comment('c2', 'とうこう')]);
+    if (order === 'older-first') {
+      await settle(reload1, { status: 200, body: beforePost });
+      await settle(reload2, { status: 200, body: afterPost });
+    } else {
+      await settle(reload2, { status: 200, body: afterPost });
+      await settle(reload1, { status: 200, body: beforePost });
+    }
+    await answerOthers();
+    expect(screen.getByText('とうこう')).toBeTruthy();
+    expect(screen.queryByText('けすやつ')).toBeNull();
+  });
 });
