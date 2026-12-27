@@ -2,6 +2,7 @@
 import { expect, test } from './helpers/test.ts';
 import type { Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
+import { tabTo } from './helpers/keyboard.ts';
 import { seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 
 const DATE = '2026-11-26';
@@ -193,9 +194,7 @@ test.describe('US3: the back icon', () => {
     await page.keyboard.press('Escape');
     await expect.poll(shown).toBe(false);
     await page.mouse.move(300, 400);
-    await link.focus();
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Shift+Tab');
+    await tabTo(page, '日記に戻る', 'link');
     await expect.poll(shown).toBe(true);
     await page.keyboard.press('Escape');
     await expect.poll(shown).toBe(false);
@@ -234,9 +233,7 @@ test.describe('US3: the back icon', () => {
       const link = backLink(page);
       const [color, background] = await link.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(document.body).backgroundColor]);
       expect(color).not.toBe(background);
-      await link.focus();
-      await page.keyboard.press('Tab');
-      await page.keyboard.press('Shift+Tab');
+      await tabTo(page, '日記に戻る', 'link');
       expect(await link.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
     }
   });
