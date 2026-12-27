@@ -133,3 +133,126 @@ test.describe('US2: the heading size on a narrow screen', () => {
     }
   });
 });
+
+// US3: 戻るアイコン
+test.describe('US3: the back icon', () => {
+  const backLink = (page: Page, name = '日記に戻る') => page.getByRole('link', { name });
+
+  /** 戻るアイコンのあるページ。日付のみんなの日記は、自分の日記がある日(own)とない日(none) */
+  async function pages(context: Parameters<typeof signInAs>[0]) {
+    const { owner } = await seedWorld(context, 'owner');
+    return {
+      owner,
+      list: [
+        { name: '日記に戻る', path: `${viewPath(owner)}/comments` },
+        { name: '日記に戻る', path: `${viewPath(owner)}/likes` },
+        { name: '日記に戻る', path: `${viewPath(owner)}/friends` },
+        { name: 'この日の画面に戻る', path: `${viewPath(owner).replace(DATE, '2026-11-25')}/friends` },
+      ],
+    };
+  }
+
+  test('shows an icon without visible text, with the name for assistive technology (US3-1, FR-008)', async ({ context, page }) => {
+    const { list } = await pages(context);
+    for (const item of list) {
+      await page.goto(item.path);
+      await expect(backLink(page, item.name)).toBeVisible();
+      // 名前の文字は、読み上げのためだけに 1px × 1px の大きさで持つ(見える大きさを持たない)
+      const nameBox = await backLink(page, item.name).locator('.icon-link__name').boundingBox();
+      expect(nameBox?.width).toBeLessThanOrEqual(1);
+      expect(nameBox?.height).toBeLessThanOrEqual(1);
+      await expect(backLink(page, item.name).locator('svg')).toBeVisible();
+    }
+  });
+
+  test('is at least 44px by 44px (FR-010)', async ({ context, page }) => {
+    const { list } = await pages(context);
+    for (const item of list) {
+      await page.goto(item.path);
+      const box = await backLink(page, item.name).boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test('shows the name in a tooltip on hover and focus, within the screen at 360px, and hides it with Escape (FR-010)', async ({ context, page }) => {
+    const { owner } = await pages(context);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto(`${viewPath(owner)}/comments`);
+    const link = backLink(page);
+    const name = link.locator('.icon-link__name');
+    // ふだんの名前は 1px × 1px(見えない)。吹き出しで見せるときは、文字の大きさになる
+    const shown = async () => ((await name.boundingBox())?.width ?? 0) > 1;
+    await expect.poll(shown).toBe(false);
+    await link.hover();
+    await expect.poll(shown).toBe(true);
+    await expect(name).toHaveText('日記に戻る');
+    const box = await name.boundingBox();
+    expect(box?.x).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(360);
+    await page.keyboard.press('Escape');
+    await expect.poll(shown).toBe(false);
+    await page.mouse.move(300, 400);
+    await link.focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect.poll(shown).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect.poll(shown).toBe(false);
+  });
+
+  test('goes back to the diary view with the mouse and with Enter (US3-2, SC-003)', async ({ context, page }) => {
+    const { owner } = await pages(context);
+    await page.goto(`${viewPath(owner)}/comments`);
+    await backLink(page).click();
+    await expect(page).toHaveURL(viewPath(owner));
+    await page.goto(`${viewPath(owner)}/likes`);
+    await backLink(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(viewPath(owner));
+  });
+
+  test('has the same position and size on the three pages, above the heading (US3-6, FR-011)', async ({ context, page }) => {
+    const { owner } = await pages(context);
+    const boxes = [];
+    for (const kind of ['comments', 'likes', 'friends']) {
+      await page.goto(`${viewPath(owner)}/${kind}`);
+      const box = await backLink(page).boundingBox();
+      const heading = await page.getByRole('heading', { level: 1 }).boundingBox();
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(heading?.y ?? 0);
+      boxes.push([box?.x, box?.width, box?.height]);
+    }
+    expect(boxes[1]).toEqual(boxes[0]);
+    expect(boxes[2]).toEqual(boxes[0]);
+  });
+
+  test('keeps the icon color and the focus outline in dark mode and forced colors (FR-012)', async ({ context, page }) => {
+    const { owner } = await pages(context);
+    for (const media of [{ colorScheme: 'dark' as const }, { forcedColors: 'active' as const }]) {
+      await page.emulateMedia(media);
+      await page.goto(`${viewPath(owner)}/comments`);
+      const link = backLink(page);
+      const [color, background] = await link.evaluate((el) => [getComputedStyle(el).color, getComputedStyle(document.body).backgroundColor]);
+      expect(color).not.toBe(background);
+      await link.focus();
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Shift+Tab');
+      expect(await link.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('none');
+    }
+  });
+
+  test('fits in 360px with the text at 200% and does not cause a horizontal scroll (SC-005)', async ({ context, page }) => {
+    const { owner } = await pages(context);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto(`${viewPath(owner)}/likes`);
+    await expect(backLink(page)).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '200%';
+    });
+    const box = await backLink(page).boundingBox();
+    expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(360);
+    // 文字 200% の 360px の画面全体の横スクロールは、046 より前から日記の欄などで起きる。戻るアイコンの追加で増えないことを、見出しの上の行の幅で確かめる
+    expect(await page.locator('.back-link-row').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  });
+});

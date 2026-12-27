@@ -1721,6 +1721,17 @@ h1 {
   }
 }
 
+/* 046: 戻るアイコンは見出しの上の左端。名前の吹き出しは左端にそろえ、画面の左へはみ出さない(FR-010・FR-011)。
+   大きさ・色・フォーカス・強制カラーは .icon-link の規則に従う。詳細度は表示の規則(.icon-link:is(...):not(...) .icon-link__name)と同じで、後に書くので上書きできる */
+.back-link-row {
+  margin: 0;
+}
+
+.back-link:is(:hover, :focus-visible):not([data-name-dismissed]) .icon-link__name {
+  inset-inline-start: 0;
+  inset-inline-end: auto;
+}
+
 /* 042: 閲覧画面のアイコンの列は、日記のページ(.diary-page)の左右の端にそろえる(032 FR-005 を7つの列にも保つ) */
 .diary-view__icons .card-reactions {
   margin: 0.5rem max(var(--stack-depth), (100% - var(--page-max)) / 2) 0.5rem max(var(--ring-overhang), (100% - var(--page-max)) / 2);
