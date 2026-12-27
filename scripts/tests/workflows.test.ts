@@ -91,3 +91,113 @@ describe('other workflows', () => {
     expect(read('ci.yml')).toMatch(/^ {4}runs-on: ubuntu-latest$/m);
   });
 });
+
+// 045 contracts/ci-workflow.md の規則 C1〜C4 と FR-011: ci.yml のジョブの構成を、ファイルを文字列として読んで確かめる
+// (YAML の依存を加えない。ci.yml は形が決まっている)
+describe('ci.yml', () => {
+  const ci = read('ci.yml');
+  const ciCode = codeLines(ci).join('\n');
+
+  /** `jobs:` の下の、ジョブ id ごとの本文(インデント 2 のキーから、次のキーの手前まで) */
+  function jobs(): Map<string, string> {
+    const body = /^jobs:\n((?:(?: {2,}.*)?\n?)+)/m.exec(ciCode)?.[1] ?? '';
+    const found = new Map<string, string>();
+    let current: string | undefined;
+    for (const line of body.split('\n')) {
+      const key = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line)?.[1];
+      if (key) {
+        current = key;
+        found.set(key, '');
+      } else if (current !== undefined) {
+        found.set(current, `${found.get(current) ?? ''}${line}\n`);
+      }
+    }
+    return found;
+  }
+  const job = (id: string) => jobs().get(id) ?? '';
+
+  it('C1: the workflow is named CI and keeps the same triggers', () => {
+    expect(lines(ci)[0]).toBe('name: CI');
+    expect(ciCode).toMatch(/^on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n/m);
+    const on = /^on:\n((?: {2,}.*\n)+)/m.exec(ciCode)?.[1] ?? '';
+    expect([...on.matchAll(/^ {2}([A-Za-z_]+):/gm)].map((m) => m[1])).toEqual(['push', 'pull_request']);
+  });
+
+  it('C1: permissions is contents: read only, at the top level, with no per-job permissions', () => {
+    const block = /^permissions:\n((?: {2,}.*\n)+)/m.exec(ciCode)?.[1];
+    expect(block?.trimEnd().split('\n')).toEqual(['  contents: read']);
+    expect(ciCode.match(/^\s*permissions:/gm)).toHaveLength(1);
+  });
+
+  it('C2: has exactly the jobs checks, e2e and verify', () => {
+    expect([...jobs().keys()].sort()).toEqual(['checks', 'e2e', 'verify']);
+  });
+
+  it('C2: e2e runs every shard on its own runner, does not stop the others, and the shard count matches the --shard denominator', () => {
+    const e2e = job('e2e');
+    expect(e2e).toMatch(/^ {6}fail-fast: false$/m);
+    const shards = /^ {8}shard: \[([0-9, ]+)\]$/m.exec(e2e)?.[1];
+    expect(shards).toBeDefined();
+    const list = (shards ?? '').split(',').map((n) => Number(n.trim()));
+    expect(list).toEqual(Array.from({ length: list.length }, (_, i) => i + 1));
+    // 分母は e2e の env に 1 回だけ書き、matrix の数と同じにする
+    const total = /^ {6}E2E_SHARD_TOTAL: "?(\d+)"?$/m.exec(e2e)?.[1];
+    expect(Number(total)).toBe(list.length);
+    expect(e2e).toContain('--shard=${{ matrix.shard }}/${{ env.E2E_SHARD_TOTAL }}');
+    expect(e2e).toContain('--reporter=list,json');
+    expect(e2e).toMatch(/runs-on: ubuntu-latest/);
+    expect(e2e).not.toContain('npm run verify');
+  });
+
+  it('C2: e2e writes the counts with the report script even when tests fail', () => {
+    const e2e = job('e2e');
+    const step = /- name: [^\n]*\n(?: {8}.*\n)*? {8}if: always\(\)\n(?: {8}.*\n)*? {8}run: node scripts\/e2e-report\.ts [^\n]+\n/.exec(e2e);
+    expect(step).not.toBeNull();
+  });
+
+  it('C2: checks runs npm run verify but not the e2e tests', () => {
+    const checks = job('checks');
+    expect(checks).toContain('npm run verify');
+    expect(checks).not.toContain('test:e2e');
+    expect(checks).toMatch(/runs-on: ubuntu-latest/);
+  });
+
+  it('C3: verify needs checks and e2e, always runs, and fails unless both succeeded', () => {
+    const verify = job('verify');
+    expect(verify).toMatch(/^ {4}needs: \[checks, e2e\]$/m);
+    expect(verify).toMatch(/^ {4}if: always\(\)$/m);
+    expect(verify).toContain('${{ needs.checks.result }}');
+    expect(verify).toContain('${{ needs.e2e.result }}');
+    expect(verify).toMatch(/!= "?success"?/);
+    expect(verify).toContain('exit 1');
+    expect(verify).not.toContain('actions/checkout');
+  });
+
+  it('C3: the required check keeps the name verify (the job id, with no different name)', () => {
+    const verify = job('verify');
+    const name = /^ {4}name: (.*)$/m.exec(verify)?.[1];
+    expect(name === undefined || name.replaceAll(/["']/g, '') === 'verify').toBe(true);
+    // 他のジョブの name が verify と衝突しない
+    for (const id of ['checks', 'e2e']) expect(/^ {4}name: ["']?verify["']?$/m.test(job(id))).toBe(false);
+  });
+
+  it('C4: does not upload artifacts (traces and reports stay in the runner)', () => {
+    expect(ciCode).not.toMatch(/upload-artifact/);
+  });
+
+  it('FR-011: every job that runs the app generates its keys with openssl rand and has no literal secrets', () => {
+    for (const id of ['checks', 'e2e']) {
+      const text = job(id);
+      expect(text.match(/openssl rand -base64 32/g)?.length, id).toBeGreaterThanOrEqual(2);
+      expect(text, id).toContain('DATA_ENCRYPTION_KEYS=1:$(openssl rand');
+      expect(text, id).toContain('HMAC_SECRET=$(openssl rand');
+    }
+    expect(ciCode).not.toMatch(/\$\{\{\s*secrets\./);
+    expect(ciCode).not.toMatch(/(DATA_ENCRYPTION_KEYS|HMAC_SECRET): ["']?[A-Za-z0-9+/=]{16,}/);
+  });
+
+  it('FR-011: the shared environment is written once at the top level, not in each job', () => {
+    expect(ciCode).toMatch(/^env:\n(?: {2}.*\n)*? {2}DATABASE_URL: /m);
+    expect(ciCode.match(/^\s+APP_ORIGIN:/gm)).toHaveLength(1);
+  });
+});

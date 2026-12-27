@@ -1,6 +1,7 @@
 // 035: ノートの表紙に、ストーリーのようにテキスト・絵文字を自由に配置して飾る(US1〜US5、SC-001〜SC-006)
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { seedFollow, seedTextDiaries, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 

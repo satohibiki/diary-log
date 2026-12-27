@@ -1,5 +1,6 @@
 // 024-realistic-notebook-look: リングノートのページの見た目(contracts/ui.md の C1〜C17)
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Locator, Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { seedDiary, seedFollow, seedStyledDiary, seedUser, signInAs } from './helpers/seed-session.ts';
 

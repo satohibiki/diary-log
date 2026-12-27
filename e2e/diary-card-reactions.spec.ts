@@ -1,7 +1,8 @@
 // 020: 日記カードの「いいね」(記号と件数)と「コメントを見る」、閲覧画面の「いいね」ボタン
 // 023: /feed は表紙の一覧になったため、日記のカードはユーザーページのノートのページの上で確かめる(期待値は同じ)
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { tabTo } from './helpers/keyboard.ts';
 import { seedBlock, seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
@@ -139,6 +140,8 @@ test.describe('US1: like count on the diary cards', () => {
       for (const path of screens) {
         await page.goto(path);
         await expect(likeCountOf(listLike(page, w.owner))).toHaveText('0');
+        // 045: 開発用の画面では一覧が同時に 2 回読み込まれる。遅れた古い応答が押した結果を上書きしないよう、読み込みが終わってから押す(1 秒の上限は変えない)
+        await page.waitForLoadState('networkidle');
         await listLike(page, w.owner).click();
         await heart(listLike(page, w.owner), '♥', SOON);
         await expect(likeCountOf(listLike(page, w.owner))).toHaveText('1', SOON);

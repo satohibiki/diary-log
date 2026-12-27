@@ -1,5 +1,6 @@
 // 010: 日記のお気に入り(登録・解除、お気に入り画面、カレンダー、フォロワーの表示、エクスポート・インポート)
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 

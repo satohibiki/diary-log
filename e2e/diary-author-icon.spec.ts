@@ -1,7 +1,8 @@
 // 021: 日記の見出しの書き手のアイコン(6つの画面、変更・削除の反映、閲覧の規則、読み込みの失敗、読み上げ、狭い画面)
 // 023: /feed は表紙の一覧になったため、書き手ごとの日記の見出しは、その人のノートのページ(ユーザーページ)の上で同じに確かめる
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 import sharp from 'sharp';
 import { uniqueHandle } from './helpers/auth.ts';
 import { seedBlock, seedDiary, seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
@@ -216,7 +217,19 @@ test.describe('US2: one’s own icon follows the profile', () => {
         buffer: await sharp({ create: { width: 200, height: 200, channels: 3, background: BLUE } }).png().toBuffer(),
       });
       await expect(page.getByRole('button', { name: '画像を削除' })).toBeVisible();
-      await expect.poll(() => shownColor(page.getByRole('img', { name: 'プロフィール画像' })).then((c) => c.b)).toBeGreaterThan(150);
+      // 045: 画像の差し替えの途中は、読み込み中で変換できない(EncodingError)ことがある。その間は「まだ青くない」として、待ちを続ける
+      await expect
+        .poll(() =>
+          shownColor(page.getByRole('img', { name: 'プロフィール画像' })).then(
+            (c) => c.b,
+            (error: unknown) => {
+              // EncodingError(読み込み中で変換できない)のときだけ「まだ青くない」とみなす。ほかの失敗は、そのまま失敗にする
+              if (error instanceof Error && error.message.includes('EncodingError')) return 0;
+              throw error;
+            },
+          ),
+        )
+        .toBeGreaterThan(150);
 
       const requested = page.waitForResponse((r) => {
         const url = new URL(r.url());

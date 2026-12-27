@@ -1,5 +1,6 @@
 // 043: 「いいね」・コメント・みんなの日記のページに、その日記の内容も表示する
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { seedBlock, seedDiary, seedFollow, seedStyledDiary, seedUser, seedVisibility, signInAs, type SeededUser } from './helpers/seed-session.ts';
 
@@ -61,6 +62,8 @@ test.describe('US1・US2: your own diary on the three pages', () => {
   test('keeps the diary while posting and deleting a comment and toggling the favorite (US1-4、FR-004)', async ({ context, page }) => {
     const a = await ownPictureDiary(context);
     await page.goto(`${viewPath(a)}/comments`);
+    // 045: コメントの一覧は開発用の画面で 2 回読み込まれる。遅れた古い応答が投稿の後に届くと、投稿したコメントが消えるため、読み込みが終わってから書く
+    await page.waitForLoadState('networkidle');
     await page.getByLabel('コメントを書く').fill('はじめての こめんと');
     await page.getByRole('button', { name: '投稿する' }).click();
     await expect(page.getByRole('list', { name: 'コメント一覧' })).toContainText('はじめての こめんと');
@@ -119,7 +122,12 @@ test.describe('FR-010・SC-005: small screens', () => {
     test(`does not scroll sideways at 360px wide with the text at ${fontSize}`, async ({ context, page }) => {
       const a = await ownPictureDiary(context);
       await page.setViewportSize({ width: 360, height: 740 });
-      const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      // 045: 反応の欄や書体は本文の後で読み込まれ、横幅が変わる。読み込みがすべて終わってから測る
+      const overflow = async () => {
+        await page.waitForLoadState('networkidle');
+        await page.evaluate(() => document.fonts.ready);
+        return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      };
       for (const kind of PAGES) {
         await page.goto(`${viewPath(a)}/${kind}`);
         await expect(diaryPage(page)).toContainText(BODY);
@@ -129,11 +137,14 @@ test.describe('FR-010・SC-005: small screens', () => {
         // 200% では日記のページの天気欄(032 より前から)が 360px を超えるため、閲覧画面と同じ幅を超えないことを確かめる
         const limit = fontSize === '100%' ? 0 : await (async () => {
           await page.goto(viewPath(a));
+          // 045: 日記の表示を待ってから測る。読み込み中の画面ではずれが 0 になり、同時実行の負荷で、読み込み後のずれと比べて失敗していた
+          await expect(diaryPage(page)).toContainText(BODY);
           await page.evaluate((size) => {
             document.documentElement.style.fontSize = size;
           }, fontSize);
           const base = await overflow();
           await page.goto(`${viewPath(a)}/${kind}`);
+          await expect(diaryPage(page)).toContainText(BODY);
           await page.evaluate((size) => {
             document.documentElement.style.fontSize = size;
           }, fontSize);

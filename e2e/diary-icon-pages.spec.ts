@@ -1,5 +1,6 @@
 // 042: 「いいね」・コメント・みんなの日記を別のページにし、どの画面でも7つのアイコンを並べる
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { seedBlock, seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
 
@@ -123,6 +124,8 @@ test.describe('US3: the comments page', () => {
     try {
       await page.goto(`${viewPath(w.owner)}/comments`);
       await expect(commentsLink(page, 0)).toBeVisible();
+      // 045: コメントの一覧は開発用の画面で 2 回読み込まれる。遅れた古い応答が投稿の後に届くと、投稿したコメントが消えるため、読み込みが終わってから書く
+      await page.waitForLoadState('networkidle');
       await page.getByLabel('コメントを書く').fill('はじめての こめんと');
       await page.getByRole('button', { name: '投稿する' }).click();
       await expect(page.getByRole('list', { name: 'コメント一覧' })).toContainText('はじめての こめんと');

@@ -1,6 +1,7 @@
 // 044: 「♥ 件数」を1つのいいねボタンにし、いいねした人の一覧へは「いいねした人」のリンクから移る(spec.md の US1〜US3)
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { tabTo } from './helpers/keyboard.ts';
 import { seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
@@ -413,6 +414,9 @@ test.describe('US3: the same look on every screen', () => {
         await page.evaluate((size) => {
           document.documentElement.style.fontSize = size;
         }, fontSize);
+        // 045: 画面の読み込みと書体の読み込みが終わってから測る(途中の折り返しを測らない)
+        await page.waitForLoadState('networkidle');
+        await page.evaluate(() => document.fonts.ready);
         // 「♥ 件数」は1行に収まる(途中で折り返さない)
         const heart = await box(heartOf(like));
         const count = await box(countOf(like));

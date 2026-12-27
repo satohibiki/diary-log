@@ -1,7 +1,8 @@
 // 012: みんなの日記の一覧・ユーザーページでの「いいね」と、閲覧画面へのコメント導線
 // 023: /feed は表紙の一覧になり、日記はユーザーページのノートのページに並ぶ。同じ操作・期待値を、表紙→ノートのページの上で確かめる
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { tabTo } from './helpers/keyboard.ts';
 import { seedDiary, seedFollow, seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
@@ -111,6 +112,8 @@ test.describe('US2: comment through the view screen', () => {
       await openLink(w.followerPage, w.owner).click();
       // 042 FR-009・FR-012 による仕様変更: コメントのページでコメントを書く
       await expect(w.followerPage).toHaveURL(`${viewPath(w.owner)}/comments`);
+      // 045: コメントの一覧は開発用の画面で 2 回読み込まれる。遅れた古い応答が投稿の後に届くと、投稿したコメントが消えるため、読み込みが終わってから書く
+      await w.followerPage.waitForLoadState('networkidle');
       await w.followerPage.getByLabel('コメントを書く').fill('いちらんから きました');
       await w.followerPage.getByRole('button', { name: '投稿する' }).click();
       await expect(w.followerPage.getByRole('list', { name: 'コメント一覧' })).toContainText('いちらんから きました');

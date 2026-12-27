@@ -1,6 +1,7 @@
 // 037: タグの付箋風の見た目と「+」ボタン
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from './helpers/test.ts';
+import type { Page } from '@playwright/test';
 import { uniqueHandle } from './helpers/auth.ts';
 import { tabTo } from './helpers/keyboard.ts';
 import { seedStyledDiary, seedUser, signInAs, type SeededUser } from './helpers/seed-session.ts';
