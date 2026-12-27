@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import type { ListedDiaryPage } from '@diary/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +11,8 @@ import { UserPage } from '../src/features/social/UserPage.tsx';
 import { FavoritesPage } from '../src/features/favorites/FavoritesPage.tsx';
 import { NewReactionsPage } from '../src/features/reactions/NewReactionsPage.tsx';
 import { formatJapaneseDate } from '../src/lib/dates.ts';
-import { heartOf, me, mockFetch, tallyOf } from './helpers.ts';
+import { act } from '@testing-library/react';
+import { deferredFetch, type DeferredCall, heartOf, me, mockFetch, tallyOf } from './helpers.ts';
 
 vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
 
@@ -652,5 +654,111 @@ describe('author icons on the diary lists (021)', () => {
     const { container } = renderAt('/users/bob');
     await screen.findByText('bob 2026-11-03');
     expect(iconSrcs(container)).toHaveLength(1);
+  });
+});
+
+// 049: DiaryList の読み込み(最初・もっと見る・path の変化)は、最後に始めた読み込みの応答だけを表示に反映する
+describe('DiaryList stale responses (049)', () => {
+  const settle = async (call: DeferredCall | undefined, reply: Parameters<DeferredCall['resolve']>[0]) => {
+    await act(async () => {
+      call?.resolve(reply);
+      await Promise.resolve();
+    });
+  };
+  const gets = (calls: DeferredCall[], url: string) => calls.filter((c) => c.method === 'GET' && c.url === url);
+  const failure = { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } };
+
+  /** StrictMode で描くと、最初の読み込みが 2 回始まる。その 2 回の応答の順序をテストが決める */
+  async function renderFriendsTwice() {
+    const calls = deferredFetch();
+    render(
+      <StrictMode>
+        <MemoryRouter>
+          <FriendsDiaries date="2026-11-03" />
+        </MemoryRouter>
+      </StrictMode>,
+    );
+    await waitFor(() => {
+      expect(gets(calls, FEED)).toHaveLength(2);
+    });
+    const [older, newer] = gets(calls, FEED);
+    return { calls, older, newer };
+  }
+
+  it('US1-1: keeps a like when an older first load arrives after it (049)', async () => {
+    const { calls, older, newer } = await renderFriendsTwice();
+    await settle(newer, { status: 200, body: { items: [listed('2026-11-03', 'みっかめ', false, true, 1)], nextCursor: null } });
+    await screen.findByText('みっかめ');
+    await userEvent.click(screen.getByRole('button', { name: likeName('2026-11-03') }));
+    await settle(calls.find((c) => c.method === 'PUT'), { status: 200, body: { liked: true, likeCount: 2 } });
+    await waitFor(() => {
+      expect(heartOf(screen.getByRole('button', { name: likeName('2026-11-03') }))).toBe('♥');
+    });
+    await settle(older, { status: 200, body: { items: [listed('2026-11-03', 'みっかめ', false, true, 1)], nextCursor: null } });
+    expect(heartOf(screen.getByRole('button', { name: likeName('2026-11-03') }))).toBe('♥');
+    expect(buttonCount('2026-11-03')).toBe('2');
+  });
+
+  it('US1-2: keeps the next page when an older first load arrives after it (049)', async () => {
+    const { calls, older, newer } = await renderFriendsTwice();
+    await settle(newer, { status: 200, body: { items: [listed('2026-11-03', 'みっかめ')], nextCursor: 'abc' } });
+    await userEvent.click(await screen.findByRole('button', { name: 'もっと見る' }));
+    await settle(gets(calls, FEED_NEXT)[0], { status: 200, body: { items: [listed('2026-11-01', 'ついたち')], nextCursor: 'def' } });
+    await screen.findByText('ついたち');
+    await settle(older, { status: 200, body: { items: [listed('2026-11-03', 'みっかめ')], nextCursor: 'abc' } });
+    expect(screen.getByText('ついたち')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'もっと見る' }));
+    expect(gets(calls, `${FEED}&cursor=def`)).toHaveLength(1);
+  });
+
+  it('US1-3: shows only the list of the last date when the date changes (049)', async () => {
+    const calls = deferredFetch();
+    const view = (date: string) => (
+      <MemoryRouter>
+        <FriendsDiaries date={date} />
+      </MemoryRouter>
+    );
+    const { rerender } = render(view('2026-12-01'));
+    await waitFor(() => {
+      expect(gets(calls, '/api/v1/feed?date=2026-12-01')).toHaveLength(1);
+    });
+    rerender(view('2026-12-02'));
+    await waitFor(() => {
+      expect(gets(calls, '/api/v1/feed?date=2026-12-02')).toHaveLength(1);
+    });
+    await settle(gets(calls, '/api/v1/feed?date=2026-12-02')[0], { status: 200, body: { items: [listed('2026-12-02', 'ふつか')], nextCursor: null } });
+    await screen.findByText('ふつか');
+    await settle(gets(calls, '/api/v1/feed?date=2026-12-01')[0], { status: 200, body: { items: [listed('2026-12-01', 'ついたち')], nextCursor: null } });
+    expect(screen.getByText('ふつか')).toBeTruthy();
+    expect(screen.queryByText('ついたち')).toBeNull();
+  });
+
+  it('US1-4: ignores a failure of an older load (049)', async () => {
+    const { older, newer } = await renderFriendsTwice();
+    await settle(newer, { status: 200, body: { items: [listed('2026-11-03', 'みっかめ')], nextCursor: null } });
+    await screen.findByText('みっかめ');
+    await settle(older, failure);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('みっかめ')).toBeTruthy();
+  });
+
+  it('US1-4: ignores a 404 of an older load with notFound (049)', async () => {
+    const calls = deferredFetch();
+    render(
+      <StrictMode>
+        <MemoryRouter>
+          <DiaryList path="/lists/x" empty="なし" notFound="見つかりません" />
+        </MemoryRouter>
+      </StrictMode>,
+    );
+    await waitFor(() => {
+      expect(gets(calls, '/api/v1/lists/x')).toHaveLength(2);
+    });
+    const [older, newer] = gets(calls, '/api/v1/lists/x');
+    await settle(newer, { status: 200, body: { items: [listed('2026-11-03', 'みっかめ')], nextCursor: null } });
+    await screen.findByText('みっかめ');
+    await settle(older, { status: 404, body: { type: 'not-found', title: 'x', status: 404 } });
+    expect(screen.queryByText('見つかりません')).toBeNull();
+    expect(screen.getByText('みっかめ')).toBeTruthy();
   });
 });
