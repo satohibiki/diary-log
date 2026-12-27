@@ -177,15 +177,15 @@ description: "Task list for 049-use-latest-action-other-screens"
 
 ### Tests for User Story 7 ⚠️
 
-- [ ] T019 [P] [US7] `apps/web/tests/security-settings.test.tsx` に `describe('passkey list stale responses (049)')` を追加し、US7-1 の再現のテストを書く: `deferredFetch` で `SecuritySettings` を `<StrictMode>` で描き、`/me/passkeys` の 2 件のうち後の方(パスキー P を含む)を解決し、P の「削除」を押して確認と本人確認(既存のテストと同じ方法)を通し、`DELETE` と読み直し(P を含まない)を解決した後に、先の方(P を含む)を解決して、P が一覧に表示されないことを確かめる。修正の前に実行し、失敗することを確かめる
-  - 記録(修正の前):
-- [ ] T020 [US7] `apps/web/tests/security-settings.test.tsx` の同じ `describe` に、US7-2〜US7-4 のテストを追加する: (US7-2) 同じ状況でパスキーを追加し、追加の後の読み直し(追加したパスキーを含む)を解決した後に、先の方(含まない)を解決しても、追加したパスキーが表示されたまま。(US7-3) US7-1・US7-2 の状況で先の方を失敗にしても、エラーが出ない。(US7-4) 読み込みが 1 つのときの表示と、追加・削除の案内の文は既存のテスト(`lists passkeys`・`re-authenticates with a passkey before adding a new one` など)で足りる項目をテスト名で記録する。修正の前に実行し、結果を記録する
-  - 記録(修正の前):
+- [x] T019 [P] [US7] `apps/web/tests/security-settings.test.tsx` に `describe('passkey list stale responses (049)')` を追加し、US7-1 の再現のテストを書く: `deferredFetch` で `SecuritySettings` を `<StrictMode>` で描き、`/me/passkeys` の 2 件のうち後の方(パスキー P を含む)を解決し、P の「削除」を押して確認と本人確認(既存のテストと同じ方法)を通し、`DELETE` と読み直し(P を含まない)を解決した後に、先の方(P を含む)を解決して、P が一覧に表示されないことを確かめる。修正の前に実行し、失敗することを確かめる
+  - 記録(修正の前): US7-1(削除したパスキーが古い読み込みで戻る)が失敗
+- [x] T020 [US7] `apps/web/tests/security-settings.test.tsx` の同じ `describe` に、US7-2〜US7-4 のテストを追加する: (US7-2) 同じ状況でパスキーを追加し、追加の後の読み直し(追加したパスキーを含む)を解決した後に、先の方(含まない)を解決しても、追加したパスキーが表示されたまま。(US7-3) US7-1・US7-2 の状況で先の方を失敗にしても、エラーが出ない。(US7-4) 読み込みが 1 つのときの表示と、追加・削除の案内の文は既存のテスト(`lists passkeys`・`re-authenticates with a passkey before adding a new one` など)で足りる項目をテスト名で記録する。修正の前に実行し、結果を記録する
+  - 記録(修正の前): US7-2(追加したパスキーが消える)・US7-3(古い失敗でエラー表示)が失敗。US7-4 は既存の SecuritySettings のテストで足りる(lists passkeys、re-authenticates with a passkey before adding a new one)
 
 ### Implementation for User Story 7
 
-- [ ] T021 [US7] `apps/web/src/features/auth/SecuritySettings.tsx` の `load` を `useLatestAction(() => api<Passkey[]>('/me/passkeys'), setPasskeys)` に替える(plan.md「US7」)。`const { run: reload } = load;`・effect・追加・削除の `await reload()`・`ErrorMessage error={load.error}` は今のまま。T019・T020 と `security-settings.test.tsx`・`app-shell.test.tsx` の既存のテストを通す
-  - 記録(修正の後):
+- [x] T021 [US7] `apps/web/src/features/auth/SecuritySettings.tsx` の `load` を `useLatestAction(() => api<Passkey[]>('/me/passkeys'), setPasskeys)` に替える(plan.md「US7」)。`const { run: reload } = load;`・effect・追加・削除の `await reload()`・`ErrorMessage error={load.error}` は今のまま。T019・T020 と `security-settings.test.tsx`・`app-shell.test.tsx` の既存のテストを通す
+  - 記録(修正の後): security-settings・app-shell の 73 件がすべて成功、型検査も成功
 
 **Checkpoint**: US7 の受け入れシナリオ 1〜4 のテストが通る。ここで T019〜T021 を push できる。
 

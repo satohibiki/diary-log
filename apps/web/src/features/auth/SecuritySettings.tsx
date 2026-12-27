@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Me, Passkey, WebAuthnOptions } from '@diary/shared';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api } from '../../lib/api-client.ts';
 import { explainCredentialError } from '../../lib/credential-error.ts';
 import { createPasskey, type CreationJSON } from '../../lib/passkey.ts';
-import { useAction } from '../../lib/use-action.ts';
+import { useAction, useLatestAction } from '../../lib/use-action.ts';
 import { useMeState } from '../../components/RequireAuth.tsx';
 import { assertSamePassword, explainPasswordError } from './password-errors.ts';
 import { PasswordInput } from './PasswordInput.tsx';
@@ -16,11 +16,8 @@ export function SecuritySettings() {
   const [notice, setNotice] = useState<string | null>(null);
   const { stepUp, dialog } = useStepUp();
 
-  const load = useAction(
-    useCallback(async () => {
-      setPasskeys(await api<Passkey[]>('/me/passkeys'));
-    }, []),
-  );
+  // 049: 一覧の読み込みは、最後に始めた読み込みの応答だけを反映する(追加・削除の後の読み直しも同じ規則)
+  const load = useLatestAction(() => api<Passkey[]>('/me/passkeys'), setPasskeys);
   const { run: reload } = load;
   useEffect(() => {
     void reload();
