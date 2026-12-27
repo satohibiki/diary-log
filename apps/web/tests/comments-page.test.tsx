@@ -1,12 +1,14 @@
 // 042: コメントのページ(contracts/ui.md の DiaryCommentsPage・CommentsPanel)。
 // reactions-panel.test.tsx のコメント・既読の確認の移し先(E1)。入力・投稿・削除の細かい確認は comment-section.test.tsx のまま
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CommentPage, ListedDiary } from '@diary/shared';
 import { DiaryCommentsPage } from '../src/features/diary/DiaryCommentsPage.tsx';
 import { UnreadProvider } from '../src/features/reactions/unread.tsx';
-import { mockFetch, renderRoutes, signedIn } from './helpers.ts';
+import { deferredFetch, type DeferredCall, mockFetch, renderRoutes, signedIn } from './helpers.ts';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -251,5 +253,85 @@ describe('DiaryCommentsPage counts in the icons (US3-2、research.md §7)', () =
     fireEvent.change(screen.getByRole('textbox', { name: 'コメントを書く' }), { target: { value: 'とうこう' } });
     await userEvent.click(screen.getByRole('button', { name: '投稿する' }));
     expect((await screen.findByText('反応を読み込めませんでした')).getAttribute('role')).toBe('alert');
+  });
+});
+
+// 047: 遅れて届いた古い一覧の応答で、新しい一覧(投稿の結果)を上書きしない
+describe('DiaryCommentsPage stale comment responses (047)', () => {
+  const LIST = (handle: string) => `/api/v1/users/${handle}/diaries/${DATE}/comments`;
+
+  /** StrictMode で描くと、コメントの一覧の読み込みが2回始まる(effect が2回走る)。その2回を使って、応答の順序を制御する */
+  function setup(handle: string) {
+    const calls = deferredFetch();
+    const answered = new Set<DeferredCall>();
+    const listCalls = () => calls.filter((c) => c.method === 'GET' && c.url === LIST(handle));
+    /** 一覧と投稿以外(日記・未読・既読)は、すぐ成功で返す */
+    const answerOthers = async () => {
+      await act(async () => {
+        for (const c of calls) {
+          if (answered.has(c) || c.url === LIST(handle)) continue;
+          answered.add(c);
+          if (c.url === VIEW(handle)) c.resolve({ status: 200, body: diaryOf(handle, 1) });
+          else if (c.url === UNREAD) c.resolve({ status: 200, body: { count: 0 } });
+          else c.resolve({ status: 204 });
+        }
+        await Promise.resolve();
+      });
+    };
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/users/:handle/diaries/:date/comments',
+          element: signedIn(
+            <UnreadProvider>
+              <DiaryCommentsPage />
+            </UnreadProvider>,
+          ),
+        },
+      ],
+      { initialEntries: [`/users/${handle}/diaries/${DATE}/comments`] },
+    );
+    render(
+      <StrictMode>
+        <RouterProvider router={router} />
+      </StrictMode>,
+    );
+    const settle = async (call: DeferredCall | undefined, reply: Parameters<DeferredCall['resolve']>[0]) => {
+      await act(async () => {
+        call?.resolve(reply);
+        await Promise.resolve();
+      });
+    };
+    const startedLists = async () => {
+      await waitFor(async () => {
+        await answerOthers();
+        expect(listCalls()).toHaveLength(2);
+      });
+      return listCalls();
+    };
+    return { calls, answerOthers, listCalls, settle, startedLists };
+  }
+
+  it('US2-1: keeps a posted comment when an older list response arrives after the post', async () => {
+    const { calls, answerOthers, settle, startedLists } = setup('bob');
+    const [older, newer] = await startedLists();
+    await settle(newer, { status: 200, body: page([comment('c1', 'いち')]) });
+    await screen.findByText('いち');
+    fireEvent.change(screen.getByRole('textbox', { name: 'コメントを書く' }), { target: { value: 'とうこう' } });
+    await userEvent.click(screen.getByRole('button', { name: '投稿する' }));
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === 'POST' && c.url === LIST('bob'))).toBe(true);
+    });
+    await settle(
+      calls.find((c) => c.method === 'POST' && c.url === LIST('bob')),
+      { status: 201, body: comment('c2', 'とうこう') },
+    );
+    await screen.findByText('とうこう');
+    await answerOthers();
+    // 投稿の前の一覧が、投稿の後に届く
+    await settle(older, { status: 200, body: page([comment('c1', 'いち')]) });
+    await answerOthers();
+    expect(screen.getByText('とうこう')).toBeTruthy();
+    expect(screen.getByText('いち')).toBeTruthy();
   });
 });
