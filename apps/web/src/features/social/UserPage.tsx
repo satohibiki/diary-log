@@ -4,7 +4,6 @@ import type { UserSummary } from '@diary/shared';
 import { useMe } from '../../components/RequireAuth.tsx';
 import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api } from '../../lib/api-client.ts';
-import { avatarPath } from '../../lib/avatar.ts';
 import { useAction } from '../../lib/use-action.ts';
 import { Notebook } from '../notebook/Notebook.tsx';
 
@@ -27,11 +26,8 @@ export function UserPage() {
       <ErrorMessage error={load.error} />
       {user && (
         <>
-          <header className="user-header">
-            {user.hasAvatar && <img className="avatar" src={avatarPath(user.handle)} alt="" />}
-            <h1>{user.nickname}</h1>
-            <p>ID: {user.handle}</p>
-          </header>
+          {/* 046 FR-013・FR-014: 上部のプロフィール画像・ニックネーム・ID は出さない(日記の欄に出ている)。ページの見出しは、画面に表示せず読み上げにだけ残す */}
+          <h1 className="visually-hidden">{user.nickname}</h1>
           <Notebook
             key={user.handle}
             handle={user.handle}

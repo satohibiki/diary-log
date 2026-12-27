@@ -122,5 +122,6 @@ spec.md の Clarifications で要件上の未決事項はない。ここでは�
 | E7 | `e2e/diary-icon-pages.spec.ts:66`(「いいね」)・`:113`(コメント) | `toContainText('の日記の「いいね」')`・`toContainText('の日記のコメント')`(Spec Auditor M1) | `toHaveText('いいね')`・`toHaveText('コメント')`(FR-001・FR-002) |
 | E8 | 同 `:472`(FR-006 の長いニックネーム) | 見出しに `owner.handle` が入る | 見出しの下の日記(`.diary-page__nickname`)に `owner.handle` が入る確認に置き換える。横スクロールがない確認(042 FR-006 の意図)は緩めず残す |
 | E9 | `apps/web/tests/diary-subpage.test.tsx` の「does not keep the previous diary…」 | `findByText(/^ボブさんの/)` など、見出しのニックネームで日記の入れ替わりを確かめる | 見出しにニックネームが入らないため、`.diary-page__nickname` の `textContent`(ボブ → キャロル)で同じ入れ替わりを確かめる(013 FR-011 の意図を保つ) |
+| E10 | `e2e/notebook-cover-jump.spec.ts` の「360px, scrolled down: …」(`:916`) | 画面の高さ 740px で、文書の一番下までスクロールできる(`scrollY > 0`)ことが前提。`header.user-header`(約 100px)がなくなると、文書が画面に収まりスクロールできない(実装中に発見) | 画面の高さだけを 600px にして、スクロールできる前提を保つ。確認の中身・期待値は変えない |
 
 E2 は欠番(`friends-page.test.tsx` は追加だけで変更なし)。上の表にない既存テストが失敗した場合は、実装を止めて本節に追記してから進める。

@@ -977,20 +977,6 @@ fieldset.visibility legend {
   padding: 0.25rem 0.75rem;
 }
 
-.user-header {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1rem;
-  align-items: center;
-}
-
-.user-header h1 {
-  margin: 0;
-  /* 023: 長いニックネームでも、ノートの上で横にスクロールさせない(360px) */
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 /* ---------- 共有ダイアログ(006-diary-share) ---------- */
 
 /* 360px の幅でも横にはみ出さず、縦にあふれたらダイアログの中でスクロールする(FR-021) */

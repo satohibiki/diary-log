@@ -915,7 +915,9 @@ test.describe('030: the riffle covers the whole page area', () => {
 
   test('360px, scrolled down: the frame stays on the outgoing paper while the page shrinks to the placeholder (D1、D4、D9)', async ({ browser }) => {
     const w = await seedWorld();
-    const { context, page } = await readerPage(browser, w.a, MOBILE);
+    // 046 FR-013 による仕様変更(E10): 相手のページの上部の header.user-header(約 100px)をなくしたため、高さ 740px では文書が画面に収まり、
+    // スクロールできなくなった。この確認は「文書の一番下までスクロールした状態」が前提なので、画面の高さを 600px にしてスクロールできる状態を保つ(確認の中身・期待値は変えない)
+    const { context, page } = await readerPage(browser, w.a, { ...MOBILE, viewport: { width: 360, height: 600 } });
     try {
       await page.clock.install();
       await page.goto(`/users/${w.thirty.handle}`);
