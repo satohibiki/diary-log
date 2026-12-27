@@ -523,7 +523,8 @@ test.describe('US4: every notebook and every width', () => {
         }
         for (const box of boxes) expect(Math.abs(box.top - (boxes[0]?.top ?? 0))).toBeLessThanOrEqual(1);
         for (const [i, box] of boxes.entries()) for (const other of boxes.slice(i + 1)) expect(intersects(box, other)).toBe(false);
-        const header = await boxOf(page, 'header.user-header');
+        // 046 FR-013 による仕様変更: header.user-header がなくなったため、その比較をアプリのヘッダー(.app-header)との比較に置き換える
+        const header = await boxOf(page, '.app-header');
         const paper = await boxOf(page, '.notebook__page .diary-page');
         for (const box of boxes) {
           expect(intersects(box, header)).toBe(false);

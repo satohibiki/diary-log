@@ -262,6 +262,46 @@ describe('UserPage', () => {
     expect(await screen.findByText('ついたち')).toBeTruthy();
   });
 
+  // 046 FR-013〜FR-015: 上部のプロフィール画像・ニックネーム・「ID: 〇〇」を出さず、画面に表示しない見出しを1つだけ残す
+  describe('without the header above the notebook (046)', () => {
+    const withAvatar = { handle: 'carol', nickname: 'きゃろる', hasAvatar: true };
+    const mineWithAvatar = { handle: 'alice', nickname: 'ありす', hasAvatar: true };
+    it.each([
+      ['someone else’s page', '/users/carol', withAvatar, NOTEBOOK],
+      ['your own page', '/users/alice', mineWithAvatar, '/api/v1/users/alice/notebook?limit=10'],
+    ])('has no header, ID text or avatar image outside the notebook on %s (US4-1, US4-2, FR-013)', async (_label, path, user, notebook) => {
+      mockFetch({ [`/api/v1${path}`]: { status: 200, body: user }, [notebook]: slice([diary('2026-11-01', 'ついたち')]) });
+      const { container } = renderAt(path);
+      await screen.findByRole('heading', { level: 1, hidden: true });
+      expect(container.querySelector('header.user-header')).toBeNull();
+      expect(screen.queryByText(/^ID: /)).toBeNull();
+      const region = screen.queryByRole('region', { name: `${user.nickname}さんのノート` });
+      for (const image of container.querySelectorAll('img.avatar')) expect(region?.contains(image)).toBe(true);
+    });
+
+    it('has one h1 that is visually hidden and named by the nickname, shown as text (US4-3, FR-014, T1)', async () => {
+      mockFetch({ '/api/v1/users/carol': { status: 200, body: { ...withAvatar, nickname: '<b>きゃろる</b>' } }, [NOTEBOOK]: slice([diary('2026-11-01', 'ついたち')]) });
+      const { container } = renderAt('/users/carol');
+      const headings = await screen.findAllByRole('heading', { level: 1, hidden: true });
+      expect(headings).toHaveLength(1);
+      expect(headings[0]?.classList.contains('visually-hidden')).toBe(true);
+      expect(headings[0]?.textContent).toBe('<b>きゃろる</b>');
+      expect(headings[0]?.querySelector('b')).toBeNull();
+      expect(container.querySelector('h1 b')).toBeNull();
+    });
+
+    it('keeps the notice for an unreadable notebook, without the header (US4-4, FR-015)', async () => {
+      mockFetch({
+        '/api/v1/users/carol': { status: 200, body: withAvatar },
+        [NOTEBOOK]: { status: 404, body: { type: 'not-found', title: '見つかりません', status: 404 } },
+      });
+      const { container } = renderAt('/users/carol');
+      expect(await screen.findByText(/承認されると/)).toBeTruthy();
+      expect(container.querySelector('header.user-header')).toBeNull();
+      expect(screen.queryByText(/^ID: /)).toBeNull();
+    });
+  });
+
   it('shows a view-comments link on the user page, also for one’s own diaries (020 FR-005、FR-008)', async () => {
     mockFetch({
       '/api/v1/users/carol': { status: 200, body: author },

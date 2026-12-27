@@ -256,3 +256,54 @@ test.describe('US3: the back icon', () => {
     expect(await page.locator('.back-link-row').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   });
 });
+
+// US4: 相手のページ(自分の日記を含む)の上部に、プロフィール画像・ニックネーム・ID を出さない
+test.describe('US4: the top of the user page', () => {
+  /** 上部の見出しがなく、画面に表示しない h1 が1つだけあり、ノートが表示される */
+  async function expectNoHeader(page: Page, nickname: string) {
+    await expect(page.locator('header.user-header')).toHaveCount(0);
+    await expect(page.getByText(/^ID: /)).toHaveCount(0);
+    // ノートの領域の外にプロフィール画像がない
+    expect(await page.evaluate(() => [...document.querySelectorAll('img.avatar')].filter((img) => img.closest('[role="region"]') === null && img.closest('.app-header') === null).length)).toBe(0);
+    const headings = page.getByRole('heading', { level: 1 });
+    await expect(headings).toHaveCount(1);
+    await expect(headings).toHaveText(nickname);
+    const box = await headings.boundingBox();
+    expect(box?.width ?? 0).toBeLessThanOrEqual(1);
+    expect(box?.height ?? 0).toBeLessThanOrEqual(1);
+  }
+
+  test("shows the notebook without a header on someone else's page (US4-1, US4-3, SC-004)", async ({ context, page }) => {
+    const { owner } = await seedWorld(context, 'follower');
+    await page.goto(`/users/${owner.handle}`);
+    await expect(page.locator('.notebook__page .diary-page')).toBeVisible();
+    await expectNoHeader(page, owner.handle);
+  });
+
+  test('shows your own notebook without a header, opened with the toolbar (US4-2)', async ({ context, page }) => {
+    const { owner } = await seedWorld(context, 'owner');
+    await page.goto('/calendar');
+    await page.getByRole('link', { name: '自分の日記', exact: true }).first().click();
+    await expect(page).toHaveURL(`/users/${owner.handle}`);
+    await expect(page.locator('.notebook__page')).toBeVisible();
+    await expectNoHeader(page, owner.handle);
+  });
+
+  test('keeps the notice when the notebook cannot be read, without the header (US4-4, FR-015)', async ({ context, page }) => {
+    const owner = await seedUser(uniqueHandle('sttp'), 'private');
+    const stranger = await seedUser(uniqueHandle('stts'), 'private');
+    await seedStyledDiary(owner, DATE, { style: 'text', body: 'ひみつの にっき', weather: 'sunny' });
+    await signInAs(context, stranger);
+    await page.goto(`/users/${owner.handle}`);
+    await expect(page.getByText(/承認されると/)).toBeVisible();
+    await expectNoHeader(page, owner.handle);
+    await expect(page.getByText('ひみつの にっき')).toHaveCount(0);
+  });
+
+  test('keeps the nickname, the ID and the picture on the profile screen (FR-016)', async ({ context, page }) => {
+    const { follower } = await seedWorld(context, 'follower');
+    await page.goto('/profile');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByText(`ID: ${follower.handle}`)).toBeVisible();
+  });
+});
