@@ -65,15 +65,15 @@ description: "Task list for 049-use-latest-action-other-screens"
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T004 [P] [US2] `apps/web/tests/likes-page.test.tsx` に、US2-1 の再現のテストを追加する: `deferredFetch` で「いいね」のページを開き、日記の読み込みは解決し、「いいね」の一覧の最初の読み込み(`GET .../likes`)を保留したまま「いいね」を押して送信と日記の読み直しを成功させ、続いて始まる一覧の読み直しを自分を含む一覧で解決した後に、最初の読み込みを自分を含まない一覧で解決して、一覧に自分のニックネームが残ることを確かめる(既存の `keeps the latest state, count and people when the older reload arrives last` の作り方に合わせる)。修正の前に実行し、失敗することを確かめる
-  - 記録(修正の前):
-- [ ] T005 [US2] `apps/web/tests/likes-page.test.tsx` に、US2-2〜US2-4 のテストを追加する: (US2-2) T004 の状況で、最初の読み込みを読み直しの応答の後に失敗(500)にしても、エラーと「再読み込み」が出ず、読み直しの結果の一覧のまま。(US2-3) 読み直しの進行中に最初の読み込みを先に解決し、その後に読み直しを解決すると、最後に表示されるのは読み直しの結果。(US2-4) 本人の日記で T004 の状況を作り、既読の送信(`POST` の本文)に、捨てた最初の読み込みにだけある「いいね」の ID が含まれない。読み込みが 1 つのときの表示(一覧・「まだ『いいね』はありません」・エラーと「再読み込み」)は既存のテストで足りる項目をテスト名で記録する。修正の前に実行し、結果を記録する
-  - 記録(修正の前):
+- [x] T004 [P] [US2] `apps/web/tests/likes-page.test.tsx` に、US2-1 の再現のテストを追加する: `deferredFetch` で「いいね」のページを開き、日記の読み込みは解決し、「いいね」の一覧の最初の読み込み(`GET .../likes`)を保留したまま「いいね」を押して送信と日記の読み直しを成功させ、続いて始まる一覧の読み直しを自分を含む一覧で解決した後に、最初の読み込みを自分を含まない一覧で解決して、一覧に自分のニックネームが残ることを確かめる(既存の `keeps the latest state, count and people when the older reload arrives last` の作り方に合わせる)。修正の前に実行し、失敗することを確かめる
+  - 記録(修正の前): US2-1 が失敗(読み直しで出た自分が、古い最初の読み込みで消える)
+- [x] T005 [US2] `apps/web/tests/likes-page.test.tsx` に、US2-2〜US2-4 のテストを追加する: (US2-2) T004 の状況で、最初の読み込みを読み直しの応答の後に失敗(500)にしても、エラーと「再読み込み」が出ず、読み直しの結果の一覧のまま。(US2-3) 読み直しの進行中に最初の読み込みを先に解決し、その後に読み直しを解決すると、最後に表示されるのは読み直しの結果。(US2-4) 本人の日記で T004 の状況を作り、既読の送信(`POST` の本文)に、捨てた最初の読み込みにだけある「いいね」の ID が含まれない。読み込みが 1 つのときの表示(一覧・「まだ『いいね』はありません」・エラーと「再読み込み」)は既存のテストで足りる項目をテスト名で記録する。修正の前に実行し、結果を記録する
+  - 記録(修正の前): US2-2(古い失敗でエラー表示)・US2-4(捨てるべき like-old が既読に送られる)が失敗。US2-3 は修正の前も成功(最初の読み込みが先に届く場合は元から正しい)。読み込みが 1 つの場合は既存の DiaryLikesPage のテストで足りる
 
 ### Implementation for User Story 2
 
-- [ ] T006 [US2] `apps/web/src/features/reactions/LikesPanel.tsx` の `load` と `reload` を 1 つの `useLatestAction` にまとめる(plan.md「US2」、contracts/screens.md §2): `read` は `fetchLikes()` を `{ ok: true, list }` / `{ ok: false }` に変えて返し、`apply` で `setLikes`・`setFailed` を変える。`const { run: reload } = load;`、`useEffect(() => { void reload(); }, [reload, fetchLikes])`。列の「いいね」の変化の effect と「再読み込み」のボタン(`disabled={load.pending}`)は `reload()` を呼ぶ。`guarded`・`latestReloadRef`・`Promise.allSettled` を削除し、コンポーネントの JSDoc に「最初の読み込み・再読み込み・読み直しは 1 つの規則(049)」を書く。T004・T005 と `likes-page.test.tsx` の既存のテスト(古い読み直しの 2 件を含む)を通す
-  - 記録(修正の後):
+- [x] T006 [US2] `apps/web/src/features/reactions/LikesPanel.tsx` の `load` と `reload` を 1 つの `useLatestAction` にまとめる(plan.md「US2」、contracts/screens.md §2): `read` は `fetchLikes()` を `{ ok: true, list }` / `{ ok: false }` に変えて返し、`apply` で `setLikes`・`setFailed` を変える。`const { run: reload } = load;`、`useEffect(() => { void reload(); }, [reload, fetchLikes])`。列の「いいね」の変化の effect と「再読み込み」のボタン(`disabled={load.pending}`)は `reload()` を呼ぶ。`guarded`・`latestReloadRef`・`Promise.allSettled` を削除し、コンポーネントの JSDoc に「最初の読み込み・再読み込み・読み直しは 1 つの規則(049)」を書く。T004・T005 と `likes-page.test.tsx` の既存のテスト(古い読み直しの 2 件を含む)を通す
+  - 記録(修正の後): likes-page.test.tsx の 16 件がすべて成功、型検査も成功。latestReloadRef・guarded を削除
 
 **Checkpoint**: US2 の受け入れシナリオ 1〜4 のテストが通る。ここで T004〜T006 を push できる。
 
