@@ -1,10 +1,11 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SecuritySettings } from '../src/features/auth/SecuritySettings.tsx';
 import { setUnauthorizedHandler } from '../src/lib/api-client.ts';
-import { mockFetch } from './helpers.ts';
+import { deferredFetch, type DeferredCall, mockFetch } from './helpers.ts';
 
 const webauthn = vi.hoisted(() => ({
   browserSupportsWebAuthn: vi.fn(() => true),
@@ -574,5 +575,89 @@ describe('SecuritySettings: a failed passkey check or registration (016 US4)', (
     renderPage();
     await userEvent.click(screen.getByRole('button', { name: 'パスキーを追加' }));
     expect((await screen.findByRole('alert')).textContent).toContain('パスキーの操作がキャンセルされた');
+  });
+});
+
+// 049: パスキーの一覧は、最後に始めた読み込みの応答だけを表示に反映する
+describe('SecuritySettings passkey list stale responses (049)', () => {
+  const LIST = '/api/v1/me/passkeys';
+  const tablet = { id: 'p2', name: 'タブレット', createdAt: '2026-11-02T00:00:00Z', lastUsedAt: null };
+  const settle = async (call: DeferredCall | undefined, reply: Parameters<DeferredCall['resolve']>[0]) => {
+    await act(async () => {
+      call?.resolve(reply);
+      await Promise.resolve();
+    });
+  };
+
+  /** StrictMode で描くと、一覧の最初の読み込みが 2 回始まる。一覧以外の通信(本人確認・追加・削除)は、すぐ成功で返す */
+  async function setup() {
+    const calls = deferredFetch();
+    const answered = new Set<DeferredCall>();
+    const lists = () => calls.filter((c) => c.method === 'GET' && c.url === LIST);
+    const answerOthers = async () => {
+      await act(async () => {
+        for (const c of calls) {
+          if (answered.has(c) || c.url === LIST) continue;
+          answered.add(c);
+          if (c.url.endsWith('/options')) c.resolve(options);
+          else if (c.url === '/api/v1/me/passkeys/finish') c.resolve({ status: 201, body: {} });
+          else c.resolve({ status: 204 });
+        }
+        await Promise.resolve();
+      });
+    };
+    render(
+      <StrictMode>
+        <MemoryRouter>
+          <SecuritySettings />
+        </MemoryRouter>
+      </StrictMode>,
+    );
+    const waitLists = async (n: number) => {
+      await waitFor(async () => {
+        await answerOthers();
+        expect(lists()).toHaveLength(n);
+      });
+      return lists();
+    };
+    const [older, newer] = await waitLists(2);
+    return { calls, waitLists, older, newer };
+  }
+
+  it('US7-1: does not show a deleted passkey when the older first load arrives after the reload (049)', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { waitLists, older, newer } = await setup();
+    await settle(newer, { status: 200, body: passkeys });
+    const item = (await screen.findByText('スマートフォン')).closest('li');
+    if (!item) throw new Error('li がありません');
+    await userEvent.click(within(item).getByRole('button', { name: '削除' }));
+    const [, , reload] = await waitLists(3);
+    await settle(reload, { status: 200, body: [tablet] });
+    await screen.findByText('タブレット');
+    await settle(older, { status: 200, body: passkeys });
+    expect(screen.queryByText('スマートフォン')).toBeNull();
+    expect(screen.getByText('タブレット')).toBeTruthy();
+  });
+
+  it('US7-2: keeps an added passkey when the older first load arrives after the reload (049)', async () => {
+    const { waitLists, older, newer } = await setup();
+    await settle(newer, { status: 200, body: passkeys });
+    await screen.findByText('スマートフォン');
+    await userEvent.type(screen.getByLabelText('新しいパスキーの名前'), 'タブレット');
+    await userEvent.click(screen.getByRole('button', { name: 'パスキーを追加' }));
+    const [, , reload] = await waitLists(3);
+    await settle(reload, { status: 200, body: [...passkeys, tablet] });
+    await screen.findByText('タブレット');
+    await settle(older, { status: 200, body: passkeys });
+    expect(screen.getByText('タブレット')).toBeTruthy();
+  });
+
+  it('US7-3: ignores a failure of the older first load (049)', async () => {
+    const { older, newer } = await setup();
+    await settle(newer, { status: 200, body: passkeys });
+    await screen.findByText('スマートフォン');
+    await settle(older, { status: 500, body: { type: 'server-error', title: 'x', status: 500 } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('スマートフォン')).toBeTruthy();
   });
 });
