@@ -217,7 +217,15 @@ test.describe('US2: one’s own icon follows the profile', () => {
         buffer: await sharp({ create: { width: 200, height: 200, channels: 3, background: BLUE } }).png().toBuffer(),
       });
       await expect(page.getByRole('button', { name: '画像を削除' })).toBeVisible();
-      await expect.poll(() => shownColor(page.getByRole('img', { name: 'プロフィール画像' })).then((c) => c.b)).toBeGreaterThan(150);
+      // 045: 画像の差し替えの途中は、読み込み中で変換できない(EncodingError)ことがある。その間は「まだ青くない」として、待ちを続ける
+      await expect
+        .poll(() =>
+          shownColor(page.getByRole('img', { name: 'プロフィール画像' })).then(
+            (c) => c.b,
+            () => 0,
+          ),
+        )
+        .toBeGreaterThan(150);
 
       const requested = page.waitForResponse((r) => {
         const url = new URL(r.url());

@@ -16,7 +16,10 @@ test('opens a past diary from the calendar', async ({ page, context }) => {
   await expect(page.getByText('せんげつの にっき')).toBeVisible();
 
   await page.goto('/calendar');
+  // 045: 開発用の画面では、読み込みが同時に 2 回行われる。遅れた古い応答が月の表示を上書きしないよう、読み込みが終わってから操作する
+  await page.waitForLoadState('networkidle');
   await page.getByRole('button', { name: '前の月' }).click();
+  await page.waitForLoadState('networkidle');
   await page.getByRole('link', { name: `${String(prev.getMonth() + 1)}月15日 絵日記あり` }).click();
   await expect(page.getByText('せんげつの にっき')).toBeVisible();
 });
