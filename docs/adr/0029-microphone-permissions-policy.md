@@ -28,3 +28,7 @@ spec の FR-014 は、マイクの利用を本サービス自身の画面だけ�
 
 - 本サービスの配信元の文書は、利用者が許可すればマイクを使える。悪用を防ぐのは、CSP(同じ配信元のスクリプトだけ)と、ボタンを押したときだけ `getUserMedia` を呼ぶ画面のコードである。XSS の対策(001 FR-038)の重要さが増す。
 - 開発のサーバー(Vite)はこのヘッダーを付けない。ブラウザーの既定は `self` で、本番と同じ範囲になる。
+
+## 実装結果(2026-12-28、051 の実装)
+
+決定は変えていない。`apps/server/src/platform/security.ts` の `Permissions-Policy` を `camera=(), microphone=(self), geolocation=()` にした。統合テスト(`security-headers.test.ts`)で、配信するすべての経路(API・画面)に付くことを確かめている。CSP の値は変えていない。

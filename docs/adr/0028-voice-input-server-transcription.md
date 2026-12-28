@@ -61,3 +61,12 @@ npm の依存は加えない。
 - whisper.cpp とモデルは `npm audit` の対象外のため、更新の手順(`docs/operations/private-hosting.md`)に、`ggml-org/whisper.cpp` の Security Advisories と新しいリリースを確かめる項目を加える。2026-12-28 の時点で、公開済みの勧告は 0 件。
 - 外から来る音声を C/C++ のコードが解読するため、検証して作り直した WAV だけを渡し、子プロセスに環境変数を渡さない。
 - `/privacy` に、音声を保存しないこと、外部へ送らず運営者のマシンの中で文字にすることを記載する(FR-020)。
+
+## 実装結果(2026-12-28、051 の実装)
+
+上の決定は変えていない。実装で分かったことだけを記録する。
+
+- **`whisper-cli` の引数**: `-f -` だけでは、v1.9.6 の `whisper-cli` は結果を何も出力しない(`'--output-file -' used without any other '--output-*'` の警告が出て、標準出力は空になる。Docker で実際の日本語の音声を使って確かめた)。`-otxt -of -` を加えると、結果が標準出力へ書かれる(ファイルは作られない)。引数は `-m <model> -l ja -nt -np -t <n> -f - -otxt -of -`。標準入力で渡す・一時ファイルを使わない、という決定はそのまま成り立つ。`-f /dev/stdin` は、読み込みに失敗するため使えない。
+- **タグのコミット**: 上の「コミット `00c1630…`」は、注釈付きタグ `v1.9.6` のオブジェクトの ID である。タグが指すコミットは `96ec4d9823e9d0211944172da35f9f29134af990`。`Dockerfile` は、両方を確かめる。
+- **待ち時間(Docker、CPU だけ。Docker Desktop の 10 CPU・8GB、`-t 8`)**: 約 4 秒の日本語(合成音声)が約 7 秒、60 秒の音声(同じ合成音声を 60 秒に並べたもの)が約 15 秒(いずれも `docker run` の起動とモデルの読み込みを含む)。60 秒で `SIGKILL` する時間切れ(60 秒)には届かない。Metal を使える本番の Mac での精度(SC-007)と待ち時間は、quickstart.md §5 で運営者が測る。
+- **whisper.cpp の Security Advisories**: 2026-12-28 の時点で 0 件(`gh api repos/ggml-org/whisper.cpp/security-advisories`)。`npm run verify` は成功し、`npm audit` は 0 件。
