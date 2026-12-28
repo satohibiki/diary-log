@@ -33,7 +33,7 @@ description: "Task list for 050-use-latest-action-dedupe"
 ## Phase 1: Setup
 
 - [ ] T001 置き換えの前の状態を記録する: quickstart.md §3 の重複の検索(`git grep -nE 'useRef\(0\)|\+\+[A-Za-z]+Ref\.current|[A-Za-z]+Ref\.current \+= 1' -- apps/web/src`)を実行し、出力が research.md §5 の表(`use-action.ts`・`DiarySubpage.tsx`・`unread.tsx`・`Notebook.tsx`・`ShareDialog.tsx`・`SearchPage.tsx`)と一致することを確かめて、このタスクの下に記録する(spec Clarifications Q6: 検索の方法が手書きの番号を見つけられることの確認)。quickstart.md §2 の既存のテストを実行し、すべて成功することを記録する。この記録だけを `specs/050-use-latest-action-dedupe/tasks.md` にコミットする
-  - 記録:
+  - 記録(2026-12-28): 検索の出力は `use-action.ts`(`latest`)・`DiarySubpage.tsx`(`latestRef` 19・23・38 行)・`unread.tsx`(`latestRef` 22・26 行)・`Notebook.tsx`(`generationRef`・`jumpTokenRef`)・`ShareDialog.tsx`(`generationRef`)・`SearchPage.tsx`(`lastIdRef`)で、research.md §5 の表と一致した(検索の方法が手書きの番号を見つけられる)。quickstart.md §2 の既存のテスト 5 ファイル・107 件はすべて成功した。
 
 ## Phase 2: Foundational
 
