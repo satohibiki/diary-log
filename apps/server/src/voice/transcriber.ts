@@ -35,7 +35,8 @@ function normalize(raw: string): string {
 
 export function createWhisperTranscriber(options: WhisperTranscriberOptions): Transcriber {
   const spawn = options.spawn ?? nodeSpawn;
-  const args = ['-m', options.modelPath, '-l', 'ja', '-nt', '-np', '-t', String(options.threads), '-f', '-'];
+  // `-f -` だけでは、v1.9.6 の whisper-cli は結果を何も出力しない(実機で確認)。`-otxt -of -` で、結果を標準出力へ書かせる。ファイルは作られない
+  const args = ['-m', options.modelPath, '-l', 'ja', '-nt', '-np', '-t', String(options.threads), '-f', '-', '-otxt', '-of', '-'];
 
   const run = (wav: Buffer): Promise<string> =>
     new Promise<string>((resolve, reject) => {

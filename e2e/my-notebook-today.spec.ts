@@ -133,7 +133,8 @@ test.describe('US1: write today in my notebook', () => {
     await expect(writeHeading(page)).toBeVisible();
     await fillText(page, 'きょうの にっき');
     await saveButton(page).click();
-    await expect(page.getByRole('status')).toHaveText('保存しました');
+    // 051: 音声入力の状態の文字(role=status)も同じ画面にあるため、「保存しました」の status を選ぶ
+    await expect(page.getByRole('status').filter({ hasText: '保存しました' })).toHaveText('保存しました');
     await shows(page, 'きょうの にっき');
     await expect(editHeading(page)).toHaveCount(0);
     await expect(page.locator('textarea')).toHaveCount(0);

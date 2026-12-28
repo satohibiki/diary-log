@@ -40,7 +40,7 @@ describe('createWhisperTranscriber (051)', () => {
     await transcriber.transcribe(wav());
     expect(calls).toHaveLength(1);
     expect(calls[0]?.command).toBe(fake.cliPath);
-    expect(calls[0]?.args).toEqual(['-m', fake.modelPath, '-l', 'ja', '-nt', '-np', '-t', '3', '-f', '-']);
+    expect(calls[0]?.args).toEqual(['-m', fake.modelPath, '-l', 'ja', '-nt', '-np', '-t', '3', '-f', '-', '-otxt', '-of', '-']);
     expect(calls[0]?.options.env).toEqual({});
     expect(calls[0]?.options.shell).toBe(false);
     expect(calls[0]?.options.stdio).toEqual(['pipe', 'pipe', 'ignore']);
