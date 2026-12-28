@@ -165,7 +165,14 @@ description: "Task list for 051-diary-voice-input"
   - 記録: `docker build -t diary-log:voice-051 .` が成功し、`docker run --rm --entrypoint /opt/whisper/whisper-cli diary-log:voice-051 --help` が動いた(`usage: ... supported audio formats: flac, mp3, ogg, wav`)。ビルドで 2 つ分かった: (1) `v1.9.6` は注釈付きタグで、`00c1630…` はタグのオブジェクトの ID、指すコミットは `96ec4d9…`。`Dockerfile` は両方を確かめる。(2) `whisper-cli -f -` だけでは結果が出力されず、`-otxt -of -` が要る(`transcriber.ts` の引数とテストに反映。ADR-0028 の「実装結果」に記録)。実際の日本語の音声で、`-f -` の標準入力から標準出力へ正しい文字が出ることを確かめた。本番へのデプロイは行っていない。
 - [x] T031 [P] 運用の文書を更新する: `docs/operations/private-hosting.md` の「6. 更新」に、whisper.cpp の Security Advisories(`https://github.com/ggml-org/whisper.cpp/security/advisories`)と新しいリリースを確かめること、Docker Desktop のメモリーを 4GB 以上にすることを加える(ADR-0028 の影響)。`README.md` に開発の環境での whisper.cpp の入れ方の参照(quickstart.md §1)を加える
   - 記録: `docs/operations/private-hosting.md` の「6. 更新」に、Security Advisories・新しいリリースの確認と、Docker Desktop のメモリー(4GB 以上)を加えた。`README.md` に開発の環境での入れ方(quickstart.md §1)への参照を、`.env.example` に `WHISPER_*` の例をコメントで加えた。
-- [ ] T032 確かめて記録する: quickstart.md §2 のコマンドと `npm run verify` を実行し、結果をこのタスクの下に記録する。開発の環境で whisper.cpp を入れられる場合は §3・§4 を Chrome・Firefox・Safari で行って記録する(話した文の内容は記録しない)。§5(本番の Mac)は運営者が行う項目として残す。ADR-0028・ADR-0029 の末尾に「実装結果」を追記する(決定は書き換えない)
+- [x] T032 確かめて記録する: quickstart.md §2 のコマンドと `npm run verify` を実行し、結果をこのタスクの下に記録する。開発の環境で whisper.cpp を入れられる場合は §3・§4 を Chrome・Firefox・Safari で行って記録する(話した文の内容は記録しない)。§5(本番の Mac)は運営者が行う項目として残す。ADR-0028・ADR-0029 の末尾に「実装結果」を追記する(決定は書き換えない)
+  - 記録(2026-12-28):
+    - **`npm run verify`**(M3): 成功。型検査・lint(警告 1 件は `DiaryForm.tsx` の既存の `useEffect` の依存。この機能の前からある)・`vitest` 165 ファイル 3,012 件すべて成功・`npm audit` 0 件・`secretlint` 成功。
+    - **whisper.cpp の Security Advisories**(M3): 0 件(2026-12-28、`gh api repos/ggml-org/whisper.cpp/security-advisories`)。
+    - **`npm run test:e2e`**: 1,926 件成功、224 件 skip。全体の実行では、負荷による単発の失敗が 2 回に分けて出た(1 回目: `my-notebook-today.spec.ts`・`notebook-cover-jump.spec.ts`、2 回目: `notebook-look.spec.ts:153` の webkit・`my-notebook.spec.ts:267` の mobile-360「Target page ... closed」)。1 回目の 2 件は、この機能が原因で、直した(今日のページの `[role=status]` の余白の規則が、音声入力の状態の文字の余白を空かどうかで変え、画面が 16px ずれた。`my-notebook-today.spec.ts` は status が 2 つになったため、「保存しました」の status を選ぶ形にした)。2 回目の 2 件は、単独で繰り返すと 12 件すべて成功した(負荷による遅れ)。
+    - **M2: CPU だけの Docker で、最長の 60 秒の音声を 1 回測った結果**: イメージ `diary-log:voice-051`、Docker Desktop の 10 CPU・8GB、`-t 8`。60 秒の日本語の音声(合成音声を 60 秒に並べたもの。リポジトリには入れない)が約 **15 秒**(`docker run` の起動とモデルの読み込みを含む)で、正しい文字が返った。約 4 秒の発話は約 7 秒。60 秒の時間切れ(`SIGKILL`)には届かない(必ず失敗する状況ではない)。Metal を使える本番の Mac での測定は §5 のまま運営者が行う。
+    - **実機のブラウザーでの §3・§4**: この実行環境にはマイクがなく(Playwright の chromium の偽のマイクも `getUserMedia` が戻らなかった)、行っていない。E2E は、合成の音の `MediaStream` で、録音・変換・API 呼び出し・挿入・止める契機を確かめた。本物の声での確認(Chrome・Firefox・Safari、iPhone)は、運営者が quickstart.md §4・§5 で行う項目として残る。
+    - **ADR**: ADR-0028・ADR-0029 の末尾に「実装結果」を追記した(決定は変えていない)。
 
 ---
 
