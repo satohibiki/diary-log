@@ -101,15 +101,21 @@ description: "Task list for 051-diary-voice-input"
 
 ### Tests for User Story 2
 
-- [ ] T019 [P] [US2] 保存しない・ログに出さないことのテストを書く: `apps/server/tests/integration/voice-transcription.test.ts` に V2-S1(偽の `Transcriber` が特定の文字を返す要求の後、`logs` のどの行にもその文字がない。`diaries` などの表の行数が変わらない)、V2-7(偽の `Transcriber` が `TranscriptionError` を投げる → 500 `transcription-failed`、ログは `errorName`・`errorCode` だけ。V2-S5)、V2-8(1 時間に 61 回目 → 429 `too-many-requests`)を加える。失敗を確かめる
-- [ ] T020 [P] [US2] 使えない環境のテストを書く: `apps/web/tests/use-voice-input.test.tsx` に U16(`MediaRecorder`・`getUserMedia`・`OfflineAudioContext` のどれかがない、`isSecureContext` が false → `unsupported`、ボタンは押せず「このブラウザーでは音声入力を使えません」)、U17(`available:false` → `unavailable`、送信の 503 `voice-unavailable` → `unavailable`)、`window.SpeechRecognition`・`window.webkitSpeechRecognition` を偽にしても一度も作られない(US2-5、FR-011)、音声の `Blob` が `indexedDB`・`localStorage`・`sessionStorage`・`caches` に書かれない(`draft-store` の関数の呼び出しの引数に `Blob` の音声がない。FR-009)を加える。`apps/web/tests/diary-editor.test.tsx` に、`unsupported` のときもタブ・天気・絵・保存が今のとおり動くこと(Edge Cases)を加える。失敗を確かめる
-- [ ] T021 [P] [US2] 説明のページのテストを書く: `apps/web/tests/privacy.test.tsx` に、「音声入力」の見出しがあり、声を保存しないこと、本サービスの外へ送らないこと(ブラウザーや OS の提供元の音声認識サービスを使わないこと)、文字にした文章は他の日記の文章と同じ扱いであること、OS やキーボードアプリの音声入力は本サービスの外の機能であること、マイクはボタンを押したときだけ使うことが書かれていることを加える(US2-6、FR-020)。失敗を確かめる
+- [x] T019 [P] [US2] 保存しない・ログに出さないことのテストを書く: `apps/server/tests/integration/voice-transcription.test.ts` に V2-S1(偽の `Transcriber` が特定の文字を返す要求の後、`logs` のどの行にもその文字がない。`diaries` などの表の行数が変わらない)、V2-7(偽の `Transcriber` が `TranscriptionError` を投げる → 500 `transcription-failed`、ログは `errorName`・`errorCode` だけ。V2-S5)、V2-8(1 時間に 61 回目 → 429 `too-many-requests`)を加える。失敗を確かめる
+  - 記録: 実装の前に 2 件が失敗した(V2-7: 認識の失敗が `server-error` になった、V2-8: 61 回目も 200)。V2-S1(保存しない・ログに出さない)は、T015 の実装がもともと書かない・出さないため、書いた時点で成功した(退行を防ぐ検査として残す)。
+- [x] T020 [P] [US2] 使えない環境のテストを書く: `apps/web/tests/use-voice-input.test.tsx` に U16(`MediaRecorder`・`getUserMedia`・`OfflineAudioContext` のどれかがない、`isSecureContext` が false → `unsupported`、ボタンは押せず「このブラウザーでは音声入力を使えません」)、U17(`available:false` → `unavailable`、送信の 503 `voice-unavailable` → `unavailable`)、`window.SpeechRecognition`・`window.webkitSpeechRecognition` を偽にしても一度も作られない(US2-5、FR-011)、音声の `Blob` が `indexedDB`・`localStorage`・`sessionStorage`・`caches` に書かれない(`draft-store` の関数の呼び出しの引数に `Blob` の音声がない。FR-009)を加える。`apps/web/tests/diary-editor.test.tsx` に、`unsupported` のときもタブ・天気・絵・保存が今のとおり動くこと(Edge Cases)を加える。失敗を確かめる
+  - 記録: 実装の前に U16(未対応の判定)が失敗した。U17・SpeechRecognition を作らない・保存領域に書かない・編集画面の未対応の表示は、T017 までの実装がもともと満たすため、書いた時点で成功した(退行を防ぐ検査として残す)。
+- [x] T021 [P] [US2] 説明のページのテストを書く: `apps/web/tests/privacy.test.tsx` に、「音声入力」の見出しがあり、声を保存しないこと、本サービスの外へ送らないこと(ブラウザーや OS の提供元の音声認識サービスを使わないこと)、文字にした文章は他の日記の文章と同じ扱いであること、OS やキーボードアプリの音声入力は本サービスの外の機能であること、マイクはボタンを押したときだけ使うことが書かれていることを加える(US2-6、FR-020)。失敗を確かめる
+  - 記録: 実装の前に 1 件が失敗した(「音声入力」の節がない)。
 
 ### Implementation for User Story 2
 
-- [ ] T022 [US2] サーバーの失敗の扱いと回数制限を実装する: `apps/server/src/voice/routes.ts` で `TranscriptionError` を `errors.transcriptionFailed()` に変え、`deps.logger.errorFrom('voice-transcription-failed', error)` だけを記録する。`parseBody` の前に `deps.rateLimiter.consume('voice-transcription-user', userId, 60, 3600)` を呼ぶ(plan.md の T8)。T019 の成功を記録する
-- [ ] T023 [US2] 画面の使えない環境の判定を実装する: `apps/web/src/features/diary/voice/use-voice-input.ts` に `unsupported`・`unavailable` の判定(research.md §6)を加え、`VoiceInputButton.tsx` で押せない状態と理由を示す。T020 の成功を記録する
-- [ ] T024 [US2] 説明のページを更新する: `apps/web/src/features/legal/PrivacyPage.tsx` に「音声入力」の節を加える(research.md §13)。T021 の成功を記録する
+- [x] T022 [US2] サーバーの失敗の扱いと回数制限を実装する: `apps/server/src/voice/routes.ts` で `TranscriptionError` を `errors.transcriptionFailed()` に変え、`deps.logger.errorFrom('voice-transcription-failed', error)` だけを記録する。`parseBody` の前に `deps.rateLimiter.consume('voice-transcription-user', userId, 60, 3600)` を呼ぶ(plan.md の T8)。T019 の成功を記録する
+  - 記録: `voice-transcription.test.ts` は 16 件すべて成功した。
+- [x] T023 [US2] 画面の使えない環境の判定を実装する: `apps/web/src/features/diary/voice/use-voice-input.ts` に `unsupported`・`unavailable` の判定(research.md §6)を加え、`VoiceInputButton.tsx` で押せない状態と理由を示す。T020 の成功を記録する
+  - 記録: `use-voice-input.test.tsx`・`diary-editor.test.tsx` は成功した。
+- [x] T024 [US2] 説明のページを更新する: `apps/web/src/features/legal/PrivacyPage.tsx` に「音声入力」の節を加える(research.md §13)。T021 の成功を記録する
+  - 記録: `privacy.test.tsx` は成功した。
 
 **Checkpoint**: US1 と US2 で、要望の P1 がそろう(MVP)。
 

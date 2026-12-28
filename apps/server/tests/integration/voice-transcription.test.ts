@@ -1,7 +1,8 @@
 import { VOICE_MAX_SECONDS, VOICE_SAMPLE_RATE } from '@diary/shared';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildWav } from '../../src/voice/wav.ts';
-import type { Transcriber } from '../../src/voice/transcriber.ts';
+import { sql } from 'drizzle-orm';
+import { TranscriptionError, type Transcriber } from '../../src/voice/transcriber.ts';
 import { buildTestContext } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { createUser, loginAs } from '../helpers/users.ts';
@@ -134,5 +135,65 @@ describe('POST /me/voice-transcriptions (051 V2)', () => {
     const res = await c.request('POST', URL_TRANSCRIBE, { form: validForm(), headers: { origin: 'https://evil.example' } });
     expect(res.status).toBe(403);
     expect(received).toHaveLength(0);
+  });
+});
+
+// 保存しない・ログに出さない・失敗の扱い・回数制限(US2)
+describe('voice transcription safety (051)', () => {
+  const SECRET_TEXT = 'ひみつの はなし 12345';
+
+  async function rowCounts(ctx = withTranscriber): Promise<Record<string, number>> {
+    const tables = await ctx.deps.db.execute<{ table_name: string }>(
+      sql`SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`,
+    );
+    const counts: Record<string, number> = {};
+    for (const { table_name: name } of tables.rows) {
+      // 回数制限の行と、セッションの更新は、この機能の保存ではない
+      if (name === 'rate_limits' || name === 'sessions') continue;
+      const result = await ctx.deps.db.execute<{ n: string }>(sql.raw(`SELECT count(*)::text AS n FROM "${name}"`));
+      counts[name] = Number(result.rows[0]?.n);
+    }
+    return counts;
+  }
+
+  it('V2-S1: neither the recognised text nor the audio is written to the log or the database', async () => {
+    const ctx = buildTestContext({ transcriber: { transcribe: () => Promise.resolve(SECRET_TEXT) } });
+    const c = await client(ctx);
+    const before = await rowCounts(ctx);
+    ctx.logs.length = 0;
+    const res = await c.postForm(URL_TRANSCRIBE, validForm());
+    expect(await res.json()).toEqual({ text: SECRET_TEXT });
+    expect(ctx.logs.length).toBeGreaterThan(0);
+    expect(ctx.logs.filter((line) => line.includes(SECRET_TEXT) || line.includes('ひみつ'))).toEqual([]);
+    expect(await rowCounts(ctx)).toEqual(before);
+  });
+
+  it('V2-7 and V2-S5: a recognition failure returns 500 transcription-failed and logs only the error name and code', async () => {
+    for (const code of ['exit-code', 'timeout', 'output-too-large'] as const) {
+      const ctx = buildTestContext({ transcriber: { transcribe: () => Promise.reject(new TranscriptionError(code)) } });
+      const c = await client(ctx);
+      ctx.logs.length = 0;
+      const res = await c.postForm(URL_TRANSCRIBE, validForm());
+      expect(res.status).toBe(500);
+      expect(await res.json()).toMatchObject({ type: 'transcription-failed', title: '文字にできませんでした' });
+      const failed = ctx.logs.map((line) => JSON.parse(line) as Record<string, unknown>).find((l) => l.event === 'voice-transcription-failed');
+      expect(failed).toMatchObject({ level: 'error', errorName: 'TranscriptionError', errorCode: code });
+      expect(Object.keys(failed ?? {}).sort()).toEqual(['errorCode', 'errorName', 'event', 'level', 'time']);
+      await resetDb();
+    }
+  });
+
+  it('V2-8: the 61st request in an hour for the same user is 429', async () => {
+    const ctx = buildTestContext({ now: () => new Date('2026-12-28T10:00:00Z'), transcriber: fake });
+    const c = await client(ctx);
+    for (let i = 0; i < 60; i++) {
+      expect((await c.postForm(URL_TRANSCRIBE, validForm(0.5))).status).toBe(200);
+    }
+    const res = await c.postForm(URL_TRANSCRIBE, validForm(0.5));
+    expect(res.status).toBe(429);
+    expect(await res.json()).toMatchObject({ type: 'too-many-requests' });
+    // 別の利用者には影響しない
+    const other = await loginAs(ctx, await createUser(ctx, { handle: 'carol' }));
+    expect((await other.postForm(URL_TRANSCRIBE, validForm(0.5))).status).toBe(200);
   });
 });

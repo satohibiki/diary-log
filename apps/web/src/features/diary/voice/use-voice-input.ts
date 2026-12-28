@@ -27,10 +27,27 @@ export const VOICE_MESSAGES = {
   notStarted: '音声入力を始められませんでした',
 } as const;
 
+/**
+ * 録音と変換に必要な API がそろっているか(research.md §6)。
+ * ブラウザー内蔵の音声認識(SpeechRecognition)は、音声が提供元のサーバーへ送られうるため、使わない(FR-010)
+ */
+export function isVoiceSupported(): boolean {
+  // 安全でない配信元(HTTP)や古いブラウザーでは mediaDevices がない
+  const devices = navigator.mediaDevices as MediaDevices | undefined;
+  return (
+    window.isSecureContext &&
+    typeof devices?.getUserMedia === 'function' &&
+    typeof window.MediaRecorder === 'function' &&
+    typeof window.AudioContext === 'function' &&
+    typeof window.OfflineAudioContext === 'function'
+  );
+}
+
 export function useVoiceInput({ onText }: { onText: (text: string) => void }): VoiceInput {
-  const [state, setState] = useState<VoiceState>('checking');
+  const [initial] = useState<VoiceState>(() => (isVoiceSupported() ? 'checking' : 'unsupported'));
+  const [state, setState] = useState<VoiceState>(initial);
   const [notice, setNotice] = useState<string | null>(null);
-  const stateRef = useRef<VoiceState>('checking');
+  const stateRef = useRef<VoiceState>(initial);
   const go = useCallback((next: VoiceState) => {
     stateRef.current = next;
     setState(next);
@@ -51,6 +68,7 @@ export function useVoiceInput({ onText }: { onText: (text: string) => void }): V
 
   // 画面を開いたときに、サーバーに認識の設定があるかだけ確かめる(マイクには触れない。FR-014)
   useEffect(() => {
+    if (stateRef.current === 'unsupported') return;
     let active = true;
     api(AVAILABILITY_PATH)
       .then((body) => {

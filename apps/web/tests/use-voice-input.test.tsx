@@ -178,3 +178,97 @@ describe('useVoiceInput (051)', () => {
     expect(result.current.notice).toBe('60秒で聞き取りを止めました');
   });
 });
+
+// 使えない環境と、外へ出さない・残さないこと(US2)
+describe('useVoiceInput unsupported and unavailable (051)', () => {
+  it('U16: is unsupported without any of the required APIs or outside a secure context, and never calls the availability API', async () => {
+    const cases: [string, () => void][] = [
+      ['MediaRecorder', () => vi.stubGlobal('MediaRecorder', undefined)],
+      ['AudioContext', () => vi.stubGlobal('AudioContext', undefined)],
+      ['OfflineAudioContext', () => vi.stubGlobal('OfflineAudioContext', undefined)],
+      ['getUserMedia', () => Object.defineProperty(navigator, 'mediaDevices', { value: undefined, configurable: true })],
+      ['mediaDevices.getUserMedia', () => Object.defineProperty(navigator, 'mediaDevices', { value: {}, configurable: true })],
+      ['isSecureContext', () => Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true })],
+    ];
+    for (const [name, remove] of cases) {
+      stubSupported();
+      remove();
+      const calls = mockFetch({});
+      const { result, unmount } = await mount();
+      expect(result.current.state, name).toBe('unsupported');
+      await act(async () => {
+        await result.current.toggle();
+      });
+      expect(result.current.state, name).toBe('unsupported');
+      expect(calls, name).toHaveLength(0);
+      expect(fakes.start, name).not.toHaveBeenCalled();
+      unmount();
+    }
+  });
+
+  it('U17: becomes unavailable when the availability API says so, and pressing does nothing', async () => {
+    mockFetch({ [`GET ${AVAILABILITY}`]: { status: 200, body: { available: false } } });
+    const { result } = await mount();
+    await vi.waitFor(() => {
+      expect(result.current.state).toBe('unavailable');
+    });
+    await act(async () => {
+      await result.current.toggle();
+    });
+    expect(result.current.state).toBe('unavailable');
+    expect(fakes.start).not.toHaveBeenCalled();
+  });
+
+  it('US2-5 and FR-011: never creates a browser SpeechRecognition (no remote recognition service)', async () => {
+    const speech = vi.fn();
+    vi.stubGlobal('SpeechRecognition', speech);
+    vi.stubGlobal('webkitSpeechRecognition', speech);
+    mockFetch({
+      [`GET ${AVAILABILITY}`]: { status: 200, body: { available: true } },
+      [`POST ${TRANSCRIBE}`]: { status: 200, body: { text: 'ok' } },
+    });
+    const { result } = await mount();
+    await vi.waitFor(() => {
+      expect(result.current.state).toBe('idle');
+    });
+    await act(async () => {
+      await result.current.toggle();
+    });
+    await act(async () => {
+      await result.current.toggle();
+    });
+    await vi.waitFor(() => {
+      expect(result.current.state).toBe('idle');
+    });
+    expect(speech).not.toHaveBeenCalled();
+  });
+
+  it('FR-009: writes no audio to IndexedDB, localStorage, sessionStorage or Cache Storage', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    const idbOpen = vi.spyOn(indexedDB, 'open');
+    const cachesOpen = vi.fn();
+    vi.stubGlobal('caches', { open: cachesOpen, put: cachesOpen });
+    mockFetch({
+      [`GET ${AVAILABILITY}`]: { status: 200, body: { available: true } },
+      [`POST ${TRANSCRIBE}`]: { status: 200, body: { text: 'ok' } },
+    });
+    const { result } = await mount();
+    await vi.waitFor(() => {
+      expect(result.current.state).toBe('idle');
+    });
+    await act(async () => {
+      await result.current.toggle();
+    });
+    await act(async () => {
+      await result.current.toggle();
+    });
+    await vi.waitFor(() => {
+      expect(result.current.state).toBe('idle');
+    });
+    expect(setItem).not.toHaveBeenCalled();
+    expect(idbOpen).not.toHaveBeenCalled();
+    expect(cachesOpen).not.toHaveBeenCalled();
+    setItem.mockRestore();
+    idbOpen.mockRestore();
+  });
+});

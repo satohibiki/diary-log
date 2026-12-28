@@ -218,3 +218,30 @@ describe('PrivacyPage about back cover decorations (038)', () => {
     expect(text).toContain('ID、ニックネーム、URL は含めません');
   });
 });
+
+// 051 FR-020・US2-6: 音声入力で、声と文字にした文章がどう扱われるか
+describe('PrivacyPage about voice input (051)', () => {
+  it('explains that the voice is not saved or sent outside, how the text is handled, and when the microphone is used', () => {
+    render(
+      <MemoryRouter>
+        <PrivacyPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('heading', { level: 2, name: '音声入力' })).toBeTruthy();
+    const text = document.body.textContent;
+    // 声を保存しない(サーバーでも端末でも)
+    expect(text).toMatch(/声(の録音)?は.*保存しません/);
+    expect(text).toMatch(/サーバー.*端末|端末.*サーバー/);
+    // 外へ送らない(ブラウザーや OS の提供元の音声認識サービスも使わない)
+    expect(text).toMatch(/このサービスの外.*送りません/);
+    expect(text).toMatch(/ブラウザー.*OS.*提供元.*音声認識/);
+    // 文字にした文章は、ほかの日記の文章と同じ扱い
+    expect(text).toMatch(/文字にした文章は.*ほかの(日記の)?文章と同じ/);
+    // OS やキーボードアプリの音声入力は、このサービスの外の機能
+    expect(text).toMatch(/OS やキーボードアプリの音声入力.*このサービスの外/);
+    // ボタンを押したときだけマイクを使う
+    expect(text).toMatch(/ボタンを押したときだけ.*マイク/);
+    // 「計測と広告」の記載はそのまま
+    expect(text).toContain('外部のサーバーからスクリプトや画像を読み込むこともありません。');
+  });
+});

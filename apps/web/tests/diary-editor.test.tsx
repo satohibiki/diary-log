@@ -1413,4 +1413,21 @@ describe('DiaryEditor voice input (051)', () => {
     });
     expect(writes(calls)[0]?.init?.method).toBe('PUT');
   });
+
+  it('Edge Cases / US2-4: when voice input is unsupported the button is disabled with the reason, and everything else works', async () => {
+    voice.state = 'unsupported';
+    const calls = mockFetch({ 'POST /api/v1/me/diaries': created('picture') });
+    renderEditor();
+    await waitLoaded();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '音声入力' }).disabled).toBe(true);
+    expect(statusText()).toBe('このブラウザーでは音声入力を使えません');
+    await userEvent.click(screen.getByRole('tab', { name: 'テキスト日記' }));
+    await userEvent.click(screen.getByRole('tab', { name: '絵日記' }));
+    await userEvent.upload(screen.getByLabelText('絵(画像)'), new File(['img'], 'a.png', { type: 'image/png' }));
+    await userEvent.click(screen.getByLabelText('晴れ'));
+    await userEvent.type(body(), 'てでかいた');
+    await userEvent.click(saveButton());
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
+    expect((writes(calls).at(-1)?.init?.body as FormData).get('body')).toBe('てでかいた');
+  });
 });
