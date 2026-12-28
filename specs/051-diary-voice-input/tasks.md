@@ -40,14 +40,22 @@ description: "Task list for 051-diary-voice-input"
 
 ## Phase 2: Foundational(サーバーの土台と権限。すべてのストーリーの前提)
 
-- [ ] T003 [P] 設定のテストを書く: `apps/server/tests/unit/config.test.ts` に、`WHISPER_CLI_PATH`・`WHISPER_MODEL_PATH` の両方なし → `whisper: null`、両方あり(テスト用の一時ファイル。実行の権限あり)→ 値を持つ、片方だけ → `ConfigError`、相対パス → `ConfigError`、ファイルがない・実行できない → `ConfigError` を加える(contracts/voice-transcription.md「設定」、research.md §5)。失敗を確かめる
-- [ ] T004 設定を実装する: `apps/server/src/platform/config.ts` の `Config` に `whisper: { cliPath: string; modelPath: string } | null` を加え、T003 の規則で読む(`fs.accessSync` の `X_OK`・`R_OK`)。T003 の成功を記録する
-- [ ] T005 [P] WAV の検証のテストを書く: `apps/server/tests/unit/wav.test.ts` に、data-model.md「WAV の検証の規則」の各行(正しい WAV、`LIST` の塊を挟む WAV、奇数の長さの塊、RIFF でない、PCM でない、2 チャンネル、44.1kHz、8bit、`data` が 2 つ、`data` の長さが奇数・ファイルを超える、0.5 秒未満、60 秒を超える)と、`buildWav(samples)` が 44 バイトの見出しで作り直し、元の WAV のほかの塊を含まないことを書く。失敗を確かめる
-- [ ] T006 WAV の検証を実装する: `apps/server/src/voice/wav.ts` に `parseWav(buf: Buffer): Int16Array`(失敗は `errors.invalidAudio()`)と `buildWav(samples: Int16Array): Buffer` を作る。`apps/server/src/platform/errors.ts` に `invalidAudio`(422 `invalid-audio`「音声として読み込めませんでした」)・`voiceUnavailable`(503 `voice-unavailable`「このサービスでは音声入力を使えません」)・`transcriptionFailed`(500 `transcription-failed`「文字にできませんでした」)を加える。T005 の成功を記録する
-- [ ] T007 [P] 文字にする処理のテストを書く: `apps/server/tests/helpers/fake-whisper.ts`(偽の `whisper-cli`。引数・環境変数・標準入力のバイト数を記録し、指定の出力・終了コード・待ち時間で振る舞う Node のスクリプト)を作り、`apps/server/tests/unit/transcriber.test.ts` に次を書く: 引数が `-m <model> -l ja -nt -np -t <n> -f -` で固定(V2-S2)、`env` が空(`DATA_ENCRYPTION_KEYS` などが子に届かない)、標準入力に渡したバイト列が入力と同じ、改行と前後の空白を除く(V2-S4)、`[BLANK_AUDIO]` だけなら空、終了コードが 0 以外 → `TranscriptionError('exit-code')`、時間切れ → 子が止められ `TranscriptionError('timeout')`、出力が上限を超える → `TranscriptionError('output-too-large')`、2 つを同時に呼ぶと順番に 1 つずつ動く(V2-S3)、標準エラーの内容を戻り値・エラーに含めない。失敗を確かめる
-- [ ] T008 文字にする処理を実装する: `apps/server/src/voice/transcriber.ts` に `Transcriber` 型・`TranscriptionError`・`createWhisperTranscriber({ cliPath, modelPath, threads, timeoutMs, maxOutputBytes, spawn })` を作る(research.md §4。`spawn(cliPath, args, { env: {}, stdio: ['pipe', 'pipe', 'ignore'], shell: false })`、`SIGKILL`、Promise の鎖で直列)。T007 の成功を記録する
-- [ ] T009 [P] 権限のヘッダーのテストを書く: `apps/server/tests/integration/security-headers.test.ts` の `security headers` の `it.each` に、`permissions-policy` が `camera=(), microphone=(self), geolocation=()` であることを加える(FR-014、ADR-0029)。失敗を確かめる
-- [ ] T010 権限のヘッダーを変える: `apps/server/src/platform/security.ts` の `Permissions-Policy` を `camera=(), microphone=(self), geolocation=()` にする。CSP は変えない。T009 と既存のヘッダーのテストの成功を記録する
+- [x] T003 [P] 設定のテストを書く: `apps/server/tests/unit/config.test.ts` に、`WHISPER_CLI_PATH`・`WHISPER_MODEL_PATH` の両方なし → `whisper: null`、両方あり(テスト用の一時ファイル。実行の権限あり)→ 値を持つ、片方だけ → `ConfigError`、相対パス → `ConfigError`、ファイルがない・実行できない → `ConfigError` を加える(contracts/voice-transcription.md「設定」、research.md §5)。失敗を確かめる
+  - 記録: 実装の前に 7 件が失敗した。
+- [x] T004 設定を実装する: `apps/server/src/platform/config.ts` の `Config` に `whisper: { cliPath: string; modelPath: string } | null` を加え、T003 の規則で読む(`fs.accessSync` の `X_OK`・`R_OK`)。T003 の成功を記録する
+  - 記録: `config.test.ts` は 22 件すべて成功した。
+- [x] T005 [P] WAV の検証のテストを書く: `apps/server/tests/unit/wav.test.ts` に、data-model.md「WAV の検証の規則」の各行(正しい WAV、`LIST` の塊を挟む WAV、奇数の長さの塊、RIFF でない、PCM でない、2 チャンネル、44.1kHz、8bit、`data` が 2 つ、`data` の長さが奇数・ファイルを超える、0.5 秒未満、60 秒を超える)と、`buildWav(samples)` が 44 バイトの見出しで作り直し、元の WAV のほかの塊を含まないことを書く。失敗を確かめる
+  - 記録: 実装の前は `wav.ts` がなく、テストが読み込めずに失敗した。
+- [x] T006 WAV の検証を実装する: `apps/server/src/voice/wav.ts` に `parseWav(buf: Buffer): Int16Array`(失敗は `errors.invalidAudio()`)と `buildWav(samples: Int16Array): Buffer` を作る。`apps/server/src/platform/errors.ts` に `invalidAudio`(422 `invalid-audio`「音声として読み込めませんでした」)・`voiceUnavailable`(503 `voice-unavailable`「このサービスでは音声入力を使えません」)・`transcriptionFailed`(500 `transcription-failed`「文字にできませんでした」)を加える。T005 の成功を記録する
+  - 記録: `wav.test.ts` は 10 件すべて成功した。
+- [x] T007 [P] 文字にする処理のテストを書く: `apps/server/tests/helpers/fake-whisper.ts`(偽の `whisper-cli`。引数・環境変数・標準入力のバイト数を記録し、指定の出力・終了コード・待ち時間で振る舞う Node のスクリプト)を作り、`apps/server/tests/unit/transcriber.test.ts` に次を書く: 引数が `-m <model> -l ja -nt -np -t <n> -f -` で固定(V2-S2)、`env` が空(`DATA_ENCRYPTION_KEYS` などが子に届かない)、標準入力に渡したバイト列が入力と同じ、改行と前後の空白を除く(V2-S4)、`[BLANK_AUDIO]` だけなら空、終了コードが 0 以外 → `TranscriptionError('exit-code')`、時間切れ → 子が止められ `TranscriptionError('timeout')`、出力が上限を超える → `TranscriptionError('output-too-large')`、2 つを同時に呼ぶと順番に 1 つずつ動く(V2-S3)、標準エラーの内容を戻り値・エラーに含めない。失敗を確かめる
+  - 記録: 実装の前は `transcriber.ts` がなく、テストが読み込めずに失敗した。偽の `whisper-cli` は、子プロセスに環境変数を渡さないため、振る舞いを「モデルのパス + `.json`」で指定する。
+- [x] T008 文字にする処理を実装する: `apps/server/src/voice/transcriber.ts` に `Transcriber` 型・`TranscriptionError`・`createWhisperTranscriber({ cliPath, modelPath, threads, timeoutMs, maxOutputBytes, spawn })` を作る(research.md §4。`spawn(cliPath, args, { env: {}, stdio: ['pipe', 'pipe', 'ignore'], shell: false })`、`SIGKILL`、Promise の鎖で直列)。T007 の成功を記録する
+  - 記録: `transcriber.test.ts` は 14 件すべて成功した。
+- [x] T009 [P] 権限のヘッダーのテストを書く: `apps/server/tests/integration/security-headers.test.ts` の `security headers` の `it.each` に、`permissions-policy` が `camera=(), microphone=(self), geolocation=()` であることを加える(FR-014、ADR-0029)。失敗を確かめる
+  - 記録: 実装の前に 3 件が失敗した(`microphone=()` のまま)。
+- [x] T010 権限のヘッダーを変える: `apps/server/src/platform/security.ts` の `Permissions-Policy` を `camera=(), microphone=(self), geolocation=()` にする。CSP は変えない。T009 と既存のヘッダーのテストの成功を記録する
+  - 記録: `security-headers.test.ts` は 13 件すべて成功した。
 
 **Checkpoint**: 設定・WAV・whisper-cli の実行・権限が単体で動く。
 

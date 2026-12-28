@@ -1,3 +1,6 @@
+import { accessSync, constants } from 'node:fs';
+import { isAbsolute } from 'node:path';
+
 // 環境変数を検証して設定を読み込む。欠落や不正があれば代替値を使わず起動を止める(憲章の原則 VIII)
 export type Config = Readonly<{
   databaseUrl: string;
@@ -10,6 +13,8 @@ export type Config = Readonly<{
   smtpUrl: string;
   mailFrom: string;
   port: number;
+  /** 音声入力(051)。両方の環境変数がなければ null(音声入力を使えない) */
+  whisper: { cliPath: string; modelPath: string } | null;
 }>;
 
 export class ConfigError extends Error {
@@ -36,6 +41,28 @@ function parseKeys(raw: string): Map<number, Buffer> {
 function parseInteger(name: string, raw: string): number {
   if (!/^\d+$/.test(raw)) throw new ConfigError(`${name} は整数である必要があります`);
   return Number(raw);
+}
+
+function checkFile(name: string, path: string, mode: number): void {
+  if (!isAbsolute(path)) throw new ConfigError(`${name} は絶対パスである必要があります`);
+  try {
+    accessSync(path, mode);
+  } catch {
+    throw new ConfigError(`${name} のファイルがない、または必要な権限がありません`);
+  }
+}
+
+/** WHISPER_CLI_PATH と WHISPER_MODEL_PATH は、両方あるか両方ないかのどちらか(051) */
+function loadWhisper(env: Record<string, string | undefined>): Config['whisper'] {
+  const cliPath = env.WHISPER_CLI_PATH || undefined;
+  const modelPath = env.WHISPER_MODEL_PATH || undefined;
+  if (cliPath === undefined && modelPath === undefined) return null;
+  if (cliPath === undefined || modelPath === undefined) {
+    throw new ConfigError('WHISPER_CLI_PATH と WHISPER_MODEL_PATH は両方設定するか、両方設定しない必要があります');
+  }
+  checkFile('WHISPER_CLI_PATH', cliPath, constants.X_OK);
+  checkFile('WHISPER_MODEL_PATH', modelPath, constants.R_OK);
+  return { cliPath, modelPath };
 }
 
 export function loadConfig(env: Record<string, string | undefined>): Config {
@@ -70,5 +97,6 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     smtpUrl: get('SMTP_URL'),
     mailFrom: get('MAIL_FROM'),
     port: parseInteger('PORT', get('PORT')),
+    whisper: loadWhisper(env),
   });
 }
