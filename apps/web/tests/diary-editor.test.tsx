@@ -1430,4 +1430,24 @@ describe('DiaryEditor voice input (051)', () => {
     expect(await screen.findByText('閲覧画面')).toBeTruthy();
     expect((writes(calls).at(-1)?.init?.body as FormData).get('body')).toBe('てでかいた');
   });
+
+  it('Edge Cases / US3-4: switching the style tab and pressing save stop the listening; saving sends the body field as it is then', async () => {
+    voice.state = 'listening';
+    const calls = mockFetch({ 'POST /api/v1/me/diaries': created('picture') });
+    renderEditor();
+    await waitLoaded();
+    await userEvent.click(screen.getByRole('tab', { name: 'テキスト日記' }));
+    expect(voice.cancel).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('tab', { name: '絵日記' }));
+    expect(voice.cancel).toHaveBeenCalledTimes(2);
+    await userEvent.upload(screen.getByLabelText('絵(画像)'), new File(['img'], 'a.png', { type: 'image/png' }));
+    await userEvent.click(screen.getByLabelText('晴れ'));
+    await userEvent.type(body(), 'そのときの ぶんしょう');
+    voice.cancel.mockClear();
+    await userEvent.click(saveButton());
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
+    expect(voice.cancel).toHaveBeenCalledTimes(1);
+    expect(voice.cancel.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(fetch).mock.invocationCallOrder.at(-1) ?? 0);
+    expect((writes(calls).at(-1)?.init?.body as FormData).get('body')).toBe('そのときの ぶんしょう');
+  });
 });

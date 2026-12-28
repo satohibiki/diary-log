@@ -141,6 +141,8 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
   };
   // 入力を変えたことを記録してから反映する(029 research.md §4)
   const updateStyle = (next: DiaryStyle) => {
+    // 051: スタイルのタブを切り替えるときは、聞き取りを止める(文章欄の持ち主が変わるため)
+    voice.cancel();
     touched();
     setStyle(next);
   };
@@ -330,6 +332,8 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
   };
 
   const submit = async () => {
+    // 051: 保存の操作では、聞き取りを止めて捨てる。保存はその時点の文章欄で行う
+    voice.cancel();
     // 入力欄に残っているタグを確定する。確定できない(20文字を超えるなど)ときは、切り詰めずに保存しない(FR-005)
     const committed = tagHandleRef.current?.commit() ?? { tags };
     if ('error' in committed) return;

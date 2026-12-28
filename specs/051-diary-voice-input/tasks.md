@@ -129,11 +129,13 @@ description: "Task list for 051-diary-voice-input"
 
 ### Tests for User Story 3
 
-- [ ] T025 [P] [US3] 止める契機のテストを書く: `apps/web/tests/use-voice-input.test.tsx` に、U9 の各契機(部品が外れる、`document.visibilityState` を `hidden` にして `visibilitychange`、`pagehide`)で、同期に偽のトラックの `stop()` が呼ばれ、`onText` が呼ばれないこと、`transcribing` の間の契機では送信の `AbortSignal` が中止されて結果を捨てること、契機の後に自動で `listening` に戻らないこと(US3-5)、U11・FR-015(`NotAllowedError`・`SecurityError` → 始まらず「マイクの利用が許可されていません。ブラウザーの設定で、このサイトのマイクを許可してください」)を加える。`apps/web/tests/diary-editor.test.tsx` に、聞き取り中のスタイルのタブの切り替えと保存操作で `cancel` が呼ばれ、保存はその時点の文章欄で送られること(Edge Cases)を加える。失敗を確かめる
+- [x] T025 [P] [US3] 止める契機のテストを書く: `apps/web/tests/use-voice-input.test.tsx` に、U9 の各契機(部品が外れる、`document.visibilityState` を `hidden` にして `visibilitychange`、`pagehide`)で、同期に偽のトラックの `stop()` が呼ばれ、`onText` が呼ばれないこと、`transcribing` の間の契機では送信の `AbortSignal` が中止されて結果を捨てること、契機の後に自動で `listening` に戻らないこと(US3-5)、U11・FR-015(`NotAllowedError`・`SecurityError` → 始まらず「マイクの利用が許可されていません。ブラウザーの設定で、このサイトのマイクを許可してください」)を加える。`apps/web/tests/diary-editor.test.tsx` に、聞き取り中のスタイルのタブの切り替えと保存操作で `cancel` が呼ばれ、保存はその時点の文章欄で送られること(Edge Cases)を加える。失敗を確かめる
+  - 記録: 実装の前に 9 件が失敗した(止める契機・`NotAllowedError`・タブ切り替えと保存)。許可の確認の途中で `cancel()` したときにマイクを解放するテストは、T017 の実装がもともと満たすため成功した。
 
 ### Implementation for User Story 3
 
-- [ ] T026 [US3] 止める契機を実装する: `apps/web/src/features/diary/voice/use-voice-input.ts` に、部品が外れるとき・`visibilitychange`(hidden)・`pagehide` の `cancel()`、`AbortController` による送信の中止、`getUserMedia` の失敗の `NotAllowedError`・`SecurityError` の文言を加える。`apps/web/src/features/diary/DiaryForm.tsx` の `updateStyle` と `submit` の最初で `cancel()` を呼ぶ。T025 の成功を記録する
+- [x] T026 [US3] 止める契機を実装する: `apps/web/src/features/diary/voice/use-voice-input.ts` に、部品が外れるとき・`visibilitychange`(hidden)・`pagehide` の `cancel()`、`AbortController` による送信の中止、`getUserMedia` の失敗の `NotAllowedError`・`SecurityError` の文言を加える。`apps/web/src/features/diary/DiaryForm.tsx` の `updateStyle` と `submit` の最初で `cancel()` を呼ぶ。T025 の成功を記録する
+  - 記録: `use-voice-input.test.tsx`・`diary-editor.test.tsx` は成功した。
 
 ---
 
@@ -145,11 +147,13 @@ description: "Task list for 051-diary-voice-input"
 
 ### Tests for User Story 4
 
-- [ ] T027 [P] [US4] 失敗のテストを書く: `apps/web/tests/use-voice-input.test.tsx` に、U12(`navigator.onLine` が false → `getUserMedia` を呼ばず「音声入力にはインターネットへの接続が必要です」)、U13(送信が `network` の `ApiError` → 既存の `NETWORK_ERROR_TITLE`)、U14(応答の `text` が空、`peak` が `VOICE_SILENCE_PEAK` 未満、0.5 秒未満 → 送らない・または入れずに「聞き取れませんでした」)、U15(422・500 → 「文字にできませんでした。もう一度お試しください」)、429 → 既存の文言、`NotFoundError`・`OverconstrainedError` → 「マイクが見つかりません」、`NotReadableError`・`AbortError` → 「マイクを使えません。ほかのアプリがマイクを使っていないか確かめてください」、そのほか → 「音声入力を始められませんでした」を加え、どの場合も `onText` が呼ばれないことを確かめる(SC-006)。US4-6(話している途中で閉じる)は T025 の部品が外れる場合で確かめ済みであることを、このタスクの下に書く。失敗を確かめる
+- [x] T027 [P] [US4] 失敗のテストを書く: `apps/web/tests/use-voice-input.test.tsx` に、U12(`navigator.onLine` が false → `getUserMedia` を呼ばず「音声入力にはインターネットへの接続が必要です」)、U13(送信が `network` の `ApiError` → 既存の `NETWORK_ERROR_TITLE`)、U14(応答の `text` が空、`peak` が `VOICE_SILENCE_PEAK` 未満、0.5 秒未満 → 送らない・または入れずに「聞き取れませんでした」)、U15(422・500 → 「文字にできませんでした。もう一度お試しください」)、429 → 既存の文言、`NotFoundError`・`OverconstrainedError` → 「マイクが見つかりません」、`NotReadableError`・`AbortError` → 「マイクを使えません。ほかのアプリがマイクを使っていないか確かめてください」、そのほか → 「音声入力を始められませんでした」を加え、どの場合も `onText` が呼ばれないことを確かめる(SC-006)。US4-6(話している途中で閉じる)は T025 の部品が外れる場合で確かめ済みであることを、このタスクの下に書く。失敗を確かめる
+  - 記録: 実装の前に 11 件が失敗した。US4-6(話している途中で閉じる)は、T025 の「部品が外れる」(`U9 ... the component is removed`)で確かめ済み。
 
 ### Implementation for User Story 4
 
-- [ ] T028 [US4] 失敗の扱いを実装する: `apps/web/src/features/diary/voice/use-voice-input.ts` に research.md §6 の残りの判定と文言、`VOICE_SILENCE_PEAK = 0.01` による無音の判定(`wav.ts` の `peak`)を加える。T027 の成功を記録する
+- [x] T028 [US4] 失敗の扱いを実装する: `apps/web/src/features/diary/voice/use-voice-input.ts` に research.md §6 の残りの判定と文言、`VOICE_SILENCE_PEAK = 0.01` による無音の判定(`wav.ts` の `peak`)を加える。T027 の成功を記録する
+  - 記録: `use-voice-input.test.tsx` は 34 件すべて成功した。
 
 ---
 

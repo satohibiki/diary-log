@@ -29,6 +29,9 @@ export function encodeWav(samples: Float32Array): Blob {
   return new Blob([buffer], { type: 'audio/wav' });
 }
 
+/** これより小さい最大の振幅は無音とみなす(FR-016)。送らずに「聞き取れませんでした」とする */
+export const VOICE_SILENCE_PEAK = 0.01;
+
 /** 標本の最大の振幅(0〜1)。無音の判定に使う */
 export function peak(samples: Float32Array): number {
   let max = 0;

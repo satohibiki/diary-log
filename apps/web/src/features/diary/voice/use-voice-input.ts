@@ -1,10 +1,16 @@
 // 音声入力(051)の状態。録音・変換・送信をまとめ、結果を onText で渡す(data-model.md の状態の移り変わり)。
 // 音声は端末の保存領域に書かず、console にも出さない(FR-009・FR-019)
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { VOICE_MAX_SECONDS, voiceAvailabilitySchema, voiceTranscriptionSchema } from '@diary/shared';
+import {
+  VOICE_MAX_SECONDS,
+  VOICE_MIN_SECONDS,
+  VOICE_SAMPLE_RATE,
+  voiceAvailabilitySchema,
+  voiceTranscriptionSchema,
+} from '@diary/shared';
 import { api, ApiError } from '../../../lib/api-client.ts';
 import { createRecorder, type Recorder } from './recorder.ts';
-import { encodeWav, toMono16k } from './wav.ts';
+import { encodeWav, peak, toMono16k, VOICE_SILENCE_PEAK } from './wav.ts';
 
 export type VoiceState = 'checking' | 'unsupported' | 'unavailable' | 'idle' | 'listening' | 'transcribing';
 
@@ -25,12 +31,32 @@ export const VOICE_MESSAGES = {
   stoppedAtLimit: `${String(VOICE_MAX_SECONDS)}秒で聞き取りを止めました`,
   failed: '文字にできませんでした。もう一度お試しください',
   notStarted: '音声入力を始められませんでした',
+  notHeard: '聞き取れませんでした',
+  offline: '音声入力にはインターネットへの接続が必要です',
+  noMicrophone: 'マイクが見つかりません',
+  microphoneBusy: 'マイクを使えません。ほかのアプリがマイクを使っていないか確かめてください',
+  denied: 'マイクの利用が許可されていません。ブラウザーの設定で、このサイトのマイクを許可してください',
 } as const;
+
+/** マイクを使い始められなかった理由の文言(research.md §6) */
+function startErrorMessage(error: unknown): string {
+  const name = error instanceof DOMException ? error.name : '';
+  if (name === 'NotAllowedError' || name === 'SecurityError') return VOICE_MESSAGES.denied;
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return VOICE_MESSAGES.noMicrophone;
+  if (name === 'NotReadableError' || name === 'AbortError') return VOICE_MESSAGES.microphoneBusy;
+  return VOICE_MESSAGES.notStarted;
+}
 
 /**
  * 録音と変換に必要な API がそろっているか(research.md §6)。
  * ブラウザー内蔵の音声認識(SpeechRecognition)は、音声が提供元のサーバーへ送られうるため、使わない(FR-010)
  */
+/** 送ったあとの失敗の文言(research.md §6)。接続の失敗と回数の上限は、既存の文言をそのまま使う */
+function sendErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && (error.problem.type === 'network' || error.status === 429)) return error.problem.title;
+  return VOICE_MESSAGES.failed;
+}
+
 export function isVoiceSupported(): boolean {
   // 安全でない配信元(HTTP)や古いブラウザーでは mediaDevices がない
   const devices = navigator.mediaDevices as MediaDevices | undefined;
@@ -97,6 +123,20 @@ export function useVoiceInput({ onText }: { onText: (text: string) => void }): V
     if (stateRef.current === 'listening' || stateRef.current === 'transcribing') go('idle');
   }, [go]);
 
+  // 部品が外れる・画面が背面に回る・タブを切り替える・ページを離れるときは、直ちに止めて捨てる(FR-012・SC-004)。自動で再開しない
+  useEffect(() => {
+    const stopWhenHidden = () => {
+      if (document.visibilityState === 'hidden') cancel();
+    };
+    document.addEventListener('visibilitychange', stopWhenHidden);
+    window.addEventListener('pagehide', cancel);
+    return () => {
+      document.removeEventListener('visibilitychange', stopWhenHidden);
+      window.removeEventListener('pagehide', cancel);
+      cancel();
+    };
+  }, [cancel]);
+
   const finish = useCallback(async () => {
     const session = sessionRef.current;
     const recorder = recorderRef.current;
@@ -111,13 +151,23 @@ export function useVoiceInput({ onText }: { onText: (text: string) => void }): V
     try {
       const samples = await toMono16k(await recorder.stop());
       if (stale()) return;
+      // 短すぎる・無音の録音は送らない(FR-016)
+      if (samples.length < VOICE_MIN_SECONDS * VOICE_SAMPLE_RATE || peak(samples) < VOICE_SILENCE_PEAK) {
+        setNotice(VOICE_MESSAGES.notHeard);
+        go('idle');
+        return;
+      }
       const form = new FormData();
       form.set('audio', encodeWav(samples), 'voice.wav');
       const body = await api(TRANSCRIBE_PATH, { method: 'POST', form, signal: controller.signal });
       if (stale()) return;
       const text = voiceTranscriptionSchema.parse(body).text;
-      onTextRef.current(text);
-      setNotice(auto ? VOICE_MESSAGES.stoppedAtLimit : null);
+      if (text === '') {
+        setNotice(VOICE_MESSAGES.notHeard);
+      } else {
+        onTextRef.current(text);
+        setNotice(auto ? VOICE_MESSAGES.stoppedAtLimit : null);
+      }
       go('idle');
     } catch (error) {
       if (stale()) return;
@@ -125,7 +175,7 @@ export function useVoiceInput({ onText }: { onText: (text: string) => void }): V
         go('unavailable');
         return;
       }
-      setNotice(VOICE_MESSAGES.failed);
+      setNotice(sendErrorMessage(error));
       go('idle');
     } finally {
       if (!stale()) {
@@ -138,6 +188,11 @@ export function useVoiceInput({ onText }: { onText: (text: string) => void }): V
   const begin = useCallback(async () => {
     if (startingRef.current) return;
     setNotice(null);
+    // 接続がないときは、マイクを使わずに知らせる(FR-017)
+    if (!navigator.onLine) {
+      setNotice(VOICE_MESSAGES.offline);
+      return;
+    }
     const session = (sessionRef.current += 1);
     startingRef.current = true;
     autoStoppedRef.current = false;
@@ -145,11 +200,11 @@ export function useVoiceInput({ onText }: { onText: (text: string) => void }): V
     recorderRef.current = recorder;
     try {
       await recorder.start();
-    } catch {
+    } catch (error) {
       if (session !== sessionRef.current) return;
       startingRef.current = false;
       recorderRef.current = null;
-      setNotice(VOICE_MESSAGES.notStarted);
+      setNotice(startErrorMessage(error));
       return;
     }
     if (session !== sessionRef.current) {

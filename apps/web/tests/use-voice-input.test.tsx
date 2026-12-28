@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VOICE_MAX_SECONDS } from '@diary/shared';
 import { useVoiceInput } from '../src/features/diary/voice/use-voice-input.ts';
+import { NETWORK_ERROR_TITLE } from '../src/lib/api-client.ts';
 import { deferredFetch, mockFetch } from './helpers.ts';
 
 // MediaRecorder などは jsdom にないため、録音と変換は境界(recorder.ts・wav.ts の toMono16k)で差し替える
@@ -270,5 +271,268 @@ describe('useVoiceInput unsupported and unavailable (051)', () => {
     expect(cachesOpen).not.toHaveBeenCalled();
     setItem.mockRestore();
     idbOpen.mockRestore();
+  });
+});
+
+// 意図しない聞き取りを起こさない(US3)
+describe('useVoiceInput stopping (051)', () => {
+  const hide = () => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const triggers: [string, (view: { unmount: () => void }) => void][] = [
+    ['the component is removed', (view) => { view.unmount(); }],
+    ['the page becomes hidden (visibilitychange)', () => { hide(); }],
+    ['the page is hidden (pagehide)', () => { window.dispatchEvent(new Event('pagehide')); }],
+  ];
+  afterEach(() => {
+    Reflect.deleteProperty(document, 'visibilityState');
+  });
+
+  async function listening() {
+    mockFetch({ [`GET ${AVAILABILITY}`]: { status: 200, body: { available: true } } });
+    const view = await mount();
+    await vi.waitFor(() => {
+      expect(view.result.current.state).toBe('idle');
+    });
+    await act(async () => {
+      await view.result.current.toggle();
+    });
+    expect(view.result.current.state).toBe('listening');
+    return view;
+  }
+
+  it.each(triggers)('U9: while listening, releases the microphone at once and puts nothing in when %s', async (_name, trigger) => {
+    const view = await listening();
+    act(() => {
+      trigger(view);
+    });
+    // 同期に止める(SC-004: 1 秒以内)
+    expect(fakes.cancel).toHaveBeenCalledTimes(1);
+    expect(fakes.stop).not.toHaveBeenCalled();
+    expect(view.onText).not.toHaveBeenCalled();
+    if (_name !== 'the component is removed') {
+      expect(view.result.current.state).toBe('idle');
+      // US3-5: 自動で聞き取りに戻らない
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(view.result.current.state).toBe('idle');
+      expect(fakes.start).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it.each(triggers)('U9: while transcribing, aborts the request and discards the result when %s', async (_name, trigger) => {
+    const calls = deferredFetch();
+    const view = await mount();
+    calls.find((c) => c.url === AVAILABILITY)?.resolve({ status: 200, body: { available: true } });
+    await vi.waitFor(() => {
+      expect(view.result.current.state).toBe('idle');
+    });
+    await act(async () => {
+      await view.result.current.toggle();
+    });
+    await act(async () => {
+      void view.result.current.toggle();
+      await vi.waitFor(() => {
+        expect(calls.some((c) => c.url === TRANSCRIBE)).toBe(true);
+      });
+    });
+    const send = calls.find((c) => c.url === TRANSCRIBE);
+    expect((send?.init?.signal as AbortSignal).aborted).toBe(false);
+    act(() => {
+      trigger(view);
+    });
+    expect((send?.init?.signal as AbortSignal).aborted).toBe(true);
+    // 中止の後に結果が届いても、文章欄へは入れない
+    await act(async () => {
+      send?.resolve({ status: 200, body: { text: 'とどいた' } });
+      await Promise.resolve();
+    });
+    expect(view.onText).not.toHaveBeenCalled();
+    expect(fakes.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('U9: cancel() while the permission prompt is still open releases the microphone when it is granted later', async () => {
+    mockFetch({ [`GET ${AVAILABILITY}`]: { status: 200, body: { available: true } } });
+    let grant: () => void = () => undefined;
+    fakes.start.mockReturnValue(new Promise<void>((resolve) => { grant = resolve; }));
+    const view = await mount();
+    await vi.waitFor(() => {
+      expect(view.result.current.state).toBe('idle');
+    });
+    let pending: Promise<void> = Promise.resolve();
+    act(() => {
+      pending = view.result.current.toggle();
+    });
+    act(() => {
+      view.result.current.cancel();
+    });
+    await act(async () => {
+      grant();
+      await pending;
+    });
+    expect(view.result.current.state).toBe('idle');
+    expect(fakes.cancel).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['NotAllowedError', 'マイクの利用が許可されていません。ブラウザーの設定で、このサイトのマイクを許可してください'],
+    ['SecurityError', 'マイクの利用が許可されていません。ブラウザーの設定で、このサイトのマイクを許可してください'],
+  ])('U11 and FR-015: %s does not start and tells how to allow the microphone', async (name, message) => {
+    mockFetch({ [`GET ${AVAILABILITY}`]: { status: 200, body: { available: true } } });
+    fakes.startError = new DOMException('denied', name);
+    const { result, onText } = await mount();
+    await vi.waitFor(() => {
+      expect(result.current.state).toBe('idle');
+    });
+    await act(async () => {
+      await result.current.toggle();
+    });
+    expect(result.current.state).toBe('idle');
+    expect(result.current.notice).toBe(message);
+    expect(onText).not.toHaveBeenCalled();
+  });
+});
+
+// 失敗しても書いた内容が失われない(US4。SC-006: どの失敗でも文章欄は変わらない)
+describe('useVoiceInput failures (051)', () => {
+  const NOT_HEARD = '聞き取れませんでした';
+  const FAILED = '文字にできませんでした。もう一度お試しください';
+
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'onLine');
+  });
+
+  /** 録音して止めるまでを行い、onText が呼ばれていないことと idle に戻ることを確かめる */
+  async function recordAndStop(expectedText?: string) {
+    const view = await mount();
+    await vi.waitFor(() => {
+      expect(view.result.current.state).toBe('idle');
+    });
+    await act(async () => {
+      await view.result.current.toggle();
+    });
+    await act(async () => {
+      await view.result.current.toggle();
+    });
+    await vi.waitFor(() => {
+      expect(view.result.current.state).toBe('idle');
+    });
+    if (expectedText === undefined) expect(view.onText).not.toHaveBeenCalled();
+    else expect(view.onText).toHaveBeenCalledWith(expectedText);
+    return view;
+  }
+  const posts = (calls: { url: string; init: RequestInit | undefined }[]) => calls.filter((c) => c.url === TRANSCRIBE);
+
+  it('U12 and FR-017: offline, does not start the microphone and says a connection is needed', async () => {
+    mockFetch({ [`GET ${AVAILABILITY}`]: { status: 200, body: { available: true } } });
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    const { result, onText } = await mount();
+    await vi.waitFor(() => {
+      expect(result.current.state).toBe('idle');
+    });
+    await act(async () => {
+      await result.current.toggle();
+    });
+    expect(fakes.start).not.toHaveBeenCalled();
+    expect(result.current.state).toBe('idle');
+    expect(result.current.notice).toBe('音声入力にはインターネットへの接続が必要です');
+    expect(onText).not.toHaveBeenCalled();
+  });
+
+  it('U13: a network failure while sending shows the existing connection message and keeps the text field as it is', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string) =>
+        input.endsWith('/availability')
+          ? Promise.resolve(new Response(JSON.stringify({ available: true }), { status: 200, headers: { 'content-type': 'application/json' } }))
+          : Promise.reject(new TypeError('Failed to fetch')),
+      ),
+    );
+    const view = await recordAndStop();
+    expect(view.result.current.notice).toBe(NETWORK_ERROR_TITLE);
+  });
+
+  it('U14: an empty result says nothing was heard', async () => {
+    mockFetch({
+      [`GET ${AVAILABILITY}`]: { status: 200, body: { available: true } },
+      [`POST ${TRANSCRIBE}`]: { status: 200, body: { text: '' } },
+    });
+    const view = await recordAndStop();
+    expect(view.result.current.notice).toBe(NOT_HEARD);
+  });
+
+  it.each([
+    ['silent', () => new Float32Array(16000).fill(0.001)],
+    ['shorter than 0.5 seconds', () => new Float32Array(4000).fill(0.5)],
+  ])('U14: audio that is %s is not sent and says nothing was heard', async (_name, make) => {
+    fakes.samples = make();
+    const calls = mockFetch({ [`GET ${AVAILABILITY}`]: { status: 200, body: { available: true } } });
+    const view = await recordAndStop();
+    expect(posts(calls)).toHaveLength(0);
+    expect(view.result.current.notice).toBe(NOT_HEARD);
+  });
+
+  it.each([
+    ['422 invalid-audio', problem('invalid-audio', '音声として読み込めませんでした', 422)],
+    ['500 transcription-failed', problem('transcription-failed', '文字にできませんでした', 500)],
+    ['500 server-error', problem('server-error', 'サーバーでエラーが発生しました', 500)],
+  ])('U15: %s says it could not be turned into text and to try again', async (_name, reply) => {
+    mockFetch({ [`GET ${AVAILABILITY}`]: { status: 200, body: { available: true } }, [`POST ${TRANSCRIBE}`]: reply });
+    const view = await recordAndStop();
+    expect(view.result.current.notice).toBe(FAILED);
+  });
+
+  it('shows the existing wording for 429', async () => {
+    const title = '試行回数が上限に達しました。しばらく待ってから再度お試しください';
+    mockFetch({
+      [`GET ${AVAILABILITY}`]: { status: 200, body: { available: true } },
+      [`POST ${TRANSCRIBE}`]: problem('too-many-requests', title, 429),
+    });
+    const view = await recordAndStop();
+    expect(view.result.current.notice).toBe(title);
+  });
+
+  it('shows a failure to decode the recording as a failure to turn it into text', async () => {
+    fakes.stop.mockRejectedValue(new Error('recorder failed'));
+    mockFetch({ [`GET ${AVAILABILITY}`]: { status: 200, body: { available: true } } });
+    const view = await recordAndStop();
+    expect(view.result.current.notice).toBe(FAILED);
+  });
+
+  it.each([
+    ['NotFoundError', 'マイクが見つかりません'],
+    ['OverconstrainedError', 'マイクが見つかりません'],
+    ['NotReadableError', 'マイクを使えません。ほかのアプリがマイクを使っていないか確かめてください'],
+    ['AbortError', 'マイクを使えません。ほかのアプリがマイクを使っていないか確かめてください'],
+    ['TypeError', '音声入力を始められませんでした'],
+  ])('%s while starting shows its own message and does not put text in', async (name, message) => {
+    mockFetch({ [`GET ${AVAILABILITY}`]: { status: 200, body: { available: true } } });
+    fakes.startError = name === 'TypeError' ? new TypeError('x') : new DOMException('x', name);
+    const { result, onText } = await mount();
+    await vi.waitFor(() => {
+      expect(result.current.state).toBe('idle');
+    });
+    await act(async () => {
+      await result.current.toggle();
+    });
+    expect(result.current.state).toBe('idle');
+    expect(result.current.notice).toBe(message);
+    expect(onText).not.toHaveBeenCalled();
+  });
+
+  it('clears the previous notice when the next listening starts', async () => {
+    mockFetch({
+      [`GET ${AVAILABILITY}`]: { status: 200, body: { available: true } },
+      [`POST ${TRANSCRIBE}`]: { status: 200, body: { text: '' } },
+    });
+    const view = await recordAndStop();
+    expect(view.result.current.notice).toBe(NOT_HEARD);
+    await act(async () => {
+      await view.result.current.toggle();
+    });
+    expect(view.result.current.state).toBe('listening');
+    expect(view.result.current.notice).toBeNull();
   });
 });
