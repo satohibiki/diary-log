@@ -265,6 +265,46 @@ describe('Layout menu: new reactions (011)', () => {
     expect(link().querySelector('.unread-badge')?.textContent).toBe('1');
   });
 
+  it('US2-5: ignores a failure of an older request that arrives late (050)', async () => {
+    const pending: { ok: (count: number) => void; fail: () => void }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        withImplicitMe(
+          () =>
+            new Promise<Response>((resolve) => {
+              pending.push({
+                ok: (count) => {
+                  resolve(new Response(JSON.stringify({ count }), { status: 200, headers: { 'content-type': 'application/json' } }));
+                },
+                fail: () => {
+                  resolve(
+                    new Response(JSON.stringify({ type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 }), {
+                      status: 500,
+                      headers: { 'content-type': 'application/problem+json' },
+                    }),
+                  );
+                },
+              });
+            }),
+        ),
+      ),
+    );
+    renderLayout({ element: <Reader /> });
+    await userEvent.click(await screen.findByRole('button', { name: '既読にした' }));
+    expect(pending).toHaveLength(2);
+    await act(async () => {
+      pending[1]?.ok(1);
+      await Promise.resolve();
+    });
+    await shows('新しい反応 1件');
+    await act(async () => {
+      pending[0]?.fail();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(link().querySelector('.unread-badge')?.textContent).toBe('1');
+  });
+
   it('keeps nothing in the web storage (FR-012)', async () => {
     localStorage.clear();
     sessionStorage.clear();

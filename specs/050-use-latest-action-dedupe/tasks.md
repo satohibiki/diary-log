@@ -91,8 +91,8 @@ description: "Task list for 050-use-latest-action-dedupe"
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T005 [P] [US2] `apps/web/tests/app-shell.test.tsx` の未読の件数の `describe` の、`ignores the response of an older request that arrives late` の後に、`US2-5: ignores a failure of an older request that arrives late (050)` を足す。書き方は隣のテストと同じ(`withImplicitMe` と手で解決する `fetch`、`Reader` の `refresh()`)で、前の確認の応答を失敗(500、または reject)にする。後の確認(件数 1)を先に解決して `新しい反応 1件` を待ち、その後に前の確認を失敗させても、表示が `1` のままで失敗の印が出ないことを確かめる。置き換えの前に実行し、成功することを確かめる(今のコードも前の失敗を捨てている)。結果をこのタスクの下に記録してコミットする
-  - 記録(置き換えの前):
+- [x] T005 [P] [US2] `apps/web/tests/app-shell.test.tsx` の未読の件数の `describe` の、`ignores the response of an older request that arrives late` の後に、`US2-5: ignores a failure of an older request that arrives late (050)` を足す。書き方は隣のテストと同じ(`withImplicitMe` と手で解決する `fetch`、`Reader` の `refresh()`)で、前の確認の応答を失敗(500、または reject)にする。後の確認(件数 1)を先に解決して `新しい反応 1件` を待ち、その後に前の確認を失敗させても、表示が `1` のままで失敗の印が出ないことを確かめる。置き換えの前に実行し、成功することを確かめる(今のコードも前の失敗を捨てている)。結果をこのタスクの下に記録してコミットする
+  - 記録(置き換えの前): `npx vitest run apps/web/tests/app-shell.test.tsx -t 050` で成功した。
 
 ### Implementation for User Story 2
 
