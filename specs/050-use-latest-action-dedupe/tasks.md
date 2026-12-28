@@ -121,8 +121,8 @@ description: "Task list for 050-use-latest-action-dedupe"
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T008 quickstart.md §4 の `npm run verify` を実行し、すべて成功することを確かめる。spec.md の SC-001〜SC-004 の達成をこのタスクの下に記録し(SC-003: US1・US2 の 13 シナリオとテストの対応は Phase 3・4 の表と T002・T003・T005)、`specs/050-use-latest-action-dedupe/tasks.md` をコミットして push する
-  - 記録:
+- [x] T008 quickstart.md §4 の `npm run verify` を実行し、すべて成功することを確かめる。spec.md の SC-001〜SC-004 の達成をこのタスクの下に記録し(SC-003: US1・US2 の 13 シナリオとテストの対応は Phase 3・4 の表と T002・T003・T005)、`specs/050-use-latest-action-dedupe/tasks.md` をコミットして push する
+  - 記録(2026-12-28): `npm run verify` は成功(lint・型・159 ファイル 2904 件のテスト・`npm audit` 脆弱性 0 件・secretlint)。`npm run test:e2e` は、使い捨ての Postgres(別ポート)と一時の `.env`・開発用の証明書で実行し、chromium 532 件が成功。firefox・webkit・mobile-360 は 1381 件が成功し、`my-notebook.spec.ts`(mobile-360)の 1 件が 1 回だけ失敗したが、単独で再実行して 17 件すべて成功した(この Feature と関係のないノートの画面で、間欠的な失敗とみられる)。SC-001: 手書きの番号は規則の定義と除いた 3 ファイルだけ(T007)。SC-002: 既存のテストの変更・削除なし。SC-003: US1・US2 の全シナリオが既存のテストか T002・T003・T005 に対応。SC-004: 変更は 2 ファイルと追加のテストだけで、新しい保存・通信・依存なし。
 
 ---
 
