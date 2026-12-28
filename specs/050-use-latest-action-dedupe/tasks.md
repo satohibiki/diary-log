@@ -96,8 +96,8 @@ description: "Task list for 050-use-latest-action-dedupe"
 
 ### Implementation for User Story 2
 
-- [ ] T006 [US2] `apps/web/src/features/reactions/unread.tsx` の `UnreadProvider` を置き換える(plan.md「US2」、data-model.md §2): `latestRef` と手書きの `refresh` をやめ、`const { run: refresh } = useLatestAction((): Promise<UnreadState> => api<UnreadCount>('/me/reactions/unread-count').then(({ count }) => ({ kind: 'count', count }), () => ({ kind: 'failed' })), setState)` にする。初期の状態 `{ kind: 'unknown' }`、`useEffect(() => { void refresh(); }, [refresh, pathname])`、`useMemo` の `value` は今のまま。不要になった `useRef` の import を削除し、`useLatestAction` を `../../lib/use-action.ts` から import する。コンポーネントの上のコメントを、規則を `useLatestAction` に任せたこと(050)に合わせて直す。T005 と `app-shell.test.tsx` の既存のテストを通す。結果をこのタスクの下に記録してコミットし、push する
-  - 記録(置き換えの後):
+- [x] T006 [US2] `apps/web/src/features/reactions/unread.tsx` の `UnreadProvider` を置き換える(plan.md「US2」、data-model.md §2): `latestRef` と手書きの `refresh` をやめ、`const { run: refresh } = useLatestAction((): Promise<UnreadState> => api<UnreadCount>('/me/reactions/unread-count').then(({ count }) => ({ kind: 'count', count }), () => ({ kind: 'failed' })), setState)` にする。初期の状態 `{ kind: 'unknown' }`、`useEffect(() => { void refresh(); }, [refresh, pathname])`、`useMemo` の `value` は今のまま。不要になった `useRef` の import を削除し、`useLatestAction` を `../../lib/use-action.ts` から import する。コンポーネントの上のコメントを、規則を `useLatestAction` に任せたこと(050)に合わせて直す。T005 と `app-shell.test.tsx` の既存のテストを通す。結果をこのタスクの下に記録してコミットし、push する
+  - 記録(置き換えの後): `app-shell.test.tsx` 45 件(US2-5 の新しいテストを含む)がすべて成功。`tsc`・`eslint` は指摘なし。
 
 **Checkpoint**: US2 の受け入れシナリオ 1〜5 がテストで確かめられ、すべて通る。
 
@@ -109,8 +109,13 @@ description: "Task list for 050-use-latest-action-dedupe"
 
 **Independent Test**: quickstart.md §3 の検索の結果が、research.md §5 の「置き換えの後に期待する結果」と一致する
 
-- [ ] T007 [US3] quickstart.md §3 の検索と確認をすべて実行し、結果をこのタスクの下に記録する: (1) 手書きの番号の検索の出力に `DiarySubpage.tsx`・`unread.tsx`・`LikesPanel.tsx` がなく、出るのが `use-action.ts` と、除いた `Notebook.tsx`・`ShareDialog.tsx`・`SearchPage.tsx` だけであること(除いた理由は research.md §5 の表を引用する)。(2) `DiarySubpage.tsx`・`unread.tsx`・`LikesPanel.tsx` が `useLatestAction` を使っていること(US3-2)。(3) `use-action.ts`・`LikesPanel.tsx`・`CommentsPanel.tsx`・`e2e`・`apps/server`・`packages/shared` に差分がないこと(FR-007・FR-012)。(4) 既存のテストの削除・期待値の変更がないこと(FR-008)。(5) `console`・Web Storage・IndexedDB への書き込みを足していないこと(FR-010)。記録を `specs/050-use-latest-action-dedupe/tasks.md` にコミットする
-  - 記録:
+- [x] T007 [US3] quickstart.md §3 の検索と確認をすべて実行し、結果をこのタスクの下に記録する: (1) 手書きの番号の検索の出力に `DiarySubpage.tsx`・`unread.tsx`・`LikesPanel.tsx` がなく、出るのが `use-action.ts` と、除いた `Notebook.tsx`・`ShareDialog.tsx`・`SearchPage.tsx` だけであること(除いた理由は research.md §5 の表を引用する)。(2) `DiarySubpage.tsx`・`unread.tsx`・`LikesPanel.tsx` が `useLatestAction` を使っていること(US3-2)。(3) `use-action.ts`・`LikesPanel.tsx`・`CommentsPanel.tsx`・`e2e`・`apps/server`・`packages/shared` に差分がないこと(FR-007・FR-012)。(4) 既存のテストの削除・期待値の変更がないこと(FR-008)。(5) `console`・Web Storage・IndexedDB への書き込みを足していないこと(FR-010)。記録を `specs/050-use-latest-action-dedupe/tasks.md` にコミットする
+  - 記録(2026-12-28):
+    1. 検索の出力は `Notebook.tsx`(`generationRef`・`jumpTokenRef`: 開く・先読み・表紙への移動をまとめて無効にする世代)・`SearchPage.tsx`(`lastIdRef`: `DiaryList` の `key` にする条件ごとの ID。応答と比べない)・`ShareDialog.tsx`(`generationRef`: 共有の画像の作成の世代)・`use-action.ts`(規則の定義)だけ。`DiarySubpage.tsx`・`unread.tsx`・`LikesPanel.tsx` は出ない。除いた理由は research.md §5 の表のとおり。
+    2. `DiarySubpage.tsx`・`unread.tsx`・`LikesPanel.tsx` はすべて `useLatestAction` を使っている(US3-2)。
+    3. `use-action.ts`・`LikesPanel.tsx`・`CommentsPanel.tsx`・`e2e`・`apps/server`・`packages/shared` の `git diff origin/main --stat` は空。
+    4. 既存のテストの削除・変更の行(`git diff origin/main -- apps/web/tests` の `-` 行)は 0 件。足したのは `use-viewed-diary.test.tsx` と US2-5 のテストだけ。
+    5. `console.`・`localStorage`・`sessionStorage`・`indexedDB` を足した行は 0 件。
 
 ---
 
