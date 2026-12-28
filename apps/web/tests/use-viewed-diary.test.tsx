@@ -26,6 +26,7 @@ const listed = (handle: string, commentCount: number): ListedDiary => ({
   canLike: true,
 });
 const ok = (handle: string, commentCount: number) => ({ status: 200, body: listed(handle, commentCount) });
+const NOT_FOUND = { status: 404, body: { type: 'not-found', title: '見つかりません', status: 404 } };
 const FAILURE = { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } };
 
 type Props = { handle: string; date: string };
@@ -178,6 +179,91 @@ describe('useViewedDiary (050)', () => {
     unmount();
     await act(async () => {
       calls[1]?.resolve(ok('bob', 2));
+      await reloading.settled;
+    });
+    expect(reloading.box.outcome).toEqual({ state: 'resolved' });
+  });
+
+  it('V7: resolves an overtaken reload() even when its response fails (050)', async () => {
+    const { calls, result } = setup();
+    await act(async () => {
+      calls[0]?.resolve(ok('bob', 0));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(result.current.diary).not.toBeNull();
+    });
+    const first = startReload(result.current.reload);
+    const second = startReload(result.current.reload);
+    await act(async () => {
+      calls[2]?.resolve(ok('bob', 2));
+      await second.settled;
+    });
+    await act(async () => {
+      calls[1]?.resolve(FAILURE);
+      await first.settled;
+    });
+    expect(first.box.outcome).toEqual({ state: 'resolved' });
+    expect(result.current.diary?.commentCount).toBe(2);
+  });
+
+  it('V7b: resolves an old reload() that fails after the handle and date changed (050)', async () => {
+    const { calls, result, rerender } = setup();
+    await act(async () => {
+      calls[0]?.resolve(ok('bob', 1));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(result.current.diary).not.toBeNull();
+    });
+    const reloading = startReload(result.current.reload);
+    rerender(CAROL);
+    await act(async () => {
+      calls[2]?.resolve(ok('carol', 7));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(result.current.diary?.author.handle).toBe('carol');
+    });
+    await act(async () => {
+      calls[1]?.resolve(FAILURE);
+      await reloading.settled;
+    });
+    expect(reloading.box.outcome).toEqual({ state: 'resolved' });
+    expect(result.current.error).toBeNull();
+  });
+
+  it('V8: ignores a failed first load of the old diary after the handle and date changed (050)', async () => {
+    const { calls, result, rerender } = setup();
+    rerender(CAROL);
+    await act(async () => {
+      calls[1]?.resolve(ok('carol', 7));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(result.current.diary?.author.handle).toBe('carol');
+    });
+    await act(async () => {
+      calls[0]?.resolve(NOT_FOUND);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.diary?.author.handle).toBe('carol');
+  });
+
+  it('V9: resolves reload() without an error when the screen is left and the response fails (050)', async () => {
+    const { calls, result, unmount } = setup();
+    await act(async () => {
+      calls[0]?.resolve(ok('bob', 1));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(result.current.diary).not.toBeNull();
+    });
+    const reloading = startReload(result.current.reload);
+    unmount();
+    await act(async () => {
+      calls[1]?.resolve(FAILURE);
       await reloading.settled;
     });
     expect(reloading.box.outcome).toEqual({ state: 'resolved' });
