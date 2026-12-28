@@ -31,8 +31,10 @@ description: "Task list for 051-diary-voice-input"
 
 ## Phase 1: Setup
 
-- [ ] T001 [P] 共有の定数とスキーマを加える: `packages/shared/src/voice.ts`(`VOICE_SAMPLE_RATE`・`VOICE_MAX_SECONDS`・`VOICE_MIN_SECONDS`・`voiceTranscriptionSchema`・`voiceAvailabilitySchema`。data-model.md の表のとおり)を作り、`packages/shared/src/index.ts` から公開する。スキーマのテスト(`text` が 10,000 文字を超えると失敗する、`available` が真偽値でないと失敗する)を `packages/shared/tests/voice.test.ts` に先に書き、失敗を確かめてから実装する
-- [ ] T002 [P] E2E の偽のマイクに入れる音を加える: 1 秒の 440Hz の正弦波(16kHz・モノラル・16bit、振幅 0.3)の `e2e/fixtures/voice-tone.wav` を、Node の短いスクリプトで生成してコミットする。声を含まない合成の音にする。生成に使ったコマンドは、このタスクの下に記録する(research.md §11)
+- [x] T001 [P] 共有の定数とスキーマを加える: `packages/shared/src/voice.ts`(`VOICE_SAMPLE_RATE`・`VOICE_MAX_SECONDS`・`VOICE_MIN_SECONDS`・`voiceTranscriptionSchema`・`voiceAvailabilitySchema`。data-model.md の表のとおり)を作り、`packages/shared/src/index.ts` から公開する。スキーマのテスト(`text` が 10,000 文字を超えると失敗する、`available` が真偽値でないと失敗する)を `packages/shared/tests/voice.test.ts` に先に書き、失敗を確かめてから実装する
+  - 記録: 実装の前に `voice.test.ts` を実行し、4 件が失敗した(`voice.ts` がない)。実装の後は `shared` の 127 件がすべて成功した。
+- [x] T002 [P] E2E の偽のマイクに入れる音を加える: 1 秒の 440Hz の正弦波(16kHz・モノラル・16bit、振幅 0.3)の `e2e/fixtures/voice-tone.wav` を、Node の短いスクリプトで生成してコミットする。声を含まない合成の音にする。生成に使ったコマンドは、このタスクの下に記録する(research.md §11)
+  - 記録: 生成コマンド: `node -e` で、16kHz・モノラル・16bit・振幅 0.3・440Hz・1 秒の正弦波を 44 バイトの見出しの WAV にして `e2e/fixtures/voice-tone.wav`(32,044 バイト)へ書いた。声は含まない。
 
 ---
 
