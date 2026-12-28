@@ -1,5 +1,8 @@
 // 音声入力(051): マイクの録音。メモリーの上の Blob にだけ録音し、端末の保存領域には書かない(FR-009)
 
+/** 録音がすでに止まっているときに、最後のデータの通知を待つ上限(ミリ秒) */
+const STOPPED_WAIT_MS = 500;
+
 export type Recorder = {
   /** マイクを使い始める(初めてのときは、ブラウザーが許可を求める) */
   start: () => Promise<void>;
@@ -14,6 +17,7 @@ export function createRecorder(): Recorder {
   let media: MediaRecorder | null = null;
   let chunks: Blob[] = [];
   let cancelled = false;
+  let ended: Promise<void> | null = null;
 
   /** すべてのトラックを止めて、マイクを解放する */
   const release = () => {
@@ -32,29 +36,50 @@ export function createRecorder(): Recorder {
         return;
       }
       stream = opened;
-      media = new MediaRecorder(opened);
-      media.ondataavailable = (event: BlobEvent) => {
-        if (event.data.size > 0) chunks.push(event.data);
-      };
-      media.start();
+      try {
+        const recorder = new MediaRecorder(opened);
+        recorder.ondataavailable = (event: BlobEvent) => {
+          if (event.data.size > 0) chunks.push(event.data);
+        };
+        // 終わりの通知は、録音を始めるときに付ける。マイクが外れるなどで録音が自分で止まっても、stop() が終われるようにする
+        ended = new Promise<void>((resolve, reject) => {
+          recorder.onstop = () => {
+            resolve();
+          };
+          recorder.onerror = () => {
+            reject(new Error('録音を終えられませんでした'));
+          };
+        });
+        ended.catch(() => undefined);
+        media = recorder;
+        recorder.start();
+      } catch (error) {
+        // MediaRecorder を作れない・始められないときも、マイクを開いたままにしない
+        release();
+        media = null;
+        throw error;
+      }
     },
 
-    stop() {
+    async stop() {
       const recorder = media;
-      if (!recorder) return Promise.reject(new Error('録音を始めていません'));
-      return new Promise<Blob>((resolve, reject) => {
-        recorder.onstop = () => {
-          resolve(new Blob(chunks, { type: recorder.mimeType }));
-          chunks = [];
-        };
-        recorder.onerror = () => {
-          chunks = [];
-          reject(new Error('録音を終えられませんでした'));
-        };
-        // 先にマイクを解放する。トラックを止めると録音も終わるブラウザーがあるため、録音が続いているときだけ止める
-        release();
-        if (recorder.state !== 'inactive') recorder.stop();
-      });
+      if (!recorder) throw new Error('録音を始めていません');
+      // 先にマイクを解放する。トラックを止めると録音も終わるブラウザーがあるため、録音が続いているときだけ止める
+      release();
+      const wasRecording = recorder.state !== 'inactive';
+      if (wasRecording) recorder.stop();
+      if (wasRecording) {
+        await ended;
+      } else {
+        // すでに止まっている(マイクが外れたなど)。終わりの通知がすでに届いていれば、すぐ終わる。
+        // 届かなくても、ここで止まり続けないよう、短く待ってそこまでの録音を返す
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([ended, new Promise<void>((resolve) => { timer = setTimeout(resolve, STOPPED_WAIT_MS); })]);
+        clearTimeout(timer);
+      }
+      const blob = new Blob(chunks, { type: recorder.mimeType });
+      chunks = [];
+      return blob;
     },
 
     cancel() {
@@ -63,6 +88,7 @@ export function createRecorder(): Recorder {
         media.ondataavailable = null;
         media.onstop = null;
         media.onerror = null;
+      ended = null;
       }
       release();
       if (media && media.state !== 'inactive') media.stop();

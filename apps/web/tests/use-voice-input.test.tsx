@@ -536,3 +536,50 @@ describe('useVoiceInput failures (051)', () => {
     expect(view.result.current.notice).toBeNull();
   });
 });
+
+// コードレビュー(PR #59)の必須 1・提案 2
+describe('useVoiceInput review fixes (051)', () => {
+  it('must-fix 1: a recording slightly over 60 seconds (Firefox: 960,171 samples) is cut to 60 seconds before it is sent', async () => {
+    fakes.samples = new Float32Array(960_800).fill(0.5);
+    const calls = mockFetch({
+      [`GET ${AVAILABILITY}`]: { status: 200, body: { available: true } },
+      [`POST ${TRANSCRIBE}`]: { status: 200, body: { text: 'ながい' } },
+    });
+    const { result, onText } = await mount();
+    await vi.waitFor(() => {
+      expect(result.current.state).toBe('idle');
+    });
+    await act(async () => {
+      await result.current.toggle();
+    });
+    await act(async () => {
+      await result.current.toggle();
+    });
+    await vi.waitFor(() => {
+      expect(onText).toHaveBeenCalledWith('ながい');
+    });
+    const sent = calls.find((c) => c.url === TRANSCRIBE);
+    const audio = (sent?.init?.body as FormData).get('audio') as Blob;
+    expect(audio.size).toBe(44 + VOICE_MAX_SECONDS * 16000 * 2);
+  });
+
+  it('suggestion 2: an empty recording says nothing was heard instead of a failure, and sends nothing', async () => {
+    fakes.stop.mockResolvedValue(new Blob([]));
+    const calls = mockFetch({ [`GET ${AVAILABILITY}`]: { status: 200, body: { available: true } } });
+    const { result } = await mount();
+    await vi.waitFor(() => {
+      expect(result.current.state).toBe('idle');
+    });
+    await act(async () => {
+      await result.current.toggle();
+    });
+    await act(async () => {
+      await result.current.toggle();
+    });
+    await vi.waitFor(() => {
+      expect(result.current.state).toBe('idle');
+    });
+    expect(result.current.notice).toBe('聞き取れませんでした');
+    expect(calls.filter((c) => c.url === TRANSCRIBE)).toHaveLength(0);
+  });
+});

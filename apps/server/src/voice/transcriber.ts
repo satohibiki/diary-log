@@ -29,8 +29,8 @@ export type WhisperTranscriberOptions = {
 const BLANK_AUDIO = '[BLANK_AUDIO]';
 
 function normalize(raw: string): string {
-  const text = raw.replace(/[\r\n]+/g, '').trim();
-  return text === BLANK_AUDIO ? '' : text;
+  // 無音の区間は [BLANK_AUDIO] と出る。区切りが複数あっても、文章に入れない
+  return raw.replace(/[\r\n]+/g, '').replaceAll(BLANK_AUDIO, '').trim();
 }
 
 export function createWhisperTranscriber(options: WhisperTranscriberOptions): Transcriber {

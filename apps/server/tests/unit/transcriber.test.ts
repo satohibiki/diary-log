@@ -72,9 +72,11 @@ describe('createWhisperTranscriber (051)', () => {
     expect(await transcriber.transcribe(wav())).toBe('');
   });
 
-  it('keeps a result that merely contains [BLANK_AUDIO]', async () => {
-    const { transcriber } = setup({ output: 'a [BLANK_AUDIO] b' });
-    expect(await transcriber.transcribe(wav())).toBe('a [BLANK_AUDIO] b');
+  it('removes [BLANK_AUDIO] markers between segments, so they never reach the text (review)', async () => {
+    const { transcriber } = setup({ output: ' [BLANK_AUDIO]\n 今日は\n [BLANK_AUDIO]\n' });
+    expect(await transcriber.transcribe(wav())).toBe('今日は');
+    const again = setup({ output: '[BLANK_AUDIO]\n[BLANK_AUDIO]\n' });
+    expect(await again.transcriber.transcribe(wav())).toBe('');
   });
 
   it('fails with exit-code when the exit code is not 0', async () => {

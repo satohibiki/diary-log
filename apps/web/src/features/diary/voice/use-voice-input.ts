@@ -149,8 +149,18 @@ export function useVoiceInput({ onText }: { onText: (text: string) => void }): V
     abortRef.current = controller;
     const stale = () => session !== sessionRef.current;
     try {
-      const samples = await toMono16k(await recorder.stop());
+      const recording = await recorder.stop();
       if (stale()) return;
+      // 空の録音(マイクがすぐ外れたなど)は、解読に失敗する前に「聞き取れませんでした」とする
+      if (recording.size === 0) {
+        setNotice(VOICE_MESSAGES.notHeard);
+        go('idle');
+        return;
+      }
+      const decoded = await toMono16k(recording);
+      if (stale()) return;
+      // 60 秒で止めても、録音は少し長くなる(Firefox で 960,171 標本)。サーバーが 422 で拒まないよう、上限で切る(憲章 IV)
+      const samples = decoded.length > VOICE_MAX_SECONDS * VOICE_SAMPLE_RATE ? decoded.subarray(0, VOICE_MAX_SECONDS * VOICE_SAMPLE_RATE) : decoded;
       // 短すぎる・無音の録音は送らない(FR-016)
       if (samples.length < VOICE_MIN_SECONDS * VOICE_SAMPLE_RATE || peak(samples) < VOICE_SILENCE_PEAK) {
         setNotice(VOICE_MESSAGES.notHeard);
