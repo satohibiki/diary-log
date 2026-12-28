@@ -6,7 +6,7 @@ import { deferredFetch, mockFetch } from './helpers.ts';
 
 // MediaRecorder などは jsdom にないため、録音と変換は境界(recorder.ts・wav.ts の toMono16k)で差し替える
 const fakes = vi.hoisted(() => ({
-  startError: null as unknown,
+  startError: null as Error | null,
   start: vi.fn(),
   stop: vi.fn(),
   cancel: vi.fn(),
@@ -14,7 +14,7 @@ const fakes = vi.hoisted(() => ({
 }));
 vi.mock('../src/features/diary/voice/recorder.ts', () => ({
   createRecorder: () => ({
-    start: () => (fakes.startError ? Promise.reject(fakes.startError as Error) : (fakes.start() as Promise<void>)),
+    start: () => (fakes.startError ? Promise.reject(fakes.startError) : (fakes.start() as Promise<void>)),
     stop: () => fakes.stop() as Promise<Blob>,
     cancel: () => {
       fakes.cancel();
@@ -33,9 +33,9 @@ const problem = (type: string, title: string, status: number) => ({ status, body
 /** ブラウザーに必要な API がそろっている状態にする(未対応の判定は T020 で確かめる) */
 function stubSupported() {
   Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
-  vi.stubGlobal('MediaRecorder', class {});
-  vi.stubGlobal('AudioContext', class {});
-  vi.stubGlobal('OfflineAudioContext', class {});
+  vi.stubGlobal('MediaRecorder', vi.fn());
+  vi.stubGlobal('AudioContext', vi.fn());
+  vi.stubGlobal('OfflineAudioContext', vi.fn());
   Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: vi.fn() }, configurable: true });
 }
 

@@ -62,7 +62,7 @@ export function createFakeWhisper(behavior: FakeBehavior = {}): FakeWhisper {
   writeFileSync(cliPath, SCRIPT);
   chmodSync(cliPath, 0o755);
   writeFileSync(modelPath, 'fake-model');
-  const setBehavior = (b: FakeBehavior) => writeFileSync(`${modelPath}.json`, JSON.stringify(b));
+  const setBehavior = (b: FakeBehavior) => { writeFileSync(`${modelPath}.json`, JSON.stringify(b)); };
   setBehavior(behavior);
   return {
     cliPath,

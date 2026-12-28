@@ -56,11 +56,11 @@ export function createWhisperTranscriber(options: WhisperTranscriberOptions): Tr
         child.kill('SIGKILL');
         finish(new TranscriptionError(code));
       };
-      const timer = setTimeout(() => fail('timeout'), options.timeoutMs);
+      const timer = setTimeout(() => { fail('timeout'); }, options.timeoutMs);
 
-      child.on('error', () => finish(new TranscriptionError('spawn-failed')));
-      child.stdin?.on('error', () => undefined); // 子が先に終わったときの EPIPE は終了コードで扱う
-      child.stdout?.on('data', (chunk: Buffer) => {
+      child.on('error', () => { finish(new TranscriptionError('spawn-failed')); });
+      child.stdin.on('error', () => undefined); // 子が先に終わったときの EPIPE は終了コードで扱う
+      child.stdout.on('data', (chunk: Buffer) => {
         outputBytes += chunk.length;
         if (outputBytes > options.maxOutputBytes) {
           fail('output-too-large');
@@ -72,7 +72,7 @@ export function createWhisperTranscriber(options: WhisperTranscriberOptions): Tr
         if (code !== 0) finish(new TranscriptionError('exit-code'));
         else finish(null, normalize(Buffer.concat(output).toString('utf8')));
       });
-      child.stdin?.end(wav);
+      child.stdin.end(wav);
     });
 
   // 同時に動かす子プロセスは 1 つだけ(CPU を使い切らないため)

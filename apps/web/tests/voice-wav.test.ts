@@ -88,7 +88,7 @@ describe('toMono16k (051)', () => {
     await expect(
       toMono16k(new Blob([new Uint8Array([1])]), {
         AudioContext: FakeAudioContext as unknown as typeof AudioContext,
-        OfflineAudioContext: class {} as unknown as typeof OfflineAudioContext,
+        OfflineAudioContext: vi.fn() as unknown as typeof OfflineAudioContext,
       }),
     ).rejects.toThrow('bad data');
     expect(close).toHaveBeenCalled();

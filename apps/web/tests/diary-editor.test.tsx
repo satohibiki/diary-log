@@ -14,7 +14,7 @@ vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
 // 051: 聞き取りのフックは偽に差し替える(onText を直接呼べる)。聞き取りそのものは use-voice-input.test.tsx で確かめる。
 // 既定は「使えない」(既存のテストの画面は変えない)
 const voice = vi.hoisted(() => ({
-  state: 'unsupported' as string,
+  state: 'unsupported',
   notice: null as string | null,
   onText: null as ((text: string) => void) | null,
   toggle: vi.fn(),
@@ -897,7 +897,10 @@ describe('DiaryEditor tags', () => {
     mockFetch({ '/api/v1/me/tags': { status: 500, body: { type: 'internal', title: '失敗', status: 500 } } });
     renderEditor();
     await waitLoaded();
-    expect((await screen.findByRole('status')).textContent).toContain('候補を読み込めませんでした');
+    // 051: 音声入力の状態の文字(role=status)も同じ画面にあるため、候補の知らせを含む status を探す
+    await vi.waitFor(() => {
+      expect(screen.getAllByRole('status').some((el) => el.textContent.includes('候補を読み込めませんでした'))).toBe(true);
+    });
     await userEvent.type(tagField(), '旅行{Enter}');
     expect(screen.getByRole('button', { name: 'タグ「旅行」を外す' })).toBeTruthy();
   });
@@ -1229,6 +1232,7 @@ describe('DiaryEditor voice input (051)', () => {
     vi.waitFor(() => {
       expect(saveButton().disabled).toBe(false);
     });
+  const statusText = () => document.getElementById('diary-voice-status')?.textContent;
   const speak = (text: string) => {
     act(() => {
       voice.onText?.(text);
@@ -1374,7 +1378,7 @@ describe('DiaryEditor voice input (051)', () => {
     await waitLoaded();
     const listening = screen.getByRole('button', { name: '聞き取りを止める' });
     expect(listening.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('status').textContent).toBe('聞き取り中です');
+    expect(statusText()).toBe('聞き取り中です');
     expect(listening.getAttribute('aria-describedby')).toBe('diary-voice-status');
     expect(listening.textContent).toContain('止める');
     cleanup();
@@ -1383,14 +1387,14 @@ describe('DiaryEditor voice input (051)', () => {
     renderEditor();
     await waitLoaded();
     expect(screen.getByRole<HTMLButtonElement>('button', { name: /音声入力|聞き取り/ }).disabled).toBe(true);
-    expect(screen.getByRole('status').textContent).toBe('文字にしています');
+    expect(statusText()).toBe('文字にしています');
     cleanup();
 
     voice.state = 'idle';
     voice.notice = '聞き取れませんでした';
     renderEditor();
     await waitLoaded();
-    expect(screen.getByRole('status').textContent).toBe('聞き取れませんでした');
+    expect(statusText()).toBe('聞き取れませんでした');
   });
 
   it('Edge Cases: on the edit screen nothing is sent until save is pressed', async () => {

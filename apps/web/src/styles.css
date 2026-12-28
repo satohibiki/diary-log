@@ -1727,3 +1727,29 @@ h1 {
 .diary-view__icons .card-reactions {
   margin: 0.5rem max(var(--stack-depth), (100% - var(--page-max)) / 2) 0.5rem max(var(--ring-overhang), (100% - var(--page-max)) / 2);
 }
+
+/* 051: 音声入力のボタン。状態は文字とアイコンでも示す。360px 幅でも横にはみ出さない */
+.voice-input {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-block: 0.5rem;
+}
+.voice-input__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 100%;
+}
+.voice-input__button[aria-pressed='true'] {
+  border-color: var(--accent);
+  border-width: 2px;
+}
+.voice-input__status {
+  margin: 0;
+  min-height: 1.6em;
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
