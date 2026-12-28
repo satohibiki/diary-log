@@ -10,13 +10,21 @@ import { createMailer, type MailMessage } from '../../src/platform/mail.ts';
 import { createRateLimiter } from '../../src/platform/rate-limit.ts';
 import { createSecrets } from '../../src/platform/secrets.ts';
 import type { Db } from '../../src/platform/db/client.ts';
+import type { Transcriber } from '../../src/voice/transcriber.ts';
 import { testDb } from './db.ts';
 
 export const ORIGIN = 'https://localhost:5173';
 
 export type TestContext = ReturnType<typeof buildTestContext>;
 
-export function buildTestContext(options: { now?: () => Date; failMail?: boolean; db?: Db; cipher?: CipherBox } = {}) {
+export function buildTestContext(options: {
+    now?: () => Date;
+    failMail?: boolean;
+    db?: Db;
+    cipher?: CipherBox;
+    /** 音声入力(051)。既定は null(設定なし) */
+    transcriber?: Transcriber | null;
+  } = {}) {
   const config = loadConfig(process.env);
   const db = options.db ?? testDb();
   const outbox: MailMessage[] = [];
@@ -45,6 +53,7 @@ export function buildTestContext(options: { now?: () => Date; failMail?: boolean
     now,
     clientIp: (c) => c.req.header('x-test-ip') ?? '203.0.113.1',
     staticRoot,
+    transcriber: options.transcriber ?? null,
   };
   const app = createApp(deps);
   return { app, deps, outbox, logs, client: () => new TestClient(app) };

@@ -30,7 +30,7 @@ export const errors = {
   stepUpRequired: () => new AppError(403, 'step-up-required', '本人確認が必要です'),
   notFound: () => new AppError(404, 'not-found', '見つかりません'),
   conflict: (type: string, title: string) => new AppError(409, type, title),
-  payloadTooLarge: () => new AppError(413, 'payload-too-large', 'ファイルが大きすぎます(10MB まで)'),
+  payloadTooLarge: (title = 'ファイルが大きすぎます(10MB まで)') => new AppError(413, 'payload-too-large', title),
   unsupportedMedia: (title = '対応していない形式です') => new AppError(415, 'unsupported-media-type', title),
   invalidImage: (title: string) => new AppError(422, 'invalid-image', title),
   invalidAudio: () => new AppError(422, 'invalid-audio', '音声として読み込めませんでした'),
