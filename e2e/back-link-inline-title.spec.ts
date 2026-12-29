@@ -133,6 +133,32 @@ test.describe('US2: the date friends heading is on the right of the back icon (0
   }
 });
 
+// 055 レビューの指摘: 見出しの下の余白は変えない。h1 がグリッドの子になっても、次の要素との間は
+// 変更前と同じ max(h1 の下の余白 0.67em, 次の要素の上の余白)(余白の相殺)のままにする
+test.describe('the space under the heading does not change (055 review)', () => {
+  for (const width of WIDTHS) {
+    test(`keeps the distance from the bottom of the heading row to the next element at ${width}px on the four pages`, async ({ context, page }) => {
+      const owner = await seedOwner(context);
+      await page.setViewportSize({ width, height: 740 });
+      for (const item of allPages(owner)) {
+        await page.goto(item.path);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        const result = await page.evaluate(() => {
+          const row = document.querySelector('.back-link-heading') as HTMLElement;
+          const h1 = row.querySelector('h1') as HTMLElement;
+          const next = row.nextElementSibling as HTMLElement;
+          const h1Margin = 0.67 * parseFloat(getComputedStyle(h1).fontSize);
+          const nextMargin = parseFloat(getComputedStyle(next).marginTop);
+          // 行の下端は、アイコンの行と見出しの下端(余白を含まない)の大きいほう
+          const bottom = Math.max(h1.getBoundingClientRect().bottom, (row.querySelector('.back-link-row') as HTMLElement).getBoundingClientRect().bottom);
+          return { gap: next.getBoundingClientRect().top - bottom, expected: Math.max(h1Margin, nextMargin) };
+        });
+        expect(Math.abs(result.gap - result.expected), `${item.label} gap ${result.gap} expected ${result.expected}`).toBeLessThanOrEqual(1);
+      }
+    });
+  }
+});
+
 test.describe('US3: the usability does not change (055)', () => {
   test('does not scroll sideways and does not overlap at 360px with the text at 200% (US3-1, FR-007, SC-003)', async ({ context, page }) => {
     const owner = await seedOwner(context);
