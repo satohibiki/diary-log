@@ -1703,16 +1703,19 @@ h1 {
 
 /* 055: 戻るアイコンと見出し(BackLinkHeading)を同じ行に並べる(FR-001〜FR-004)。左の列はアイコン(44px)、右の列で見出しが折り返す。
    右の列は minmax(0, 1fr) なので、360px・文字 200% でも画面より広がらず、横スクロールが出ない(FR-003・FR-007)。
-   見出しの上の余白は 0 にして、行の上端を今の戻るアイコンの上端にそろえる。下の余白は変えない */
+   見出しの上の余白は 0 にして、行の上端を今の戻るアイコンの上端にそろえる。下の余白は変えない(下の規則で、グリッド自身の余白にする) */
 .back-link-heading {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 0.5rem;
   align-items: start;
+  /* h1 の下の余白(0.67 × h1 の大きさ)は、グリッドの子では次の要素の上の余白と相殺されない。変更前と同じ距離にするため、グリッド自身の下の余白へ移す
+     (グリッド自身の余白は、隣の要素と相殺される)。h1 の大きさは UA の 2em(= 2rem)、スマートフォンでは下の 046 の規則の 1.25rem */
+  margin-block: 0 calc(0.67 * 2rem);
 }
 
 .back-link-heading > h1 {
-  margin-block-start: 0;
+  margin-block: 0;
   /* 見出しの1行目がアイコン(44px)より低いとき(スマートフォン)は、上に余白を足して1行目の中心をアイコンの中心にそろえる(FR-002) */
   padding-block-start: max(0px, (44px - 1lh) / 2);
 }
@@ -1734,6 +1737,10 @@ h1 {
   h1,
   .back-link-heading > .back-link-row {
     font-size: 1.25rem;
+  }
+
+  .back-link-heading {
+    margin-block-end: calc(0.67 * 1.25rem);
   }
 
   .connections h2 {
