@@ -43,9 +43,9 @@ description: "共有ダイアログの E2E(FR-020)の不安定さの確認と安
 
 **Independent Test**: `measurements.md` に、run の ID・回数 60・失敗件数・判定と根拠があり、data-model.md の検証の規則を満たす。
 
-- [ ] T004 [US1] (確認のタスク)quickstart.md Q2 を行う。run の完了を 1 回の待ちで確かめ、6 台の要約と `scripts/e2e-report.ts` の件数から、対象テストの実行回数(60)と失敗件数、ファイル全体の件数、対象外の失敗(名前と件数だけ。FR-013)を集める。どれかの台が準備で失敗していたら、その run を使わず、ワークフローの再実行ではなく**新しい push**(T002 のファイルのコメントの更新など)で測り直す(RW5)
-- [ ] T005 [US1] `specs/052-fix-flaky-share-e2e/measurements.md` を作り、data-model.md §1(再現率の測定の行)を書く。冒頭に「この記録には run の ID・コミット・件数・テストの名前・原因の要約だけを書く」と明記する。失敗 0 件なら §3 は「保存なし」。コミット: `docs: record the repeat run of the share dialog e2e (052)`
-- [ ] T006 [US1] (条件: T004 で失敗 0 件)data-model.md §2 の判定「044 の変更で解消した」と根拠(run 49455789268 が 044 より前、`Timeout: 5000ms`、044 の後の CI 46 回で 0 件、本測定で 0 / 60)を `measurements.md` に書く(FR-005)。テスト・アプリは変えない。コミット: `docs: conclude the share dialog e2e flake was fixed by 044 (052)` → **Phase 5 へ進む(Phase 4 は行わない)**
+- [x] T004 [US1] (確認のタスク)quickstart.md Q2 を行う。run の完了を 1 回の待ちで確かめ、6 台の要約と `scripts/e2e-report.ts` の件数から、対象テストの実行回数(60)と失敗件数、ファイル全体の件数、対象外の失敗(名前と件数だけ。FR-013)を集める。どれかの台が準備で失敗していたら、その run を使わず、ワークフローの再実行ではなく**新しい push**(T002 のファイルのコメントの更新など)で測り直す(RW5)
+- [x] T005 [US1] `specs/052-fix-flaky-share-e2e/measurements.md` を作り、data-model.md §1(再現率の測定の行)を書く。冒頭に「この記録には run の ID・コミット・件数・テストの名前・原因の要約だけを書く」と明記する。失敗 0 件なら §3 は「保存なし」。コミット: `docs: record the repeat run of the share dialog e2e (052)`
+- [x] T006 [US1] (条件: T004 で失敗 0 件)data-model.md §2 の判定「044 の変更で解消した」と根拠(run 49455789268 が 044 より前、`Timeout: 5000ms`、044 の後の CI 46 回で 0 件、本測定で 0 / 60)を `measurements.md` に書く(FR-005)。テスト・アプリは変えない。コミット: `docs: conclude the share dialog e2e flake was fixed by 044 (052)` → **Phase 5 へ進む(Phase 4 は行わない)**
 - [ ] T007 [US1] (条件: T004 で失敗 1 件以上)quickstart.md Q3 を行い、トレースから原因(遅れた・失敗した要求、その長さ、ダイアログの状態、044 §11 の 5.0 秒の遅れと同じか)と、トレースの中身の確認(架空のデータだけ、秘密情報 0 件。US1-4・SC-004)を `measurements.md` の §2・§3 に書く。取得したトレースは作業用のディレクトリから消し、コミットしない。コミット: `docs: record the cause of the share dialog e2e flake (052)`
 - [ ] T008 [US1] (条件: T007 で原因を特定できない、または原因が開発サーバーの遅れでテストの側に対応がない)分かったこと・分からなかったことを `measurements.md` に書いてコミットし(`docs: record the unresolved share dialog e2e flake (052)`)、Issue で人間に方針を確かめて**止まる**(FR-009、spec の Edge Cases)。待ちの上限・待ち・再試行を足さない
 
@@ -71,9 +71,9 @@ description: "共有ダイアログの E2E(FR-020)の不安定さの確認と安
 
 ## Phase 5: Polish & 後始末
 
-- [ ] T014 保存したアーティファクトを削除し(保存がある場合。RW7)、`measurements.md` §3 に削除した日(または 3 日で失効)を書く。保存なしなら記録の変更だけ不要。コミット: `docs: record trace artifact cleanup (052)`(変更がなければコミットしない)
-- [ ] T015 `.github/workflows/e2e-repeat-052.yml` を削除する。コミット: `ci: remove the temporary share dialog e2e repeat workflow (052)`
-- [ ] T016 (確認のタスク)quickstart.md Q6 を行う。`git diff origin/main --name-only -- .github/` が空、`npm run verify` が通る。PR の通常の `CI`(4 プロジェクトの全件)で、本 Feature の変更による新しい失敗がないこと(US2-5・SC-003)。対象外の既知の不安定なテストの失敗は、名前と件数だけを `measurements.md` に書く(FR-013)
+- [x] T014 保存したアーティファクトを削除し(保存がある場合。RW7)、`measurements.md` §3 に削除した日(または 3 日で失効)を書く。保存なしなら記録の変更だけ不要。コミット: `docs: record trace artifact cleanup (052)`(変更がなければコミットしない)
+- [x] T015 `.github/workflows/e2e-repeat-052.yml` を削除する。コミット: `ci: remove the temporary share dialog e2e repeat workflow (052)`
+- [x] T016 (確認のタスク)quickstart.md Q6 を行う。`git diff origin/main --name-only -- .github/` が空、`npm run verify` が通る。PR の通常の `CI`(4 プロジェクトの全件)で、本 Feature の変更による新しい失敗がないこと(US2-5・SC-003)。対象外の既知の不安定なテストの失敗は、名前と件数だけを `measurements.md` に書く(FR-013)
 
 ---
 
