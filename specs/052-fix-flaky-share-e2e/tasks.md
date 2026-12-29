@@ -24,14 +24,14 @@ description: "共有ダイアログの E2E(FR-020)の不安定さの確認と安
 
 ## Phase 1: Setup
 
-- [ ] T001 (確認のタスク)フィーチャーブランチを最新にし、`npx playwright test e2e/diary-share.spec.ts --project=chromium --list` で chromium の件数を数える(2026-12-29 時点で 29。research.md §3 の回数の検算に使う)。コードは main(`60637bf`)と同じで、差分が `specs/052-fix-flaky-share-e2e/` だけであることを `git diff origin/main --name-only` で確かめる
+- [x] T001 (確認のタスク)フィーチャーブランチを最新にし、`npx playwright test e2e/diary-share.spec.ts --project=chromium --list` で chromium の件数を数える(2026-12-29 時点で 29。research.md §3 の回数の検算に使う)。コードは main(`60637bf`)と同じで、差分が `specs/052-fix-flaky-share-e2e/` だけであることを `git diff origin/main --name-only` で確かめる
 
 ---
 
 ## Phase 2: Foundational(測定の仕組み。US1・US2 の両方が使う)
 
-- [ ] T002 contracts/repeat-workflow.md の RW1〜RW6 に従い、`.github/workflows/e2e-repeat-052.yml` を作る(`ci.yml` の `e2e` ジョブを写し、matrix `run: [1..6]`、`e2e/diary-share.spec.ts --project=chromium --repeat-each=10`、`persist-credentials: false`、`if: failure()` の `actions/upload-artifact@v7` で `test-results/**/trace.zip` を `retention-days: 3`)。ファイルの先頭に「052 の測定用。main にマージしない。PR の前に削除する」とコメントを書く。コミット: `ci: add temporary workflow to repeat the share dialog e2e (052)`
-- [ ] T003 (確認のタスク)quickstart.md Q1 を行う(RW1〜RW6 の目視、`npm run verify`、`.github/` と `playwright.config.ts` の差分が `e2e-repeat-052.yml` だけ)。満たさなければ T002 を直すコミットを足す
+- [x] T002 contracts/repeat-workflow.md の RW1〜RW6 に従い、`.github/workflows/e2e-repeat-052.yml` を作る(`ci.yml` の `e2e` ジョブを写し、matrix `run: [1..6]`、`e2e/diary-share.spec.ts --project=chromium --repeat-each=10`、`persist-credentials: false`、`if: failure()` の `actions/upload-artifact@v7` で `test-results/**/trace.zip` を `retention-days: 3`)。ファイルの先頭に「052 の測定用。main にマージしない。PR の前に削除する」とコメントを書く。コミット: `ci: add temporary workflow to repeat the share dialog e2e (052)`
+- [x] T003 (確認のタスク)quickstart.md Q1 を行う(RW1〜RW6 の目視、`npm run verify`、`.github/` と `playwright.config.ts` の差分が `e2e-repeat-052.yml` だけ)。満たさなければ T002 を直すコミットを足す
 
 **push の区切り**: T003 が通ったら push する(ワークフローが 6 台で動き始める)。
 

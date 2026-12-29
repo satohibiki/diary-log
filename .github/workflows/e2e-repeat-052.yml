@@ -1,0 +1,84 @@
+# 052 の測定用。main にマージしない。PR の前に削除する。
+# 共有ダイアログの E2E(diary-share.spec.ts)を chromium で 6 台 × 10 回繰り返し、再現率を測る。
+# ci.yml の e2e ジョブと同じ環境・手順で動かす(違いは matrix・対象・アップロードだけ)。
+name: E2E repeat (052)
+
+on:
+  push:
+    branches: [052-fix-flaky-share-e2e]
+    paths:
+      - .github/workflows/e2e-repeat-052.yml
+      - e2e/**
+      - apps/**
+      - packages/**
+      - playwright.config.ts
+
+permissions:
+  contents: read
+
+env:
+  DATABASE_URL: postgres://diary:diary@localhost:5432/diary
+  APP_ORIGIN: https://localhost:5173
+  RP_ID: localhost
+  RP_NAME: diary-log
+  ACTIVE_KEY_VERSION: "1"
+  SMTP_URL: smtp://localhost:1025
+  MAIL_FROM: diary-log <no-reply@localhost>
+  PORT: "3000"
+
+jobs:
+  repeat:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:18
+        env:
+          POSTGRES_USER: diary
+          POSTGRES_PASSWORD: diary
+          POSTGRES_DB: diary
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U diary" --health-interval 5s --health-timeout 5s --health-retries 10
+      mail:
+        image: axllent/mailpit:v1.27
+        ports: ["1025:1025", "8025:8025"]
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3, 4, 5, 6]
+    env:
+      PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/e2e-report.json
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: テスト用の鍵を生成する
+        run: |
+          echo "DATA_ENCRYPTION_KEYS=1:$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          echo "HMAC_SECRET=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: 開発用の証明書を用意する
+        run: |
+          sudo apt-get update && sudo apt-get install -y libnss3-tools mkcert
+          mkcert -install
+          sh scripts/dev-certs.sh
+      - run: env | grep -E '^(DATABASE_URL|APP_ORIGIN|RP_ID|RP_NAME|DATA_ENCRYPTION_KEYS|ACTIVE_KEY_VERSION|HMAC_SECRET|SMTP_URL|MAIL_FROM|PORT)=' > .env
+      - run: npm run db:migrate
+      - run: npx playwright install --with-deps
+      - name: 共有ダイアログの E2E を 10 回繰り返す(台 ${{ matrix.run }}/6)
+        run: npm run test:e2e -- e2e/diary-share.spec.ts --project=chromium --repeat-each=10 --reporter=list,json
+      # 失敗したテストのトレースだけを短期間保存する
+      - name: トレースを保存する
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: trace-run-${{ matrix.run }}
+          path: test-results/**/trace.zip
+          retention-days: 3
+      - name: 件数を確かめる
+        if: always()
+        run: node scripts/e2e-report.ts "$PLAYWRIGHT_JSON_OUTPUT_NAME"
