@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,22 @@ import { clearAllDrafts, listNewDraftDates, loadDraft, loadNewDraft, saveDraft, 
 import { me, mockFetch, renderRoutes } from './helpers.ts';
 
 vi.mock('../src/components/RequireAuth.tsx', () => ({ useMe: () => me }));
+
+// 051: 聞き取りのフックは偽に差し替える(onText を直接呼べる)。聞き取りそのものは use-voice-input.test.tsx で確かめる。
+// 既定は「使えない」(既存のテストの画面は変えない)
+const voice = vi.hoisted(() => ({
+  state: 'unsupported',
+  notice: null as string | null,
+  onText: null as ((text: string) => void) | null,
+  toggle: vi.fn(),
+  cancel: vi.fn(),
+}));
+vi.mock('../src/features/diary/voice/use-voice-input.ts', () => ({
+  useVoiceInput: ({ onText }: { onText: (text: string) => void }) => {
+    voice.onText = onText;
+    return { state: voice.state, notice: voice.notice, toggle: voice.toggle, cancel: voice.cancel };
+  },
+}));
 
 // 029: 書きかけの保存の失敗を再現する。既定では本物の draft-store に任せる
 const failing = vi.hoisted(() => ({ newDates: new Set<string>(), edit: false }));
@@ -27,6 +43,11 @@ vi.mock('../src/lib/draft-store.ts', async (importOriginal) => {
 });
 
 beforeEach(async () => {
+  voice.state = 'unsupported';
+  voice.notice = null;
+  voice.onText = null;
+  voice.toggle.mockReset();
+  voice.cancel.mockReset();
   failing.newDates.clear();
   failing.edit = false;
   await clearAllDrafts();
@@ -876,7 +897,10 @@ describe('DiaryEditor tags', () => {
     mockFetch({ '/api/v1/me/tags': { status: 500, body: { type: 'internal', title: '失敗', status: 500 } } });
     renderEditor();
     await waitLoaded();
-    expect((await screen.findByRole('status')).textContent).toContain('候補を読み込めませんでした');
+    // 051: 音声入力の状態の文字(role=status)も同じ画面にあるため、候補の知らせを含む status を探す
+    await vi.waitFor(() => {
+      expect(screen.getAllByRole('status').some((el) => el.textContent.includes('候補を読み込めませんでした'))).toBe(true);
+    });
     await userEvent.type(tagField(), '旅行{Enter}');
     expect(screen.getByRole('button', { name: 'タグ「旅行」を外す' })).toBeTruthy();
   });
@@ -1195,5 +1219,235 @@ describe('DiaryEditor add tag button (037)', () => {
     await userEvent.click(saveButton());
     expect(await screen.findByText('閲覧画面')).toBeTruthy();
     expect((writes(calls).at(-1)?.init?.body as FormData).get('tags')).toBe('["旅行"]');
+  });
+});
+
+// 051: 音声入力のボタンと、結果の文章欄への挿入(contracts/voice-input-ui.md)
+describe('DiaryEditor voice input (051)', () => {
+  const TODAY = todayLocal();
+  const EDIT = '/diaries/2026-11-01/edit';
+  const body = () => screen.getByLabelText<HTMLTextAreaElement>('文章');
+  const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: '保存する' });
+  const waitLoaded = () =>
+    vi.waitFor(() => {
+      expect(saveButton().disabled).toBe(false);
+    });
+  const statusText = () => document.getElementById('diary-voice-status')?.textContent;
+  const speak = (text: string) => {
+    act(() => {
+      voice.onText?.(text);
+    });
+  };
+  const writes = (calls: { init: RequestInit | undefined }[]) => calls.filter((c) => c.init?.method === 'POST' || c.init?.method === 'PUT');
+  const created = (style: string) => ({ status: 201, body: { ...diary, style, imageUrl: null, date: TODAY } });
+
+  beforeEach(() => {
+    voice.state = 'idle';
+  });
+
+  it('U4: inserts the recognised text at the caret (after what was already written)', async () => {
+    renderEditor();
+    await waitLoaded();
+    await userEvent.type(body(), '今日は');
+    speak('晴れでした');
+    expect(body().value).toBe('今日は晴れでした');
+  });
+
+  it('U5: replaces the selected part with the recognised text', async () => {
+    renderEditor();
+    await waitLoaded();
+    fireEvent.change(body(), { target: { value: 'あいうえお' } });
+    body().setSelectionRange(1, 3);
+    speak('X');
+    expect(body().value).toBe('あXえお');
+  });
+
+  it('U6: does not send a save request; only the draft is written, in the existing draft fields', async () => {
+    const calls = mockFetch({});
+    renderEditor();
+    await waitLoaded();
+    speak('かいた はなし');
+    await vi.waitFor(
+      async () => {
+        expect((await loadNewDraft('alice', TODAY))?.body).toBe('かいた はなし');
+      },
+      { timeout: 2000, interval: 100 },
+    );
+    expect(writes(calls)).toHaveLength(0);
+    const draft = await loadNewDraft('alice', TODAY);
+    expect(Object.keys(draft ?? {}).sort()).toEqual(['body', 'date', 'image', 'style', 'tags', 'weather']);
+  });
+
+  it('U7: one line diary: 45 + 10 characters is not cut off; shows 5 over and refuses to save', async () => {
+    const calls = mockFetch({});
+    renderEditor();
+    await waitLoaded();
+    await userEvent.click(screen.getByRole('tab', { name: '1行日記' }));
+    fireEvent.change(body(), { target: { value: 'あ'.repeat(45) } });
+    speak('い'.repeat(10));
+    expect(body().value).toBe('あ'.repeat(45) + 'い'.repeat(10));
+    expect(screen.getByText('5 文字多い')).toBeTruthy();
+    await userEvent.click(saveButton());
+    expect((await screen.findByRole('alert')).textContent).toContain('5文字多い');
+    expect(writes(calls)).toHaveLength(0);
+  });
+
+  it('US4-2: text diary: exceeding the limit is not cut off and cannot be saved', async () => {
+    const calls = mockFetch({});
+    renderEditor();
+    await waitLoaded();
+    await userEvent.click(screen.getByRole('tab', { name: 'テキスト日記' }));
+    await userEvent.click(screen.getByLabelText('晴れ'));
+    fireEvent.change(body(), { target: { value: 'あ'.repeat(395) } });
+    speak('い'.repeat(10));
+    expect(body().value.length).toBe(405);
+    expect(screen.getByText('5 文字多い')).toBeTruthy();
+    await userEvent.click(saveButton());
+    expect((await screen.findByRole('alert')).textContent).toContain('5文字多い');
+    expect(writes(calls)).toHaveLength(0);
+  });
+
+  it.each(['絵日記', 'テキスト日記', '1行日記'])('U8: removes line breaks from the recognised text in the %s style', async (tab) => {
+    renderEditor();
+    await waitLoaded();
+    await userEvent.click(screen.getByRole('tab', { name: tab }));
+    speak('いち\nに\r\nさん');
+    expect(body().value).toBe('いちにさん');
+  });
+
+  it('U18: puts markup in as plain characters and creates no element', async () => {
+    const { container } = renderEditor();
+    await waitLoaded();
+    speak('<script>alert(1)</script><b>x</b>');
+    expect(body().value).toBe('<script>alert(1)</script><b>x</b>');
+    expect(container.querySelector('script')).toBeNull();
+    expect(container.querySelector('b')).toBeNull();
+  });
+
+  it('US1-7: saving after correcting the text sends the corrected text', async () => {
+    const calls = mockFetch({ 'POST /api/v1/me/diaries': created('picture') });
+    renderEditor();
+    const file = new File(['img'], 'a.png', { type: 'image/png' });
+    await userEvent.upload(screen.getByLabelText('絵(画像)'), file);
+    await userEvent.click(screen.getByLabelText('晴れ'));
+    speak('きょうは はれでした');
+    fireEvent.change(body(), { target: { value: 'きょうは あめでした' } });
+    await userEvent.click(saveButton());
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
+    expect((writes(calls).at(-1)?.init?.body as FormData).get('body')).toBe('きょうは あめでした');
+  });
+
+  it('US1-8: the button is in all three styles and on the edit screen', async () => {
+    renderEditor();
+    await waitLoaded();
+    for (const tab of ['絵日記', 'テキスト日記', '1行日記']) {
+      await userEvent.click(screen.getByRole('tab', { name: tab }));
+      expect(screen.getByRole('button', { name: '音声入力' })).toBeTruthy();
+    }
+    cleanup();
+    mockFetch({ '/api/v1/users/alice/diaries/2026-11-01': { status: 200, body: diary } });
+    renderEditor(EDIT);
+    await waitLoaded();
+    expect(screen.getByRole('button', { name: '音声入力' })).toBeTruthy();
+  });
+
+  it('FR-001 (L1): the button is only by the body field, not in the tag field or elsewhere', async () => {
+    const { container } = renderEditor();
+    await waitLoaded();
+    const buttons = screen.getAllByRole('button', { name: /音声入力|聞き取りを止める/ });
+    expect(buttons).toHaveLength(1);
+    const tagGroup = screen.getByRole('group', { name: /タグ/ });
+    expect(tagGroup.contains(buttons[0] ?? null)).toBe(false);
+    expect(container.querySelector('.diary-page__weather')?.contains(buttons[0] ?? null)).toBe(false);
+    // 文章欄の直後、「残り n 文字」の前
+    expect(document.getElementById('diary-remaining')?.previousElementSibling?.contains(buttons[0] ?? null)).toBe(true);
+  });
+
+  it('US1-9 and US3-6: is a type=button with a name, aria-pressed, a status text and no colour-only state', async () => {
+    renderEditor();
+    await waitLoaded();
+    const idle = screen.getByRole('button', { name: '音声入力' });
+    expect(idle.getAttribute('type')).toBe('button');
+    expect(idle.getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(idle);
+    expect(voice.toggle).toHaveBeenCalledTimes(1);
+    cleanup();
+
+    voice.state = 'listening';
+    renderEditor();
+    await waitLoaded();
+    const listening = screen.getByRole('button', { name: '聞き取りを止める' });
+    expect(listening.getAttribute('aria-pressed')).toBe('true');
+    expect(statusText()).toBe('聞き取り中です');
+    expect(listening.getAttribute('aria-describedby')).toBe('diary-voice-status');
+    expect(listening.textContent).toContain('止める');
+    cleanup();
+
+    voice.state = 'transcribing';
+    renderEditor();
+    await waitLoaded();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /音声入力|聞き取り/ }).disabled).toBe(true);
+    expect(statusText()).toBe('文字にしています');
+    cleanup();
+
+    voice.state = 'idle';
+    voice.notice = '聞き取れませんでした';
+    renderEditor();
+    await waitLoaded();
+    expect(statusText()).toBe('聞き取れませんでした');
+  });
+
+  it('Edge Cases: on the edit screen nothing is sent until save is pressed', async () => {
+    const calls = mockFetch({
+      '/api/v1/users/alice/diaries/2026-11-01': { status: 200, body: diary },
+      'PUT /api/v1/me/diaries/2026-11-01': { status: 200, body: diary },
+    });
+    renderEditor(EDIT);
+    await waitLoaded();
+    speak('あとから');
+    expect(body().value.endsWith('あとから')).toBe(true);
+    expect(writes(calls)).toHaveLength(0);
+    await userEvent.click(saveButton());
+    await vi.waitFor(() => {
+      expect(writes(calls)).toHaveLength(1);
+    });
+    expect(writes(calls)[0]?.init?.method).toBe('PUT');
+  });
+
+  it('Edge Cases / US2-4: when voice input is unsupported the button is disabled with the reason, and everything else works', async () => {
+    voice.state = 'unsupported';
+    const calls = mockFetch({ 'POST /api/v1/me/diaries': created('picture') });
+    renderEditor();
+    await waitLoaded();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '音声入力' }).disabled).toBe(true);
+    expect(statusText()).toBe('このブラウザーでは音声入力を使えません');
+    await userEvent.click(screen.getByRole('tab', { name: 'テキスト日記' }));
+    await userEvent.click(screen.getByRole('tab', { name: '絵日記' }));
+    await userEvent.upload(screen.getByLabelText('絵(画像)'), new File(['img'], 'a.png', { type: 'image/png' }));
+    await userEvent.click(screen.getByLabelText('晴れ'));
+    await userEvent.type(body(), 'てでかいた');
+    await userEvent.click(saveButton());
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
+    expect((writes(calls).at(-1)?.init?.body as FormData).get('body')).toBe('てでかいた');
+  });
+
+  it('Edge Cases / US3-4: switching the style tab and pressing save stop the listening; saving sends the body field as it is then', async () => {
+    voice.state = 'listening';
+    const calls = mockFetch({ 'POST /api/v1/me/diaries': created('picture') });
+    renderEditor();
+    await waitLoaded();
+    await userEvent.click(screen.getByRole('tab', { name: 'テキスト日記' }));
+    expect(voice.cancel).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('tab', { name: '絵日記' }));
+    expect(voice.cancel).toHaveBeenCalledTimes(2);
+    await userEvent.upload(screen.getByLabelText('絵(画像)'), new File(['img'], 'a.png', { type: 'image/png' }));
+    await userEvent.click(screen.getByLabelText('晴れ'));
+    await userEvent.type(body(), 'そのときの ぶんしょう');
+    voice.cancel.mockClear();
+    await userEvent.click(saveButton());
+    expect(await screen.findByText('閲覧画面')).toBeTruthy();
+    expect(voice.cancel).toHaveBeenCalledTimes(1);
+    expect(voice.cancel.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(fetch).mock.invocationCallOrder.at(-1) ?? 0);
+    expect((writes(calls).at(-1)?.init?.body as FormData).get('body')).toBe('そのときの ぶんしょう');
   });
 });

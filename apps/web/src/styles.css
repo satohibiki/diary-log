@@ -1727,3 +1727,32 @@ h1 {
 .diary-view__icons .card-reactions {
   margin: 0.5rem max(var(--stack-depth), (100% - var(--page-max)) / 2) 0.5rem max(var(--ring-overhang), (100% - var(--page-max)) / 2);
 }
+
+/* 051: 音声入力のボタン。状態は文字とアイコンでも示す。360px 幅でも横にはみ出さない。
+   状態の文字は、ボタンの下の独立した行に常に場所を取る。可否の確認の後に文字が現れても、画面の高さが変わらない */
+.voice-input {
+  padding-block: 0.5rem;
+}
+.voice-input__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 100%;
+}
+.voice-input__button[aria-pressed='true'] {
+  border-color: var(--accent);
+  border-width: 2px;
+}
+.voice-input__status {
+  margin: 0.375rem 0 0;
+  min-height: 1.4em;
+  line-height: 1.4;
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+/* ノートの今日のページには `[role='status']` の余白の規則(空のときだけ 0)がある。音声入力の状態の文字は、空かどうかで余白を変えない(画面がずれるため) */
+.notebook__today .voice-input__status,
+.notebook__today .voice-input__status:empty {
+  margin: 0.375rem 0 0;
+}

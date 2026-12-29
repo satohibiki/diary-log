@@ -1,4 +1,5 @@
 // 本番と開発のエントリーポイント
+import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import nodemailer from 'nodemailer';
@@ -14,6 +15,7 @@ import { createMailer } from './platform/mail.ts';
 import { createRateLimiter } from './platform/rate-limit.ts';
 import { createSecrets } from './platform/secrets.ts';
 import { backfillEmailLookup } from './profile/email-lookup.ts';
+import { createWhisperTranscriber } from './voice/transcriber.ts';
 
 const config = loadConfig(process.env);
 const logger = createLogger();
@@ -39,6 +41,15 @@ const app = createApp({
     return forwarded ?? getConnInfo(c).remote.address ?? 'unknown';
   },
   staticRoot: fileURLToPath(new URL('../../web/dist', import.meta.url)),
+  // 音声入力(051): 環境変数の設定がなければ null(音声入力を使えない)
+  transcriber: config.whisper
+    ? createWhisperTranscriber({
+        ...config.whisper,
+        threads: Math.min(availableParallelism(), 8),
+        timeoutMs: 60_000,
+        maxOutputBytes: 64 * 1024,
+      })
+    : null,
 });
 
 // 015: 受け付けを始める前に、照合の値がないアカウントを補完する。失敗したら起動しない。

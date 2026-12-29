@@ -34,6 +34,8 @@ import { WEATHER_LABELS } from '../../lib/weather.ts';
 import { useOwnTags } from '../../lib/own-tags.ts';
 import { StyleTabs, styleTabId } from './StyleTabs.tsx';
 import { TagInput, tagErrorText, type TagInputHandle } from './TagInput.tsx';
+import { useVoiceInput } from './voice/use-voice-input.ts';
+import { VoiceInputButton } from './voice/VoiceInputButton.tsx';
 
 const DRAFT_DELAY_MS = 500;
 
@@ -139,6 +141,8 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
   };
   // 入力を変えたことを記録してから反映する(029 research.md §4)
   const updateStyle = (next: DiaryStyle) => {
+    // 051: スタイルのタブを切り替えるときは、聞き取りを止める(文章欄の持ち主が変わるため)
+    voice.cancel();
     touched();
     setStyle(next);
   };
@@ -290,6 +294,14 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
     });
   };
 
+  // 051: 文字にした結果を、カーソルの位置(選択があれば置き換え)に入れる。改行は除き、上限は切り詰めない(FR-004・FR-005)
+  const voice = useVoiceInput({
+    onText: (text) => {
+      const el = bodyRef.current;
+      if (el) insertText(el, stripLineBreaks(text));
+    },
+  });
+
   const onBodyKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // Enter では改行も送信もしない。変換の確定(IME)の Enter は止めない
     if (style === 'line' && event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault();
@@ -320,6 +332,8 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
   };
 
   const submit = async () => {
+    // 051: 保存の操作では、聞き取りを止めて捨てる。保存はその時点の文章欄で行う
+    voice.cancel();
     // 入力欄に残っているタグを確定する。確定できない(20文字を超えるなど)ときは、切り詰めずに保存しない(FR-005)
     const committed = tagHandleRef.current?.commit() ?? { tags };
     if ('error' in committed) return;
@@ -529,6 +543,7 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
           }
         />
       </div>
+      <VoiceInputButton state={voice.state} notice={voice.notice} onToggle={() => void voice.toggle()} />
       <p id="diary-remaining" aria-live="polite" className={remaining < 0 ? 'error' : undefined}>
         {remaining < 0 ? `${String(-remaining)} 文字多い` : `残り ${String(remaining)} 文字`}
       </p>

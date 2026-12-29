@@ -307,6 +307,15 @@ npm run private:auto-deploy -- resume
 
 自動デプロイを使っていない場合は、`git switch main && git pull --ff-only && npm run private:deploy` だけでよい。
 
+音声入力(051、ADR-0028)のために、イメージには whisper.cpp(`whisper-cli`)と認識のモデルが入る。
+whisper.cpp とモデルは `npm audit` の対象外のため、更新のたびに次を手で確かめる。
+
+- <https://github.com/ggml-org/whisper.cpp/security/advisories> に公開済みの勧告がないか(2026-12-28 の時点では 0 件)。
+  勧告があれば、`Dockerfile` の whisper.cpp のタグとコミットを、修正された版に上げる(ADR に理由を残す)。
+- <https://github.com/ggml-org/whisper.cpp/releases> に新しいリリースがないか。
+- イメージの作成(`private:deploy`)は、モデル(約 574MB)の取得と whisper.cpp のビルドを含むため、初回は時間がかかる。
+  Docker Desktop のメモリーは 4GB 以上にする(モデルの読み込みに約 1GB 使い、ほかのコンテナと同時に動くため)。
+
 `private:deploy` は、作業ツリーの確認、イメージの作成、DB の起動、更新の前のバックアップ、マイグレーション、`app` の
 起動し直しの順に行い、どこかで失敗したら止まる。
 

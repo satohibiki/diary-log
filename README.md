@@ -43,6 +43,8 @@ npm run db:migrate       # pull して新しいマイグレーションがあっ
 npm run dev              # API サーバーと Vite を起動する。Ctrl+C で両方とも止まる
 ```
 
+- 音声入力(任意): whisper.cpp とモデルを入れて `.env` の `WHISPER_CLI_PATH`・`WHISPER_MODEL_PATH` を設定したときだけ使える。
+  入れ方は [specs/051-diary-voice-input/quickstart.md](specs/051-diary-voice-input/quickstart.md) の §1。設定しないと、ボタンは押せない状態になる
 - アプリ: <https://localhost:5173>
 - 開発用メール(ワンタイムパスワードの確認): <http://localhost:8025>
 - 止めるとき: `npm run dev` を Ctrl+C で止め、`docker compose stop` で DB と Mailpit を止める

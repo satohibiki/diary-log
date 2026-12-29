@@ -28,6 +28,8 @@ import type { Secrets } from './platform/secrets.ts';
 import { apiGuard, securityHeaders } from './platform/security.ts';
 import { loggedPath } from './platform/route-path.ts';
 import { serveSpa } from './platform/static.ts';
+import { voiceRoutes } from './voice/routes.ts';
+import type { Transcriber } from './voice/transcriber.ts';
 
 export type AppDeps = {
   config: Config;
@@ -40,6 +42,8 @@ export type AppDeps = {
   now: () => Date;
   clientIp: (c: Context) => string;
   staticRoot: string;
+  /** 音声入力(051)。null は設定なし(音声入力を使えない)。要求のたびに読む */
+  transcriber: Transcriber | null;
 };
 
 export type ApiApp = Hono<AuthEnv>;
@@ -89,4 +93,5 @@ const routeModules: RouteModule[] = [
   coverRoutes,
   tagRoutes,
   searchRoutes,
+  voiceRoutes,
 ];
