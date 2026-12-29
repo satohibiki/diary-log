@@ -1301,7 +1301,7 @@ button.like-button__toggle {
 }
 /* 「外す」ボタンの分、右の余白を詰める。.sticky-note の padding より詳細度が高い */
 .tag-chip.sticky-note {
-  padding-inline-end: 0.125rem;
+  padding-inline-end: calc(0.125rem - 1px);
 }
 .tag-chip button {
   min-width: 2rem;
@@ -1319,9 +1319,11 @@ button.like-button__toggle {
    transition・animation は付けない(動きを伴わない装飾) */
 .sticky-note {
   max-width: 100%;
-  padding: 0.25rem 0.625rem;
+  /* 枠の 1px の分を引いて、中の文字の位置は枠を付ける前と同じにする */
+  padding: calc(0.25rem - 1px) calc(0.625rem - 1px);
   min-height: 2rem;
-  border: 0;
+  /* 透明の枠: 通常は見えない。強制カラー(ハイコントラスト)では背景色と影が消えるため、枠が文字色で表示されて付箋の境目になる(053) */
+  border: 1px solid transparent;
   border-radius: 0;
   color: var(--fg);
   box-shadow: var(--note-shadow);
