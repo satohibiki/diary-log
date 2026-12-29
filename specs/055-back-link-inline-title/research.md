@@ -105,6 +105,7 @@
 | # | ファイル・テスト | 今の確認 | 変更 | 理由 |
 |---|---|---|---|---|
 | E1 | `e2e/simplify-titles.spec.ts` 「has the same position and size on the three pages, above the heading (US3-6, FR-011)」 | 戻るアイコンの下端 ≤ h1 の上端(見出しの上)。3つのページで x・幅・高さが同じ | 「戻るアイコンの右端 ≤ h1 の左端、縦の範囲が重なる(同じ行)」に置き換え、テスト名から「above the heading」を「in the same row as the heading」に変える。位置・大きさが3つのページで同じことの確認(`boxes`)はそのまま残す。テストのコメントに「055 FR-004 で 046 FR-011 の『見出しの上』を『同じ行の左端』に置き換え」と書く | 仕様変更(055 FR-004)。期待値は緩めない(同じ位置の確認を残し、新しい配置を厳密に確かめる) |
+| E2 | `e2e/simplify-titles.spec.ts` 「does not change the text size of the body and the buttons (FR-007, US2-4)」 | `main p, .diary-page p` の最初の要素の `font-size` が 360px と 1280px で同じ | 対象のセレクターを `main p:not(.back-link-row), .diary-page p` にする。比べる対象(本文・ボタン・h2)と期待値(360px と 1280px で同じ)は変えない | 実装で分かった。`p.back-link-row` が `main` の最初の `p` になり、行の `font-size`(h1 と同じ 2em / 1.25rem。§3)が 360px と 1280px で変わる。この行は見える文字を持たない配置の道具で本文ではない。本文の大きさが変わらないことの確認は残る |
 
 次は変えずに通ることを確かめる(影響なし):
 

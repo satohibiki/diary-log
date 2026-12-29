@@ -5,7 +5,7 @@ import { ErrorMessage } from '../../components/ErrorMessage.tsx';
 import { api } from '../../lib/api-client.ts';
 import { nextAvatarVersion } from '../../lib/avatar.ts';
 import { useLatestAction } from '../../lib/use-action.ts';
-import { BackLink } from './BackLink.tsx';
+import { BackLinkHeading } from './BackLink.tsx';
 import { diaryPath, type DiaryPageKind } from './diary-path.ts';
 import { DiaryWithIcons } from './DiaryWithIcons.tsx';
 
@@ -78,7 +78,7 @@ export function useViewedDiary(handle: string, date: string) {
 const TITLES: Record<Exclude<DiaryPageKind, 'friends'>, string> = { likes: 'いいね', comments: 'コメント' };
 
 /**
- * 「いいね」・コメントのページの共通の枠(042 contracts/ui.md)。上から 戻るリンク・見出し(h1)・日記・アイコンの列・中身(043)。
+ * 「いいね」・コメントのページの共通の枠(042 contracts/ui.md)。上から 戻るリンクと見出し(h1。同じ行。055)・日記・アイコンの列・中身(043)。
  * 見出しは本人・他人のどちらでも「いいね」「コメント」だけ(046 FR-001〜FR-003)。日付・ニックネームは、下の日記に表示される。
  * 日記の読み込み中は「読み込んでいます」、404 などの失敗は ErrorMessage だけ(見出し・列・中身を出さない。存在の手がかりを出さない)。
  * ニックネームは React のテキストとして描く
@@ -98,8 +98,7 @@ export function DiarySubpage({
 
   return (
     <>
-      <BackLink to={diaryPath(handle, date)} name="日記に戻る" />
-      <h1>{TITLES[kind]}</h1>
+      <BackLinkHeading to={diaryPath(handle, date)} name="日記に戻る" heading={TITLES[kind]} />
       <DiaryWithIcons
         diary={diary}
         avatarVersion={avatarVersion}

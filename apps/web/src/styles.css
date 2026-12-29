@@ -1701,11 +1701,38 @@ h1 {
   overflow-wrap: anywhere;
 }
 
+/* 055: 戻るアイコンと見出し(BackLinkHeading)を同じ行に並べる(FR-001〜FR-004)。左の列はアイコン(44px)、右の列で見出しが折り返す。
+   右の列は minmax(0, 1fr) なので、360px・文字 200% でも画面より広がらず、横スクロールが出ない(FR-003・FR-007)。
+   見出しの上の余白は 0 にして、行の上端を今の戻るアイコンの上端にそろえる。下の余白は変えない */
+.back-link-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 0.5rem;
+  align-items: start;
+}
+
+.back-link-heading > h1 {
+  margin-block-start: 0;
+  /* 見出しの1行目がアイコン(44px)より低いとき(スマートフォン)は、上に余白を足して1行目の中心をアイコンの中心にそろえる(FR-002) */
+  padding-block-start: max(0px, (44px - 1lh) / 2);
+}
+
+/* アイコンの行の文字の大きさを h1 と同じ(UA の 2em)にして、行の 1lh を見出しの1行目の高さにそろえる。
+   吹き出しは rem なので、この大きさに影響されない(FR-005)。スマートフォンの 1.25rem は、下の 046 の規則にセレクターを足して共有する。
+   046 のメディアクエリと詳細度が同じなので、必ずその前に書く */
+.back-link-heading > .back-link-row {
+  display: flex;
+  align-items: center;
+  min-block-size: 1lh;
+  font-size: 2em;
+}
+
 /* 046: スマートフォンの幅(30rem = 480px 以下。024 と同じ境目)では、ページの見出しをカレンダーの見出し(.calendar-nav h1)と同じ 1.25rem にする(FR-004〜FR-006)。
    要素セレクターで詳細度が最も低いため、すでに大きさを決めている見出しは変えない。h2・h3・本文・ボタンは変えない(FR-007)。ただし、フォローの画面の一覧の見出し(.connections h2)だけは、
    048: 日記の見出し(.diary-page__heading h2)と同じ 1.125rem にし、h1 > h2 > 本文 の順を保つ(048 FR-001〜FR-004)。ほかの画面の h2 は変えない。rem なので文字の大きさの設定に従う */
 @media (max-width: 30rem) {
-  h1 {
+  h1,
+  .back-link-heading > .back-link-row {
     font-size: 1.25rem;
   }
 
@@ -1714,7 +1741,7 @@ h1 {
   }
 }
 
-/* 046: 戻るアイコンは見出しの上の左端。名前の吹き出しは左端にそろえ、画面の左へはみ出さない(FR-010・FR-011)。
+/* 046: 戻るアイコンは見出しと同じ行の左端(055 FR-004 で「見出しの上」から置き換え)。名前の吹き出しは左端にそろえ、画面の左へはみ出さない(FR-010・FR-011)。
    大きさ・色・フォーカス・強制カラーは .icon-link の規則に従う。詳細度は表示の規則(.icon-link:is(...):not(...) .icon-link__name)と同じで、後に書くので上書きできる */
 .back-link-row {
   margin: 0;

@@ -101,7 +101,8 @@ test.describe('US2: the heading size on a narrow screen', () => {
       await page.setViewportSize({ width, height: 740 });
       await page.goto(`${viewPath(owner)}/comments`);
       await expect(page.locator('h1')).toBeVisible();
-      sizes.push([await fontSizeOf(page, 'main p, .diary-page p'), await fontSizeOf(page, 'button'), await fontSizeOf(page, 'h2')]);
+      // 055: 戻るアイコンの行(p.back-link-row)は、見出しと同じ大きさ(2em / 1.25rem)にして 1lh をそろえる配置の道具で、本文ではない(見える文字を持たない)。本文の大きさの確認から外す
+      sizes.push([await fontSizeOf(page, 'main p:not(.back-link-row), .diary-page p'), await fontSizeOf(page, 'button'), await fontSizeOf(page, 'h2')]);
     }
     expect(sizes[0]).toEqual(sizes[1]);
   });
