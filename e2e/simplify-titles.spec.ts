@@ -211,14 +211,16 @@ test.describe('US3: the back icon', () => {
     await expect(page).toHaveURL(viewPath(owner));
   });
 
-  test('has the same position and size on the three pages, above the heading (US3-6, FR-011)', async ({ context, page }) => {
+  test('has the same position and size on the three pages, in the same row as the heading (US3-6, FR-011, 055 FR-004)', async ({ context, page }) => {
     const { owner } = await pages(context);
     const boxes = [];
     for (const kind of ['comments', 'likes', 'friends']) {
       await page.goto(`${viewPath(owner)}/${kind}`);
       const box = await backLink(page).boundingBox();
       const heading = await page.getByRole('heading', { level: 1 }).boundingBox();
-      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(heading?.y ?? 0);
+      // 055 FR-004 で 046 FR-011 の「見出しの上」を「見出しと同じ行の左端」に置き換えた(期待値は緩めない: 右端 ≤ 見出しの左端、縦の範囲が重なる)
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(heading?.x ?? 0);
+      expect(Math.max(box?.y ?? 0, heading?.y ?? 0)).toBeLessThan(Math.min((box?.y ?? 0) + (box?.height ?? 0), (heading?.y ?? 0) + (heading?.height ?? 0)));
       boxes.push([box?.x, box?.width, box?.height]);
     }
     expect(boxes[1]).toEqual(boxes[0]);
