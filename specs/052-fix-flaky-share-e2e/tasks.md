@@ -73,7 +73,7 @@ description: "共有ダイアログの E2E(FR-020)の不安定さの確認と安
 
 - [x] T014 保存したアーティファクトを削除し(保存がある場合。RW7)、`measurements.md` §3 に削除した日(または 3 日で失効)を書く。保存なしなら記録の変更だけ不要。コミット: `docs: record trace artifact cleanup (052)`(変更がなければコミットしない)
 - [x] T015 `.github/workflows/e2e-repeat-052.yml` を削除する。コミット: `ci: remove the temporary share dialog e2e repeat workflow (052)`
-- [x] T016 (確認のタスク)quickstart.md Q6 を行う。`git diff origin/main --name-only -- .github/` が空、`npm run verify` が通る。PR の通常の `CI`(4 プロジェクトの全件)で、本 Feature の変更による新しい失敗がないこと(US2-5・SC-003)。対象外の既知の不安定なテストの失敗は、名前と件数だけを `measurements.md` に書く(FR-013)
+- [ ] T016 (確認のタスク)quickstart.md Q6 を行う。`git diff origin/main --name-only -- .github/` が空、`npm run verify` が通る。PR の通常の `CI`(4 プロジェクトの全件)で、本 Feature の変更による新しい失敗がないこと(US2-5・SC-003)。対象外の既知の不安定なテストの失敗は、名前と件数だけを `measurements.md` に書く(FR-013)
 
 ---
 
