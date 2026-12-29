@@ -98,7 +98,7 @@ US1 だけを終えた時点(T005)では、「いいね」・コメントは新�
 
 ## Phase 4: Polish & Cross-Cutting Concerns
 
-- [ ] T011 (確認のタスク) `npm run verify`(型検査・lint・Vitest・`npm audit`・secretlint)と `npm run test:e2e` を実行し、すべて成功することを確かめる。サーバーのテストを変えずに通す(FR-008)。quickstart.md の「手で確かめる」の 1〜7 を、可能な範囲で確かめる → **最終の push**
+- [x] T011 (確認のタスク) `npm run verify`(型検査・lint・Vitest・`npm audit`・secretlint)と `npm run test:e2e` を実行し、すべて成功することを確かめる。サーバーのテストを変えずに通す(FR-008)。quickstart.md の「手で確かめる」の 1〜7 を、可能な範囲で確かめる → **最終の push**
 
 ---
 
