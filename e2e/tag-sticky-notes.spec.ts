@@ -296,3 +296,28 @@ test('does not add the same tag twice when the add button is clicked during IME 
   await expect(chips.first()).toContainText('りょこう');
   await expect(field).toHaveValue('');
 });
+
+// 053: 強制カラー(ハイコントラスト)では背景色と影が消えるため、付箋に枠が残って境目が見える
+test('in forced colors the sticky notes keep a visible border in the view and the editor (053)', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', '強制カラーの再現は Chromium のみ');
+  await page.emulateMedia({ forcedColors: 'active' });
+  const date = pastDate(1);
+  await seedStyledDiary(owner, date, { style: 'line', body: 'きょうせい' }, ['旅行']);
+  await page.goto(`/users/${handle}/diaries/${date}`);
+  const viewNote = page.getByRole('button', { name: /のタグで検索$/ }).first();
+  await expect(viewNote).toBeVisible();
+
+  const border = (note: ReturnType<Page['locator']>) =>
+    note.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { width: s.borderTopWidth, style: s.borderTopStyle };
+    });
+  expect(await border(viewNote)).toEqual({ width: '1px', style: 'solid' });
+
+  await page.goto(`/diaries/new?date=${pastDate(2)}`);
+  await page.getByRole('tab', { name: '1行日記' }).click();
+  await page.getByRole('combobox', { name: 'タグ' }).fill('旅行 ');
+  const chip = page.locator('li.tag-chip').first();
+  await expect(chip).toBeVisible();
+  expect(await border(chip)).toEqual({ width: '1px', style: 'solid' });
+});
