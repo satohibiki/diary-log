@@ -82,7 +82,8 @@ test('guides to a draft of an earlier day from 書く', async ({ page, context }
   await page.clock.setFixedTime(new Date(2026, 10, 8, 9, 0));
   await page.goto('/diaries/new');
   await page.getByLabel('文章').fill('8かのぶん');
-  await page.waitForTimeout(800);
+  // 054: 固定の 0.8 秒ではなく、書きかけが端末に書かれるのを待ってから閉じる(045 の待ち方)
+  await expectDraftSaved(page, '8かのぶん');
   await page.close();
 
   const later = await context.newPage();
