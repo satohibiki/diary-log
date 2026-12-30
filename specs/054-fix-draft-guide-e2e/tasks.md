@@ -24,15 +24,15 @@ description: "書きかけの絵日記の案内の E2E(diary.spec.ts:81)の原�
 
 ## Phase 1: Setup
 
-- [ ] T001 (確認のタスク)フィーチャーブランチを最新にし、`npx playwright test e2e/diary.spec.ts --list` でプロジェクトごとの件数を数える(2026-12-29 時点で各 6。research.md §3 の回数の検算に使う)。差分が `specs/054-fix-draft-guide-e2e/` だけで、アプリとテストが main(`40e1503`)と同じであることを `git diff origin/main --name-only` で確かめる
+- [x] T001 (確認のタスク)フィーチャーブランチを最新にし、`npx playwright test e2e/diary.spec.ts --list` でプロジェクトごとの件数を数える(2026-12-29 時点で各 6。research.md §3 の回数の検算に使う)。差分が `specs/054-fix-draft-guide-e2e/` だけで、アプリとテストが main(`40e1503`)と同じであることを `git diff origin/main --name-only` で確かめる
 
 ---
 
 ## Phase 2: Foundational(原因を確かめる仕組み。US1・US2 の両方が使う)
 
-- [ ] T002 contracts/e2e-changes.md D1 に従い、`e2e/helpers/draft.ts` の `expectDraftSaved` の中の IndexedDB を読む処理を `export const hasDraft(page, text)` に切り出し、`expectDraftSaved` を `expect.poll(() => hasDraft(page, text)).toBe(true)` にする(中身は変えない)。`npm run test:e2e -- e2e/diary.spec.ts` が手元で今までどおり成功することを確かめる。コミット: `test: extract hasDraft from expectDraftSaved (054)`
-- [ ] T003 contracts/e2e-changes.md D2 に従い、一時的な診断用のテスト `e2e/draft-close-054.spec.ts` を作る(`054 A`: 入力の直後に閉じると案内も書きかけもない、`054 B`: 書かれてから閉じると案内が出る、`054 C`: 0.8 秒の時点の書きかけの有無と書かれるまでの時間を `[054-timing]` の 1 行に出す)。先頭に「054 の診断用。main にマージしない。段階 2 の前に削除する」と書く。コミット: `test: add temporary diagnostics for the draft guide e2e (054)`
-- [ ] T004 contracts/repeat-workflow.md の RW1〜RW6 に従い、`.github/workflows/e2e-repeat-054.yml` を作る(`ci.yml` の `e2e` ジョブを写し、matrix `run: [1..6]`、段階 1 のコマンド `e2e/diary.spec.ts e2e/draft-close-054.spec.ts --project=firefox --repeat-each=10`、`persist-credentials: false`、`if: failure()` の `actions/upload-artifact@v7` で `test-results/**/trace.zip` を `retention-days: 3`)。先頭に「054 の測定用。main にマージしない。PR の前に削除する」と書く。コミット: `ci: add temporary workflow to repeat the draft guide e2e (054)`
+- [x] T002 contracts/e2e-changes.md D1 に従い、`e2e/helpers/draft.ts` の `expectDraftSaved` の中の IndexedDB を読む処理を `export const hasDraft(page, text)` に切り出し、`expectDraftSaved` を `expect.poll(() => hasDraft(page, text)).toBe(true)` にする(中身は変えない)。`npm run test:e2e -- e2e/diary.spec.ts` が手元で今までどおり成功することを確かめる。コミット: `test: extract hasDraft from expectDraftSaved (054)`
+- [x] T003 contracts/e2e-changes.md D2 に従い、一時的な診断用のテスト `e2e/draft-close-054.spec.ts` を作る(`054 A`: 入力の直後に閉じると案内も書きかけもない、`054 B`: 書かれてから閉じると案内が出る、`054 C`: 0.8 秒の時点の書きかけの有無と書かれるまでの時間を `[054-timing]` の 1 行に出す)。先頭に「054 の診断用。main にマージしない。段階 2 の前に削除する」と書く。コミット: `test: add temporary diagnostics for the draft guide e2e (054)`
+- [x] T004 contracts/repeat-workflow.md の RW1〜RW6 に従い、`.github/workflows/e2e-repeat-054.yml` を作る(`ci.yml` の `e2e` ジョブを写し、matrix `run: [1..6]`、段階 1 のコマンド `e2e/diary.spec.ts e2e/draft-close-054.spec.ts --project=firefox --repeat-each=10`、`persist-credentials: false`、`if: failure()` の `actions/upload-artifact@v7` で `test-results/**/trace.zip` を `retention-days: 3`)。先頭に「054 の測定用。main にマージしない。PR の前に削除する」と書く。コミット: `ci: add temporary workflow to repeat the draft guide e2e (054)`
 
 ---
 
@@ -42,14 +42,14 @@ description: "書きかけの絵日記の案内の E2E(diary.spec.ts:81)の原�
 
 **Independent Test**: `measurements.md` に、§1(手元の A・B)、§2(段階 1 の run の ID・回数 60・失敗件数)、§3(`savedAt800` の件数と `savedMs`)、§4(判定と根拠)があり、data-model.md の検証の規則を満たす。
 
-- [ ] T005 [US1] (確認のタスク)quickstart.md Q1 を行う。手元で `npm run test:e2e -- e2e/draft-close-054.spec.ts --grep "054 (A|B)"` を 4 プロジェクトで実行し、A・B がすべて成功する(= 閉じると案内が出ない・書かれてから閉じると出る)ことを確かめる
-- [ ] T006 [US1] `specs/054-fix-draft-guide-e2e/measurements.md` を作り、data-model.md §1(FR-001 の再現)を書く。冒頭に「この記録には run の ID・コミット・件数・テストの名前・真偽値・ミリ秒・原因の要約だけを書く」と明記する。コミット: `docs: record the local reproduction of the draft guide e2e (054)`
+- [x] T005 [US1] (確認のタスク)quickstart.md Q1 を行う。手元で `npm run test:e2e -- e2e/draft-close-054.spec.ts --grep "054 (A|B)"` を 4 プロジェクトで実行し、A・B がすべて成功する(= 閉じると案内が出ない・書かれてから閉じると出る)ことを確かめる
+- [x] T006 [US1] `specs/054-fix-draft-guide-e2e/measurements.md` を作り、data-model.md §1(FR-001 の再現)を書く。冒頭に「この記録には run の ID・コミット・件数・テストの名前・真偽値・ミリ秒・原因の要約だけを書く」と明記する。コミット: `docs: record the local reproduction of the draft guide e2e (054)`
 - [ ] T007 [US1] (条件: T005 で A が失敗 = 閉じても案内が出た)疑いが否定されたことと分かったことを `measurements.md` §4 に書いてコミットし(`docs: record that the suspected draft guide cause was not reproduced (054)`)、Issue で人間に方針を確かめて**止まる**(FR-008、spec Edge Cases)
-- [ ] T008 [US1] (確認のタスク)quickstart.md Q2 を行う(RW1〜RW6 の目視、`npm run verify`、`.github/` と `playwright.config.ts` の差分が `e2e-repeat-054.yml` だけ)。満たさなければ T004 を直すコミットを足す。通ったら T002〜T006 のコミットを **push する**(段階 1 が 6 台で動き始める)
-- [ ] T009 [US1] (確認のタスク)quickstart.md Q3 を行う。run の完了を 1 回の待ちで確かめ、6 台の要約と `scripts/e2e-report.ts` の件数から、対象テストの実行回数(60)・失敗件数・ファイル全体の件数・対象外の失敗(名前と件数だけ。FR-014)を、`[054-timing]` の 60 行から `loadedAtFill=false`・`savedAt800=false` の件数と `savedMs` の最小・中央値・最大を集める。どれかの台が準備で失敗していたら、その run を使わず、**新しい push**(ワークフローのコメントの更新など)で測り直す(RW5)
-- [ ] T010 [US1] `measurements.md` の §2(段階 1 の行)と §3 を書く。失敗 0 件なら §5 は「保存なし」。コミット: `docs: record the repeat run of the draft guide e2e before the fix (054)`
-- [ ] T011 [US1] (条件: T009 で対象テストの失敗 1 件以上)quickstart.md Q4 を行い、トレースから `fill` から `page.close` までの時間、2 枚目のタブの案内の有無と `保存する` の状態、遅れた・失敗した要求(044 §11 の 5.0 秒の形か)を確かめ、A と同じ形かを判断する。トレースの中身(架空のデータだけ、秘密情報 0 件。US1-5・SC-004)とあわせて `measurements.md` §4・§5 に書く。取得したトレースは作業用のディレクトリから消し、コミットしない。コミット: `docs: record the trace of the draft guide e2e failure (054)`
-- [ ] T012 [US1] quickstart.md Q5 を行い、research.md §2 の判定の規則で `measurements.md` §4 の判定と根拠(§1 の結論、§2 の失敗件数、§3 の `savedAt800=false` の件数と `savedMs` の分布、概要 3〜5、045 の `diary.spec:41` の前例)を書く(US1-4)。コミット: `docs: conclude the cause of the draft guide e2e flake (054)`
+- [x] T008 [US1] (確認のタスク)quickstart.md Q2 を行う(RW1〜RW6 の目視、`npm run verify`、`.github/` と `playwright.config.ts` の差分が `e2e-repeat-054.yml` だけ)。満たさなければ T004 を直すコミットを足す。通ったら T002〜T006 のコミットを **push する**(段階 1 が 6 台で動き始める)
+- [x] T009 [US1] (確認のタスク)quickstart.md Q3 を行う。run の完了を 1 回の待ちで確かめ、6 台の要約と `scripts/e2e-report.ts` の件数から、対象テストの実行回数(60)・失敗件数・ファイル全体の件数・対象外の失敗(名前と件数だけ。FR-014)を、`[054-timing]` の 60 行から `loadedAtFill=false`・`savedAt800=false` の件数と `savedMs` の最小・中央値・最大を集める。どれかの台が準備で失敗していたら、その run を使わず、**新しい push**(ワークフローのコメントの更新など)で測り直す(RW5)
+- [x] T010 [US1] `measurements.md` の §2(段階 1 の行)と §3 を書く。失敗 0 件なら §5 は「保存なし」。コミット: `docs: record the repeat run of the draft guide e2e before the fix (054)`
+- [x] T011 [US1] (条件: T009 で対象テストの失敗 1 件以上)quickstart.md Q4 を行い、トレースから `fill` から `page.close` までの時間、2 枚目のタブの案内の有無と `保存する` の状態、遅れた・失敗した要求(044 §11 の 5.0 秒の形か)を確かめ、A と同じ形かを判断する。トレースの中身(架空のデータだけ、秘密情報 0 件。US1-5・SC-004)とあわせて `measurements.md` §4・§5 に書く。取得したトレースは作業用のディレクトリから消し、コミットしない。コミット: `docs: record the trace of the draft guide e2e failure (054)`
+- [x] T012 [US1] quickstart.md Q5 を行い、research.md §2 の判定の規則で `measurements.md` §4 の判定と根拠(§1 の結論、§2 の失敗件数、§3 の `savedAt800=false` の件数と `savedMs` の分布、概要 3〜5、045 の `diary.spec:41` の前例)を書く(US1-4)。コミット: `docs: conclude the cause of the draft guide e2e flake (054)`
 - [ ] T013 [US1] (条件: T012 で原因を特定できない、または 2 枚目のタブの API の遅れでテストの側に対応がない)分かったこと・分からなかったことを `measurements.md` に書いてコミットし(`docs: record the unresolved draft guide e2e flake (054)`)、Issue で人間に方針を確かめて**止まる**(FR-008)。待ちの上限・待ち・再試行を足さない
 
 **Checkpoint**: 判定が「書き込みが終わる前にタブを閉じた」なら Phase 4 の T017 へ、「アプリの不具合」なら T014 へ進む。
@@ -70,20 +70,54 @@ description: "書きかけの絵日記の案内の E2E(diary.spec.ts:81)の原�
 
 ### テストの前提をそろえる(判定が「書き込みが終わる前にタブを閉じた」場合。アプリの不具合の場合も、対象テストの固定の待ちが原因に含まれるなら行う)
 
-- [ ] T017 [US2] contracts/e2e-changes.md D3 に従い、`e2e/diary.spec.ts:85` の `await page.waitForTimeout(800);` を `await expectDraftSaved(page, '8かのぶん');` に置き換え、`:45` と同じ形のコメント(045 の待ち方を 054 で当てはめた)を 1 行付ける。他の行を変えない。手元で `npm run test:e2e -- e2e/diary.spec.ts` が 4 プロジェクトで成功することを確かめる。コミット: `fix: wait for the draft to be saved before closing the tab in the draft guide e2e (054)`
-- [ ] T018 [US2] `e2e/draft-close-054.spec.ts` を削除し、`e2e/helpers/draft.ts` の `hasDraft` の `export` を外す(D1。使う場所が `draft.ts` の中だけになる)。コミット: `test: remove temporary draft guide diagnostics (054)`
-- [ ] T019 [US2] `.github/workflows/e2e-repeat-054.yml` の E2E の行を段階 2(`e2e/diary.spec.ts --repeat-each=10`、`--project` なし)に変える(RW2)。コミット: `ci: repeat the draft guide e2e on all projects (054)`。T017〜T019 を(アプリを直した場合は T015・T016 も)まとめて **push する**
-- [ ] T020 [US2] (確認のタスク)quickstart.md Q6 を行う。対象テストの失敗が 4 プロジェクトそれぞれ 0 / 60、`git diff origin/main -- e2e/diary.spec.ts` が `:85` の置き換えとコメントだけ、`skip`・`fixme`・`retries`・`timeout`・`waitForTimeout` の追加なし、`playwright.config.ts` の差分なし。失敗があればトレースで原因を確かめ(Q4)、同じ原因なら直し方を見直し、違う原因なら記録して人間に確かめる(spec Edge Cases)
-- [ ] T021 [US2] `measurements.md` §2 に段階 2 の行を書き、§4 の「対応」を確定する。コミット: `docs: record the repeat run of the draft guide e2e after the fix (054)`
+- [x] T017 [US2] contracts/e2e-changes.md D3 に従い、`e2e/diary.spec.ts:85` の `await page.waitForTimeout(800);` を `await expectDraftSaved(page, '8かのぶん');` に置き換え、`:45` と同じ形のコメント(045 の待ち方を 054 で当てはめた)を 1 行付ける。他の行を変えない。手元で `npm run test:e2e -- e2e/diary.spec.ts` が 4 プロジェクトで成功することを確かめる。コミット: `fix: wait for the draft to be saved before closing the tab in the draft guide e2e (054)`
+- [x] T018 [US2] `e2e/draft-close-054.spec.ts` を削除し、`e2e/helpers/draft.ts` の `hasDraft` の `export` を外す(D1。使う場所が `draft.ts` の中だけになる)。コミット: `test: remove temporary draft guide diagnostics (054)`
+- [x] T019 [US2] `.github/workflows/e2e-repeat-054.yml` の E2E の行を段階 2(`e2e/diary.spec.ts --repeat-each=10`、`--project` なし)に変える(RW2)。コミット: `ci: repeat the draft guide e2e on all projects (054)`。T017〜T019 を(アプリを直した場合は T015・T016 も)まとめて **push する**
+- [x] T020 [US2] (確認のタスク)quickstart.md Q6 を行う。対象テストの失敗が 4 プロジェクトそれぞれ 0 / 60、`git diff origin/main -- e2e/diary.spec.ts` が `:85` の置き換えとコメントだけ、`skip`・`fixme`・`retries`・`timeout`・`waitForTimeout` の追加なし、`playwright.config.ts` の差分なし。失敗があればトレースで原因を確かめ(Q4)、同じ原因なら直し方を見直し、違う原因なら記録して人間に確かめる(spec Edge Cases)
+- [x] T021 [US2] `measurements.md` §2 に段階 2 の行を書き、§4 の「対応」を確定する。コミット: `docs: record the repeat run of the draft guide e2e after the fix (054)`
+
+---
+
+## Phase 6: User Story 4 - 既知の脆弱性がない状態で push できる (Priority: P1)(2026-12-31 追加)
+
+**状況(2026-12-31)**: T001〜T012・T017〜T021 は完了(measurements.md)。T020 で webkit が 1 / 60 失敗し、Phase 7 を足した。`npm audit` の失敗で push できないため、**Phase 6 を最初に行い、その push に、それまでの文書のコミット(spec の改訂 `497f9ca`・plan などの改訂)をまとめて含める**。
+
+**Goal**: `minimatch` の既知の脆弱性を 0 件にし、push の前のチェックを飛ばさずに push できるようにする(SC-007)。
+
+**Independent Test**: `npm audit` が 0 件、`npm run verify` が成功、依存の定義の差分が research.md §11 の 3 つだけ、lint の対象と指摘の件数が更新の前と同じ。
+
+- [ ] T026 [US4] (確認のタスク・人間の判断)research.md §11 の案 1(`minimatch` と、それが直接使う `brace-expansion`・`@isaacs/nonrecursive-glob-match` の 3 つを更新)を人間が認めたことを Issue で確かめる(FR-021)。認められていなければ、ここで止まる
+- [ ] T027 [US4] quickstart.md Q8 を行う(contracts D6)。更新の前後の lint の比較、`npm audit fix`(`--force` なし)、`package.json` の差分なし・`package-lock.json` の差分が 3 つだけ、`npm run verify` の成功。`minimatch` 以外の脆弱性が見つかった場合は、直さずに記録して人間に確かめる(FR-022)。コミット: `chore: update minimatch to fix GHSA-p9q2-3w37-w9wr (054)`
+- [ ] T028 [US4] `measurements.md` §9 を書く(data-model.md §9。PR の CI の行は T025 で埋める)。コミット: `docs: record the minimatch update (054)`。T027・T028 と、それまでの文書のコミットを **push する**(`--no-verify` を使わない。FR-023。ワークフローの `paths` に当たらないため、測定の run は動かない)
+
+---
+
+## Phase 7: User Story 3 - webkit で入力が書きかけとして書かれない原因が分かり、直る (Priority: P1)(2026-12-31 追加)
+
+**Goal**: webkit の失敗の原因を「テスト側」「アプリ側」「特定できない」のどれかに判定して記録し(SC-006)、判定に合わせて直し、4 プロジェクトで 0 / 60 にする(SC-002)。
+
+**Independent Test**: `measurements.md` §7・§8 に段階 3 の記録と判定があり、段階 4 の測定で 4 プロジェクトそれぞれ 0 / 60。アプリ側の場合は、修正の前に失敗し修正の後に成功する再現のテストがある。
+
+- [ ] T029 [US3] contracts/e2e-changes.md D4 に従い、`e2e/helpers/draft.ts` の `hasDraft` を一時的に `export` し、一時的な診断用のテスト `e2e/draft-webkit-054.spec.ts`(W1・W2)を作る。手元で `npm run test:e2e -- e2e/draft-webkit-054.spec.ts --project=webkit` が成功し、`[054-webkit]` の行が出ることを確かめる。コミット: `test: add temporary webkit diagnostics for the draft guide e2e (054)`
+- [ ] T030 [US3] `.github/workflows/e2e-repeat-054.yml` の E2E の行を段階 3 にする(RW8)。コミット: `ci: repeat the webkit draft diagnostics (054)`。T029・T030 を **push する**(段階 3 が 6 台で動く)
+- [ ] T031 [US3] (確認のタスク)quickstart.md Q9 の 3 を行う。run の完了を **foreground で 1 回だけ**待ち(sleep・再試行で繰り返し確かめない)、data-model.md §7 の件数と、`[054-webkit]` の行と失敗した回の状態を集める。失敗したテストのトレースは Q4 と同じく確かめて削除する。どれかの台が準備で失敗したら、新しい push で測り直す(RW5)
+- [ ] T032 [US3] `measurements.md` §7・§8 を書き、research.md §9 の表で判定する(FR-016)。仮説は記録で確かめるか否定するまで原因として書かない。コミット: `docs: record the webkit draft diagnostics and the cause (054)`
+- [ ] T033 [US3] (条件: T032 で「特定できない」、または開発用の画面の構成だけで起きる)分かったこと・分からなかったこと、ブランチに残っているもの(ワークフロー・診断用のテスト・アーティファクト)を `measurements.md` に書いてコミットし、Issue で人間に方針を確かめて**止まる**(FR-016、spec Edge Cases)
+- [ ] T034 [US3] (条件: T032 で「アプリ側」)再現して修正の前に失敗するテストを先に書く(contracts D5。FR-018、US3-3)。コミット: `test: reproduce the lost draft input on the editor (054)`(T035 まで push しない)
+- [ ] T035 [US3] 判定に合わせて直す。アプリ側なら T034 のテストが通る最小の変更で記入画面を直す(FR-019。「読み込みまで入力できない」を選ぶ場合は、先に plan を改訂して監査を受ける)。テスト側なら `expectDraftSaved` の読み方を直す(FR-017)。コミット: `fix: ... (054)`
+- [ ] T036 [US3] 診断用のテスト `e2e/draft-webkit-054.spec.ts` を削除し、`hasDraft` の `export` を外す。コミット: `test: remove temporary webkit draft diagnostics (054)`
+- [ ] T037 [US3] ワークフローの E2E の行を段階 4 にする(RW8)。コミット: `ci: repeat the draft guide e2e on all projects after the webkit fix (054)`。T034〜T037 をまとめて **push する**
+- [ ] T038 [US3] (確認のタスク)quickstart.md Q10 を行う。run の完了を foreground で 1 回だけ待ち、対象テストの失敗が 4 プロジェクトそれぞれ 0 / 60 であることを確かめる。失敗があれば、トレースで原因を確かめる(同じ原因なら直し方を見直し、違う原因なら記録して人間に確かめる)
+- [ ] T039 [US3] `measurements.md` に段階 4 の行と §8 の「対応」を書く。コミット: `docs: record the repeat run after the webkit fix (054)`
 
 ---
 
 ## Phase 5: Polish & 後始末
 
-- [ ] T022 [P] `measurements.md` §6 に、research.md §6 の別のファイルの固定の待ち(名前と件数だけ。FR-014)と、人間に提案すること(入力から 0.5 秒以内にタブを閉じると入力が端末に残らない。§1 の A。憲章 IV)を書く。コミット: `docs: record out-of-scope findings of the draft guide e2e (054)`
+- [ ] T022 [P] (2026-12-31 改訂: 「入力の直後にタブを閉じる件」は人間の判断で起票しない。提案は不要になったため、§6 には判断と日付だけを書く)`measurements.md` §6 に、research.md §6 の別のファイルの固定の待ち(名前と件数だけ。FR-014)と、人間に提案すること(入力から 0.5 秒以内にタブを閉じると入力が端末に残らない。§1 の A。憲章 IV)を書く。コミット: `docs: record out-of-scope findings of the draft guide e2e (054)`
 - [ ] T023 保存したアーティファクトを削除し(保存がある場合。RW7)、`measurements.md` §5 に削除した日(または 3 日で失効)を書く。保存なしならコミットしない。コミット: `docs: record trace artifact cleanup (054)`
 - [ ] T024 `.github/workflows/e2e-repeat-054.yml` を削除する。コミット: `ci: remove the temporary draft guide e2e repeat workflow (054)`
-- [ ] T025 (確認のタスク)quickstart.md Q7 を行う。`git diff origin/main --name-only` が `e2e/diary.spec.ts`・`e2e/helpers/draft.ts`・`specs/054-fix-draft-guide-e2e/` だけ(アプリを直した場合はそのファイルも)で `.github/` がない、`npm run verify` が通る。PR の通常の `CI`(4 プロジェクトの全件)で、本 Feature の変更による新しい失敗がないこと(US2-5・SC-003)。対象外の失敗は名前と件数だけを `measurements.md` に書く(FR-014)。引き継ぎのコメントで、T022 の提案(0.5 秒以内に閉じると入力が残らない・別のファイルの固定の待ち)を人間に別の Issue として提案する
+- [ ] T025 (確認のタスク)quickstart.md Q7 を行う。`git diff origin/main --name-only` が `e2e/diary.spec.ts`・`e2e/helpers/draft.ts`・`specs/054-fix-draft-guide-e2e/` だけ(アプリを直した場合はそのファイルも)で `.github/` がない、`npm run verify` が通る。PR を作り(main へのマージは人間が行う)、PR の通常の `CI`(4 プロジェクトの全件)の結果を foreground で 1 回だけ待って、本 Feature の変更による新しい失敗がないこと(US2-5・SC-003)。対象外の失敗は名前と件数だけを `measurements.md` に書く(FR-014)。引き継ぎのコメントで、T022 の提案(0.5 秒以内に閉じると入力が残らない・別のファイルの固定の待ち)を人間に別の Issue として提案する
 
 ---
 
@@ -107,6 +141,13 @@ T004 .github/workflows/e2e-repeat-054.yml
 # Phase 5
 T022 measurements.md §6(T012 の後ならいつでも)
 ```
+
+- **2026-12-31 の改訂の後の順序**: T026(人間の判断)→ T027 → T028(push。これで初めて push できる)→ T029 → T030(push)→ T031 → T032 → 分岐
+  - 特定できない: T033 で止まる
+  - アプリ側: T034 → T035 → T036 → T037(push)→ T038 → T039
+  - テスト側: T035 → T036 → T037(push)→ T038 → T039
+  - その後 T022 → T023 → T024 → T025(PR)
+- T026 で案 1 が認められない場合は、Phase 7 も push できないため進めない(人間の判断に従って plan を改訂する)。
 
 ## Implementation Strategy
 
@@ -136,3 +177,16 @@ T022 measurements.md §6(T012 の後ならいつでも)
 | Edge Case: タブの終了で入力が端末に残らない(憲章 IV) | T022・T025(人間に提案。直さない) |
 | Edge Case: firefox 以外での失敗 | T020(段階 2 は 4 プロジェクト。同じ原因かをトレースで確かめる) |
 | Edge Case: 同じ前提の別のテスト | T017(同じファイルは `:85` だけが対象。research.md §5)・T022(別のファイルは記録) |
+| US3-1(webkit で 50 回以上、失敗した回の状態の記録)、FR-015 | T029・T030・T031・T032 |
+| US3-2(テスト側・アプリ側・特定できないの判定と根拠)、FR-016、SC-006 | T032(特定できない場合 T033) |
+| US3-3・US3-4(アプリ側: 再現するテストが修正の前に失敗・入力が失われない)、FR-018・FR-019 | T034・T035・T038 |
+| US3-5(テスト側: 確かめる内容が同じ、書き込みに影響しない)、FR-017 | T035・T038 |
+| US3-6(失敗 0 件なら推測で直さない) | T033 |
+| US4-1・US4-2(`npm audit` 0 件・`npm run verify` 成功)、FR-020・FR-023、SC-007 | T027・T028 |
+| US4-3(依存の定義の差分)、FR-021 | T026(人間の判断)・T027 |
+| US4-4(lint の対象・指摘が同じ) | T027 |
+| US4-5(E2E 全件で新しい失敗なし) | T025 |
+| FR-022(`minimatch` 以外の脆弱性は記録して人間に確かめる) | T027 |
+| Edge Case: `minimatch` だけでは更新できない | T026(research.md §11 で該当することを確認済み) |
+| Edge Case: 開発用の画面だけで起きる | T032・T033 |
+| Edge Case: webkit の修正でほかのテストが失敗する | T038 |

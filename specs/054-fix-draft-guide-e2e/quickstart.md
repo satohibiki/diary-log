@@ -57,3 +57,23 @@ research.md §2 の判定の規則で data-model.md §4 を埋める。
 1. `.github/workflows/e2e-repeat-054.yml` を削除するコミットを足す。
 2. `git diff origin/main --name-only` が `e2e/diary.spec.ts`・`e2e/helpers/draft.ts`・`specs/054-fix-draft-guide-e2e/` だけで、`.github/` がない。`npm run verify` が通る。
 3. PR の通常の `CI`(4 プロジェクトの全件)で、本 Feature の変更による新しい失敗がないことを確かめる。対象外の失敗は名前と件数だけを記録する(FR-014)。
+
+## Q8. 依存の更新(US4。人間の判断の後。contracts D6)
+
+1. 更新の前に `npx eslint . --format json > <リポジトリの外の作業用のファイル>` で、対象のファイルの数と指摘の件数を数える。
+2. `npm audit fix`(`--force` なし)。`npm audit` が 0 件。
+3. `git diff origin/main --stat -- package.json package-lock.json` が `package-lock.json` だけで、差分が 3 つの依存だけ。
+4. 1 と同じ方法で数え、同じであること。`npm run verify` が通る。
+
+## Q9. 段階 3: webkit の診断(US3、FR-015・FR-016)
+
+1. contracts D4 のとおり `e2e/draft-webkit-054.spec.ts` を作り、`hasDraft` を一時的に `export` する。手元で `npm run test:e2e -- e2e/draft-webkit-054.spec.ts --project=webkit` が成功する(ログの行が出る)。
+2. ワークフローの E2E の行を段階 3 に変え(RW8)、push する。完了を 1 回の `gh run watch <id>` で待つ。
+3. 件数(data-model.md §7)と、`[054-webkit]` の行(各 W で `at=fill`・`at=end` が 180 行ずつ)を集め、失敗した回を §8 に書く。失敗したテストのトレースは Q4 と同じく確かめて削除する。
+4. research.md §9 の表で判定する。特定できなければ、記録して人間に確かめて止まる。
+
+## Q10. 段階 4: webkit を直した後の確認(US3・US2、SC-002・SC-006)
+
+1. 判定に合わせて直す(contracts D5。アプリ側なら、再現するテストが修正の前に失敗し、修正の後に成功することを確かめる)。
+2. 診断用のテスト D4 を削除し、`hasDraft` の `export` を外し、ワークフローの E2E の行を段階 4 に変える。まとめて push する。
+3. 対象テストの失敗が 4 プロジェクトそれぞれ 0 / 60。`git diff origin/main -- e2e/diary.spec.ts` は Q6 と同じ(`:85` の置き換えとコメントだけ)。そのあと Q7 に進む(Q7 の `git diff origin/main --name-only` には、`package-lock.json` と、アプリを直した場合はそのファイルとテストが加わる)。
