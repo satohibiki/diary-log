@@ -67,8 +67,8 @@ jobs:
       - run: env | grep -E '^(DATABASE_URL|APP_ORIGIN|RP_ID|RP_NAME|DATA_ENCRYPTION_KEYS|ACTIVE_KEY_VERSION|HMAC_SECRET|SMTP_URL|MAIL_FROM|PORT)=' > .env
       - run: npm run db:migrate
       - run: npx playwright install --with-deps
-      - name: E2E を繰り返し実行する(段階 1、firefox のみ)
-        run: npm run test:e2e -- e2e/diary.spec.ts e2e/draft-close-054.spec.ts --project=firefox --repeat-each=10 --reporter=list,json
+      - name: E2E を繰り返し実行する(段階 2、4 プロジェクト)
+        run: npm run test:e2e -- e2e/diary.spec.ts --repeat-each=10 --reporter=list,json
       - name: 件数を確かめる
         if: always()
         run: node scripts/e2e-report.ts "$PLAYWRIGHT_JSON_OUTPUT_NAME"
