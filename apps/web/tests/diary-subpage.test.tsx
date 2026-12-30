@@ -95,6 +95,16 @@ describe('DiarySubpage', () => {
     expect(link.compareDocumentPosition(heading)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
+  // 055 FR-001・FR-004: 戻るリンクと見出しは、同じ .back-link-heading の中(同じ行に並べる部品)にある
+  it.each(['likes', 'comments'] as const)('puts the back link and the heading of the %s page in the same .back-link-heading (055 FR-001, FR-004)', async (kind) => {
+    mockFetch({ [`/api/v1/users/alice/diaries/${DATE}`]: { status: 200, body: listed('alice', 'ありす') } });
+    renderPage(kind, `/users/alice/diaries/${DATE}/${kind}`);
+    const heading = await screen.findByRole('heading', { level: 1 });
+    const link = screen.getByRole('link', { name: '日記に戻る' });
+    expect(link.closest('.back-link-heading')).not.toBeNull();
+    expect(link.closest('.back-link-heading')).toBe(heading.parentElement);
+  });
+
   // 043 FR-003: 戻るリンク → 見出し → 日記 → アイコンの列 → 中身
   it('puts the back link, the heading, the diary, the icons and the content in this order (043 FR-003)', async () => {
     mockFetch({ [`/api/v1/users/alice/diaries/${DATE}`]: { status: 200, body: listed('alice', 'ありす') } });
