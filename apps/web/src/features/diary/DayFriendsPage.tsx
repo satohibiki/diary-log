@@ -7,7 +7,7 @@ import { formatJapaneseDate, todayLocal } from '../../lib/dates.ts';
 import { UserFacingError } from '../../lib/errors.ts';
 import { FriendsDiaries } from '../social/FriendsDiaries.tsx';
 import { FriendsDiariesLink } from '../social/FriendsDiariesLink.tsx';
-import { BackLink } from './BackLink.tsx';
+import { BackLinkHeading } from './BackLink.tsx';
 import { diaryPath } from './diary-path.ts';
 import { DiaryWithIcons } from './DiaryWithIcons.tsx';
 import { useViewedDiary } from './DiarySubpage.tsx';
@@ -36,12 +36,11 @@ function OwnDayFriends({ handle, date }: { handle: string; date: string }) {
   const missing = error instanceof ApiError && error.status === 404;
   if (error !== null && !missing) return <ErrorMessage error={error} />;
 
-  const heading = <h1>{formatJapaneseDate(date)}のみんなの日記</h1>;
+  const heading = `${formatJapaneseDate(date)}のみんなの日記`;
   if (diary === null) {
     return (
       <>
-        <BackLink to={diaryPath(handle, date)} name="この日の画面に戻る" />
-        {heading}
+        <BackLinkHeading to={diaryPath(handle, date)} name="この日の画面に戻る" heading={heading} />
         {date <= todayLocal() && (
           <p>
             <Link to={`/diaries/new?date=${date}`}>この日の日記を書く</Link>
@@ -56,8 +55,7 @@ function OwnDayFriends({ handle, date }: { handle: string; date: string }) {
   }
   return (
     <>
-      <BackLink to={diaryPath(handle, date)} name="日記に戻る" />
-      {heading}
+      <BackLinkHeading to={diaryPath(handle, date)} name="日記に戻る" heading={heading} />
       <DiaryWithIcons
         diary={diary}
         avatarVersion={avatarVersion}

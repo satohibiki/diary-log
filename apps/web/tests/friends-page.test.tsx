@@ -132,6 +132,22 @@ describe('DayFriendsPage back icon (046)', () => {
   });
 });
 
+// 055 FR-004・FR-005: 戻るリンクと見出しは同じ .back-link-heading の中。見出しの文言は変えない
+describe('DayFriendsPage back icon in the same row as the heading (055)', () => {
+  it.each([
+    ['with your diary', '日記に戻る', { status: 200, body: own() }],
+    ['without your diary', 'この日の画面に戻る', notFound],
+  ] as const)('puts the back link and the heading in the same .back-link-heading, %s', async (_label, name, reply) => {
+    mockFetch({ [`/api/v1/users/alice/diaries/${DAY}`]: reply, [FEED()]: friendsFeed() });
+    renderPage();
+    const heading = await screen.findByRole('heading', { level: 1 });
+    const link = screen.getByRole('link', { name });
+    expect(link.closest('.back-link-heading')).not.toBeNull();
+    expect(link.closest('.back-link-heading')).toBe(heading.parentElement);
+    expect(heading.textContent).toBe(`${formatJapaneseDate(DAY)}のみんなの日記`);
+  });
+});
+
 describe('DayFriendsPage for a date without your own diary (FR-025)', () => {
   it('offers to write and shows only the friends icon, with the back link to the date screen', async () => {
     mockFetch({ [`/api/v1/users/alice/diaries/${DAY}`]: notFound, [FEED()]: friendsFeed() });
