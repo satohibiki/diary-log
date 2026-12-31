@@ -140,7 +140,7 @@ description: "絵日記の下書き(公開しない保存と、続きからの�
   - 409 `diary-published` → 「公開済みの絵日記は下書きに戻せません」、入力が残る
   - 新規で下書き保存した後の次の保存は `PUT`
 - [x] T021 [P] [US2] 今日のページの単体テストを `apps/web/tests/notebook-state.test.ts`・`apps/web/tests/notebook-today.test.tsx` に追加し、失敗を確かめる(contracts/ui.md §4、research.md §8): 最後の日記が今日の下書き → `todayPageIn` が真、`todayMode` が `'draft'`、そのページは置かれない。今日の公開済み → 今と同じく今日のページなし。今日のページで「下書き保存」→ 今日のページのまま「下書き保存しました」、「保存する」→ 今日の日記のページになる(US2-7、FR-013)
-- [ ] T022 [US2] E2E を `e2e/diary-drafts.spec.ts` に追加し、失敗を確かめる: 別のブラウザのコンテキストで「書く」→ 下書きの続き → 「保存する」で B のフィードに出る。昨日の下書きを案内から開く。カレンダーから下書きの日を開いて続きを書く。公開済みの編集画面に「下書き保存」がない。自分のノートの今日のページで下書きの続きを書く。下書きを削除すると確認が出る(US2-1〜US2-8、SC-002)
+- [x] T022 [US2] E2E を `e2e/diary-drafts.spec.ts` に追加し、失敗を確かめる: 別のブラウザのコンテキストで「書く」→ 下書きの続き → 「保存する」で B のフィードに出る。昨日の下書きを案内から開く。カレンダーから下書きの日を開いて続きを書く。公開済みの編集画面に「下書き保存」がない。自分のノートの今日のページで下書きの続きを書く。下書きを削除すると確認が出る(US2-1〜US2-8、SC-002)
 
 ### Implementation for User Story 2
 
@@ -161,7 +161,7 @@ description: "絵日記の下書き(公開しない保存と、続きからの�
 ### Tests for User Story 3 ⚠️
 
 - [x] T026 [P] [US3] ラベルの単体テストを新しいファイル `apps/web/tests/draft-label.test.tsx` に書き、`apps/web/tests/diary-view.test.tsx`・`apps/web/tests/favorites-page.test.tsx`・`apps/web/tests/search-page.test.tsx`・`apps/web/tests/notebook.test.tsx`・`apps/web/tests/diary-editor.test.tsx` に追加して、失敗を確かめる(contracts/ui.md §2): `draft: true` の `DiaryCard` の日付欄に文字「下書き」があり、日付の直後にある。`draft: false` にはない。下書きの続きの記入画面の日付欄にもある。`aria-hidden` でない(US3-1、US3-2、FR-016〜FR-018)
-- [ ] T027 [US3] E2E を `e2e/diary-drafts.spec.ts` に追加し、`e2e/accessibility.spec.ts` に下書きの閲覧画面を加えて、失敗を確かめる: 幅 360px で下書きの閲覧画面・ノートのページに横スクロールがない。axe の違反がない。強制カラーでラベルの枠線が残る(US3-1〜US3-3、SC-003)
+- [x] T027 [US3] E2E を `e2e/diary-drafts.spec.ts` に追加し、`e2e/accessibility.spec.ts` に下書きの閲覧画面を加えて、失敗を確かめる: 幅 360px で下書きの閲覧画面・ノートのページに横スクロールがない。axe の違反がない。強制カラーでラベルの枠線が残る(US3-1〜US3-3、SC-003)
 
 ### Implementation for User Story 3
 

@@ -143,3 +143,15 @@ export async function seedTextDiaries(user: SeededUser, dates: string[], bodyOf:
     }
   });
 }
+
+/** 057: 下書きの文章の日記を DB に直接作る(content_enc の中に draft: 1 を持つ。画像なし) */
+export async function seedDraft(user: SeededUser, date: string, body: string): Promise<void> {
+  const id = randomUUID();
+  const sealed = cipher.encrypt(Buffer.from(JSON.stringify({ style: 'text', body, weather: 'sunny', favorite: 0, tags: [], draft: 1 })), aad('diary.content', id));
+  await withClient((client) =>
+    client.query(
+      'insert into diaries (id, user_id, diary_date, content_enc, image_enc, key_version) values ($1, $2, $3, $4, null, $5)',
+      [id, user.id, date, sealed.ciphertext, sealed.keyVersion],
+    ),
+  );
+}
