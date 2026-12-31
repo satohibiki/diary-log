@@ -76,8 +76,12 @@
 - 本件の範囲(テストの前提をそろえる。アプリの動作は変えない)では、この失敗を直せない。`playwright.config.ts` の変更・待ちの上限の拡大・再試行も禁止のため、足していない(FR-008)。
 - 状態: ワークフロー `.github/workflows/e2e-repeat-054.yml` は、ブランチに残っている(PR の前に削除する)。診断用のテストは削除済み。
 
-## §9(途中)依存の更新(T027)で見つかった別の脆弱性(FR-022)
+## §9 依存の更新(US4)
 
-- 2026-12-31 時点の `npm audit` は 2 件: `minimatch`(moderate、11.0.0〜11.0.24。FR-021 の対象)と、**`js-yaml`(high、GHSA-2xrw-5p2q-h55j、4.0.0〜4.3.2。FR-021 の対象外)**。
-- `js-yaml` 4.3.2 は、開発用の間接依存(`@textlint/linter-formatter`・`rc-config-loader` が `^4.x` で使う。secretlint の経路)。`npm audit fix`(`--force` なし)で直る見込み。
-- FR-022 に従い、直さずに記録し、人間に方針を確かめるため、T027 の前で止まっている。
+| 項目 | 内容 |
+|---|---|
+| 更新前の `npm audit` | 2 件(`minimatch` moderate、`js-yaml` high。後者は FR-021 の対象外で、人間が 2026-12-31 に追加で認めた) |
+| 更新したもの(`package-lock.json` だけ。`package.json` の差分なし) | `minimatch` 11.0.10 → 11.0.31、`brace-expansion` 5.0.12 → 5.1.6、`@isaacs/nonrecursive-glob-match` 1.1.0 → 1.1.14、`js-yaml` 4.3.2 → 4.3.3(すべて同じメジャー版。`npm audit fix`、`--force` なし) |
+| 更新後の `npm audit` | 0 件 |
+| lint の前後 | 対象のファイル 405 → 405、指摘 1 → 1(同じ) |
+| PR の CI | T025 で書く |
