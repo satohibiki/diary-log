@@ -7,6 +7,7 @@ import { closeDb, resetDb } from '../helpers/db.ts';
 import { createDiary, diaryForm } from '../helpers/diaries.ts';
 import { makeImage } from '../helpers/images.ts';
 import { createPasskeyUser, loginWithPassword, registerUser, stepUpWithPassword } from '../helpers/flows.ts';
+import { requestRecoveryCode } from '../helpers/recovery.ts';
 import type { SoftwareAuthenticator } from '../helpers/software-authenticator.ts';
 import { createUser, follow, loginAs } from '../helpers/users.ts';
 
@@ -32,8 +33,7 @@ describe('log safety', () => {
     otps.push(lastOtp(ctx.outbox));
     // 失敗する要求もログに残る
     await client.post('/api/v1/me/email-change/verify', { code: '00000000' });
-    await ctx.client().post('/api/v1/auth/recovery/start', { handle: 'alice' });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await requestRecoveryCode(ctx, ctx.client(), 'alice');
     otps.push(lastOtp(ctx.outbox));
 
     const logs = ctx.logs.join('\n');
