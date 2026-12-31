@@ -6,19 +6,18 @@ import { trustedDevices } from '../../src/platform/db/schema.ts';
 import { buildTestContext, lastOtp, type TestClient, type TestContext } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { loginWithPassword, registerUser } from '../helpers/flows.ts';
+import { requestRecoveryCode } from '../helpers/recovery.ts';
 import { SoftwareAuthenticator } from '../helpers/software-authenticator.ts';
 
 let clock = new Date('2026-11-07T00:00:00Z');
 afterAll(closeDb);
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 20));
 type Options = { challengeId: string; options: { challenge: string; rp: { id?: string }; user: { id: string } } };
 const NEW_PASSWORD = 'a brand new passphrase 2026';
 
-async function requestCode(client: TestClient, handle: string, ip = '203.0.113.1') {
-  const res = await client.request('POST', '/api/v1/auth/recovery/start', { json: { handle }, headers: { 'x-test-ip': ip } });
-  await flush();
-  return res;
+// 応答の後に非同期で送るメールが outbox に入るまで待つ(056)
+async function requestCode(ctx: TestContext, client: TestClient, handle: string, ip = '203.0.113.1') {
+  return requestRecoveryCode(ctx, client, handle, { ip });
 }
 
 /** 別の端末で OTP を確かめ、復旧のセッションにする */
@@ -26,7 +25,7 @@ async function verified(ctx: TestContext) {
   const alice = await registerUser(ctx, 'alice');
   ctx.outbox.length = 0;
   const client = ctx.client();
-  await requestCode(client, 'alice');
+  await requestCode(ctx, client, 'alice');
   const verify = await client.post('/api/v1/auth/recovery/verify', { handle: 'alice', code: lastOtp(ctx.outbox) });
   expect(verify.status).toBe(204);
   expect(await verify.text()).toBe('');
@@ -47,8 +46,8 @@ describe.each([
     it('answers the same way whether or not the ID exists', async () => {
       await registerUser(ctx, 'alice');
       ctx.outbox.length = 0;
-      const known = await requestCode(ctx.client(), 'alice');
-      const unknown = await requestCode(ctx.client(), 'nobody');
+      const known = await requestCode(ctx, ctx.client(), 'alice');
+      const unknown = await requestRecoveryCode(ctx, ctx.client(), 'nobody', { expectMail: false });
       expect(known.status).toBe(202);
       expect(unknown.status).toBe(202);
       expect(await known.text()).toBe(await unknown.text());
@@ -100,14 +99,14 @@ describe.each([
       await registerUser(ctx, 'alice');
       ctx.outbox.length = 0;
       const client = ctx.client();
-      await requestCode(client, 'alice');
+      await requestCode(ctx, client, 'alice');
       const code = lastOtp(ctx.outbox);
       const wrong = code === '00000000' ? '11111111' : '00000000';
       expect((await client.post('/api/v1/auth/recovery/verify', { handle: 'alice', code: wrong })).status).toBe(401);
       expect((await client.post('/api/v1/auth/recovery/verify', { handle: 'alice', code })).status).toBe(204);
       expect((await ctx.client().post('/api/v1/auth/recovery/verify', { handle: 'alice', code })).status).toBe(401);
 
-      await requestCode(client, 'alice');
+      await requestCode(ctx, client, 'alice');
       const later = lastOtp(ctx.outbox);
       clock = new Date(clock.getTime() + 10 * 60 * 1000 + 1000);
       expect((await client.post('/api/v1/auth/recovery/verify', { handle: 'alice', code: later })).status).toBe(401);
@@ -117,7 +116,7 @@ describe.each([
       await registerUser(ctx, 'alice');
       ctx.outbox.length = 0;
       const client = ctx.client();
-      await requestCode(client, 'alice');
+      await requestCode(ctx, client, 'alice');
       const code = lastOtp(ctx.outbox);
       const wrong = code === '00000000' ? '11111111' : '00000000';
       for (let i = 0; i < 5; i += 1) await client.post('/api/v1/auth/recovery/verify', { handle: 'alice', code: wrong });
@@ -127,21 +126,21 @@ describe.each([
     it('keeps up to 3 codes valid, so a stranger cannot invalidate the owner’s code by resending', async () => {
       await registerUser(ctx, 'alice');
       ctx.outbox.length = 0;
-      await requestCode(ctx.client(), 'alice');
+      await requestCode(ctx, ctx.client(), 'alice');
       const ownersCode = lastOtp(ctx.outbox);
-      await requestCode(ctx.client(), 'alice');
-      await requestCode(ctx.client(), 'alice');
+      await requestCode(ctx, ctx.client(), 'alice');
+      await requestCode(ctx, ctx.client(), 'alice');
       expect((await ctx.client().post('/api/v1/auth/recovery/verify', { handle: 'alice', code: ownersCode })).status).toBe(204);
     });
 
     it('drops the oldest code when a fourth is issued', async () => {
       await registerUser(ctx, 'alice');
       ctx.outbox.length = 0;
-      await requestCode(ctx.client(), 'alice');
+      await requestCode(ctx, ctx.client(), 'alice');
       const oldest = lastOtp(ctx.outbox);
       for (let i = 0; i < 3; i += 1) {
         clock = new Date(clock.getTime() + 1000);
-        await requestCode(ctx.client(), 'alice', `198.51.100.${i + 10}`);
+        await requestCode(ctx, ctx.client(), 'alice', `198.51.100.${i + 10}`);
       }
       expect((await ctx.client().post('/api/v1/auth/recovery/verify', { handle: 'alice', code: oldest })).status).toBe(401);
     });
@@ -149,7 +148,7 @@ describe.each([
     it('limits sending per IP and ID', async () => {
       await registerUser(ctx, 'alice');
       const client = ctx.client();
-      for (let i = 0; i < 3; i += 1) expect((await requestCode(client, 'alice')).status).toBe(202);
-      expect((await requestCode(client, 'alice')).status).toBe(429);
+      for (let i = 0; i < 3; i += 1) expect((await requestCode(ctx, client, 'alice')).status).toBe(202);
+      expect((await requestCode(ctx, client, 'alice')).status).toBe(429);
     });
 });
