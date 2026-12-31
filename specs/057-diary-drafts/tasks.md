@@ -193,9 +193,9 @@ description: "絵日記の下書き(公開しない保存と、続きからの�
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T033 [P] 性能の計測を `apps/server/tests/perf/notebook.perf.test.ts`・`apps/server/tests/perf/search.perf.test.ts` に追加する: 各利用者の日記の 1 割を下書きにしたデータで、ノート 500ms・検索 2 秒の目標を満たし、表紙の一覧(フォロー中 10 人 × 3,650 件)・カレンダーの印・`GET /me/drafts`(3,650 件、1 秒)を計測する。`npm run test:perf` の結果を ADR-0030 の「実装結果」に記録する(research.md §4)
-- [ ] T034 [P] `npm run verify:encryption` の検査に下書きの行を含め、平文の状態・下書きの本文が DB に現れないことを確かめ、結果を ADR-0030 の「実装結果」に記録する(plan.md T10)
-- [ ] T035 quickstart.md §2〜§6 を開発用の DB で実行し(既存データでの確認を含む)、結果を ADR-0030 の「実装結果」に記録する。`npm run verify` と `npm run test:e2e` がすべて通ることを確かめる
+- [x] T033 [P] 性能の計測を `apps/server/tests/perf/notebook.perf.test.ts`・`apps/server/tests/perf/search.perf.test.ts` に追加する: 各利用者の日記の 1 割を下書きにしたデータで、ノート 500ms・検索 2 秒の目標を満たし、表紙の一覧(フォロー中 10 人 × 3,650 件)・カレンダーの印・`GET /me/drafts`(3,650 件、1 秒)を計測する。`npm run test:perf` の結果を ADR-0030 の「実装結果」に記録する(research.md §4)
+- [x] T034 [P] `npm run verify:encryption` の検査に下書きの行を含め、平文の状態・下書きの本文が DB に現れないことを確かめ、結果を ADR-0030 の「実装結果」に記録する(plan.md T10)
+- [x] T035 quickstart.md §2〜§6 を開発用の DB で実行し(既存データでの確認を含む)、結果を ADR-0030 の「実装結果」に記録する。`npm run verify` と `npm run test:e2e` がすべて通ることを確かめる
 
 ---
 

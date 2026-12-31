@@ -16,10 +16,11 @@ const RUNS = 10;
 
 const dateOf = (daysAgo: number) => new Date(Date.UTC(2027, 4, 31) - daysAgo * 86_400_000).toISOString().slice(0, 10);
 
-async function insertMany(userId: string): Promise<void> {
+/** 057: allDrafts のときは全件を下書きに、そうでなければ 10 件に 1 件(1 割)を下書きにする */
+async function insertMany(userId: string, allDrafts = false): Promise<void> {
   const rows = Array.from({ length: DAYS }, (_, i) => {
     const id = randomUUID();
-    const json = JSON.stringify({ style: 'text', body: `ぺーじ${String(i)}`, weather: 'sunny', favorite: 0, tags: ['日常'] });
+    const json = JSON.stringify({ style: 'text', body: `ぺーじ${String(i)}`, weather: 'sunny', favorite: 0, tags: ['日常'], draft: allDrafts || i % 10 === 0 ? 1 : 0 });
     const sealed = ctx.deps.cipher.encrypt(Buffer.from(json), aad('diary.content', id));
     return { id, userId, diaryDate: dateOf(i), contentEnc: sealed.ciphertext, imageEnc: null, keyVersion: sealed.keyVersion };
   });
@@ -41,6 +42,7 @@ describe('notebook performance (023)', () => {
     await resetDb();
     const me = await createUser(ctx, { handle: 'alice' });
     client = await loginAs(ctx, me);
+    await insertMany(me.id, true);
     for (let i = 0; i < FOLLOWED; i++) {
       const other = await createUser(ctx, { handle: `friend${String(i)}`, visibility: 'public' });
       await follow(ctx, me, other);
@@ -55,12 +57,14 @@ describe('notebook performance (023)', () => {
     ['a page in the middle by date', `/api/v1/users/friend0/notebook?date=${middle}`],
     ['the older side from the middle', `/api/v1/users/friend0/notebook?before=${middle}&limit=20`],
     ['the newer side from the middle', `/api/v1/users/friend0/notebook?after=${middle}&limit=20`],
-    ['the covers of 10 followed people', '/api/v1/feed/notebooks'],
+    ['the covers of 10 followed people (10% drafts)', '/api/v1/feed/notebooks'],
+    ['the calendar marks with 10 followees (L4)', '/api/v1/me/diaries?month=2027-05'],
+    ['my draft dates (3,650 drafts, 1 s)', '/api/v1/me/drafts'],
   ])('answers %s within 500 ms', async (_name, path) => {
     const times: number[] = [];
     for (let i = 0; i < RUNS; i++) times.push(await timed(client, path));
     const max = Math.max(...times);
     console.log(`[perf] ${path} runs(ms)=${times.map((t) => t.toFixed(0)).join(',')} max=${max.toFixed(0)}`);
-    expect(max).toBeLessThan(LIMIT_MS);
+    expect(max).toBeLessThan(path === '/api/v1/me/drafts' ? 1000 : LIMIT_MS);
   });
 });

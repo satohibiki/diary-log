@@ -82,6 +82,8 @@ const WRITE_ROUTES: [string, Call][] = [
   ['like the draft', (c) => c.put('/api/v1/users/alice/diaries/2026-12-31/like', { liked: true })],
   ['comment on the draft', (c) => c.post('/api/v1/users/alice/diaries/2026-12-31/comments', { body: 'こんにちは' })],
   ['delete a comment of the draft', (c) => c.delete(`/api/v1/users/alice/diaries/2026-12-31/comments/${UUID}`)],
+  // 監査 L1: 本人専用の既読の経路は、他人の日記の日付(下書きの日付)でも、日記がない日付と同じ 404
+  ['mark reactions read on the draft date', (c) => c.post('/api/v1/me/diaries/2026-12-31/reactions/read', { ids: [UUID] })],
 ];
 
 describe('drafts never appear to anyone but the owner (SC-001)', () => {

@@ -22,13 +22,17 @@ for (const u of users.rows) {
 const diaries = await client.query<{ id: string; content_enc: Buffer; key_version: number }>(
   'select id, content_enc, key_version from diaries',
 );
+let draftCount = 0;
 for (const d of diaries.rows) {
   const content = JSON.parse(cipher.decrypt(d.content_enc, d.key_version, aad('diary.content', d.id)).toString('utf8')) as {
-    body: string;
+    body?: string;
     tags?: string[];
+    draft?: number;
   };
+  // 057: 下書きの行も同じ検査に含める(下書きの本文は、公開済みと同じく暗号文の中にだけある。本文が空の下書きもあり得る)
+  if (content.draft === 1) draftCount += 1;
   // 短すぎる本文は偶然の一致が起こるため、8文字以上のものだけを調べる
-  if (content.body.length >= 8) secrets.add(content.body);
+  if (content.body !== undefined && content.body.length >= 8) secrets.add(content.body);
   // 022: タグ。2文字以上のものを調べる。1文字のタグ(「a」「旅」)は DB の他の値に偶然含まれるため誤検出になり、
   // 2文字なら偶然の一致がほとんどなく、実際に使われるタグの大半を調べられる(022 では暗号文の中に保存し、列は増やしていない)
   for (const tag of content.tags ?? []) if (tag.length >= 2) secrets.add(tag);
@@ -71,7 +75,7 @@ for (const { tablename } of tables.rows) {
 await client.end();
 
 const leaked = [...secrets].filter((s) => dump.includes(s));
-process.stdout.write(`users: ${String(users.rowCount)}, diaries: ${String(diaries.rowCount)}, comments: ${String(comments.rowCount)}, covers: ${String(covers.rowCount)}, checked values: ${String(secrets.size)}\n`);
+process.stdout.write(`users: ${String(users.rowCount)}, diaries: ${String(diaries.rowCount)} (うち下書き ${String(draftCount)}), comments: ${String(comments.rowCount)}, covers: ${String(covers.rowCount)}, checked values: ${String(secrets.size)}\n`);
 if (leaked.length > 0) {
   process.stderr.write(`平文のまま保存されている値が ${String(leaked.length)} 件あります\n`);
   process.exit(1);

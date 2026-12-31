@@ -23,7 +23,7 @@ const ABSENT = 'ぜんぜんない語';
 async function insertMany(userId: string): Promise<void> {
   const rows = Array.from({ length: DAYS }, (_, i) => {
     const id = randomUUID();
-    const json = JSON.stringify({ style: 'text', body: `${BODY}${String(i)}`, weather: 'sunny', favorite: 0, tags: ['日常', i % 2 === 0 ? 'よくある' : '旅行', '家族'] });
+    const json = JSON.stringify({ style: 'text', body: `${BODY}${String(i)}`, weather: 'sunny', favorite: 0, tags: ['日常', i % 2 === 0 ? 'よくある' : '旅行', '家族'], draft: i % 10 === 0 ? 1 : 0 });
     const sealed = ctx.deps.cipher.encrypt(Buffer.from(json), aad('diary.content', id));
     return { id, userId, diaryDate: dateOf(i), contentEnc: sealed.ciphertext, imageEnc: null, keyVersion: sealed.keyVersion };
   });

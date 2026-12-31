@@ -110,19 +110,28 @@ export async function scanViewableDiaries(
     limit: number;
     size?: number;
     accept?: (parsed: ParsedStored) => boolean;
+    /**
+     * 続きの読み方。渡すと、offset ではなく「直前に読んだ最後の行の次」から読む(キーセット。件数が多いときの検索が、
+     * 読む位置が進むほど遅くならないようにする)。start は最初の 1 回の開始位置(カーソル)の条件
+     */
+    keyset?: { start?: SQL | undefined; after: (last: DiaryListRow) => SQL | undefined };
   },
 ): Promise<DiaryListRow[]> {
   const size = options.size ?? SCAN_SIZE;
   const found: DiaryListRow[] = [];
+  let last: DiaryListRow | undefined;
   for (let offset = 0; found.length < options.limit; offset += size) {
-    const rows = await tx
+    const { keyset } = options;
+    const where = keyset ? and(options.where, last ? keyset.after(last) : keyset.start) : options.where;
+    const query = tx
       .select(diaryListColumns)
       .from(diaries)
       .innerJoin(users, eq(users.id, diaries.userId))
-      .where(options.where)
+      .where(where)
       .orderBy(...options.order)
-      .limit(size)
-      .offset(offset);
+      .limit(size);
+    const rows = await (keyset ? query : query.offset(offset));
+    last = rows.at(-1);
     for (const row of rows) {
       const parsed = parseStoredJson(deps, row);
       if (!isDiaryVisibleTo(options.viewerId, row.userId, parsed.draft)) continue;

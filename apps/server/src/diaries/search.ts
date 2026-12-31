@@ -53,7 +53,7 @@ function matcher(request: SearchRequest): (fields: SearchFields) => boolean {
 export async function searchDiaries(deps: AppDeps, viewerId: string, request: SearchRequest): Promise<ListedDiaryPage> {
   const matches = matcher(request);
   const cursor = request.cursor ? decodeCursor(request.cursor) : undefined;
-  const after = cursor ? or(lt(diaries.diaryDate, cursor.date), and(eq(diaries.diaryDate, cursor.date), lt(diaries.id, cursor.id))) : undefined;
+  const afterRow = (row: { date: string; id: string }) => or(lt(diaries.diaryDate, row.date), and(eq(diaries.diaryDate, row.date), lt(diaries.id, row.id)));
   return deps.db.transaction(
     async (tx) => {
       // 閲覧できない日記は、SQL の条件(第1段)で先に除く(復号も照合もしない。plan.md T3)。
@@ -61,11 +61,13 @@ export async function searchDiaries(deps: AppDeps, viewerId: string, request: Se
       // 照合の後で limit を数えるため、accept に照合を渡す(監査 M3)
       const found = await scanViewableDiaries(deps, tx, {
         viewerId,
-        where: and(viewableOwnerCondition(viewerId), after) ?? viewableOwnerCondition(viewerId),
+        where: viewableOwnerCondition(viewerId),
         order: [desc(diaries.diaryDate), desc(diaries.id)],
         limit: request.limit + 1,
         size: SCAN_SIZE,
         accept: (parsed) => matches(searchFieldsOf(parsed)),
+        // 読む位置は、前回の最後の行の次から読む(offset にすると、件数が多いほど後ろの読み込みが遅くなる)
+        keyset: { start: cursor ? afterRow(cursor) : undefined, after: (row) => afterRow({ date: row.diaryDate, id: row.id }) },
       });
       const picked = found.slice(0, request.limit);
       const rows = await attachOwners(tx, picked);
