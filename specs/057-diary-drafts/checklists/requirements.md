@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,4 +31,4 @@
 
 ## Notes
 
-- Q1(公開済みを下書きに戻せるか)を Issue で人間に質問中。回答を受けて FR-015a・Edge Cases・Out of Scope を更新し、マーカーを消してから plan へ進む。
+- Q1(公開済みを下書きに戻せるか)は人間の回答 A(戻せない)を FR-015a・Edge Cases・Out of Scope に反映済み(2026-12-31)。すべての項目が合格。
