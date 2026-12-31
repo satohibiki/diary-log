@@ -2,6 +2,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { createApp, type AppDeps } from '../../src/app.ts';
 import { loadConfig } from '../../src/platform/config.ts';
 import { createCipherBox, type CipherBox } from '../../src/platform/crypto.ts';
@@ -20,6 +21,8 @@ export type TestContext = ReturnType<typeof buildTestContext>;
 export function buildTestContext(options: {
     now?: () => Date;
     failMail?: boolean;
+    /** 送信の処理が outbox に入れる(または失敗する)前に待つ時間(ms)。既定 0。056 の遅れの再現用 */
+    mailDelayMs?: number;
     db?: Db;
     cipher?: CipherBox;
     /** 音声入力(051)。既定は null(設定なし) */
@@ -40,10 +43,10 @@ export function buildTestContext(options: {
     secrets,
     mailer: createMailer(
       {
-        sendMail: (message) => {
-          if (options.failMail) return Promise.reject(new Error('smtp unavailable'));
+        sendMail: async (message) => {
+          if (options.mailDelayMs !== undefined && options.mailDelayMs > 0) await sleep(options.mailDelayMs);
+          if (options.failMail) throw new Error('smtp unavailable');
           outbox.push(message);
-          return Promise.resolve();
         },
       },
       config.mailFrom,
