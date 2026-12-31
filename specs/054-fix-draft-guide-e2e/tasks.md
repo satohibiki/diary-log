@@ -9,11 +9,11 @@ description: "書きかけの絵日記の案内の E2E(diary.spec.ts:81)の原�
 
 **Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/repeat-workflow.md, contracts/e2e-changes.md, quickstart.md
 
-**Tests**: アプリの動作は変えない(テストの前提だけをそろえる)。**原因を確かめるテスト(診断用の A・B・C)を、対象テストを直すタスクより前に置く**(T003・T004 → T017)。原因がアプリの不具合だった場合だけ、再現して失敗するテストを先に書き(T015)、失敗を確かめてから直す(T016)。テストだけのコミットは、通す実装のコミットができるまで push しない(品質ゲート)。
+**Tests**(2026-12-31 改訂): アプリは、US3 で原因が「アプリ側」と判定された場合だけ、FR-018・FR-019 の範囲で変える(それ以外はテストの前提だけをそろえる)。**原因を確かめるテスト(診断用の A・B・C、W1・W2)を、直すタスクより前に置く**(T003・T005 → T017、T029〜T032 → T035)。アプリの不具合を直す場合は、再現して失敗するテストを先に書き(T015・T034)、失敗を確かめてから直す(T016・T035)。テストだけのコミットは、通す実装のコミットができるまで push しない(品質ゲート)。
 
 **Organization**: 「(確認のタスク)」はコミットを作らず、実行して区切りを確かめるだけのタスク。「(条件: …)」は、その条件のときだけ行う。1 つのタスクは 1 回のコミットで終わる大きさにする。各コミットで `npm run verify` が通るようにする。
 
-**変えないもの(全タスク共通、FR-002・FR-006・FR-008・SC-005)**: `playwright.config.ts`(`workers`・`retries: 0`・`expect.timeout` 15 秒・`trace`)、`.github/workflows/ci.yml`、`.github/workflows/deploy.yml`、`scripts/tests/workflows.test.ts`、アプリの書きかけの書き込みのタイミング(029)、対象テストの手順と期待値、`e2e/diary.spec.ts` の `:85` 以外の行。テストの削除・`skip`・`fixme`・`retries`・待ちの上限の変更・固定の待ちの延長をしない。
+**変えないもの(全タスク共通、FR-002・FR-006・FR-008・SC-005)**: `playwright.config.ts`(`workers`・`retries: 0`・`expect.timeout` 15 秒・`trace`)、`.github/workflows/ci.yml`、`.github/workflows/deploy.yml`、`scripts/tests/workflows.test.ts`、アプリの書きかけの書き込みのタイミング(029)・書きかけの項目・画面の見た目(アプリは US3 のアプリ側の場合だけ FR-019 の範囲で変える)、`package.json`(依存は `package-lock.json` の `minimatch`・`brace-expansion`・`@isaacs/nonrecursive-glob-match` の 3 つだけを T027 で変える)、対象テストの手順と期待値、`e2e/diary.spec.ts` の `:85` 以外の行。テストの削除・`skip`・`fixme`・`retries`・待ちの上限の変更・固定の待ちの延長をしない。
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -102,7 +102,7 @@ description: "書きかけの絵日記の案内の E2E(diary.spec.ts:81)の原�
 - [ ] T030 [US3] `.github/workflows/e2e-repeat-054.yml` の E2E の行を段階 3 にする(RW8)。コミット: `ci: repeat the webkit draft diagnostics (054)`。T029・T030 を **push する**(段階 3 が 6 台で動く)
 - [ ] T031 [US3] (確認のタスク)quickstart.md Q9 の 3 を行う。run の完了を **foreground で 1 回だけ**待ち(sleep・再試行で繰り返し確かめない)、data-model.md §7 の件数と、`[054-webkit]` の行と失敗した回の状態を集める。失敗したテストのトレースは Q4 と同じく確かめて削除する。どれかの台が準備で失敗したら、新しい push で測り直す(RW5)
 - [ ] T032 [US3] `measurements.md` §7・§8 を書き、research.md §9 の表で判定する(FR-016)。仮説は記録で確かめるか否定するまで原因として書かない。コミット: `docs: record the webkit draft diagnostics and the cause (054)`
-- [ ] T033 [US3] (条件: T032 で「特定できない」、または開発用の画面の構成だけで起きる)分かったこと・分からなかったこと、ブランチに残っているもの(ワークフロー・診断用のテスト・アーティファクト)を `measurements.md` に書いてコミットし、Issue で人間に方針を確かめて**止まる**(FR-016、spec Edge Cases)
+- [ ] T033 [US3] (条件: T032 で「特定できない」、または開発用の画面の構成だけで起きる)分かったこと・分からなかったこと、ブランチに残っているもの(ワークフロー・診断用のテスト・アーティファクト)を `measurements.md` に書いてコミットし、Issue で人間に方針を確かめて**止まる**(FR-016、spec Edge Cases) **失敗が 0 件だった場合**(180 回で起きない確率は約 5 %)は、記録して止まり、人間に次のどれにするかを確かめる: (1) 同じ段階 3 をもう 1 回測る(合わせて 360 回)、(2) 段階 2 の 1 件はまれな事象として記録し、段階 4(4 プロジェクト × 60 回)で 0 件なら SC-002 を満たすとして進める、(3) 範囲から外す。推測で直さない
 - [ ] T034 [US3] (条件: T032 で「アプリ側」)再現して修正の前に失敗するテストを先に書く(contracts D5。FR-018、US3-3)。コミット: `test: reproduce the lost draft input on the editor (054)`(T035 まで push しない)
 - [ ] T035 [US3] 判定に合わせて直す。アプリ側なら T034 のテストが通る最小の変更で記入画面を直す(FR-019。「読み込みまで入力できない」を選ぶ場合は、先に plan を改訂して監査を受ける)。テスト側なら `expectDraftSaved` の読み方を直す(FR-017)。コミット: `fix: ... (054)`
 - [ ] T036 [US3] 診断用のテスト `e2e/draft-webkit-054.spec.ts` を削除し、`hasDraft` の `export` を外す。コミット: `test: remove temporary webkit draft diagnostics (054)`
@@ -114,10 +114,10 @@ description: "書きかけの絵日記の案内の E2E(diary.spec.ts:81)の原�
 
 ## Phase 5: Polish & 後始末
 
-- [ ] T022 [P] (2026-12-31 改訂: 「入力の直後にタブを閉じる件」は人間の判断で起票しない。提案は不要になったため、§6 には判断と日付だけを書く)`measurements.md` §6 に、research.md §6 の別のファイルの固定の待ち(名前と件数だけ。FR-014)と、人間に提案すること(入力から 0.5 秒以内にタブを閉じると入力が端末に残らない。§1 の A。憲章 IV)を書く。コミット: `docs: record out-of-scope findings of the draft guide e2e (054)`
+- [ ] T022 [P] `measurements.md` §6 に、research.md §6 の別のファイルの固定の待ち(名前と件数だけ。FR-014)と、「入力の直後にタブを閉じると書きかけが残らない件(§1 の A。憲章 IV)は、人間の判断(2026-12-30)で起票しない」という判断と日付だけを書く(提案はしない)。コミット: `docs: record out-of-scope findings of the draft guide e2e (054)`
 - [ ] T023 保存したアーティファクトを削除し(保存がある場合。RW7)、`measurements.md` §5 に削除した日(または 3 日で失効)を書く。保存なしならコミットしない。コミット: `docs: record trace artifact cleanup (054)`
 - [ ] T024 `.github/workflows/e2e-repeat-054.yml` を削除する。コミット: `ci: remove the temporary draft guide e2e repeat workflow (054)`
-- [ ] T025 (確認のタスク)quickstart.md Q7 を行う。`git diff origin/main --name-only` が `e2e/diary.spec.ts`・`e2e/helpers/draft.ts`・`specs/054-fix-draft-guide-e2e/` だけ(アプリを直した場合はそのファイルも)で `.github/` がない、`npm run verify` が通る。PR を作り(main へのマージは人間が行う)、PR の通常の `CI`(4 プロジェクトの全件)の結果を foreground で 1 回だけ待って、本 Feature の変更による新しい失敗がないこと(US2-5・SC-003)。対象外の失敗は名前と件数だけを `measurements.md` に書く(FR-014)。引き継ぎのコメントで、T022 の提案(0.5 秒以内に閉じると入力が残らない・別のファイルの固定の待ち)を人間に別の Issue として提案する
+- [ ] T025 (確認のタスク)quickstart.md Q7 を行う。`git diff origin/main --name-only` が `e2e/diary.spec.ts`・`e2e/helpers/draft.ts`・`package-lock.json`・`specs/054-fix-draft-guide-e2e/` だけ(webkit の原因がアプリ側なら、直した `apps/web/src/` のファイルと再現のテストが加わる)で、`.github/`・`package.json` がない、`npm run verify` が通る。PR を作り(main へのマージは人間が行う)、PR の通常の `CI`(4 プロジェクトの全件)の結果を foreground で 1 回だけ待って、本 Feature の変更による新しい失敗がないこと(US2-5・SC-003)。対象外の失敗は名前と件数だけを `measurements.md` に書く(FR-014)。引き継ぎのコメントで、別のファイルの固定の待ち(research.md §6)だけを、人間に別の Issue として提案する(「入力の直後にタブを閉じる件」は起票しない判断のため、提案しない)
 
 ---
 
@@ -174,7 +174,7 @@ T022 measurements.md §6(T012 の後ならいつでも)
 | FR-014(対象外の不安定なテスト・別のファイルの固定の待ちは記録だけ) | T009・T022・T025 |
 | Edge Case: 対象外のテストの失敗 | T009・T020・T025 |
 | Edge Case: 書き込みの前に閉じても案内が出る | T007 |
-| Edge Case: タブの終了で入力が端末に残らない(憲章 IV) | T022・T025(人間に提案。直さない) |
+| Edge Case: タブの終了で入力が端末に残らない(憲章 IV) | T022(人間の判断(2026-12-30)で起票しない。§6 に判断と日付だけを書く。直さない) |
 | Edge Case: firefox 以外での失敗 | T020(段階 2 は 4 プロジェクト。同じ原因かをトレースで確かめる) |
 | Edge Case: 同じ前提の別のテスト | T017(同じファイルは `:85` だけが対象。research.md §5)・T022(別のファイルは記録) |
 | US3-1(webkit で 50 回以上、失敗した回の状態の記録)、FR-015 | T029・T030・T031・T032 |

@@ -32,8 +32,9 @@
 
 - 先頭のコメントに「054 の webkit の診断用。main にマージしない。段階 4 の前に削除する」と書く。`test`・`expect` は `./helpers/test.ts` から import する。
 - `beforeEach` と 1 枚目のタブの前提は `e2e/diary.spec.ts` の対象テストと同じ(利用者の作成、`setFixedTime(new Date(2026, 10, 8, 9, 0))`、`/diaries/new`、`文章` に「8かのぶん」)。2 枚目のタブは開かない(失敗は 1 枚目のタブで起きている)。
-- 状態を読む処理は、このファイルの中の 1 つの関数にする(`loaded`: `getByRole('button', { name: '保存する' }).isEnabled()`、`alert`: `getByRole('alert').count() > 0`、`valueOk`: `getByLabel('文章').inputValue() === '8かのぶん'`、`saved`: `hasDraft(page, '8かのぶん')`。すべて 1 回だけ読み、待たない)。ログは `[054-webkit] variant=<W1|W2> at=<fill|end> loaded=<真偽> alert=<真偽> valueOk=<真偽> saved=<真偽|->` の 1 行。本文・ハンドル・エラーの文言は出さない。
-  - `at=fill` の行では `saved` を読まない(`-`)。W1・W2 とも、入力の直後にテストから IndexedDB を開かないため(W2 の前提を崩さない)。
+- 状態を読む処理は、このファイルの中の 1 つの関数にする(`loaded`: `getByRole('button', { name: '保存する' }).isEnabled()`、`alert`: `locator('form.diary-editor > p[role="alert"]').count() > 0`(記入画面の `ErrorMessage` だけを数える。タグの入力(`TagInput.tsx`)の `role="alert"` は、フォームの直下でないため数えない。2026-12-31 の監査 L2)、`valueOk`: `getByLabel('文章').inputValue() === '8かのぶん'`、`saved`: `hasDraft(page, '8かのぶん')`。すべて 1 回だけ読み、待たない)。ログは `[054-webkit] variant=<W1|W2> at=<fill|end> loaded=<真偽> alert=<真偽> valueOk=<真偽> saved=<真偽|->` の 1 行。本文・ハンドル・エラーの文言は出さない。
+  - IndexedDB の open の記録(research.md §9。監査 H2): `page.goto` の前に `page.addInitScript` で `indexedDB.open` を包み、各 open の結果(`success`・`error`・`upgradeAborted`)と、失敗したときの `error.name` だけを `window` の配列に残す。open の引数・戻り値・イベントの順序は変えない(包むだけ)。`at=end` の行の最後に `idb=<結果[:name] をカンマでつないだもの>` を加える。`at=fill` の行には付けない(読むために IndexedDB を開かないので、記録は `page.evaluate` で配列を読むだけ)。エラーの文言・DB の中身は残さない。
+- `at=fill` の行では `saved` を読まない(`-`)。W1・W2 とも、入力の直後にテストから IndexedDB を開かないため(W2 の前提を崩さない)。
 - **`054 W1: …`**: 入力 → `at=fill` の行 → `expectDraftSaved(page, '8かのぶん')`。成功したら `at=end` の行。失敗したら `at=end` の行を出してから、その失敗を投げ直す。
 - **`054 W2: …`**: 入力 → `at=fill` の行 → `expect(保存する).toBeEnabled()` → `expectDraftSaved(page, '8かのぶん')`。成功・失敗の扱いは W1 と同じ(`toBeEnabled` が 15 秒で失敗した場合も、`at=end` の行を出してから投げ直す)。
 - `hasDraft` は、D1 の後始末で `export` を外してある。D4 の間だけ再び `export` し、D4 を削除するコミットで外す。

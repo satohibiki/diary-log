@@ -55,7 +55,7 @@ research.md §2 の判定の規則で data-model.md §4 を埋める。
 ## Q7. 後始末と全件の確認(US2-5、SC-003)
 
 1. `.github/workflows/e2e-repeat-054.yml` を削除するコミットを足す。
-2. `git diff origin/main --name-only` が `e2e/diary.spec.ts`・`e2e/helpers/draft.ts`・`specs/054-fix-draft-guide-e2e/` だけで、`.github/` がない。`npm run verify` が通る。
+2. `git diff origin/main --name-only` が `e2e/diary.spec.ts`・`e2e/helpers/draft.ts`・`package-lock.json`・`specs/054-fix-draft-guide-e2e/` だけ(webkit の原因がアプリ側で直した場合は、直した `apps/web/src/` のファイルと再現のテストが加わる)で、`.github/`・`package.json` がない。`npm run verify` が通る。
 3. PR の通常の `CI`(4 プロジェクトの全件)で、本 Feature の変更による新しい失敗がないことを確かめる。対象外の失敗は名前と件数だけを記録する(FR-014)。
 
 ## Q8. 依存の更新(US4。人間の判断の後。contracts D6)
