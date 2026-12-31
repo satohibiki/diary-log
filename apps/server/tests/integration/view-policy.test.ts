@@ -1,7 +1,20 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { and, desc, eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { insertDiary } from '../../src/diaries/repository.ts';
 import { AppError } from '../../src/platform/errors.ts';
-import { blockedUserIds, canSeeProfile, canViewDiaries, resolveViewableDiary, viewableOwnerCondition } from '../../src/social/view-policy.ts';
-import { users } from '../../src/platform/db/schema.ts';
+import {
+  blockedUserIds,
+  canSeeProfile,
+  canViewDiaries,
+  isDiaryVisibleTo,
+  resolveReactableDiary,
+  resolveViewableDiary,
+  scanViewableDiaries,
+  viewableOwnerCondition,
+} from '../../src/social/view-policy.ts';
+import { diaries, users } from '../../src/platform/db/schema.ts';
 import { buildTestContext } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { createDiary } from '../helpers/diaries.ts';
@@ -176,5 +189,152 @@ describe('blockedUserIds', () => {
     for (const owner of [fine, blockedByMe, blockingMe]) {
       expect(viewable.has(owner.id)).toBe(!hidden.has(owner.id));
     }
+  });
+});
+
+// 057: 下書きの閲覧条件の第2段(復号後)。規則は view-policy.ts の isDiaryVisibleTo の1箇所(research.md §3、憲章 VII)
+describe('draft visibility (057)', () => {
+  const entry = { content: { style: 'text' as const, body: 'ぶん', weather: 'sunny' as const }, image: null };
+  const notFound = async (promise: Promise<unknown>) => {
+    const error = await promise.then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(AppError);
+    expect((error as AppError).status).toBe(404);
+    expect((error as AppError).type).toBe('not-found');
+    return error as AppError;
+  };
+
+  /** 2026-01-01 から n 日目の日付 */
+  const dayOf = (n: number) => new Date(Date.UTC(2026, 0, 1 + n)).toISOString().slice(0, 10);
+
+  describe('isDiaryVisibleTo', () => {
+    it('shows drafts and published diaries to the owner, but only published diaries to others', () => {
+      expect(isDiaryVisibleTo('a', 'a', true)).toBe(true);
+      expect(isDiaryVisibleTo('a', 'a', false)).toBe(true);
+      expect(isDiaryVisibleTo('b', 'a', false)).toBe(true);
+      expect(isDiaryVisibleTo('b', 'a', true)).toBe(false);
+    });
+  });
+
+  describe('scanViewableDiaries', () => {
+    /** 250 件(3 件に 1 件が下書き)。日付の新しい順(日付が新しいほど大きい n) */
+    async function setup() {
+      const owner = await createUser(ctx, { handle: 'owner', visibility: 'public' });
+      const viewer = await createUser(ctx, { handle: 'viewer' });
+      await follow(ctx, viewer, owner);
+      const published: string[] = [];
+      const all: string[] = [];
+      for (let n = 0; n < 250; n++) {
+        const draft = n % 3 === 1;
+        await insertDiary(ctx.deps, owner.id, dayOf(n), entry, false, [], draft);
+        all.push(dayOf(n));
+        if (!draft) published.push(dayOf(n));
+      }
+      return { owner, viewer, published: published.reverse(), all: all.reverse() };
+    }
+    const scan = (viewerId: string, ownerId: string, limit: number) =>
+      db.transaction((tx) =>
+        scanViewableDiaries(ctx.deps, tx, {
+          viewerId,
+          where: and(eq(users.id, ownerId), viewableOwnerCondition(viewerId)) ?? viewableOwnerCondition(viewerId),
+          order: [desc(diaries.diaryDate), desc(diaries.id)],
+          limit,
+        }),
+      );
+
+    it('returns exactly limit published rows in order, across the 100-row scan boundary, without gaps or duplicates', async () => {
+      const { owner, viewer, published } = await setup();
+      for (const limit of [1, 7, 99, 100, 101, 150, 166]) {
+        const rows = await scan(viewer.id, owner.id, limit);
+        expect(rows.map((r) => r.diaryDate)).toEqual(published.slice(0, limit));
+      }
+      expect((await scan(viewer.id, owner.id, 1000)).map((r) => r.diaryDate)).toEqual(published);
+    });
+
+    it('includes the drafts when the viewer is the owner', async () => {
+      const { owner, all } = await setup();
+      expect((await scan(owner.id, owner.id, 1000)).map((r) => r.diaryDate)).toEqual(all);
+    });
+
+    it('applies the accept predicate to the same rows, counting only accepted rows toward the limit', async () => {
+      const { owner, viewer, published } = await setup();
+      const rows = await db.transaction((tx) =>
+        scanViewableDiaries(ctx.deps, tx, {
+          viewerId: viewer.id,
+          where: and(eq(users.id, owner.id), viewableOwnerCondition(viewer.id)) ?? viewableOwnerCondition(viewer.id),
+          order: [desc(diaries.diaryDate), desc(diaries.id)],
+          limit: 20,
+          size: 7,
+          accept: (parsed) => parsed.rest.body === 'ぶん',
+        }),
+      );
+      expect(rows.map((r) => r.diaryDate)).toEqual(published.slice(0, 20));
+    });
+  });
+
+  describe('resolveViewableDiary / resolveReactableDiary', () => {
+    async function setup() {
+      const owner = await createUser(ctx, { handle: 'owner', visibility: 'public' });
+      const viewer = await createUser(ctx, { handle: 'viewer' });
+      await follow(ctx, viewer, owner);
+      await insertDiary(ctx.deps, owner.id, '2026-11-01', entry, false, [], true);
+      await insertDiary(ctx.deps, owner.id, '2026-11-02', entry, false, [], false);
+      return { owner, viewer };
+    }
+
+    it('answers a draft for another user with the same 404 as a missing date', async () => {
+      const { viewer } = await setup();
+      const draft = await notFound(resolveViewableDiary(ctx.deps, viewer.id, 'owner', '2026-11-01'));
+      const missing = await notFound(resolveViewableDiary(ctx.deps, viewer.id, 'owner', '2026-11-03'));
+      expect({ status: draft.status, type: draft.type, message: draft.message, errors: draft.errors }).toEqual({
+        status: missing.status,
+        type: missing.type,
+        message: missing.message,
+        errors: missing.errors,
+      });
+    });
+
+    it('lets the owner view a draft and a published diary', async () => {
+      const { owner } = await setup();
+      expect((await resolveViewableDiary(ctx.deps, owner.id, 'owner', '2026-11-01')).row.diaryDate).toBe('2026-11-01');
+      expect((await resolveViewableDiary(ctx.deps, owner.id, 'owner', '2026-11-02')).row.diaryDate).toBe('2026-11-02');
+    });
+
+    it('does not let anyone, even the owner, add reactions to a draft', async () => {
+      const { owner, viewer } = await setup();
+      await notFound(resolveReactableDiary(ctx.deps, owner.id, 'owner', '2026-11-01'));
+      await notFound(resolveReactableDiary(ctx.deps, viewer.id, 'owner', '2026-11-01'));
+      expect((await resolveReactableDiary(ctx.deps, viewer.id, 'owner', '2026-11-02')).row.diaryDate).toBe('2026-11-02');
+      expect((await resolveReactableDiary(ctx.deps, owner.id, 'owner', '2026-11-02')).row.diaryDate).toBe('2026-11-02');
+    });
+  });
+
+  // 番人: 絵日記の行を読むファイルが増えたら、第2段(isDiaryVisibleTo)を通し忘れていないかの確認を促す
+  it('lists the server files that read the diaries table (add a new reader only after routing it through the second stage)', () => {
+    const readers: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else if (entry.name.endsWith('.ts') && /from\(diaries\)|[jJ]oin\(diaries/.test(readFileSync(path, 'utf8'))) readers.push(path);
+      }
+    };
+    const root = join(import.meta.dirname, '../../src');
+    walk(root);
+    expect(readers.map((p) => p.slice(root.length + 1)).sort()).toEqual([
+      'diaries/export.ts',
+      'diaries/own-list.ts',
+      'diaries/repository.ts',
+      'diaries/routes.ts',
+      'diaries/search.ts',
+      'diaries/tags.ts',
+      'platform/db/verify-restore.ts',
+      'reactions/repository.ts',
+      'social/feed.ts',
+      'social/notebook.ts',
+      'social/view-policy.ts',
+    ]);
   });
 });

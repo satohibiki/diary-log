@@ -58,12 +58,12 @@ description: "絵日記の下書き(公開しない保存と、続きからの�
   - 下書きの行(`draft: 1`)では、画像のない絵日記スタイルを読み込める。画像のあるテキスト日記は例外
   - お気に入りの登録/解除のあと `draft` が保たれ、既存の形式の行は `draft: 0` で封印し直される
 - [x] T004 `apps/server/src/diaries/repository.ts` の `parseStoredJson`・`readStored`・`seal`・`insertDiary`・`updateDiary` に `draft` を加え(`StoredDiary` に `draft`、`DiaryEntry` に下書きの絵日記の画像なしを加える)、`apps/server/src/diaries/service.ts` の `setFavorite` で保存済みの `draft` を引き継ぐ。既存の保存形式のテストの期待値に `draft: 0` を加え(冒頭の記録)、T003 を通す
-- [ ] T005 閲覧条件の第2段の結合テストを `apps/server/tests/integration/view-policy.test.ts` に追加し、失敗を確かめる(research.md §3、data-model.md §2、plan.md T1・T9)。
+- [x] T005 閲覧条件の第2段の結合テストを `apps/server/tests/integration/view-policy.test.ts` に追加し、失敗を確かめる(research.md §3、data-model.md §2、plan.md T1・T9)。
   - `isDiaryVisibleTo`: 本人は下書き・公開済みとも真、本人以外は公開済みだけ真
   - `scanViewableDiaries`: 下書きを挟んだ 250 件の行から、`limit` 件ちょうどを順序どおりに返し、走査の区切り(100 件)をまたいでも抜け・重複がない。本人を閲覧者にすると下書きを含む
   - `resolveViewableDiary`: 他人の下書きは、存在しない日付と同じ 404(本文が一致)
   - **番人**: `apps/server/src` の中で `diaries` テーブルを読むファイルの一覧を固定し、一覧にないファイルが読み始めたら失敗する(経路の追加で第2段を通し忘れないため)
-- [ ] T006 `apps/server/src/social/view-policy.ts` に `isDiaryVisibleTo`・`readDraft`・`scanViewableDiaries`・`resolveReactableDiary` を加え、`resolveViewableDiary` で第2段を確かめる。`packages/shared/src/api.ts` の `Diary` を `PublishedDiary | DraftDiary`(`draft` を持つ)にし、`DraftDates` を加え、`toDiary` で `draft` を写す。`Diary` を厳密に比べる既存のテストとフィクスチャ(`apps/web/tests/helpers.ts` を含む)に `draft: false` を加え(冒頭の記録)、T005 を通す
+- [x] T006 `apps/server/src/social/view-policy.ts` に `isDiaryVisibleTo`・`readDraft`・`scanViewableDiaries`・`resolveReactableDiary` を加え、`resolveViewableDiary` で第2段を確かめる。`packages/shared/src/api.ts` の `Diary` を `PublishedDiary | DraftDiary`(`draft` を持つ)にし、`DraftDates` を加え、`toDiary` で `draft` を写す。`Diary` を厳密に比べる既存のテストとフィクスチャ(`apps/web/tests/helpers.ts` を含む)に `draft: false` を加え(冒頭の記録)、T005 を通す
 
 **Checkpoint**: 状態を保存・解釈でき、既存の日記はすべて公開済み。第2段の規則と走査の関数ができた
 

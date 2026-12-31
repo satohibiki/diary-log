@@ -161,7 +161,7 @@ export function readStored(deps: Pick<AppDeps, 'cipher'>, row: ContentRow): Stor
 }
 
 /** 検索の照合に使うキー(022 research.md §4・§8) */
-export type SearchFields = { bodyKey: string; tagKeys: ReadonlySet<string>; draft: boolean };
+export type SearchFields = { bodyKey: string; tagKeys: ReadonlySet<string> };
 
 /**
  * 検索の走査用に、本文とタグの照合キーを求める。書記素の数え上げなどの完全な検証はしない
@@ -169,10 +169,15 @@ export type SearchFields = { bodyKey: string; tagKeys: ReadonlySet<string>; draf
  * 応答に含める行だけを readStored で完全に検証する。保存された JSON の解釈は parseStoredJson の1箇所
  */
 export function readSearchFields(deps: Pick<AppDeps, 'cipher'>, row: Pick<DiaryRow, 'id' | 'contentEnc' | 'keyVersion'>): SearchFields {
-  const { rest, tags, draft } = parseStoredJson(deps, row);
+  return searchFieldsOf(parseStoredJson(deps, row));
+}
+
+/** 解釈済みの JSON から照合のキーを求める(走査が1回の復号で、閲覧条件と照合の両方に使う。057) */
+export function searchFieldsOf(parsed: ParsedStored): SearchFields {
+  const { rest, tags } = parsed;
   if (typeof rest.body !== 'string') throw invalidStoredContent();
   if ('style' in rest && !(DIARY_STYLES as readonly unknown[]).includes(rest.style)) throw invalidStoredContent();
-  return { bodyKey: matchKey(rest.body), tagKeys: new Set(tags.map(tagKey)), draft };
+  return { bodyKey: matchKey(rest.body), tagKeys: new Set(tags.map(tagKey)) };
 }
 
 export function readImage(deps: Pick<AppDeps, 'cipher'>, row: Pick<DiaryRow, 'id' | 'imageEnc' | 'keyVersion'>): Buffer {
