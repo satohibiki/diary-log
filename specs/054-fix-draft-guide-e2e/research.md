@@ -147,6 +147,7 @@ main に残る変更は、`e2e/diary.spec.ts` の 1 行(とコメント)、`e2e/
   今の lockfile は `brace-expansion` 5.0.12・`@isaacs/nonrecursive-glob-match` 1.1.0 のため、影響を受けないどの版にしても、`minimatch` が直接使うこの 2 つも上がる。`npm audit fix --dry-run`(`--force` なし)の結果は「changed 3」で、`minimatch` 11.0.10 → 11.0.31、`brace-expansion` 5.0.12 → 5.1.6、`@isaacs/nonrecursive-glob-match` 1.1.0 → 1.1.14。追加・削除はなく、`package.json` の変更も要らない(`overrides` の `^11.0.5` の範囲の中)。`brace-expansion` が使う `balanced-match` は変わらない。
 - **FR-021 との関係**: FR-021 は「`minimatch` だけでは更新できない場合は、変える必要のある依存と理由を記録して、人間に方針を確かめる」と定めている。**この 2 つの依存の更新を許すかは人間の判断が要る**(2026-12-31 に Issue で確認する)。
   - **案 1(推奨)**: `npm audit fix`(`--force` なし)で 3 つを更新する。2 つは `minimatch` が直接使う依存で、同じメジャー版の中の更新。lockfile だけが変わる。
+  - **人間の判断(2026-12-31)**: **案 1 を採用**(Issue のコメントで「1」と回答。3 つの更新を許す)。
   - **案 2**: `minimatch` を 11.0.25 にとどめる。それでも 2 つは上がる(`^5.1.6`・`^1.1.13`)ため、案 1 と比べて変わる依存の数は減らない。利点がないため勧めない。
 - **E2E の挙動に影響しないことの確認**(Spec Lead の依頼・FR-023): `npm ls minimatch` では、`minimatch` を使うのは `eslint`・`@eslint/config-array`・`@typescript-eslint/typescript-estree` だけ(lint の実行のとき)。`@playwright/test`・`vite`・アプリのコードは使わない。したがって E2E の実行には直接関わらない見込みである。これを次の 3 つで確かめる: (1) 更新の前後で `npx eslint . --format json` の対象のファイルの一覧と指摘の件数が同じ(US4-4)、(2) `npm run verify` が成功、(3) PR の CI の E2E 全件で新しい失敗がない(US4-5)。
 - **依存の確認**: GHSA-p9q2-3w37-w9wr(moderate、CPU の DoS。lint の実行の時間に関わるだけで、利用者のデータには触れない)。更新は既存の開発用の依存の版の更新で、新しい依存の追加ではないため ADR は不要(§7 と同じ判断)。

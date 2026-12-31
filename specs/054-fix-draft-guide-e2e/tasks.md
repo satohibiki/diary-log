@@ -86,7 +86,7 @@ description: "書きかけの絵日記の案内の E2E(diary.spec.ts:81)の原�
 
 **Independent Test**: `npm audit` が 0 件、`npm run verify` が成功、依存の定義の差分が research.md §11 の 3 つだけ、lint の対象と指摘の件数が更新の前と同じ。
 
-- [ ] T026 [US4] (確認のタスク・人間の判断)research.md §11 の案 1(`minimatch` と、それが直接使う `brace-expansion`・`@isaacs/nonrecursive-glob-match` の 3 つを更新)を人間が認めたことを Issue で確かめる(FR-021)。認められていなければ、ここで止まる
+- [x] T026 [US4] (2026-12-31 完了: 人間が案 1 を採用)(確認のタスク・人間の判断)research.md §11 の案 1(`minimatch` と、それが直接使う `brace-expansion`・`@isaacs/nonrecursive-glob-match` の 3 つを更新)を人間が認めたことを Issue で確かめる(FR-021)。認められていなければ、ここで止まる
 - [ ] T027 [US4] quickstart.md Q8 を行う(contracts D6)。更新の前後の lint の比較、`npm audit fix`(`--force` なし)、`package.json` の差分なし・`package-lock.json` の差分が 3 つだけ、`npm run verify` の成功。`minimatch` 以外の脆弱性が見つかった場合は、直さずに記録して人間に確かめる(FR-022)。コミット: `chore: update minimatch to fix GHSA-p9q2-3w37-w9wr (054)`
 - [ ] T028 [US4] `measurements.md` §9 を書く(data-model.md §9。PR の CI の行は T025 で埋める)。コミット: `docs: record the minimatch update (054)`。T027・T028 と、それまでの文書のコミットを **push する**(`--no-verify` を使わない。FR-023。ワークフローの `paths` に当たらないため、測定の run は動かない)
 
