@@ -96,6 +96,37 @@ export const diaryContentSchema = z.discriminatedUnion('style', [
 ]);
 export type DiaryContent = z.infer<typeof diaryContentSchema>;
 
+// 057: 下書きの内容。文章は空を許し、天気は全スタイルで省略できる。上限と 1 行日記の改行は公開済みと同じ
+const draftBodySchema = z
+  .string()
+  .refine((v) => graphemeLength(v) <= BODY_MAX, { message: 'too_long' });
+const draftLineBodySchema = z
+  .string()
+  .refine((v) => !LINE_BREAK.test(v), { message: 'line_break' })
+  .refine((v) => graphemeLength(v) <= LINE_BODY_MAX, { message: 'too_long' });
+
+/** 下書きの内容(スタイル・文章・天気)。天気がなければ weather のキーを持たない */
+export const draftContentSchema = z.discriminatedUnion('style', [
+  z.object({ style: z.literal('picture'), body: draftBodySchema, weather: weatherSchema.optional() }),
+  z.object({ style: z.literal('text'), body: draftBodySchema, weather: weatherSchema.optional() }),
+  z.object({
+    style: z.literal('line'),
+    body: draftLineBodySchema,
+    weather: weatherSchema.optional(),
+  }),
+]);
+export type DraftContent = z.infer<typeof draftContentSchema>;
+
+/** 下書きに何も入力がないか(画像・空白以外の文章・天気・タグのどれもない) */
+export function isEmptyDraftInput(input: {
+  hasImage: boolean;
+  body: string;
+  weather: Weather | undefined | null;
+  tags: readonly string[];
+}): boolean {
+  return !input.hasImage && input.body.trim().length === 0 && !input.weather && input.tags.length === 0;
+}
+
 export const otpSchema = z.string().regex(/^\d{8}$/);
 
 export const emailSchema = z.email().max(254);
@@ -123,6 +154,9 @@ export const favoriteBodySchema = z.strictObject({ favorite: z.boolean() });
 
 /** POST /me/diaries(multipart)の任意の項目。省略は false、'true' / 'false' 以外は拒否する(010) */
 export const favoriteFormSchema = z.enum(['true', 'false']).optional();
+
+/** 057: POST・PUT /me/diaries の任意の項目 draft。省略は false(公開済み)、'true' / 'false' 以外は拒否する */
+export const draftFormSchema = z.enum(['true', 'false']).optional();
 
 // 011: コメント・「いいね」。規則はこの1箇所に定義する(憲章 VII)
 export const COMMENT_MAX = 200;

@@ -37,11 +37,11 @@ description: "絵日記の下書き(公開しない保存と、続きからの�
 
 **Purpose**: サーバーと画面が共有する下書きの規則を1箇所に置く
 
-- [ ] T001 [P] 下書きの規則の単体テストを新しいファイル `packages/shared/tests/draft.test.ts` に書き、失敗を確かめる(data-model.md §1「保存時の判定」、research.md §6)。
+- [x] T001 [P] 下書きの規則の単体テストを新しいファイル `packages/shared/tests/draft.test.ts` に書き、失敗を確かめる(data-model.md §1「保存時の判定」、research.md §6)。
   - `draftContentSchema`: 絵日記・テキスト日記で空の文章・天気なしを受け付ける。1 行日記の改行・上限超過(400 / 50 書記素)は公開済みと同じコードで拒む
   - 空の判定 `isEmptyDraftInput({ hasImage, body, weather, tags })`: 画像なし・空白だけの文章・天気なし・タグ 0 個のときだけ真
   - `draftFormSchema`: `'true'` / `'false'` / 省略を受け付け、ほかの文字列は拒む
-- [ ] T002 `packages/shared/src/schemas.ts` に `draftContentSchema`・`isEmptyDraftInput`・`draftFormSchema` を加え、`packages/shared/src/index.ts` から公開して T001 を通す
+- [x] T002 `packages/shared/src/schemas.ts` に `draftContentSchema`・`isEmptyDraftInput`・`draftFormSchema` を加え、`packages/shared/src/index.ts` から公開して T001 を通す
 
 ---
 
