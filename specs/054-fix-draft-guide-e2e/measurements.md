@@ -85,3 +85,35 @@
 | 更新後の `npm audit` | 0 件 |
 | lint の前後 | 対象のファイル 405 → 405、指摘 1 → 1(同じ) |
 | PR の CI | T025 で書く |
+
+## §7 段階 3(webkit の診断。直す前)
+
+| 項目 | 内容 |
+|---|---|
+| run の ID | 52879491170(コミット 06eca3f。`E2E repeat (054)`、試行 1) |
+| プロジェクト・台数・回数 | webkit、6 台 × `--repeat-each=30`。対象テスト・W1・W2 が各 180 回 |
+| 台のジョブ | 台 1・台 5 が失敗、ほかの 4 台は成功(準備の失敗なし) |
+| ファイル全体の件数(6 台の合計) | expected 1437 / unexpected 3 / flaky 0 / skipped 0 |
+| 対象テスト(`diary.spec.ts:81`)の失敗 | **2 / 180**(台 1 の repeat18、台 5 の repeat3) |
+| W1 の失敗 | 0 / 180 |
+| W2 の失敗 | **1 / 180**(台 1 の repeat26) |
+| `[054-webkit]` の行 | 720 行(`at=fill` 360・`at=end` 360) |
+| 入力の時点で `loaded=false` | W1 44 / 180、W2 43 / 180 |
+| `at=end` の記録 | W1: 180 件すべて `loaded=true`・`alert=false`・`valueOk=true`・`saved=true`。W2: 179 件が同じ。**1 件だけ `loaded=true`・`alert=false`・`valueOk=false`・`saved=false`** |
+| `idb` | アプリの open はすべて `success`(`error`・`upgradeAborted` は 0 件)。テストの open もすべて `success`。DB の作成は、アプリの最初の open(`upgraded+success`)が 360 回 |
+| 対象外の失敗 | なし |
+| トレース | 失敗 3 件のトレースを確認(秘密情報 0 件)。確認後、アーティファクトを削除した |
+
+## §8 判定(段階 3)
+
+- **research.md §9 の表との照合**:
+  - H1(`loaded=false`・`alert=false`): 該当なし(失敗の終わりの時点で `loaded=true`)。
+  - H2(`alert=true`): 該当なし(`alert=true` が 0 件)。
+  - H3(テストの読み取りとアプリの最初の open の競合): **否定**。`idb` に `upgradeAborted`・`error` が 0 件で、アプリの open はすべて成功。W1 の失敗も 0 件。
+  - H4(`loaded=true`・`alert=false`・`valueOk=false`): **1 件が該当**(W2 の台 1 の repeat26)。文章欄の値が「8かのぶん」でなくなっていた(入力した内容が、画面から失われた)。手元の webkit でも、W2 を繰り返して同じ記録(`valueOk=false`・`saved=false`)が 1 回出た。
+- **判定: アプリ側(H4)の疑いが最も強い。ただし、失われる仕組みは特定できていない。**
+  - 根拠: 記録できた失敗は 1 件(W2)。対象テストの 2 件は、診断のログがなく、15 秒で書きかけが見つからなかったことしか分からない(失敗の形は同じだが、同じ原因とは確かめられていない)。
+  - 段階 3 のトレース(失敗 3 件)では、`/diaries/new` の読み込みは 1 回(ページの再読み込みなし)。`fill` の直前に `/api/v1/me` の最初の要求が中断(状態 -1)され、直後の要求が 200 になっている(`StrictMode` の開発用の 2 回の実行と整合する)。文章欄の値が失われた時点・原因となる処理は、トレースからは読み取れなかった。
+  - コードの確認(`DiaryForm.tsx`): 読み込みの処理は、書きかけがある場合だけ `setBody` で内容を置き換える。書きかけがない新しい利用者では、入力済みの文章を消す処理は見つからなかった。
+- 対応: まだ変えていない。FR-018 に従い、再現して修正の前に失敗するテストを先に書く必要があるが、仕組みが特定できていないため、書けない(T033 の条件)。
+- ブランチに残っているもの: 一時的なワークフロー `.github/workflows/e2e-repeat-054.yml`(段階 3 の設定)、診断用のテスト `e2e/draft-webkit-054.spec.ts`、`e2e/helpers/draft.ts` の `hasDraft` の `export`。アーティファクトは削除済み。
