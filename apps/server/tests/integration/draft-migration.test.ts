@@ -105,11 +105,13 @@ describe('draft storage format (057)', () => {
     const draft = await insertDiary(ctx.deps, alice.id, '2026-11-01', { content: { style: 'picture', body: SECRET }, image: null }, false, ['t'], true);
     await setFavorite(ctx.deps, alice.id, '2026-11-01', true);
     const [afterDraft] = await ctx.deps.db.select().from(diaries).where(eq(diaries.id, draft.id));
-    expect(readStored(ctx.deps, afterDraft!)).toEqual({ content: { style: 'picture', body: SECRET }, favorite: true, tags: ['t'], draft: true });
+    if (!afterDraft) throw new Error('行がありません');
+    expect(readStored(ctx.deps, afterDraft)).toEqual({ content: { style: 'picture', body: SECRET }, favorite: true, tags: ['t'], draft: true });
 
     await insertRaw(alice, '2026-11-02', { style: 'text', body: SECRET, weather: 'sunny' }, null);
     await setFavorite(ctx.deps, alice.id, '2026-11-02', true);
     const [old] = await ctx.deps.db.select().from(diaries).where(eq(diaries.diaryDate, '2026-11-02'));
-    expect(JSON.parse(decryptContent(old!))).toEqual({ style: 'text', body: SECRET, weather: 'sunny', favorite: 1, tags: [], draft: 0 });
+    if (!old) throw new Error('行がありません');
+    expect(JSON.parse(decryptContent(old))).toEqual({ style: 'text', body: SECRET, weather: 'sunny', favorite: 1, tags: [], draft: 0 });
   });
 });
