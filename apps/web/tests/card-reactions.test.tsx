@@ -17,7 +17,7 @@ afterEach(() => {
 const TARGET = `ありすさんの${formatJapaneseDate('2026-12-05')}の日記`;
 
 const listed = (over: Partial<Pick<ListedDiary, 'liked' | 'canLike' | 'likeCount' | 'commentCount'>> = {}): ListedDiary => ({
-  date: '2026-12-05',
+  draft: false, date: '2026-12-05',
   style: 'text',
   body: 'にっき',
   weather: 'sunny',

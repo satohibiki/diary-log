@@ -17,6 +17,7 @@ const notFound = { status: 404, body: { type: 'not-found', title: '見つかり�
 const failure = { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } };
 
 const listed = (handle: string, nickname: string, body: string, date = DAY): ListedDiary => ({
+  draft: false,
   date,
   style: 'text',
   body,

@@ -22,7 +22,7 @@ export function DiaryCard({ diary, avatarVersion }: { diary: Diary; avatarVersio
         </header>
       }
       // 008: 絵の枠は絵日記だけ。1行日記は罫線1行のページ(FR-011)
-      picture={diary.style === 'picture' ? <img src={diary.imageUrl} alt={`${fullDate}の絵`} /> : undefined}
+      picture={diary.style === 'picture' ? diary.imageUrl === null ? <></> : <img src={diary.imageUrl} alt={`${fullDate}の絵`} /> : undefined}
       {...(diary.style === 'line' ? { variant: 'line' as const } : {})}
       day={formatDiaryDay(diary.date)}
       weather={

@@ -67,6 +67,6 @@ describe('draftFormSchema(フォームの draft 欄)', () => {
     expect(draftFormSchema.safeParse('yes').success).toBe(false);
     expect(draftFormSchema.safeParse('1').success).toBe(false);
     expect(draftFormSchema.safeParse('').success).toBe(false);
-    expect(draftFormSchema.safeParse(new Blob(['x'])).success).toBe(false);
+    expect(draftFormSchema.safeParse({ name: 'file' }).success).toBe(false);
   });
 });

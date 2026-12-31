@@ -10,6 +10,7 @@ afterEach(() => {
 });
 
 const diary = (date: string, body: string): CountedDiary => ({
+  draft: false,
   date,
   style: 'text',
   body,

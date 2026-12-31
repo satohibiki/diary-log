@@ -172,9 +172,9 @@ describe('editing diaries saved in older formats', () => {
     const byDate = new Map(rows.map((r) => [r.diaryDate, r]));
     const [r1, r2, r3] = ['2026-11-01', '2026-11-02', '2026-11-03'].map((d) => byDate.get(d));
     if (!r1 || !r2 || !r3) throw new Error('行がありません');
-    expect(readStored(ctx.deps, r1)).toEqual({ content: { style: 'picture', body: 'むかし', weather: 'rainy' }, favorite: false, tags: ['旅行'] });
-    expect(readStored(ctx.deps, r2)).toEqual({ content: { style: 'picture', body: 'まえ', weather: 'sunny' }, favorite: true, tags: ['家族'] });
-    expect(readStored(ctx.deps, r3)).toEqual({ content: { style: 'text', body: 'ぶん', weather: 'cloudy' }, favorite: false, tags: ['海'] });
+    expect(readStored(ctx.deps, r1)).toEqual({ content: { style: 'picture', body: 'むかし', weather: 'rainy' }, favorite: false, tags: ['旅行'], draft: false });
+    expect(readStored(ctx.deps, r2)).toEqual({ content: { style: 'picture', body: 'まえ', weather: 'sunny' }, favorite: true, tags: ['家族'], draft: false });
+    expect(readStored(ctx.deps, r3)).toEqual({ content: { style: 'text', body: 'ぶん', weather: 'cloudy' }, favorite: false, tags: ['海'], draft: false });
     expect(readImage(ctx.deps, r1).equals(image)).toBe(true);
     expect(readImage(ctx.deps, r2).equals(image)).toBe(true);
     expect(JSON.parse(ctx.deps.cipher.decrypt(r1.contentEnc, r1.keyVersion, aad('diary.content', r1.id)).toString('utf8'))).toHaveProperty('style', 'picture');

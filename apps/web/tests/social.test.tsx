@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 const author = { handle: 'carol', nickname: 'きゃろる', hasAvatar: false };
-const diary = (date: string, body: string, favorite = false) => ({ date, style: 'picture', body, weather: 'sunny', imageUrl: `/img/${date}`, author, favorite, tags: [], likeCount: 0, commentCount: 0 });
+const diary = (date: string, body: string, favorite = false) => ({ draft: false, date, style: 'picture', body, weather: 'sunny', imageUrl: `/img/${date}`, author, favorite, tags: [], likeCount: 0, commentCount: 0 });
 
 // 012: 一覧の「いいね」(liked・canLike は閲覧者自身の状態だけ)
 // 020: 件数(閲覧者に見える「いいね」・コメントの数)

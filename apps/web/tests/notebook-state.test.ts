@@ -36,7 +36,7 @@ import {
 
 const author = { handle: 'carol', nickname: 'きゃろる', hasAvatar: false };
 const item = (day: number): NotebookItem => ({
-  date: `2026-01-${String(day).padStart(2, '0')}`,
+  draft: false, date: `2026-01-${String(day).padStart(2, '0')}`,
   style: 'line',
   body: `日記${String(day)}`,
   weather: null,

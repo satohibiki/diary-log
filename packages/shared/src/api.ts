@@ -26,11 +26,26 @@ export type UserSummary = { handle: string; nickname: string; hasAvatar: boolean
 /** 008: スタイルで判別する。画像は絵日記だけが持ち、天気は1行日記でだけ null になりうる */
 /** 022: tags は閲覧を許可された日記1件ごとのタグ(0〜10 個、正規化後の表記)。他人の日記でも閲覧できればある */
 /** 010: favorite は閲覧を許可された日記1件ごとの印(件数・集約は返さない。FR-013a) */
-export type Diary = { date: string; body: string; author: UserSummary; favorite: boolean; tags: string[] } & (
+type DiaryBase = { date: string; author: UserSummary; favorite: boolean; tags: string[] };
+
+/** 057: 公開済み。draft: false */
+export type PublishedDiary = DiaryBase & { draft: false; body: string } & (
   | { style: 'picture'; weather: Weather; imageUrl: string }
   | { style: 'text'; weather: Weather; imageUrl: null }
   | { style: 'line'; weather: Weather | null; imageUrl: null }
 );
+
+/** 057: 下書き。本人にだけ返る。文章は空のことがあり、天気は null のことがあり、絵日記でも画像がない(imageUrl: null)ことがある */
+export type DraftDiary = DiaryBase & { draft: true; body: string } & (
+  | { style: 'picture'; weather: Weather | null; imageUrl: string | null }
+  | { style: 'text'; weather: Weather | null; imageUrl: null }
+  | { style: 'line'; weather: Weather | null; imageUrl: null }
+);
+
+export type Diary = PublishedDiary | DraftDiary;
+
+/** 057: GET /me/drafts の応答。本人の下書きの日付(新しい順、重複なし) */
+export type DraftDates = { dates: string[] };
 
 /**
  * GET /me/diaries?month= の応答(010、013)。どれも日付の古い順で重複なし。

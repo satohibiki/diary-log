@@ -150,7 +150,7 @@ export async function updateDiaryFromForm(deps: AppDeps, userId: string, date: s
     const stored = readStored(deps, row);
     const { favorite } = stored;
     const tags = newTags ?? stored.tags;
-    const options = { touchUpdatedAt: true, tx };
+    const options = { touchUpdatedAt: true, draft: false, tx };
     if (content.style !== 'picture') return updateDiary(deps, row, { content, image: null }, favorite, tags, options);
     // 画像を変えない場合も、既存の画像を復号して同じ鍵のバージョンで暗号化し直す(key_version を共有するため。監査 M1)
     if (file && !prepared) throw new Error('画像を処理していません');
@@ -169,9 +169,10 @@ export async function setFavorite(deps: AppDeps, userId: string, date: string, f
     const stored = readStored(deps, row);
     if (stored.favorite === favorite) return favorite;
     const { content } = stored;
+    // 057: 保存済みの下書きの状態を引き継ぐ。下書きの絵日記は画像がないことがある
     const entry: DiaryEntry =
-      content.style === 'picture' ? { content, image: readImage(deps, row) } : { content, image: null };
-    await updateDiary(deps, row, entry, favorite, stored.tags, { touchUpdatedAt: false, tx });
+      content.style === 'picture' ? { content, image: row.imageEnc === null ? null : readImage(deps, row) } : { content, image: null };
+    await updateDiary(deps, row, entry, favorite, stored.tags, { touchUpdatedAt: false, draft: stored.draft, tx });
     return favorite;
   });
 }

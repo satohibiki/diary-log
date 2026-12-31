@@ -6,11 +6,13 @@ import {
   DIARY_STYLES,
   bodySchema,
   diaryContentSchema,
+  draftContentSchema,
   matchKey,
   tagKey,
   weatherSchema,
   type Diary,
   type DiaryContent,
+  type DraftContent,
   type UserSummary,
 } from '@diary/shared';
 import type { AppDeps } from '../app.ts';
@@ -23,12 +25,14 @@ type Deps = Pick<AppDeps, 'db' | 'cipher' | 'now'>;
 export type DiaryRow = typeof diaries.$inferSelect;
 /** トランザクション内の DB(Db と同じ select・update を持つ) */
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
-export type { DiaryContent };
+export type { DiaryContent, DraftContent };
 
 /** 保存する内容と画像の組。絵日記だけが画像を持つことを型で表す(research.md §2) */
 export type DiaryEntry =
   | { content: Extract<DiaryContent, { style: 'picture' }>; image: Buffer }
-  | { content: Exclude<DiaryContent, { style: 'picture' }>; image: null };
+  | { content: Exclude<DiaryContent, { style: 'picture' }>; image: null }
+  /** 057: 下書き。絵日記スタイルでも画像がないことがあり、文章が空・天気なしがありうる */
+  | { content: DraftContent; image: Buffer | null };
 
 /** 一覧で使う列。画像の暗号文は読み込まない */
 export const diaryListColumns = {
@@ -51,8 +55,10 @@ type ContentRow = Pick<DiaryRow, 'id' | 'contentEnc' | 'keyVersion'> & ({ hasIma
 /** この機能の追加前に保存した内容の形({ body, weather })。絵日記として読む(FR-013) */
 const legacyContentSchema = z.strictObject({ body: bodySchema, weather: weatherSchema });
 
-/** 復号した内容・お気に入りの印・タグ。保存する JSON を解釈した結果(010、022) */
-export type StoredDiary = { content: DiaryContent; favorite: boolean; tags: string[] };
+/** 復号した内容・お気に入りの印・タグ・下書きの状態。保存する JSON を解釈した結果(010、022、057) */
+export type StoredDiary =
+  | { content: DiaryContent; favorite: boolean; tags: string[]; draft: false }
+  | { content: DraftContent; favorite: boolean; tags: string[]; draft: true };
 
 /** 復号した JSON を解釈した結果。書記素の数え上げなどの完全な検証はしない(走査の速度のため。research.md §4) */
 export type ParsedStored = {
@@ -60,14 +66,16 @@ export type ParsedStored = {
   rest: Record<string, unknown>;
   favorite: boolean;
   tags: string[];
+  /** 057: true は下書き。draft のない形式(057 より前のすべて)は false(公開済み。FR-023) */
+  draft: boolean;
 };
 
 /**
- * 内容・印・タグを封印する。favorite は必ず 0 / 1 で書き込み、値によって暗号文の長さが変わらないようにする
- * (plan.md T2、research.md §2)。tags は 0 個でも必ず書き込む(022)。封印の方法はこの1箇所だけ
+ * 内容・印・タグ・下書きの状態を封印する。favorite・draft は必ず 0 / 1 で書き込み、値によって暗号文の長さが変わらないようにする
+ * (plan.md T2・T10、research.md §2、ADR-0030)。tags は 0 個でも必ず書き込む(022)。封印の方法はこの1箇所だけ
  */
-function seal(deps: Deps, id: string, entry: DiaryEntry, favorite: boolean, tags: string[]) {
-  const json = JSON.stringify({ ...entry.content, favorite: favorite ? 1 : 0, tags });
+function seal(deps: Deps, id: string, entry: DiaryEntry, favorite: boolean, tags: string[], draft: boolean) {
+  const json = JSON.stringify({ ...entry.content, favorite: favorite ? 1 : 0, tags, draft: draft ? 1 : 0 });
   const contentSealed = deps.cipher.encrypt(Buffer.from(json), aad('diary.content', id));
   const imageEnc = entry.image === null ? null : deps.cipher.encrypt(entry.image, aad('diary.image', id)).ciphertext;
   return { contentEnc: contentSealed.ciphertext, imageEnc, keyVersion: contentSealed.keyVersion };
@@ -78,6 +86,9 @@ const invalidStoredContent = () => new Error('保存されている日記の内�
 
 /** 保存された favorite は 0 / 1 だけを受け付ける。補わずに失敗にする(憲章 VIII) */
 const storedFavoriteSchema = z.union([z.literal(0), z.literal(1)]);
+
+/** 保存された draft は 0 / 1 だけを受け付ける。補わずに失敗にする(憲章 VIII) */
+const storedDraftSchema = z.union([z.literal(0), z.literal(1)]);
 
 /** 保存された tags は文字列の配列だけを受け付ける。補わずに失敗にする(憲章 VIII)。個数・長さは書き込み時に検証済み */
 const storedTagsSchema = z.array(z.string());
@@ -96,7 +107,7 @@ export function parseStoredJson(deps: Pick<AppDeps, 'cipher'>, row: Pick<DiaryRo
     throw invalidStoredContent();
   }
   if (typeof json !== 'object' || json === null || Array.isArray(json)) throw invalidStoredContent();
-  const { favorite: storedFavorite, tags: storedTags, ...rest } = json as Record<string, unknown>;
+  const { favorite: storedFavorite, tags: storedTags, draft: storedDraft, ...rest } = json as Record<string, unknown>;
   const hasStyle = 'style' in rest;
   let favorite = false;
   if ('favorite' in json) {
@@ -112,15 +123,29 @@ export function parseStoredJson(deps: Pick<AppDeps, 'cipher'>, row: Pick<DiaryRo
     if (!parsedTags.success) throw invalidStoredContent();
     tags = parsedTags.data;
   }
-  return { rest, favorite, tags };
+  let draft = false;
+  if ('draft' in json) {
+    if (!hasStyle) throw invalidStoredContent();
+    const parsedDraft = storedDraftSchema.safeParse(storedDraft);
+    if (!parsedDraft.success) throw invalidStoredContent();
+    draft = parsedDraft.data === 1;
+  }
+  return { rest, favorite, tags, draft };
 }
 
 /**
- * 内容・印・タグを復号して検証する。スタイルと画像の有無が一致しなければ例外にする。
+ * 内容・印・タグ・状態を復号して検証する。スタイルと画像の有無が一致しなければ例外にする。
  * 解釈は parseStoredJson に任せ、ここでは内容の完全な検証(diaryContentSchema)を行う
  */
 export function readStored(deps: Pick<AppDeps, 'cipher'>, row: ContentRow): StoredDiary {
-  const { rest, favorite, tags } = parseStoredJson(deps, row);
+  const { rest, favorite, tags, draft } = parseStoredJson(deps, row);
+  const hasImage = 'hasImage' in row ? row.hasImage : row.imageEnc !== null;
+  if (draft) {
+    // 下書き: 画像を持てるのは絵日記だけ(絵日記は画像がなくてもよい)
+    const parsed = draftContentSchema.safeParse(rest);
+    if (!parsed.success || (parsed.data.style !== 'picture' && hasImage)) throw invalidStoredContent();
+    return { content: parsed.data, favorite, tags, draft: true };
+  }
   let content: DiaryContent;
   if ('style' in rest) {
     const parsed = diaryContentSchema.safeParse(rest);
@@ -131,13 +156,12 @@ export function readStored(deps: Pick<AppDeps, 'cipher'>, row: ContentRow): Stor
     if (!parsed.success) throw invalidStoredContent();
     content = { style: 'picture', ...parsed.data };
   }
-  const hasImage = 'hasImage' in row ? row.hasImage : row.imageEnc !== null;
   if ((content.style === 'picture') !== hasImage) throw invalidStoredContent();
-  return { content, favorite, tags };
+  return { content, favorite, tags, draft: false };
 }
 
 /** 検索の照合に使うキー(022 research.md §4・§8) */
-export type SearchFields = { bodyKey: string; tagKeys: ReadonlySet<string> };
+export type SearchFields = { bodyKey: string; tagKeys: ReadonlySet<string>; draft: boolean };
 
 /**
  * 検索の走査用に、本文とタグの照合キーを求める。書記素の数え上げなどの完全な検証はしない
@@ -145,10 +169,10 @@ export type SearchFields = { bodyKey: string; tagKeys: ReadonlySet<string> };
  * 応答に含める行だけを readStored で完全に検証する。保存された JSON の解釈は parseStoredJson の1箇所
  */
 export function readSearchFields(deps: Pick<AppDeps, 'cipher'>, row: Pick<DiaryRow, 'id' | 'contentEnc' | 'keyVersion'>): SearchFields {
-  const { rest, tags } = parseStoredJson(deps, row);
+  const { rest, tags, draft } = parseStoredJson(deps, row);
   if (typeof rest.body !== 'string') throw invalidStoredContent();
   if ('style' in rest && !(DIARY_STYLES as readonly unknown[]).includes(rest.style)) throw invalidStoredContent();
-  return { bodyKey: matchKey(rest.body), tagKeys: new Set(tags.map(tagKey)) };
+  return { bodyKey: matchKey(rest.body), tagKeys: new Set(tags.map(tagKey)), draft };
 }
 
 export function readImage(deps: Pick<AppDeps, 'cipher'>, row: Pick<DiaryRow, 'id' | 'imageEnc' | 'keyVersion'>): Buffer {
@@ -156,11 +180,11 @@ export function readImage(deps: Pick<AppDeps, 'cipher'>, row: Pick<DiaryRow, 'id
   return deps.cipher.decrypt(row.imageEnc, row.keyVersion, aad('diary.image', row.id));
 }
 
-export async function insertDiary(deps: Deps, userId: string, date: string, entry: DiaryEntry, favorite: boolean, tags: string[]): Promise<DiaryRow> {
+export async function insertDiary(deps: Deps, userId: string, date: string, entry: DiaryEntry, favorite: boolean, tags: string[], draft = false): Promise<DiaryRow> {
   const id = randomUUID();
   const [row] = await deps.db
     .insert(diaries)
-    .values({ id, userId, diaryDate: date, ...seal(deps, id, entry, favorite, tags) })
+    .values({ id, userId, diaryDate: date, ...seal(deps, id, entry, favorite, tags, draft) })
     .returning();
   if (!row) throw new Error('絵日記を保存できませんでした');
   return row;
@@ -210,9 +234,9 @@ export async function updateDiary(
   entry: DiaryEntry,
   favorite: boolean,
   tags: string[],
-  options: { touchUpdatedAt: boolean; tx?: Tx },
+  options: { touchUpdatedAt: boolean; draft: boolean; tx?: Tx },
 ): Promise<DiaryRow> {
-  const sealed = seal(deps, row.id, entry, favorite, tags);
+  const sealed = seal(deps, row.id, entry, favorite, tags, options.draft);
   const [updated] = await (options.tx ?? deps.db)
     .update(diaries)
     .set(options.touchUpdatedAt ? { ...sealed, updatedAt: deps.now() } : sealed)
@@ -226,21 +250,28 @@ export async function deleteDiary(deps: Pick<AppDeps, 'db'>, row: DiaryRow): Pro
   await deps.db.delete(diaries).where(eq(diaries.id, row.id));
 }
 
-/** 印とタグを応答に出す唯一の場所(010 research.md §5、022 research.md §5) */
-export function toDiary(row: Pick<DiaryRow, 'diaryDate' | 'updatedAt'>, stored: StoredDiary, author: UserSummary): Diary {
+/** 印・タグ・下書きの状態を応答に出す唯一の場所(010 research.md §5、022 research.md §5、057) */
+export function toDiary(
+  row: Pick<DiaryRow, 'diaryDate' | 'updatedAt'> & ({ hasImage: boolean } | { imageEnc: Buffer | null }),
+  stored: StoredDiary,
+  author: UserSummary,
+): Diary {
+  const hasImage = 'hasImage' in row ? row.hasImage : row.imageEnc !== null;
   const { content, favorite, tags } = stored;
   const base = { date: row.diaryDate, body: content.body, author, favorite, tags };
-  switch (content.style) {
+  const imageUrl = `/api/v1/users/${author.handle}/diaries/${row.diaryDate}/image?v=${row.updatedAt.getTime().toString()}`;
+  if (stored.draft) {
+    const { content: draft } = stored;
+    const weather = draft.weather ?? null;
+    if (draft.style === 'picture') return { ...base, draft: true, style: 'picture', weather, imageUrl: hasImage ? imageUrl : null };
+    return { ...base, draft: true, style: draft.style, weather, imageUrl: null };
+  }
+  switch (stored.content.style) {
     case 'picture':
-      return {
-        ...base,
-        style: 'picture',
-        weather: content.weather,
-        imageUrl: `/api/v1/users/${author.handle}/diaries/${row.diaryDate}/image?v=${row.updatedAt.getTime().toString()}`,
-      };
+      return { ...base, draft: false, style: 'picture', weather: stored.content.weather, imageUrl };
     case 'text':
-      return { ...base, style: 'text', weather: content.weather, imageUrl: null };
+      return { ...base, draft: false, style: 'text', weather: stored.content.weather, imageUrl: null };
     case 'line':
-      return { ...base, style: 'line', weather: content.weather ?? null, imageUrl: null };
+      return { ...base, draft: false, style: 'line', weather: stored.content.weather ?? null, imageUrl: null };
   }
 }

@@ -17,7 +17,7 @@ afterEach(() => {
 
 const DATE = '2026-11-08';
 const own: ListedDiary = {
-  date: DATE,
+  draft: false, date: DATE,
   style: 'picture',
   body: 'じぶんの日記',
   weather: 'sunny',

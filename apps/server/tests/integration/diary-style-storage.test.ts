@@ -46,18 +46,18 @@ describe('diary style storage', () => {
     expect(text.imageEnc).toBeNull();
     expect(line.imageEnc).toBeNull();
     expect(picture.imageEnc).toBeInstanceOf(Buffer);
-    expect(readStored(ctx.deps, text)).toEqual({ content: { style: 'text', body: 'ぶん', weather: 'cloudy' }, favorite: false, tags: [] });
+    expect(readStored(ctx.deps, text)).toEqual({ content: { style: 'text', body: 'ぶん', weather: 'cloudy' }, favorite: false, tags: [], draft: false });
     const lineStored = readStored(ctx.deps, line);
-    expect(lineStored).toEqual({ content: { style: 'line', body: SECRET }, favorite: false, tags: [] });
+    expect(lineStored).toEqual({ content: { style: 'line', body: SECRET }, favorite: false, tags: [], draft: false });
     expect('weather' in lineStored.content).toBe(false);
-    expect(readStored(ctx.deps, picture)).toEqual({ content: { style: 'picture', body: 'え', weather: 'sunny' }, favorite: false, tags: [] });
+    expect(readStored(ctx.deps, picture)).toEqual({ content: { style: 'picture', body: 'え', weather: 'sunny' }, favorite: false, tags: [], draft: false });
   });
 
   it('keeps the style only inside the encrypted content (FR-016)', async () => {
     const alice = await createUser(ctx, { handle: 'alice' });
     const row = await insertDiary(ctx.deps, alice.id, '2026-11-02', { content: { style: 'line', body: SECRET }, image: null }, false, []);
-    expect(JSON.parse(decryptContent(row))).toEqual({ style: 'line', body: SECRET, favorite: 0, tags: [] });
-    expect(decryptContent(row)).toBe(JSON.stringify({ style: 'line', body: SECRET, favorite: 0, tags: [] }));
+    expect(JSON.parse(decryptContent(row))).toEqual({ style: 'line', body: SECRET, favorite: 0, tags: [], draft: 0 });
+    expect(decryptContent(row)).toBe(JSON.stringify({ style: 'line', body: SECRET, favorite: 0, tags: [], draft: 0 }));
     const [stored] = await ctx.deps.db.select().from(diaries).where(eq(diaries.id, row.id));
     for (const value of Object.values(stored ?? {})) {
       const plain = Buffer.isBuffer(value) ? value.toString('latin1') : String(value);
@@ -68,7 +68,7 @@ describe('diary style storage', () => {
   it('reads a legacy row with an image as a picture diary', async () => {
     const alice = await createUser(ctx, { handle: 'alice' });
     const row = await insertRaw(alice, '2026-11-01', { body: 'むかし', weather: 'rainy' }, await makeImage('webp'));
-    expect(readStored(ctx.deps, row)).toEqual({ content: { style: 'picture', body: 'むかし', weather: 'rainy' }, favorite: false, tags: [] });
+    expect(readStored(ctx.deps, row)).toEqual({ content: { style: 'picture', body: 'むかし', weather: 'rainy' }, favorite: false, tags: [], draft: false });
   });
 
   it.each([

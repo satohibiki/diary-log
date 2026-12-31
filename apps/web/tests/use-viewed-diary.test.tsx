@@ -12,7 +12,7 @@ afterEach(() => {
 
 const DATE = '2026-12-05';
 const listed = (handle: string, commentCount: number): ListedDiary => ({
-  date: DATE,
+  draft: false, date: DATE,
   style: 'text',
   body: 'にっき',
   weather: 'sunny',
