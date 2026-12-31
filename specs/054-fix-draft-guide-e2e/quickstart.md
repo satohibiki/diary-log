@@ -77,3 +77,10 @@ research.md §2 の判定の規則で data-model.md §4 を埋める。
 1. 判定に合わせて直す(contracts D5。アプリ側なら、再現するテストが修正の前に失敗し、修正の後に成功することを確かめる)。
 2. 診断用のテスト D4 を削除し、`hasDraft` の `export` を外し、ワークフローの E2E の行を段階 4 に変える。まとめて push する。
 3. 対象テストの失敗が 4 プロジェクトそれぞれ 0 / 60。`git diff origin/main -- e2e/diary.spec.ts` は Q6 と同じ(`:85` の置き換えとコメントだけ)。そのあと Q7 に進む(Q7 の `git diff origin/main --name-only` には、`package-lock.json` と、アプリを直した場合はそのファイルとテストが加わる)。
+
+## Q11. 段階 3': 診断の対象を広げて測る(2026-12-31 追加。research.md §12、contracts D7・RW9)
+
+1. contracts D7 のとおり `e2e/helpers/diag-054.ts` を作り、`draft-webkit-054.spec.ts` と `diary.spec.ts` の import を変える。手元で `npm run test:e2e -- e2e/diary.spec.ts e2e/draft-webkit-054.spec.ts --project=webkit` が成功する。わざと 1 件を失敗させた手元の実行(コミットしない)で、`[054-webkit] test=…` の行が出ることを確かめ、元に戻す。
+2. `git diff origin/main -- e2e/diary.spec.ts` が、`:85` の置き換えとコメント、import の 1 行だけ。
+3. push し、完了を foreground で 1 回だけ待つ。`gh run view <id> --log | grep -F '[054-webkit] test='` で失敗した回の行を集め、data-model.md §10 を書く。
+4. research.md §12 の表で判定する。記録のある失敗が 0 件なら、上限(2 回)まで測り直す。上限に達したら、止まって人間に確かめる。

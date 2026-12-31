@@ -56,3 +56,9 @@
 - 段階 3(webkit の診断): E2E の行を `npm run test:e2e -- e2e/diary.spec.ts e2e/draft-webkit-054.spec.ts --project=webkit --repeat-each=30 --reporter=list,json` にする(対象テスト・W1・W2 が各 180 回)。他の規則(RW1〜RW7)は同じ。
 - 段階 4(webkit の原因を直した後の確認): E2E の行を段階 2 と同じ `npm run test:e2e -- e2e/diary.spec.ts --repeat-each=10 --reporter=list,json` に戻す(4 プロジェクト × 60 回)。診断用のテスト D4 は、このコミットより前に削除する。
 - `[054-webkit]` の行は、`gh run view <id> --log | grep -F '[054-webkit]'` で集める。
+
+## RW9. 段階 3'(2026-12-31 追加。research.md §12)
+
+- E2E の行は段階 3 と同じ(`e2e/diary.spec.ts e2e/draft-webkit-054.spec.ts --project=webkit --repeat-each=30`)。D7 のコミットの push で動く。
+- 回数の上限は 2 回(research.md §12)。測り直すときは新しい push で全 6 台を実行する(RW5)。
+- 失敗したテストのトレースの扱いは RW4 のまま(3 日、記録の後に削除)。

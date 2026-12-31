@@ -50,3 +50,15 @@
 - 人間が research.md §11 の案 1 を認めたら、`npm audit fix`(`--force` なし)を実行する。
 - `git diff origin/main -- package.json` が空。`git diff origin/main -- package-lock.json` は、`node_modules/minimatch`・`node_modules/brace-expansion`・`node_modules/@isaacs/nonrecursive-glob-match` の `version`・`resolved`・`integrity`(と依存の範囲の記述)だけ。
 - 更新の前後で `npx eslint . --format json` の対象のファイルの数と指摘の件数を比べ、同じであること(US4-4)。結果は件数だけを `measurements.md` §9 に書く。
+
+## D7. `e2e/helpers/diag-054.ts` と `e2e/diary.spec.ts` の一時的な import(2026-12-31 追加。一時的。research.md §12)
+
+- 先頭のコメントに「054 の webkit の診断用。main にマージしない。段階 4 の前に削除する」と書く。
+- `import { test as base, expect } from './test.ts'` を拡張した `test` と、`expect` を export する(045 の排他のロックの fixture をそのまま引き継ぐ)。
+- 自動の fixture(`auto: true`)で、テストの開始時に `context.addInitScript(<記録の仕組み>)` を入れる。記録の仕組みは D4 の `recordOpens` をここへ移し(D4 のファイルからは消して、ここから import する)、次を足す。残すのは種類・時刻(最初の記録からのミリ秒)・長さ・真偽値だけで、値・文言・URL のパスの中身は残さない。
+  - `form.diary-editor` の `added`・`replaced`・`removed`
+  - `history.pushState`・`replaceState`・`popstate`(`nav` とだけ残す)
+- テストの終わり(`use` の後)に、`testInfo.status !== testInfo.expectedStatus` のときだけ、`context.pages()` の開いているページごとに `[054-webkit] test=<タイトル> page=<番号> loaded=<真偽> alert=<真偽> valueOk=<文章欄が空でないか> dom=<…> idb=<…>` の 1 行を出す。ページが記入画面でない(`保存する` がない)ときは `loaded=-` などとする。読み取りで例外が出ても、元の失敗を隠さない(記録の失敗は `[054-webkit] record-failed` の 1 行にして、テストの結果は変えない)。
+- `e2e/diary.spec.ts` は、1 行目の `import { expect, test } from './helpers/test.ts';` を `'./helpers/diag-054.ts'` に変えるだけ。ほかの行は変えない。`git diff` で、この 1 行(と `:85` の置き換え)だけであることを確かめる。
+- `e2e/draft-webkit-054.spec.ts` は、`test` を `./helpers/diag-054.ts` から import し、`recordOpens` を自分で呼ばない(fixture が入れる)。W1・W2 の毎回の `[054-webkit]` の行(`at=fill`・`at=end`)は今のまま残す。
+- 後始末(段階 4 の前): `diag-054.ts` と `draft-webkit-054.spec.ts` を削除し、`diary.spec.ts` の import を `./helpers/test.ts` に戻し、`hasDraft` の `export` を外す。
