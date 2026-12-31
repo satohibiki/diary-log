@@ -46,8 +46,10 @@ describe.each([
     it('answers the same way whether or not the ID exists', async () => {
       await registerUser(ctx, 'alice');
       ctx.outbox.length = 0;
-      const known = await requestCode(ctx, ctx.client(), 'alice');
+      // 存在しない ID を先に要求し、その後で存在する ID のメールを待つ。存在しない ID に誤ってメールが送られれば、
+      // 先に始まった送信が outbox に入っているため、件数の期待で見つかる(056)
       const unknown = await requestRecoveryCode(ctx, ctx.client(), 'nobody', { expectMail: false });
+      const known = await requestCode(ctx, ctx.client(), 'alice');
       expect(known.status).toBe(202);
       expect(unknown.status).toBe(202);
       expect(await known.text()).toBe(await unknown.text());
