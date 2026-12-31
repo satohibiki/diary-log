@@ -4,7 +4,7 @@ import { deleteReactionsBy, insertComment, insertLike } from '../../src/reaction
 import { coverDecorations, diaries, diaryComments, diaryLikes, follows, passkeys, sessions, trustedDevices, users } from '../../src/platform/db/schema.ts';
 import { buildTestContext } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
-import { createDiary } from '../helpers/diaries.ts';
+import { createDiary, diaryForm } from '../helpers/diaries.ts';
 import { registerUser, stepUpWithPassword } from '../helpers/flows.ts';
 import { createUser, follow, loginAs } from '../helpers/users.ts';
 
@@ -27,6 +27,15 @@ describe('DELETE /me', () => {
     const { client } = await registerUser(ctx, 'alice');
     await createDiary(client, '2026-11-01');
     expect((await client.put('/api/v1/me/diaries/2026-11-01/favorite', { favorite: true })).status).toBe(200);
+    await stepUpWithPassword(client);
+    expect((await client.delete('/api/v1/me')).status).toBe(204);
+    expect(await ctx.deps.db.select().from(diaries)).toHaveLength(0);
+  });
+
+  // 057 FR-022: 退会すると下書きの行も残らない
+  it('removes drafts together with the account', async () => {
+    const { client } = await registerUser(ctx, 'alice');
+    expect((await client.postForm('/api/v1/me/diaries', await diaryForm({ date: '2026-11-01', body: 'したがき', image: null, draft: 'true' }))).status).toBe(201);
     await stepUpWithPassword(client);
     expect((await client.delete('/api/v1/me')).status).toBe(204);
     expect(await ctx.deps.db.select().from(diaries)).toHaveLength(0);

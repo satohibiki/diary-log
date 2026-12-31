@@ -1,11 +1,12 @@
 // 057: 下書きの作成・更新・公開・一覧(contracts/api.md)
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
+import { insertDiary, readStored } from '../../src/diaries/repository.ts';
 import { diaries } from '../../src/platform/db/schema.ts';
 import { buildTestContext } from '../helpers/app.ts';
 import { closeDb, resetDb } from '../helpers/db.ts';
 import { diaryForm } from '../helpers/diaries.ts';
-import { createUser, loginAs } from '../helpers/users.ts';
+import { createUser, follow, loginAs } from '../helpers/users.ts';
 
 let clock = new Date('2026-11-07T03:00:00Z');
 const ctx = buildTestContext({ now: () => clock });
@@ -22,6 +23,7 @@ async function signedIn(handle = 'alice') {
 
 type Client = Awaited<ReturnType<typeof signedIn>>['client'];
 
+const sqlPublic = (id: string) => sql`UPDATE users SET visibility = 'public' WHERE id = ${id}`;
 const errorsOf = async (res: Response) => ((await res.json()) as { errors: unknown }).errors;
 const rowCount = async () => (await ctx.deps.db.select().from(diaries)).length;
 
@@ -136,5 +138,116 @@ describe('POST /me/diaries with draft (057 US1)', () => {
     const [row] = await ctx.deps.db.select().from(diaries).where(eq(diaries.diaryDate, '2026-11-07'));
     expect(row?.contentEnc.toString('latin1')).not.toContain('draft');
     expect(row?.imageEnc).toBeNull();
+  });
+});
+
+const putDraftForm = (client: Client, date: string, fields: Parameters<typeof diaryForm>[0]) =>
+  diaryForm({ date, image: null, ...fields }).then((form) => client.putForm(`/api/v1/me/diaries/${date}`, form));
+
+describe('PUT /me/diaries/:date with draft (057 US2)', () => {
+  it('keeps a draft a draft when draft=true, and it stays invisible to the follower (US2-3)', async () => {
+    const { user, client } = await signedIn();
+    const bob = await createUser(ctx, { handle: 'bobby' });
+    await ctx.deps.db.execute(sqlPublic(user.id));
+    await follow(ctx, bob, user);
+    await postDraft(client);
+    const res = await putDraftForm(client, '2026-11-07', { body: 'かきたした', draft: 'true' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ draft: true, body: 'かきたした' });
+    const bobClient = await loginAs(ctx, bob);
+    expect((await bobClient.get('/api/v1/users/alice/diaries/2026-11-07')).status).toBe(404);
+  });
+
+  it('publishes the draft when draft is omitted, with the same validation as 保存する (US2-2)', async () => {
+    const { user, client } = await signedIn();
+    const bob = await createUser(ctx, { handle: 'bobby' });
+    await ctx.deps.db.execute(sqlPublic(user.id));
+    await follow(ctx, bob, user);
+    await postDraft(client);
+    const missing = await putDraftForm(client, '2026-11-07', { body: 'かんせい' });
+    expect(missing.status).toBe(422);
+    const ok = await client.putForm('/api/v1/me/diaries/2026-11-07', await diaryForm({ date: '2026-11-07', body: 'かんせい', weather: 'sunny' }));
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ draft: false, body: 'かんせい' });
+    const bobClient = await loginAs(ctx, bob);
+    expect((await bobClient.get('/api/v1/users/alice/diaries/2026-11-07')).status).toBe(200);
+  });
+
+  it('refuses to turn a published diary back into a draft with 409 diary-published and writes nothing (FR-015a)', async () => {
+    const { client } = await signedIn();
+    const created = await client.postForm('/api/v1/me/diaries', await diaryForm({ date: '2026-11-07', body: 'こうかい', weather: 'sunny' }));
+    expect(created.status).toBe(201);
+    const [before] = await ctx.deps.db.select().from(diaries);
+    const res = await putDraftForm(client, '2026-11-07', { body: 'かえる', weather: 'sunny', draft: 'true' });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { type: string }).type).toContain('diary-published');
+    const [after] = await ctx.deps.db.select().from(diaries);
+    expect(after?.contentEnc.equals(before?.contentEnc ?? Buffer.alloc(0))).toBe(true);
+    expect(after?.updatedAt.getTime()).toBe(before?.updatedAt.getTime());
+  });
+
+  it('orders the checks: 404, then draft invalid 422, then 409, then content 422', async () => {
+    const { client } = await signedIn();
+    expect((await putDraftForm(client, '2026-11-07', { body: 'x', draft: 'true' })).status).toBe(404);
+    await client.postForm('/api/v1/me/diaries', await diaryForm({ date: '2026-11-07', body: 'こうかい', weather: 'sunny' }));
+    const invalid = await putDraftForm(client, '2026-11-07', { body: 'x', draft: 'yes' });
+    expect(invalid.status).toBe(422);
+    expect(await errorsOf(invalid)).toEqual([{ field: 'draft', code: 'invalid' }]);
+    // 公開済みへの draft=true は、内容が不正でも 409 が先
+    expect((await putDraftForm(client, '2026-11-07', { body: 'あ'.repeat(500), draft: 'true' })).status).toBe(409);
+  });
+
+  it('keeps the state when the favorite mark changes or the tags are omitted', async () => {
+    const { user, client } = await signedIn();
+    await postDraft(client, { tags: JSON.stringify(['たび']) });
+    expect((await client.put('/api/v1/me/diaries/2026-11-07/favorite', { favorite: true })).status).toBe(200);
+    expect((await putDraftForm(client, '2026-11-07', { body: 'へんしゅう', draft: 'true' })).status).toBe(200);
+    const [row] = await ctx.deps.db.select().from(diaries).where(eq(diaries.userId, user.id));
+    if (!row) throw new Error('行がありません');
+    expect(readStored(ctx.deps, row)).toMatchObject({ draft: true, favorite: true, tags: ['たび'] });
+  });
+
+  it('keeps the draft state, content and mark after 20 concurrent updates and favorite toggles', async () => {
+    const { user, client } = await signedIn();
+    await postDraft(client);
+    await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        i % 2 === 0
+          ? putDraftForm(client, '2026-11-07', { body: `こうしん${String(i)}`, draft: 'true' })
+          : client.put('/api/v1/me/diaries/2026-11-07/favorite', { favorite: true }),
+      ),
+    );
+    const [row] = await ctx.deps.db.select().from(diaries).where(eq(diaries.userId, user.id));
+    if (!row) throw new Error('行がありません');
+    const stored = readStored(ctx.deps, row);
+    expect(stored.draft).toBe(true);
+    expect(stored.favorite).toBe(true);
+    expect(stored.content.body).toMatch(/^こうしん\d+$/);
+  });
+
+  it('deletes a draft', async () => {
+    const { client } = await signedIn();
+    await postDraft(client);
+    expect((await client.delete('/api/v1/me/diaries/2026-11-07')).status).toBe(204);
+    expect(await rowCount()).toBe(0);
+  });
+});
+
+describe('GET /me/drafts (057)', () => {
+  it('returns only the own draft dates, newest first, and [] when none', async () => {
+    const { user, client } = await signedIn();
+    const other = await createUser(ctx, { handle: 'bobby' });
+    expect(await (await client.get('/api/v1/me/drafts')).json()).toEqual({ dates: [] });
+    await insertDiary(ctx.deps, user.id, '2026-11-01', { content: { style: 'line', body: 'a' }, image: null }, false, [], true);
+    await insertDiary(ctx.deps, user.id, '2026-11-03', { content: { style: 'line', body: 'b' }, image: null }, false, [], true);
+    await insertDiary(ctx.deps, user.id, '2026-11-02', { content: { style: 'line', body: 'c' }, image: null }, false, [], false);
+    await insertDiary(ctx.deps, other.id, '2026-11-04', { content: { style: 'line', body: 'd' }, image: null }, false, [], true);
+    const res = await client.get('/api/v1/me/drafts');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ dates: ['2026-11-03', '2026-11-01'] });
+  });
+
+  it('requires a login', async () => {
+    expect((await ctx.client().get('/api/v1/me/drafts')).status).toBe(401);
   });
 });

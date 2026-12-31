@@ -40,15 +40,20 @@ export function CardReactions({
   const nameHandlers = useDismissibleNames();
   return (
     <div className="card-reactions" {...nameHandlers}>
-      {diary.canLike === true ? (
-        <LikeButton handle={handle} date={diary.date} liked={diary.liked === true} count={diary.likeCount} onChange={onLikeChange} {...targetProps} />
-      ) : (
-        <LikeCount count={diary.likeCount} {...targetProps} />
+      {/* 057: 下書きには反応が付かない(サーバーも拒む。FR-005)ため、いいね・いいねした人・コメントのアイコンを描かない */}
+      {!diary.draft && (
+        <>
+          {diary.canLike === true ? (
+            <LikeButton handle={handle} date={diary.date} liked={diary.liked === true} count={diary.likeCount} onChange={onLikeChange} {...targetProps} />
+          ) : (
+            <LikeCount count={diary.likeCount} {...targetProps} />
+          )}
+          {(diary.likeCount > 0 || current === 'likes') && (
+            <LikersLink handle={handle} date={diary.date} count={diary.likeCount} current={current === 'likes'} {...targetProps} />
+          )}
+          <CommentLink handle={handle} date={diary.date} count={diary.commentCount} current={current === 'comments'} {...targetProps} />
+        </>
       )}
-      {(diary.likeCount > 0 || current === 'likes') && (
-        <LikersLink handle={handle} date={diary.date} count={diary.likeCount} current={current === 'likes'} {...targetProps} />
-      )}
-      <CommentLink handle={handle} date={diary.date} count={diary.commentCount} current={current === 'comments'} {...targetProps} />
       {actions}
     </div>
   );

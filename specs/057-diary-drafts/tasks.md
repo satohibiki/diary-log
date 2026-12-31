@@ -94,14 +94,14 @@ description: "絵日記の下書き(公開しない保存と、続きからの�
   - `POST /search` で下書きの本文の語 → 0 件。A 本人の検索では `draft: true` で見つかる
   - 本人の経路(`/users/a/diaries`・`/users/a/notebook`・`/me/diaries`)では下書きを含み、`draft: true`
   - 非公開設定の A・承認待ち・ブロックの関係でも、今と同じく見えない
-- [ ] T009 [P] [US1] 記入画面の下書き保存の単体テストを `apps/web/tests/diary-editor.test.tsx` に追加し、失敗を確かめる(contracts/ui.md §1)。
+- [x] T009 [P] [US1] 記入画面の下書き保存の単体テストを `apps/web/tests/diary-editor.test.tsx` に追加し、失敗を確かめる(contracts/ui.md §1)。
   - 新規の画面に「下書き保存」(`type="button"`)と「保存する」(`type="submit"`)が出る
   - 文章だけで「下書き保存」→ `POST /me/diaries` に `draft='true'` を送り、必須項目の不足では止めない(US1-4)。成功で書きかけ(新規・編集の両方のキー)を消し、`onSaved` を呼ぶ
   - 何も入力がない → 「何も入力されていないため、下書き保存できません」で送らない(US1-5)。上限超過・未来の日付は「保存する」と同じ文言で止める(US1-6)
   - 送信の失敗(オフライン)→ エラーを示し、入力と書きかけが残る(US1-7)
   - `apps/web/tests/draft-store.test.ts` に追加: その日付の両方のキーを消す関数
-- [ ] T010 [P] [US1] 閲覧画面のアイコンの単体テストを `apps/web/tests/own-diary-icons.test.tsx` に追加し、失敗を確かめる: `draft: true` では共有・いいね・コメントのアイコンが出ず、みんなの日記・お気に入り・編集・削除は出る。`draft: false` は今と同じ 7 つ(contracts/ui.md §3、US3-4、FR-007)
-- [ ] T011 [US1] E2E を新しいファイル `e2e/diary-drafts.spec.ts` に書き、失敗を確かめる: A がキーボードだけで文章を入力して「下書き保存」→ 閲覧画面。B(承認済みフォロワー)のフィード・A のノート・カレンダー・その日のみんなの日記・検索に出ず、URL の直接指定は見つからない。オフラインでの下書き保存は失敗を示し、再読み込みで入力が残る(US1-1〜US1-3、US1-7)
+- [x] T010 [P] [US1] 閲覧画面のアイコンの単体テストを `apps/web/tests/own-diary-icons.test.tsx` に追加し、失敗を確かめる: `draft: true` では共有・いいね・コメントのアイコンが出ず、みんなの日記・お気に入り・編集・削除は出る。`draft: false` は今と同じ 7 つ(contracts/ui.md §3、US3-4、FR-007)
+- [x] T011 [US1] E2E を新しいファイル `e2e/diary-drafts.spec.ts` に書き、失敗を確かめる: A がキーボードだけで文章を入力して「下書き保存」→ 閲覧画面。B(承認済みフォロワー)のフィード・A のノート・カレンダー・その日のみんなの日記・検索に出ず、URL の直接指定は見つからない。オフラインでの下書き保存は失敗を示し、再読み込みで入力が残る(US1-1〜US1-3、US1-7)
 
 ### Implementation for User Story 1
 
@@ -109,8 +109,8 @@ description: "絵日記の下書き(公開しない保存と、続きからの�
 - [x] T013 [US1] `apps/server/src/social/feed.ts` の `page`・`followingDiaryDates` を `scanViewableDiaries` に置き換え、T008 のフィード・利用者の画面・その日・カレンダーの項目を通す
 - [x] T014 [US1] `apps/server/src/social/notebook.ts` の `coverPage`(所有者ごとの最新の閲覧できる日付・並べ替え・カーソル)・`rowsWhere`・`existsWhere`・`latestDate` を `scanViewableDiaries` に置き換え、T008 のノートの項目を通す。`apps/server/tests/perf/notebook.perf.test.ts` が 500ms 以内のままであることを確かめる
 - [x] T015 [US1] `apps/server/src/diaries/search.ts` の走査で `readDraft` と `isDiaryVisibleTo` を適用し、`apps/server/src/reactions/routes.ts` の反応の追加(`PUT …/like`・`POST …/comments`)を `resolveReactableDiary` にして、T008 の残り(検索・反応)と T005 の番人を通す
-- [ ] T016 [US1] `apps/web/src/lib/draft-store.ts` に、その日付の新規・編集の両方のキーを消す関数を加え、`apps/web/src/features/diary/DiaryForm.tsx` に「下書き保存」・下書きの検証・`draft='true'` の送信・成功の後の処理を加えて T009 を通す
-- [ ] T017 [US1] `apps/web/src/features/diary/OwnDiaryIcons.tsx` で、下書きでは共有・いいね・コメントのアイコンを出さないようにして T010・T011 を通す
+- [x] T016 [US1] `apps/web/src/lib/draft-store.ts` に、その日付の新規・編集の両方のキーを消す関数を加え、`apps/web/src/features/diary/DiaryForm.tsx` に「下書き保存」・下書きの検証・`draft='true'` の送信・成功の後の処理を加えて T009 を通す
+- [x] T017 [US1] `apps/web/src/features/diary/OwnDiaryIcons.tsx` で、下書きでは共有・いいね・コメントのアイコンを出さないようにして T010・T011 を通す
 
 **Checkpoint**: US1 が単独で動く(MVP)。下書きを保存でき、本人以外のどこにも出ない
 
@@ -124,14 +124,14 @@ description: "絵日記の下書き(公開しない保存と、続きからの�
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T018 [US2] 下書きの更新・公開・戻せないことの結合テストを `apps/server/tests/integration/draft-save.test.ts` に追加し、失敗を確かめる(contracts/api.md の `PUT /me/diaries/:date`、plan.md T7・T8)。
+- [x] T018 [US2] 下書きの更新・公開・戻せないことの結合テストを `apps/server/tests/integration/draft-save.test.ts` に追加し、失敗を確かめる(contracts/api.md の `PUT /me/diaries/:date`、plan.md T7・T8)。
   - 下書きに `draft='true'` で文章を書き足す → 下書きのまま更新、B からは 404 のまま(US2-3)
   - 下書きに `draft` 省略で保存 → 公開済み、B から見える。公開の検証は「保存する」と同じ(必須項目の不足は 422)(US2-2)
   - 公開済みに `draft='true'` → 409 `diary-published`、内容・`updated_at`・いいね・コメントが変わらない(FR-015a)
   - 判定の順序: 本人の行なし(404)→ `draft` の不正(422)→ 公開済みへの `draft='true'`(409)→ 内容の検証(422)
   - お気に入りの登録/解除・タグの省略で、下書きの状態が変わらない。下書きの更新と登録を同時に 20 回送り、状態・内容・印が残る
   - 下書きの削除 → 行が消える。退会で下書きが残らない(`account-delete.test.ts` に追加。FR-022、US2-8)
-- [ ] T019 [P] [US2] `GET /me/drafts` の結合テストを `apps/server/tests/integration/draft-save.test.ts` に追加し、失敗を確かめる(contracts/api.md): 本人の下書きの日付だけを新しい順に返す、公開済み・他人の下書きを含まない、0 件は `[]`、応答のキーは `dates` だけ、未ログインは 401
+- [x] T019 [P] [US2] `GET /me/drafts` の結合テストを `apps/server/tests/integration/draft-save.test.ts` に追加し、失敗を確かめる(contracts/api.md): 本人の下書きの日付だけを新しい順に返す、公開済み・他人の下書きを含まない、0 件は `[]`、応答のキーは `dates` だけ、未ログインは 401
 - [ ] T020 [P] [US2] 続きから開く・案内の単体テストを `apps/web/tests/diary-editor.test.tsx` に追加し、失敗を確かめる(contracts/ui.md §1、research.md §7)。
   - 開いた日付が `GET /me/drafts` に含まれる → 下書きのスタイル・天気・絵・文章・タグで開き、日付欄は変えられない。「保存する」は `PUT` で `draft` を送らず、「下書き保存」は `PUT` で `draft='true'`(US2-1〜US2-3)
   - 同じ日付の書きかけがある → 書きかけで開く(US2-4、FR-010)
@@ -144,7 +144,7 @@ description: "絵日記の下書き(公開しない保存と、続きからの�
 
 ### Implementation for User Story 2
 
-- [ ] T023 [US2] `apps/server/src/diaries/service.ts` の `updateDiaryFromForm` に `draft` 欄(下書きの更新・公開・409 `diary-published`)を加え、`apps/server/src/diaries/routes.ts` に `GET /me/drafts` を加えて T018・T019 を通す
+- [x] T023 [US2] `apps/server/src/diaries/service.ts` の `updateDiaryFromForm` に `draft` 欄(下書きの更新・公開・409 `diary-published`)を加え、`apps/server/src/diaries/routes.ts` に `GET /me/drafts` を加えて T018・T019 を通す
 - [ ] T024 [US2] `apps/web/src/features/diary/DiaryForm.tsx` で、新規の読み込みに `GET /me/drafts` と下書きの続きの読み込み、案内の拡張、編集画面の「下書き保存」の出し分け、409 の表示を加えて T020 を通す
 - [ ] T025 [US2] `apps/web/src/features/notebook/notebook-state.ts` の `todayPageIn`・`todayMode` と `apps/web/src/features/notebook/Notebook.tsx`・`TodayPage.tsx` に mode `'draft'` を加えて T021・T022 を通す
 

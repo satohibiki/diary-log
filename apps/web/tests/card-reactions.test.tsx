@@ -262,3 +262,27 @@ describe('CommentLink and CardReactions (039)', () => {
     expect(container.querySelector('.card-reactions')?.children).toHaveLength(3);
   });
 });
+
+// 057 監査 M1: 下書きには反応が付かないため、いいね・いいねした人・コメントのアイコンを描かない(FR-005、FR-007)
+describe('CardReactions with a draft', () => {
+  const draft = (): ListedDiary => ({ ...listed({ canLike: false, likeCount: 0, commentCount: 0 }), draft: true, weather: null });
+
+  it('renders neither the like, the likers link nor the comment link, but still renders the actions', () => {
+    const { container } = inRouter(<CardReactions diary={draft()} onLikeChange={() => undefined} actions={<button type="button">へんしゅう</button>} />);
+    expect(screen.queryByRole('button', { name: /いいね/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /いいね/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /コメント/ })).toBeNull();
+    expect(container.textContent).not.toContain('♡');
+    expect(screen.getByRole('button', { name: 'へんしゅう' })).toBeTruthy();
+  });
+
+  it('keeps the likers link hidden on the likes page too', () => {
+    inRouter(<CardReactions diary={draft()} onLikeChange={() => undefined} current="likes" />);
+    expect(screen.queryByRole('link', { name: /いいね/ })).toBeNull();
+  });
+
+  it('renders them for a published diary (unchanged)', () => {
+    inRouter(<CardReactions diary={listed()} onLikeChange={() => undefined} />);
+    expect(screen.getByRole('link', { name: /コメントを見る 2件/ })).toBeTruthy();
+  });
+});

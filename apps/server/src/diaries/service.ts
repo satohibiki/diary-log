@@ -167,30 +167,47 @@ async function prepareImage(form: Form): Promise<ProcessedImage | null> {
 export async function updateDiaryFromForm(deps: AppDeps, userId: string, date: string, form: Form): Promise<DiaryRow> {
   const prepared = await prepareImage(form);
   return withLockedDiary(deps, userId, date, async (tx, row) => {
+    // 057: 判定の順序は 404(本人の行なし。withLockedDiary)→ draft の不正 422 → 公開済みへの draft=true の 409 → 内容の検証 422
+    const draftField = parseDraft(form);
+    if (draftField === undefined) throw errors.validation([{ field: 'draft', code: 'invalid' }]);
+    const stored = readStored(deps, row);
+    if (draftField && !stored.draft) throw errors.conflict('diary-published', '公開済みの絵日記は下書きに戻せません');
+
     const fieldErrors: FieldError[] = [];
-    const validated = validateStyledContent(form, fieldErrors, false);
-    const content = validated?.content;
+    const validated = validateStyledContent(form, fieldErrors, draftField);
     const newTags = parseTags(form, fieldErrors);
     const file = imageFile(form);
     const hasSavedImage = row.imageEnc !== null;
-    if (content?.style === 'picture' && !file && !hasSavedImage) fieldErrors.push({ field: 'image', code: 'required' });
+    const content = validated?.content;
+    if (!draftField && content?.style === 'picture' && !file && !hasSavedImage) fieldErrors.push({ field: 'image', code: 'required' });
     if (content && content.style !== 'picture' && hasSavedImage && textField(form, 'discardImage') !== 'true') {
       fieldErrors.push({ field: 'image', code: 'discard_required' });
     }
-    if (fieldErrors.length > 0 || !content) throw errors.validation(fieldErrors);
-
-    // 編集は保存済みの印を引き継ぐ(FR-008)。タグは、送られたときだけ置き換え、省略なら保存済みを残す(022 research.md §10)。
-    // updated_at は編集で更新する
-    const stored = readStored(deps, row);
-    const { favorite } = stored;
+    // 編集は保存済みの印を引き継ぐ(FR-008)。タグは、送られたときだけ置き換え、省略なら保存済みを残す(022 research.md §10)
     const tags = newTags ?? stored.tags;
-    const options = { touchUpdatedAt: true, draft: false, tx };
-    if (content.style !== 'picture') return updateDiary(deps, row, { content, image: null }, favorite, tags, options);
+    if (
+      fieldErrors.length === 0 &&
+      validated?.draft &&
+      isEmptyDraftInput({ hasImage: validated.content.style === 'picture' && (file !== null || hasSavedImage), body: validated.content.body, weather: validated.content.weather, tags })
+    ) {
+      fieldErrors.push({ field: 'content', code: 'empty' });
+    }
+    if (fieldErrors.length > 0 || !validated) throw errors.validation(fieldErrors);
+
+    // updated_at は編集・公開で更新する
+    const options = { touchUpdatedAt: true, draft: draftField, tx };
+    if (validated.content.style !== 'picture') {
+      const entry = toEntry(validated, null);
+      if (!entry) throw new Error('内容を組み立てられませんでした');
+      return updateDiary(deps, row, entry, stored.favorite, tags, options);
+    }
     // 画像を変えない場合も、既存の画像を復号して同じ鍵のバージョンで暗号化し直す(key_version を共有するため。監査 M1)
     if (file && !prepared) throw new Error('画像を処理していません');
     if (prepared && 'error' in prepared) throw prepared.error;
-    const image = prepared ? prepared.image : readImage(deps, row);
-    return updateDiary(deps, row, { content, image }, favorite, tags, options);
+    const image = prepared ? prepared.image : hasSavedImage ? readImage(deps, row) : null;
+    const entry = toEntry(validated, image);
+    if (!entry) throw new Error('画像がありません');
+    return updateDiary(deps, row, entry, stored.favorite, tags, options);
   });
 }
 

@@ -1451,3 +1451,121 @@ describe('DiaryEditor voice input (051)', () => {
     expect((writes(calls).at(-1)?.init?.body as FormData).get('body')).toBe('そのときの ぶんしょう');
   });
 });
+
+// 057: 下書き保存(contracts/ui.md §1)
+describe('DiaryForm saving as a draft (057)', () => {
+  const target = { kind: 'new', date: todayLocal(), fixedDate: false } as const;
+  const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: '保存する' });
+  const draftButton = () => screen.getByRole<HTMLButtonElement>('button', { name: '下書き保存' });
+  const ready = () =>
+    vi.waitFor(() => {
+      expect(saveButton().disabled).toBe(false);
+    });
+  const renderForm = (onSaved: (date: string, draft?: boolean) => void = () => undefined) =>
+    render(
+      <MemoryRouter>
+        <DiaryForm target={target} heading={<h2>見出し</h2>} onSaved={onSaved} />
+      </MemoryRouter>,
+    );
+  const POST = 'POST /api/v1/me/diaries';
+  const created = { ...diary, date: todayLocal(), draft: true, imageUrl: null, weather: null };
+  const bodyOf = (calls: ReturnType<typeof mockFetch>) => {
+    const call = calls.find((c) => c.init?.method === 'POST' && c.url === '/api/v1/me/diaries');
+    return call?.init?.body instanceof FormData ? call.init.body : undefined;
+  };
+
+  it('shows 下書き保存 (type=button) next to 保存する (type=submit) on the new screen', async () => {
+    mockFetch({});
+    renderForm();
+    await ready();
+    expect(draftButton().type).toBe('button');
+    expect(saveButton().type).toBe('submit');
+  });
+
+  it('saves only the body as a draft without asking for the image or the weather, then clears both drafts and calls onSaved (US1-4)', async () => {
+    const calls = mockFetch({ [POST]: { status: 201, body: created } });
+    const onSaved = vi.fn();
+    renderForm(onSaved);
+    await ready();
+    await userEvent.type(screen.getByLabelText('文章'), 'かきかけの ぶん');
+    await vi.waitFor(async () => {
+      expect(await loadNewDraft('alice', todayLocal())).not.toBeNull();
+    });
+    await saveDraft('alice', todayLocal(), { date: todayLocal(), body: 'ふるい へんしゅうの かきかけ', weather: '', image: null });
+    await userEvent.click(draftButton());
+    await vi.waitFor(() => {
+      expect(onSaved).toHaveBeenCalledWith(todayLocal(), true);
+    });
+    const form = bodyOf(calls);
+    expect(form?.get('draft')).toBe('true');
+    expect(form?.get('style')).toBe('picture');
+    expect(form?.get('body')).toBe('かきかけの ぶん');
+    expect(form?.get('date')).toBe(todayLocal());
+    expect(form?.has('image')).toBe(false);
+    expect(form?.has('weather')).toBe(false);
+    expect(await loadNewDraft('alice', todayLocal())).toBeNull();
+    expect(await loadDraft('alice', todayLocal())).toBeNull();
+  });
+
+  it('does not send draft with 保存する (unchanged)', async () => {
+    const calls = mockFetch({ [POST]: { status: 201, body: { ...created, draft: false } } });
+    renderForm();
+    await ready();
+    await fillAll();
+    await userEvent.click(saveButton());
+    await vi.waitFor(() => {
+      expect(bodyOf(calls)).toBeDefined();
+    });
+    expect(bodyOf(calls)?.has('draft')).toBe(false);
+  });
+
+  it('does not send anything when nothing is entered (US1-5)', async () => {
+    const calls = mockFetch({});
+    renderForm();
+    await ready();
+    await userEvent.click(draftButton());
+    expect((await screen.findByRole('alert')).textContent).toContain('何も入力されていないため、下書き保存できません');
+    expect(bodyOf(calls)).toBeUndefined();
+  });
+
+  it('stops over-long text and future dates with the same wording as 保存する (US1-6)', async () => {
+    const calls = mockFetch({});
+    renderForm();
+    await ready();
+    fireEvent.change(screen.getByLabelText('文章'), { target: { value: 'あ'.repeat(401) } });
+    await userEvent.click(draftButton());
+    expect((await screen.findByRole('alert')).textContent).toContain('文章は400文字までです(1文字多い)');
+    fireEvent.change(screen.getByLabelText('文章'), { target: { value: 'あ' } });
+    fireEvent.change(screen.getByLabelText('日付'), { target: { value: '2999-01-01' } });
+    await vi.waitFor(() => {
+      expect(screen.getByLabelText<HTMLInputElement>('日付').value).toBe('2999-01-01');
+    });
+    await userEvent.click(draftButton());
+    await vi.waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('未来の日付は選べません');
+    });
+    expect(bodyOf(calls)).toBeUndefined();
+  });
+
+  it('shows the error and keeps the input and the local draft when the request fails (US1-7)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        if (url === '/api/v1/me' || url === '/api/v1/me/tags' || url === '/api/v1/me/drafts') {
+          return Promise.resolve(new Response(JSON.stringify(url === '/api/v1/me' ? me : url === '/api/v1/me/tags' ? [] : { dates: [] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+        }
+        return Promise.reject(new TypeError('Failed to fetch'));
+      }),
+    );
+    renderForm();
+    await ready();
+    await userEvent.type(screen.getByLabelText('文章'), 'のこる ぶん');
+    await userEvent.click(draftButton());
+    expect((await screen.findByRole('alert')).textContent).toContain('接続');
+    expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('のこる ぶん');
+    await vi.waitFor(async () => {
+      expect((await loadNewDraft('alice', todayLocal()))?.body).toBe('のこる ぶん');
+    });
+  });
+});
