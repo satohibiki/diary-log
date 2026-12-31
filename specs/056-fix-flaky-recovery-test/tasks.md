@@ -76,7 +76,7 @@ description: "サーバーの結合テスト（recovery.test.ts）の不安定�
 
 ## Phase 5: Polish & 品質ゲート
 
-- [ ] T010 （確認のタスク）quickstart.md Q6 を行う（`npm run verify` の成功。FR-010・SC-003）。push の後、PR の `CI` の run の URL（終わっていれば結果も）を `measurements.md` §3.2 に追記してコミットする（`docs: record the CI run for the recovery test fix (056)`）。CI の終わりを待たない
+- [x] T010 （確認のタスク）quickstart.md Q6 を行う（`npm run verify` の成功。FR-010・SC-003）。push の後、PR の `CI` の run の URL（終わっていれば結果も）を `measurements.md` §3.2 に追記してコミットする（`docs: record the CI run for the recovery test fix (056)`）。CI の終わりを待たない
 
 ---
 

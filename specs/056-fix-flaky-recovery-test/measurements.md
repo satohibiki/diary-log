@@ -24,6 +24,6 @@
 | 環境 | 3.1 と同じ（macOS、Node.js v26.14.0、PostgreSQL 18.6） |
 | 遅れありの条件 | 成功（`recovery.test.ts` 18 件、`recovery-mail-wait.test.ts` 4 件、`log-safety.test.ts` を含む 3 ファイルで 44 件すべて成功） |
 | 繰り返し（手元） | 3 ファイル × 50 回: 失敗 **0 件**。全体 `npm run test` × 3 回: 失敗 **0 件**（3,040 件、167 ファイル）。`npm run verify` も成功 |
-| CI | 未記録（push の後に追記する） |
+| CI | PR 64 の `CI` の run: https://github.com/satohibiki/diary-log/actions/runs/52963049558 （記録の時点では実行中。待たない） |
 | E2E（`npm run test:e2e`、4 プロジェクト） | 失敗 1 件、成功 2,009 件、スキップ 226 件。失敗は webkit の `e2e/diary-page.spec.ts:104`（editor (d)。本変更と無関係）で、同じプロジェクトで単独に 3 回実行して 3 回とも成功（負荷のときの不安定）。名前と件数のみ記録（FR-013） |
 | 対象外の失敗 | 上の E2E の 1 件（FR-013。直さない） |
