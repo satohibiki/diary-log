@@ -3,6 +3,7 @@ import { expect, test } from './helpers/test.ts';
 import { uniqueHandle } from './helpers/auth.ts';
 import { tabTo } from './helpers/keyboard.ts';
 import { seedFollow, seedUser, signInAs } from './helpers/seed-session.ts';
+import { expectDraftSaved } from './helpers/draft.ts';
 
 test.skip(({ browserName }) => browserName === 'firefox', 'Chromium と WebKit で確かめる');
 
@@ -46,6 +47,7 @@ test.describe('US1: save a draft that nobody else can see', () => {
     await signInAs(context, a);
     await page.goto('/diaries/new');
     await page.getByLabel('文章').fill('おふらいんの したがき');
+    await expectDraftSaved(page, 'おふらいんの したがき');
     await context.setOffline(true);
     await page.getByRole('button', { name: '下書き保存' }).click();
     await expect(page.getByRole('alert')).toBeVisible();
