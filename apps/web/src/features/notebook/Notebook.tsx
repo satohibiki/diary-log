@@ -33,6 +33,7 @@ import {
   loadFailed,
   openIndex,
   openState,
+  splitTodayDraft,
   positionOf,
   retry,
   sheetAt,
@@ -217,6 +218,8 @@ export function Notebook({
   const [todayRefreshFailed, setTodayRefreshFailed] = useState(false);
   /** 031: 今日のページで保存して今日の日記のページに変わったときの「保存しました」(矢印の行の下。めくる・表紙へ・裏表紙へ・開き直すときに消す。FR-004) */
   const [todayNotice, setTodayNotice] = useState(false);
+  // 057: 今日のページで下書き保存したあとの「下書き保存しました」(今日のページのまま)
+  const [todayDraftNotice, setTodayDraftNotice] = useState(false);
   /** 031: 保存で今日のページが外れたあと、反映が済んだら「次のページ」へフォーカスを移す印(フォーカスを body に落とさない) */
   const focusNextRef = useRef(false);
   /** 031: 保存を送信した時点で、フォーカスが今日のページの中にあった。保存中に別の場所を操作したら false に戻す(Web プラットフォーム要件) */
@@ -281,8 +284,10 @@ export function Notebook({
         const covers = toCovers(slice);
         // 029: 自分のノートでだけ、開いた時点の端末の日付を今日として固定する
         const todayDate = ownRef.current ? todayLocal() : null;
-        const at = openIndex(location, items, slice.hasNewer, todayDate);
-        const next = openState(items, slice.hasOlder, slice.hasNewer, slice.latestDate, at, todayDate);
+        // 057: 今日の下書きは、そのページを置かず、今日のページ(mode 'draft')に置き換える
+        const split = splitTodayDraft(items, todayDate);
+        const at = openIndex(location, split.items, slice.hasNewer, todayDate);
+        const next = openState(split.items, slice.hasOlder, slice.hasNewer, slice.latestDate, at, todayDate, split.todayDraft);
         // 031 FR-005: `?page=today` を、今日の日記を保存したあとに開いたら、今日の日記のページを表示し、URL をその日付に置き換える(履歴は増やさない)
         if (location.kind === 'today' && sheetAt(next, next.index) !== 'today') interactedRef.current = true;
         stateRef.current = next;
@@ -295,6 +300,7 @@ export function Notebook({
         // 開き直したら、前の表示の「更新できませんでした」などを残さない
         setTodayRefreshFailed(false);
         setTodayNotice(false);
+        setTodayDraftNotice(false);
         setAwayError(null);
         setEdgeErrors({});
       })
@@ -577,6 +583,23 @@ export function Notebook({
     [handle, update],
   );
 
+  /**
+   * 057: 今日のページの保存に成功したあと。下書き保存なら、今日のページのまま「下書き保存しました」を出す(ノートの並びは変えない)。
+   * 公開なら、今日の日記を読み直して今日の日記のページにする
+   */
+  const onTodaySaved = useCallback(
+    async (date: string, draft?: boolean): Promise<boolean> => {
+      if (draft === true) {
+        setTodayNotice(false);
+        setTodayDraftNotice(true);
+        return true;
+      }
+      setTodayDraftNotice(false);
+      return refreshToday(date);
+    },
+    [refreshToday],
+  );
+
   /** 031: 操作の対象が今日のページの中か(送信の記録用) */
   const inTodayPage = (target: EventTarget | null) => target instanceof Element && target.closest(`[${TODAY_PAGE_ATTRIBUTE}]`) !== null;
 
@@ -712,7 +735,7 @@ export function Notebook({
         </button>
       </nav>
       <ErrorMessage error={awayError} />
-      <p role="status">{todayNotice ? '保存しました' : ''}</p>
+      <p role="status">{todayNotice ? '保存しました' : todayDraftNotice ? '下書き保存しました' : ''}</p>
       <div className="notebook__stage" ref={stageRef} style={frameBox ? { minHeight: frameBox.top + frameBox.height } : undefined} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={() => (startRef.current = null)}>
         {sheet === 'today' ? (
           state.todayDate !== null && (
@@ -720,7 +743,7 @@ export function Notebook({
               key="today"
               mode={todayMode(state) ?? 'new'}
               date={state.todayDate}
-              onSaved={refreshToday}
+              onSaved={onTodaySaved}
               refreshFailed={todayRefreshFailed}
               saving={todaySaving}
               onSavingChange={setTodaySaving}
@@ -847,9 +870,10 @@ function sheetKey(sheet: NotebookItem | 'front' | 'back' | 'today' | null): stri
 }
 
 /** 今日のページの読み上げ(contracts/ui.md §1) */
-function todayAnnouncement(mode: 'new' | 'saved' | 'clock-behind' | null, todayDate: string | null): string {
+function todayAnnouncement(mode: 'new' | 'saved' | 'clock-behind' | 'draft' | null, todayDate: string | null): string {
   if (mode === 'clock-behind' || todayDate === null) return '今日のページ。端末の日付を確認してください';
   if (mode === 'saved') return '今日のページ。今日の日記は保存しました';
+  if (mode === 'draft') return '今日のページ。今日の日記は下書きです';
   return `今日の日記を書くページ。${formatJapaneseDate(todayDate)}`;
 }
 

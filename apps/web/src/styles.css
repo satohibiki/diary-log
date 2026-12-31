@@ -609,6 +609,32 @@ input[type='file'] {
   white-space: nowrap;
 }
 
+/* 057: 下書きのラベル。文字と枠線で示す(色だけに頼らない)。幅が足りなければ日付の下に折り返す */
+.diary-page__day {
+  flex-wrap: wrap;
+  row-gap: 0.125rem;
+}
+
+.draft-label {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0 0.5rem;
+  border: 2px solid var(--fg);
+  border-radius: 0.25rem;
+  background: var(--paper);
+  color: var(--fg);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .draft-label {
+    border-color: CanvasText;
+  }
+}
+
 /* 日付の入力欄は透明にして日付欄に重ね、整形した日付を見せる。フォーカスは欄の枠で示す */
 .diary-page__day input[type='date'] {
   position: absolute;

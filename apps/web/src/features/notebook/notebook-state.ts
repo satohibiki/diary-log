@@ -40,6 +40,8 @@ export type NotebookState = {
   todayDate: string | null;
   /** 029: 今日の日記の保存に成功した(読み直せなかったとき、今日のページを「保存済み」にして入力欄を出さないため。031 FR-004) */
   todayWritten?: boolean;
+  /** 057: 今日の日記が下書きとしてある(下書きのページは置かず、今日のページ(mode 'draft')に置き換える) */
+  todayDraft?: boolean;
 };
 
 /** 端から、この数のページ以内に入ったら、先に次のまとまりを読む(FR-013) */
@@ -58,16 +60,30 @@ export function openState(
   latestDate: string | null,
   index = items.length - 1,
   todayDate: string | null = null,
+  todayDraft = false,
 ): NotebookState {
-  return { items, index, older: edgeOf(hasOlder), newer: edgeOf(hasNewer), turn: null, seq: 0, latestDate, jumping: null, todayDate };
+  return { ...(todayDraft ? { todayDraft: true } : {}), items, index, older: edgeOf(hasOlder), newer: edgeOf(hasNewer), turn: null, seq: 0, latestDate, jumping: null, todayDate };
 }
 
 /**
  * 031: 今日のページを置く条件(1か所にまとめる。FR-001)。自分のノート(todayDate がある)で、新しい側の端を確認でき、
  * 最後の日記が今日でないとき。今日の日記があれば置かない(029 Q3 を A に改めた)。読み込み中・失敗を今日のページとして見せない(029 FR-004)
  */
-export const todayPageIn = (items: NotebookItem[], newerEnd: boolean, todayDate: string | null): boolean =>
-  todayDate !== null && newerEnd && items.at(-1)?.date !== todayDate;
+export const todayPageIn = (items: NotebookItem[], newerEnd: boolean, todayDate: string | null): boolean => {
+  const last = items.at(-1);
+  // 057: 最後の日記が今日の下書きなら、そのページは置かず、今日のページに置き換える
+  return todayDate !== null && newerEnd && (last?.date !== todayDate || last.draft);
+};
+
+/**
+ * 057: 読み込んだ日記から、今日の下書き(自分のノートで、今日の日付の下書き)を取り除く。取り除いたら todayDraft が true。
+ * 下書きのページは置かず、今日のページ(mode 'draft')がその続きを書く
+ */
+export function splitTodayDraft(items: NotebookItem[], todayDate: string | null): { items: NotebookItem[]; todayDraft: boolean } {
+  if (todayDate === null) return { items, todayDraft: false };
+  const rest = items.filter((d) => !(d.draft && d.date === todayDate));
+  return { items: rest, todayDraft: rest.length !== items.length };
+}
 
 /** 029: 今日のページがある(031: 今日の日記があるときはない) */
 export const hasTodayPage = (s: NotebookState): boolean => todayPageIn(s.items, s.newer === 'end', s.todayDate);
@@ -76,9 +92,10 @@ export const hasTodayPage = (s: NotebookState): boolean => todayPageIn(s.items, 
  * 029: 今日のページの中身。保存に成功したが読み直せなかったときは saved(入力欄なし。031 FR-004)、
  * 最後の日記が今日より後なら clock-behind(端末の日付の遅れ)、それ以外(0件を含む)は new。今日のページがなければ null
  */
-export function todayMode(s: NotebookState): 'new' | 'saved' | 'clock-behind' | null {
+export function todayMode(s: NotebookState): 'new' | 'saved' | 'clock-behind' | 'draft' | null {
   if (!hasTodayPage(s) || s.todayDate === null) return null;
   if (s.todayWritten === true) return 'saved';
+  if (s.todayDraft === true) return 'draft';
   const last = s.items.at(-1);
   if (!last) return 'new';
   return last.date > s.todayDate ? 'clock-behind' : 'new';
@@ -123,9 +140,10 @@ export function todayWritten(s: NotebookState): NotebookState {
  * turn・seq は変えない(めくりの動きは出ない。FR-004)
  */
 export function todaySaved(s: NotebookState, item: NotebookItem): NotebookState {
-  if (!hasTodayPage(s) || item.date !== s.todayDate) return s;
+  // 057: 下書きは今日のページのまま(公開されたときだけ、今日の日記のページになる)
+  if (!hasTodayPage(s) || item.date !== s.todayDate || item.draft) return s;
   const latestDate = s.latestDate !== null && s.latestDate >= item.date ? s.latestDate : item.date;
-  return { ...s, items: [...s.items, item], todayWritten: false, latestDate };
+  return { ...s, items: [...s.items, item], todayWritten: false, todayDraft: false, latestDate };
 }
 
 /**
@@ -235,7 +253,8 @@ export function jumpLoaded(
   latestDate: string | null,
 ): NotebookState {
   if (s.jumping !== side) return s;
-  const next: NotebookState = { ...s, items, older: edgeOf(hasOlder), newer: edgeOf(hasNewer), latestDate, jumping: null };
+  const split = splitTodayDraft(items, s.todayDate);
+  const next: NotebookState = { ...s, ...(split.todayDraft ? { todayDraft: true } : {}), items: split.items, older: edgeOf(hasOlder), newer: edgeOf(hasNewer), latestDate, jumping: null };
   // 029: 新しい側が end になって今日のページが現れたら、その次の裏表紙へ
   return { ...next, index: side === 'older' ? -1 : backIndex(next) };
 }
@@ -262,7 +281,8 @@ export function loaded(s: NotebookState, side: Side, added: NotebookItem[], hasM
     return { ...s, items: [...added, ...s.items], index, older: edgeOf(hasMore), latestDate };
   }
   // index は変えない。仮のページにいて0件なら、そのまま(端が確認されれば裏表紙になる。027 FR-015)
-  return { ...s, items: [...s.items, ...added], newer: edgeOf(hasMore), latestDate };
+  const split = splitTodayDraft(added, s.todayDate);
+  return { ...s, ...(split.todayDraft ? { todayDraft: true } : {}), items: [...s.items, ...split.items], newer: edgeOf(hasMore), latestDate };
 }
 
 /** 読み込みの失敗(404 は閲覧できなくなった)。日記と表示中のページは変えない */

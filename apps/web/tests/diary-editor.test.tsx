@@ -374,8 +374,8 @@ describe('DiaryEditor on 2026-11-22', () => {
     await saveNewDraft('alice', { date: '2026-11-15', body: '15にち', weather: '', image: null });
     await saveNewDraft('alice', { date: '2026-11-22', body: 'きょう', weather: '', image: null });
     renderEditor();
-    const notice = await screen.findByRole('navigation', { name: '書きかけの絵日記' });
-    expect(notice.textContent).toContain('書きかけの絵日記があります');
+    const notice = await screen.findByRole('navigation', { name: '書きかけ・下書きの絵日記' });
+    expect(notice.textContent).toContain('書きかけ・下書きの絵日記があります');
     const links = within(notice).getAllByRole('link');
     expect(links.map((a) => a.textContent)).toEqual(['2026年11月15日(日)', '2026年11月8日(日)']);
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/diaries/new?date=2026-11-15', '/diaries/new?date=2026-11-08']);
@@ -386,7 +386,7 @@ describe('DiaryEditor on 2026-11-22', () => {
     await saveNewDraft('alice', { date: '2026-11-22', body: 'きょう', weather: '', image: null });
     renderEditor();
     await screen.findByDisplayValue('きょう');
-    expect(screen.queryByRole('navigation', { name: '書きかけの絵日記' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: '書きかけ・下書きの絵日記' })).toBeNull();
   });
 
   it('shows no notice on the edit screen', async () => {
@@ -394,18 +394,18 @@ describe('DiaryEditor on 2026-11-22', () => {
     await saveNewDraft('alice', { date: '2026-11-08', body: '8か', weather: '', image: null });
     renderEditor('/diaries/2026-11-01/edit');
     await ready();
-    expect(screen.queryByRole('navigation', { name: '書きかけの絵日記' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: '書きかけ・下書きの絵日記' })).toBeNull();
   });
 
   it('opens the draft of another date from the notice', async () => {
     await saveNewDraft('alice', { date: '2026-11-08', body: '8かのぶん', weather: '', image: null });
     await saveNewDraft('alice', { date: '2026-11-15', body: '15にち', weather: '', image: null });
     renderEditor();
-    const notice = await screen.findByRole('navigation', { name: '書きかけの絵日記' });
+    const notice = await screen.findByRole('navigation', { name: '書きかけ・下書きの絵日記' });
     await userEvent.click(within(notice).getByRole('link', { name: '2026年11月8日(日)' }));
     expect(await screen.findByDisplayValue('8かのぶん')).toBeTruthy();
     expect(dateInput().value).toBe('2026-11-08');
-    const after = await screen.findByRole('navigation', { name: '書きかけの絵日記' });
+    const after = await screen.findByRole('navigation', { name: '書きかけ・下書きの絵日記' });
     await vi.waitFor(() => {
       expect(within(after).getAllByRole('link').map((a) => a.textContent)).toEqual(['2026年11月15日(日)']);
     });
@@ -1024,7 +1024,7 @@ describe('DiaryForm drafts (029)', () => {
     renderForm({ target: { kind: 'new', date: '2026-01-05', fixedDate: true } });
     await ready();
     expect(screen.getByLabelText<HTMLInputElement>('日付').disabled).toBe(true);
-    const notice = await screen.findByRole('navigation', { name: '書きかけの絵日記' });
+    const notice = await screen.findByRole('navigation', { name: '書きかけ・下書きの絵日記' });
     expect(within(notice).getByRole('link', { name: '2026年1月10日(土)' }).getAttribute('href')).toBe('/diaries/new?date=2026-01-10');
   });
 
@@ -1567,5 +1567,166 @@ describe('DiaryForm saving as a draft (057)', () => {
     await vi.waitFor(async () => {
       expect((await loadNewDraft('alice', todayLocal()))?.body).toBe('のこる ぶん');
     });
+  });
+});
+
+// 057: 下書きの続きから書く・案内・編集画面の出し分け(contracts/ui.md §1、research.md §7)
+describe('DiaryForm continuing a draft (057)', () => {
+  const DATE = '2026-11-22';
+  const draftDiary = {
+    ...diary,
+    date: DATE,
+    draft: true,
+    style: 'text',
+    body: 'サーバーの したがき',
+    weather: 'cloudy',
+    imageUrl: null,
+    tags: ['たび'],
+  };
+  const view = `/api/v1/users/alice/diaries/${DATE}`;
+  const PUT = `PUT /api/v1/me/diaries/${DATE}`;
+  const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: '保存する' });
+  const ready = () =>
+    vi.waitFor(() => {
+      expect(saveButton().disabled).toBe(false);
+    });
+  const putCall = (calls: ReturnType<typeof mockFetch>) => calls.find((c) => c.init?.method === 'PUT');
+  const formOf = (calls: ReturnType<typeof mockFetch>) => {
+    const body = putCall(calls)?.init?.body;
+    return body instanceof FormData ? body : undefined;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-22T12:00:00') });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('opens the draft of the date with its style, weather, body and tags, and cannot change the date (US2-1)', async () => {
+    mockFetch({ '/api/v1/me/drafts': { status: 200, body: { dates: [DATE] } }, [view]: { status: 200, body: draftDiary } });
+    renderEditor(`/diaries/new?date=${DATE}`);
+    expect(await screen.findByDisplayValue('サーバーの したがき')).toBeTruthy();
+    await ready();
+    expect(screen.getByLabelText<HTMLInputElement>('晴れ').checked).toBe(false);
+    expect(screen.getByLabelText<HTMLInputElement>('くもり').checked).toBe(true);
+    expect(screen.getByRole('tab', { name: 'テキスト日記', selected: true })).toBeTruthy();
+    expect(screen.getByText('たび')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('日付').disabled).toBe(true);
+  });
+
+  it('publishes with PUT without draft on 保存する, and keeps it a draft with draft=true on 下書き保存 (US2-2, US2-3)', async () => {
+    const calls = mockFetch({
+      '/api/v1/me/drafts': { status: 200, body: { dates: [DATE] } },
+      [view]: { status: 200, body: draftDiary },
+      [PUT]: { status: 200, body: { ...draftDiary, draft: false } },
+    });
+    renderEditor(`/diaries/new?date=${DATE}`);
+    await screen.findByDisplayValue('サーバーの したがき');
+    await ready();
+    await userEvent.click(screen.getByRole('button', { name: '下書き保存' }));
+    await vi.waitFor(() => {
+      expect(formOf(calls)?.get('draft')).toBe('true');
+    });
+    cleanup();
+    const calls2 = mockFetch({
+      '/api/v1/me/drafts': { status: 200, body: { dates: [DATE] } },
+      [view]: { status: 200, body: draftDiary },
+      [PUT]: { status: 200, body: { ...draftDiary, draft: false } },
+    });
+    renderEditor(`/diaries/new?date=${DATE}`);
+    await screen.findByDisplayValue('サーバーの したがき');
+    await ready();
+    await userEvent.click(saveButton());
+    await vi.waitFor(() => {
+      expect(putCall(calls2)).toBeDefined();
+    });
+    expect(formOf(calls2)?.has('draft')).toBe(false);
+    expect(calls2.some((c) => c.init?.method === 'POST')).toBe(false);
+  });
+
+  it('prefers the draft saved on this device over the one on the server (FR-010, US2-4)', async () => {
+    await saveNewDraft('alice', { date: DATE, body: 'たんまつの かきかけ', weather: '', image: null, style: 'text' });
+    mockFetch({ '/api/v1/me/drafts': { status: 200, body: { dates: [DATE] } }, [view]: { status: 200, body: draftDiary } });
+    renderEditor(`/diaries/new?date=${DATE}`);
+    expect(await screen.findByDisplayValue('たんまつの かきかけ')).toBeTruthy();
+  });
+
+  it('lists local drafts and server drafts together, once per date, newest first, with (下書き) on server drafts (US2-5, FR-012)', async () => {
+    await saveNewDraft('alice', { date: '2026-11-08', body: 'ろーかる', weather: '', image: null });
+    await saveNewDraft('alice', { date: '2026-11-15', body: 'りょうほう', weather: '', image: null });
+    mockFetch({ '/api/v1/me/drafts': { status: 200, body: { dates: ['2026-11-20', '2026-11-15', DATE] } } });
+    renderEditor(`/diaries/new?date=${DATE}`);
+    const notice = await screen.findByRole('navigation', { name: '書きかけ・下書きの絵日記' });
+    await vi.waitFor(() => {
+      expect(within(notice).getAllByRole('link')).toHaveLength(3);
+    });
+    const links = within(notice).getAllByRole('link');
+    expect(links.map((a) => a.textContent)).toEqual(['2026年11月20日(金)(下書き)', '2026年11月15日(日)(下書き)', '2026年11月8日(日)']);
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/diaries/new?date=2026-11-20', '/diaries/new?date=2026-11-15', '/diaries/new?date=2026-11-08']);
+  });
+
+  it('shows the 下書き label next to the date of a draft, and not for a published diary (US3-2)', async () => {
+    mockFetch({ '/api/v1/me/drafts': { status: 200, body: { dates: [DATE] } }, [view]: { status: 200, body: draftDiary } });
+    const { container } = renderEditor(`/diaries/new?date=${DATE}`);
+    await screen.findByDisplayValue('サーバーの したがき');
+    expect(container.querySelector('.diary-page__day .draft-label')?.textContent).toBe('下書き');
+    cleanup();
+    mockFetch({ [view]: { status: 200, body: { ...draftDiary, draft: false, weather: 'sunny' } } });
+    const published = renderEditor(`/diaries/${DATE}/edit`);
+    await screen.findByDisplayValue('サーバーの したがき');
+    expect(published.container.querySelector('.draft-label')).toBeNull();
+  });
+
+  it('shows 下書き保存 on the edit screen of a draft, and not on that of a published diary (FR-015a)', async () => {
+    mockFetch({ [view]: { status: 200, body: draftDiary } });
+    renderEditor(`/diaries/${DATE}/edit`);
+    await screen.findByDisplayValue('サーバーの したがき');
+    await ready();
+    expect(screen.getByRole('button', { name: '下書き保存' })).toBeTruthy();
+    cleanup();
+    mockFetch({ [view]: { status: 200, body: { ...draftDiary, draft: false, weather: 'sunny' } } });
+    renderEditor(`/diaries/${DATE}/edit`);
+    await screen.findByDisplayValue('サーバーの したがき');
+    await ready();
+    expect(screen.queryByRole('button', { name: '下書き保存' })).toBeNull();
+  });
+
+  it('shows the message and keeps the input when the diary was published elsewhere (409 diary-published)', async () => {
+    mockFetch({
+      '/api/v1/me/drafts': { status: 200, body: { dates: [DATE] } },
+      [view]: { status: 200, body: draftDiary },
+      [PUT]: { status: 409, body: { type: 'diary-published', title: '公開済みの絵日記は下書きに戻せません', status: 409 } },
+    });
+    renderEditor(`/diaries/new?date=${DATE}`);
+    await screen.findByDisplayValue('サーバーの したがき');
+    await ready();
+    await userEvent.click(screen.getByRole('button', { name: '下書き保存' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('公開済みの絵日記は下書きに戻せません');
+    expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('サーバーの したがき');
+  });
+
+  it('uses PUT for the next save after saving a new diary as a draft', async () => {
+    const calls = mockFetch({
+      'POST /api/v1/me/diaries': { status: 201, body: { ...draftDiary, date: todayLocal() } },
+      [`PUT /api/v1/me/diaries/${todayLocal()}`]: { status: 200, body: { ...draftDiary, date: todayLocal(), draft: false } },
+    });
+    const onSaved = vi.fn();
+    render(
+      <MemoryRouter>
+        <DiaryForm target={{ kind: 'new', date: todayLocal(), fixedDate: false }} heading={<h2>見出し</h2>} onSaved={onSaved} />
+      </MemoryRouter>,
+    );
+    await ready();
+    await userEvent.type(screen.getByLabelText('文章'), 'さいしょ');
+    await userEvent.click(screen.getByRole('button', { name: '下書き保存' }));
+    await vi.waitFor(() => {
+      expect(onSaved).toHaveBeenCalledTimes(1);
+    });
+    await userEvent.click(screen.getByRole('button', { name: '下書き保存' }));
+    await vi.waitFor(() => {
+      expect(calls.filter((c) => c.init?.method === 'PUT')).toHaveLength(1);
+    });
+    expect(calls.filter((c) => c.init?.method === 'POST')).toHaveLength(1);
   });
 });

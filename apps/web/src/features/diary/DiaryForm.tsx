@@ -9,6 +9,7 @@ import {
   WEATHERS,
   type Diary,
   type DiaryStyle,
+  type DraftDates,
   type Weather,
 } from '@diary/shared';
 import { DiaryPage } from '../../components/DiaryPage.tsx';
@@ -33,6 +34,7 @@ import { ruledHeight } from '../../lib/ruled-lines.ts';
 import { STYLE_LABELS } from '../../lib/styles.ts';
 import { WEATHER_LABELS } from '../../lib/weather.ts';
 import { useOwnTags } from '../../lib/own-tags.ts';
+import { DraftLabel } from './DraftLabel.tsx';
 import { StyleTabs, styleTabId } from './StyleTabs.tsx';
 import { TagInput, tagErrorText, type TagInputHandle } from './TagInput.tsx';
 import { useVoiceInput } from './voice/use-voice-input.ts';
@@ -96,12 +98,19 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
   const [existingImageUrl, setExistingImageUrl] = useState<string | null>(null);
   // 編集時の保存済みのスタイル。画像の削除の確認の要否に使う(FR-015a)
   const [savedStyle, setSavedStyle] = useState<DiaryStyle | null>(null);
+  // 057: この日付の日記が、サーバーに下書きとしてある(続きから書いている・下書き保存した)。保存は PUT になり、日付は変えられない
+  const [serverDraft, setServerDraft] = useState(false);
+  // 057: サーバーにある下書きの日付(GET /me/drafts)。「書く」の案内に使う
+  const [serverDraftDates, setServerDraftDates] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
   // 新規の書きかけがある日付(003 FR-006)。表示では画面の日付を除く
   const [draftDates, setDraftDates] = useState<string[]>([]);
-  const otherDraftDates = draftDates.filter((d) => d !== date);
+  // 057: 書きかけと下書きを合わせた案内の日付。同じ日付は1つにまとめ、新しい順。画面の日付は除く
+  const noticeDates = [...new Set([...draftDates, ...serverDraftDates])].filter((d) => d !== date).sort().reverse();
+  // 057: 保存済みの日記がある(編集画面、または下書きの続き)。保存は PUT で、保存済みの画像・スタイルを引き継ぐ
+  const persisted = editing || serverDraft;
 
   // 書きかけは、利用者が入力を変えてから書く。開いただけ・めくって表示しただけでは、読み込んだ日記を端末に書かない(029 research.md §4)
   const dirtyRef = useRef(false);
@@ -183,14 +192,31 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
     (async () => {
       await pendingFlush;
       if (!editing) await migrateLegacyNewDraft(me.handle);
-      const draft = editing ? await loadDraft(me.handle, slot) : await loadNewDraft(me.handle, initialDate);
+      // 057: 新規の画面は、サーバーの下書きの日付を読む。開いた日付に下書きがあれば、その続きとして開く
+      // 失敗は画面に示すが、この端末の書きかけの復元は妨げない(憲章 VIII: 黙って捨てない)
+      let serverDates: string[] = [];
+      if (!editing) {
+        try {
+          serverDates = (await api<DraftDates>('/me/drafts')).dates;
+        } catch (e) {
+          if (state.active) setError(e);
+        }
+      }
+      const continuing = !editing && serverDates.includes(initialDate);
+      const local = editing ? await loadDraft(me.handle, slot) : await loadNewDraft(me.handle, initialDate);
+      // 下書きの続きで、新規のキーに書きかけがなければ、編集のキーの書きかけを使う
+      const draft = local ?? (continuing ? await loadDraft(me.handle, initialDate) : null);
       if (!editing) {
         const dates = await listNewDraftDates(me.handle);
-        if (state.active) setDraftDates(dates);
+        if (state.active) {
+          setDraftDates(dates);
+          setServerDraftDates(serverDates);
+        }
       }
-      if (editing) {
-        const diary = await api<Diary>(`/users/${me.handle}/diaries/${slot}`);
+      if (editing || continuing) {
+        const diary = await api<Diary>(`/users/${me.handle}/diaries/${editing ? slot : initialDate}`);
         if (!state.active) return;
+        setServerDraft(diary.draft);
         setExistingImageUrl(diary.imageUrl);
         setSavedStyle(diary.style);
         // 保存されたスタイルのタブで開く。書きかけがあれば下で書きかけのスタイルに置き換える(FR-015)
@@ -318,7 +344,7 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
 
   // 日付を変えたら、書きかけを変更後の日付へ移す。変更後の日付の書きかけを置き換える前に確かめる(003 FR-005)
   const changeDate = async (next: string) => {
-    if (editing || fixedDate) return;
+    if (persisted || fixedDate) return;
     const existing = await loadNewDraft(me.handle, next);
     if (existing && !isEmptyDraft(existing)) {
       if (!window.confirm(`${formatJapaneseDate(next)}の書きかけを、いま書いている内容で置き換えますか?`)) return;
@@ -343,14 +369,14 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
     setTagError(null);
     // 保存時の判定(data-model.md の「保存時の判定」)。下書きは必須項目で止めず、何も入力がないときだけ止める(FR-006)
     if (asDraft) {
-      const hasImage = style === 'picture' && (image !== null || (editing && existingImageUrl !== null));
+      const hasImage = style === 'picture' && (image !== null || (persisted && existingImageUrl !== null));
       if (isEmptyDraftInput({ hasImage, body, weather: weather === '' ? undefined : weather, tags: savedTags })) {
         setError(new UserFacingError('何も入力されていないため、下書き保存できません'));
         return;
       }
     } else {
       const missing: string[] = [];
-      if (style === 'picture' && !image && !(editing && existingImageUrl)) missing.push('絵(画像)');
+      if (style === 'picture' && !image && !(persisted && existingImageUrl)) missing.push('絵(画像)');
       if (body.trim() === '') missing.push('文章');
       if (rules.weather === 'required' && weather === '') missing.push('天気');
       if (missing.length > 0) {
@@ -371,7 +397,7 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
       return;
     }
     // 保存済みの絵日記を画像のないスタイルで保存するときは、画像の削除を確かめる(FR-015a、US5-2〜US5-4)
-    const discardImage = editing && savedStyle === 'picture' && style !== 'picture';
+    const discardImage = persisted && savedStyle === 'picture' && style !== 'picture';
     if (
       discardImage &&
       !window.confirm(
@@ -386,18 +412,22 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
     form.set('body', body);
     if (weather !== '') form.set('weather', weather);
     if (style === 'picture' && image) form.set('image', image, 'image');
-    if (!editing) form.set('date', date);
+    if (!persisted) form.set('date', date);
     if (discardImage) form.set('discardImage', 'true');
     if (asDraft) form.set('draft', 'true');
     // 編集では、すべて外したことを伝えるため、0 個でも送る。省略すると保存済みのタグが残る(contracts/api.md)
-    if (editing || savedTags.length > 0) form.set('tags', JSON.stringify(savedTags));
+    if (persisted || savedTags.length > 0) form.set('tags', JSON.stringify(savedTags));
     setSaving(true);
     callbacksRef.current.onSavingChange?.(true);
     setError(null);
     try {
-      await (editing
-        ? api(`/me/diaries/${slot}`, { method: 'PUT', form })
-        : api('/me/diaries', { method: 'POST', form }));
+      const saved = await (persisted
+        ? api<Diary>(`/me/diaries/${editing ? slot : date}`, { method: 'PUT', form })
+        : api<Diary>('/me/diaries', { method: 'POST', form }));
+      // 057: 保存した状態を、この部品の中の以後の保存に反映する(下書き保存のあとは PUT で続きを書く)
+      setServerDraft(saved.draft);
+      setExistingImageUrl(saved.imageUrl);
+      setSavedStyle(saved.style);
       savedRef.current = true;
       dirtyRef.current = false;
       // 外れるときの書きかけの書き込みを待ってから消す(古い書きかけを残さない。監査 M1)
@@ -430,13 +460,16 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
       }}
     >
       {heading}
-      {!editing && otherDraftDates.length > 0 && (
-        <nav aria-label="書きかけの絵日記" className="draft-notice">
-          <p>書きかけの絵日記があります</p>
+      {!editing && noticeDates.length > 0 && (
+        <nav aria-label="書きかけ・下書きの絵日記" className="draft-notice">
+          <p>書きかけ・下書きの絵日記があります</p>
           <ul>
-            {otherDraftDates.map((d) => (
+            {noticeDates.map((d) => (
               <li key={d}>
-                <Link to={`/diaries/new?date=${d}`}>{formatJapaneseDate(d)}</Link>
+                <Link to={`/diaries/new?date=${d}`}>
+                  {formatJapaneseDate(d)}
+                  {serverDraftDates.includes(d) && '(下書き)'}
+                </Link>
               </li>
             ))}
           </ul>
@@ -480,13 +513,15 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
                 日付
               </label>
               <span aria-hidden="true">{formatDiaryDay(date)}</span>
+              {/* 057: 下書きの続き・下書きの編集のときだけ、日付の横に示す(FR-016) */}
+              {serverDraft && <DraftLabel />}
               <input
                 id="diary-date"
                 type="date"
                 required
                 max={today}
                 value={date}
-                disabled={editing || fixedDate}
+                disabled={persisted || fixedDate}
                 onClick={(e) => {
                   // 欄のどこを押しても日付の選択を開く(キーボードでは入力欄をそのまま操作できる)
                   e.currentTarget.showPicker();
@@ -587,15 +622,18 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
           保存する
         </button>
         {/* 057: 公開せずに保存する。必須項目が揃っていなくてもよい(FR-001、FR-006) */}
-        <button
-          type="button"
-          disabled={saving || !loaded}
-          onClick={() => {
-            void submit(true);
-          }}
-        >
-          下書き保存
-        </button>
+        {/* 公開済みの絵日記は下書きに戻せないため、公開済みの編集画面では出さない(FR-015a) */}
+        {(!editing || serverDraft) && (
+          <button
+            type="button"
+            disabled={saving || !loaded}
+            onClick={() => {
+              void submit(true);
+            }}
+          >
+            下書き保存
+          </button>
+        )}
       </p>
       <ErrorMessage error={error} />
       {exists && (

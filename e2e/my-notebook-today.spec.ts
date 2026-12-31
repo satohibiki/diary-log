@@ -471,8 +471,8 @@ test.describe('US3: keep the input', () => {
     await page.waitForTimeout(800);
     await page.goto(`/users/${a.handle}`);
     await expect(writeHeading(page)).toBeVisible();
-    const notice = page.getByRole('navigation', { name: '書きかけの絵日記' });
-    await expect(notice).toContainText('書きかけの絵日記があります');
+    const notice = page.getByRole('navigation', { name: '書きかけ・下書きの絵日記' });
+    await expect(notice).toContainText('書きかけ・下書きの絵日記があります');
     await expect(notice.getByRole('link', { name: '2026年1月4日(日)' })).toHaveAttribute('href', '/diaries/new?date=2026-01-04');
   });
 });

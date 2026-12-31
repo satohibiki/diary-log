@@ -4,14 +4,14 @@
 import { DiaryForm } from '../diary/DiaryForm.tsx';
 import { TODAY_PAGE_ATTRIBUTE } from './input.ts';
 
-export type TodayMode = 'new' | 'saved' | 'clock-behind';
+export type TodayMode = 'new' | 'saved' | 'clock-behind' | 'draft';
 
 type Props = {
   mode: TodayMode;
   /** 今日の日付。ノートを開いた時点で決めた値で、表示中に日付が変わっても変えない(FR-003) */
   date: string;
   /** 保存に成功したあと、ノートに今日の日記を読み直させる。読み直せたら true */
-  onSaved: (date: string) => Promise<boolean>;
+  onSaved: (date: string, draft?: boolean) => Promise<boolean>;
   /** 保存はできたが、今日の日記を読み直せなかった(並びは変えていない。「再試行」でやり直す) */
   refreshFailed: boolean;
   /** 今日の日記の保存の要求が続いている(今日のページを離れて戻っても、終わるまで入力させない。監査 L4) */
@@ -63,9 +63,9 @@ export function TodayPage({ mode, date, onSaved, refreshFailed, saving, onSaving
         <DiaryForm
           target={{ kind: 'new', date, fixedDate: true }}
           heading={<h2>今日の日記を書く</h2>}
-          onSaved={async (savedDate) => {
-            // 保存は成功している。読み直せなかったときは、ノートが今日のページを「保存済み」にして失敗を示す
-            await onSaved(savedDate);
+          onSaved={async (savedDate, draft) => {
+            // 保存は成功している。読み直せなかったときは、ノートが今日のページを「保存済み」にして失敗を示す(057: 下書き保存は今日のページのまま)
+            await (draft === true ? onSaved(savedDate, true) : onSaved(savedDate));
           }}
           onDraftError={onDraftError}
           onSaveError={onSaveError}

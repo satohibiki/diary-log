@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 import { RequireAuth } from '../src/components/RequireAuth.tsx';
 
 const ME_URL = '/api/v1/me';
+const DRAFTS_URL = '/api/v1/me/drafts';
 
 type Reply = { status: number; body?: unknown; contentType?: string };
 
@@ -17,8 +18,10 @@ export function mockFetch(routes: Record<string, Reply | ((init: RequestInit | u
     // 025: Layout と UserPage は useMe() を使うため、RequireAuth の内側で描く。その GET /me は、
     // テストが定めていなければ me(alice)を返し、calls には記録しない(各テストの呼び出しの期待値を変えないため)
     const implicitMe = url === ME_URL && method === 'GET' && !(`${method} ${url}` in routes) && !(url in routes);
-    if (!implicitMe) calls.push({ url, init });
-    const route = implicitMe ? { status: 200, body: me } : (routes[`${method} ${url}`] ?? routes[url]);
+    // 057: 新規の記入画面は GET /me/drafts を読む。テストが定めていなければ、下書きなし({ dates: [] })を返し、記録しない
+    const implicitDrafts = url === DRAFTS_URL && method === 'GET' && !(`${method} ${url}` in routes) && !(url in routes);
+    if (!implicitMe && !implicitDrafts) calls.push({ url, init });
+    const route = implicitMe ? { status: 200, body: me } : implicitDrafts ? { status: 200, body: { dates: [] } } : (routes[`${method} ${url}`] ?? routes[url]);
     if (!route) return Promise.reject(new TypeError(`unexpected fetch ${method} ${url}`));
     const reply = typeof route === 'function' ? route(init) : route;
     const headers = new Headers();

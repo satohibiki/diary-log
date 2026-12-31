@@ -132,21 +132,21 @@ description: "絵日記の下書き(公開しない保存と、続きからの�
   - お気に入りの登録/解除・タグの省略で、下書きの状態が変わらない。下書きの更新と登録を同時に 20 回送り、状態・内容・印が残る
   - 下書きの削除 → 行が消える。退会で下書きが残らない(`account-delete.test.ts` に追加。FR-022、US2-8)
 - [x] T019 [P] [US2] `GET /me/drafts` の結合テストを `apps/server/tests/integration/draft-save.test.ts` に追加し、失敗を確かめる(contracts/api.md): 本人の下書きの日付だけを新しい順に返す、公開済み・他人の下書きを含まない、0 件は `[]`、応答のキーは `dates` だけ、未ログインは 401
-- [ ] T020 [P] [US2] 続きから開く・案内の単体テストを `apps/web/tests/diary-editor.test.tsx` に追加し、失敗を確かめる(contracts/ui.md §1、research.md §7)。
+- [x] T020 [P] [US2] 続きから開く・案内の単体テストを `apps/web/tests/diary-editor.test.tsx` に追加し、失敗を確かめる(contracts/ui.md §1、research.md §7)。
   - 開いた日付が `GET /me/drafts` に含まれる → 下書きのスタイル・天気・絵・文章・タグで開き、日付欄は変えられない。「保存する」は `PUT` で `draft` を送らず、「下書き保存」は `PUT` で `draft='true'`(US2-1〜US2-3)
   - 同じ日付の書きかけがある → 書きかけで開く(US2-4、FR-010)
   - ほかの日付の下書きと書きかけ → 「書きかけ・下書きの絵日記があります」に、同じ日付を1つにまとめて新しい順。下書きの日付に「(下書き)」。リンクは `/diaries/new?date=<date>`(US2-5、FR-012)。案内の文言の変更は冒頭に記録
   - 下書きの編集画面には「下書き保存」が出て、公開済みの編集画面には出ない(FR-015a)
   - 409 `diary-published` → 「公開済みの絵日記は下書きに戻せません」、入力が残る
   - 新規で下書き保存した後の次の保存は `PUT`
-- [ ] T021 [P] [US2] 今日のページの単体テストを `apps/web/tests/notebook-state.test.ts`・`apps/web/tests/notebook-today.test.tsx` に追加し、失敗を確かめる(contracts/ui.md §4、research.md §8): 最後の日記が今日の下書き → `todayPageIn` が真、`todayMode` が `'draft'`、そのページは置かれない。今日の公開済み → 今と同じく今日のページなし。今日のページで「下書き保存」→ 今日のページのまま「下書き保存しました」、「保存する」→ 今日の日記のページになる(US2-7、FR-013)
+- [x] T021 [P] [US2] 今日のページの単体テストを `apps/web/tests/notebook-state.test.ts`・`apps/web/tests/notebook-today.test.tsx` に追加し、失敗を確かめる(contracts/ui.md §4、research.md §8): 最後の日記が今日の下書き → `todayPageIn` が真、`todayMode` が `'draft'`、そのページは置かれない。今日の公開済み → 今と同じく今日のページなし。今日のページで「下書き保存」→ 今日のページのまま「下書き保存しました」、「保存する」→ 今日の日記のページになる(US2-7、FR-013)
 - [ ] T022 [US2] E2E を `e2e/diary-drafts.spec.ts` に追加し、失敗を確かめる: 別のブラウザのコンテキストで「書く」→ 下書きの続き → 「保存する」で B のフィードに出る。昨日の下書きを案内から開く。カレンダーから下書きの日を開いて続きを書く。公開済みの編集画面に「下書き保存」がない。自分のノートの今日のページで下書きの続きを書く。下書きを削除すると確認が出る(US2-1〜US2-8、SC-002)
 
 ### Implementation for User Story 2
 
 - [x] T023 [US2] `apps/server/src/diaries/service.ts` の `updateDiaryFromForm` に `draft` 欄(下書きの更新・公開・409 `diary-published`)を加え、`apps/server/src/diaries/routes.ts` に `GET /me/drafts` を加えて T018・T019 を通す
-- [ ] T024 [US2] `apps/web/src/features/diary/DiaryForm.tsx` で、新規の読み込みに `GET /me/drafts` と下書きの続きの読み込み、案内の拡張、編集画面の「下書き保存」の出し分け、409 の表示を加えて T020 を通す
-- [ ] T025 [US2] `apps/web/src/features/notebook/notebook-state.ts` の `todayPageIn`・`todayMode` と `apps/web/src/features/notebook/Notebook.tsx`・`TodayPage.tsx` に mode `'draft'` を加えて T021・T022 を通す
+- [x] T024 [US2] `apps/web/src/features/diary/DiaryForm.tsx` で、新規の読み込みに `GET /me/drafts` と下書きの続きの読み込み、案内の拡張、編集画面の「下書き保存」の出し分け、409 の表示を加えて T020 を通す
+- [x] T025 [US2] `apps/web/src/features/notebook/notebook-state.ts` の `todayPageIn`・`todayMode` と `apps/web/src/features/notebook/Notebook.tsx`・`TodayPage.tsx` に mode `'draft'` を加えて T021・T022 を通す
 
 **Checkpoint**: US1・US2 が動く。下書きの続きを書いて公開でき、公開済みは戻せない
 
@@ -160,12 +160,12 @@ description: "絵日記の下書き(公開しない保存と、続きからの�
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T026 [P] [US3] ラベルの単体テストを新しいファイル `apps/web/tests/draft-label.test.tsx` に書き、`apps/web/tests/diary-view.test.tsx`・`apps/web/tests/favorites-page.test.tsx`・`apps/web/tests/search-page.test.tsx`・`apps/web/tests/notebook.test.tsx`・`apps/web/tests/diary-editor.test.tsx` に追加して、失敗を確かめる(contracts/ui.md §2): `draft: true` の `DiaryCard` の日付欄に文字「下書き」があり、日付の直後にある。`draft: false` にはない。下書きの続きの記入画面の日付欄にもある。`aria-hidden` でない(US3-1、US3-2、FR-016〜FR-018)
+- [x] T026 [P] [US3] ラベルの単体テストを新しいファイル `apps/web/tests/draft-label.test.tsx` に書き、`apps/web/tests/diary-view.test.tsx`・`apps/web/tests/favorites-page.test.tsx`・`apps/web/tests/search-page.test.tsx`・`apps/web/tests/notebook.test.tsx`・`apps/web/tests/diary-editor.test.tsx` に追加して、失敗を確かめる(contracts/ui.md §2): `draft: true` の `DiaryCard` の日付欄に文字「下書き」があり、日付の直後にある。`draft: false` にはない。下書きの続きの記入画面の日付欄にもある。`aria-hidden` でない(US3-1、US3-2、FR-016〜FR-018)
 - [ ] T027 [US3] E2E を `e2e/diary-drafts.spec.ts` に追加し、`e2e/accessibility.spec.ts` に下書きの閲覧画面を加えて、失敗を確かめる: 幅 360px で下書きの閲覧画面・ノートのページに横スクロールがない。axe の違反がない。強制カラーでラベルの枠線が残る(US3-1〜US3-3、SC-003)
 
 ### Implementation for User Story 3
 
-- [ ] T028 [US3] 新しいファイル `apps/web/src/features/diary/DraftLabel.tsx` を作り、`apps/web/src/features/diary/DiaryCard.tsx` と `DiaryForm.tsx` の日付欄に置き、`apps/web/src/styles.css` に `.draft-label`(文字と枠線、コントラスト 4.5:1 以上、`forced-colors`、360px で折り返す)を加えて T026・T027 を通す
+- [x] T028 [US3] 新しいファイル `apps/web/src/features/diary/DraftLabel.tsx` を作り、`apps/web/src/features/diary/DiaryCard.tsx` と `DiaryForm.tsx` の日付欄に置き、`apps/web/src/styles.css` に `.draft-label`(文字と枠線、コントラスト 4.5:1 以上、`forced-colors`、360px で折り返す)を加えて T026・T027 を通す
 
 **Checkpoint**: US1〜US3 が動く
 

@@ -19,6 +19,7 @@ import {
   loaded,
   loadFailed,
   openState,
+  splitTodayDraft,
   retry,
   turnEnded,
   turnLayers,
@@ -1006,5 +1007,58 @@ describe('favoriteChanged / diaryRemoved (039)', () => {
       const next = diaryRemoved(s, '2026-01-20');
       expect(hasTodayPage(next)).toBe(true);
     });
+  });
+});
+
+// 057: 今日の下書き。今日のページ(mode 'draft')に置き換え、そのページは置かない(contracts/ui.md §4、research.md §8)
+describe('today draft (057)', () => {
+  const TODAY = '2026-01-05';
+  const todayDraft = (): NotebookItem => ({ ...item(5), draft: true as const, weather: null });
+  const open = (items: NotebookItem[]) => {
+    const split = splitTodayDraft(items, TODAY);
+    return openState(split.items, false, false, LATEST, split.items.length, TODAY, split.todayDraft);
+  };
+
+  it('todayPageIn is true when the last diary is the draft of today (and false for a published diary of today)', () => {
+    expect(todayPageIn([...days(1, 3), todayDraft()], true, TODAY)).toBe(true);
+    expect(todayPageIn([...days(1, 3), item(5)], true, TODAY)).toBe(false);
+  });
+
+  it('splitTodayDraft removes only the draft of today', () => {
+    expect(splitTodayDraft([...days(1, 3), todayDraft()], TODAY)).toEqual({ items: days(1, 3), todayDraft: true });
+    expect(splitTodayDraft([...days(1, 3), item(5)], TODAY)).toEqual({ items: [...days(1, 3), item(5)], todayDraft: false });
+    const other = { ...item(4), draft: true as const };
+    expect(splitTodayDraft([other], TODAY)).toEqual({ items: [other], todayDraft: false });
+    expect(splitTodayDraft([todayDraft()], null)).toEqual({ items: [todayDraft()], todayDraft: false });
+  });
+
+  it('has a today page in mode draft and does not place the draft as a page', () => {
+    const s = open([...days(1, 3), todayDraft()]);
+    expect(hasTodayPage(s)).toBe(true);
+    expect(todayMode(s)).toBe('draft');
+    expect(dates(s)).toEqual(['01', '02', '03']);
+    expect(sheetAt(s, 3)).toBe('today');
+    expect(backIndex(s)).toBe(4);
+  });
+
+  it('keeps mode new when there is no draft of today, and saved after todayWritten', () => {
+    expect(todayMode(open(days(1, 3)))).toBe('new');
+    expect(todayMode(todayWritten(open([...days(1, 3), todayDraft()])))).toBe('saved');
+  });
+
+  it('publishing the draft puts the diary of today in the same place and leaves no today page', () => {
+    const s = open([...days(1, 3), todayDraft()]);
+    const next = todaySaved(s, item(5));
+    expect(dates(next)).toEqual(['01', '02', '03', '05']);
+    expect(hasTodayPage(next)).toBe(false);
+    expect(todayMode(next)).toBeNull();
+    expect(next.index).toBe(3);
+  });
+
+  it('strips the draft of today from a slice loaded on the newer side', () => {
+    const s = { ...open(days(1, 3)), newer: 'loading' as const };
+    const next = loaded(s, 'newer', [item(4), todayDraft()], false, LATEST);
+    expect(dates(next)).toEqual(['01', '02', '03', '04']);
+    expect(todayMode({ ...next, newer: 'end' })).toBe('draft');
   });
 });
