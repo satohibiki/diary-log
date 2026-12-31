@@ -15,6 +15,7 @@ const recordOpens = (page: Page) =>
   page.addInitScript(() => {
     const log: string[] = [];
     (window as unknown as { __idb054: string[] }).__idb054 = log;
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- this を apply で渡すため
     const original = IDBFactory.prototype.open;
     IDBFactory.prototype.open = function (this: IDBFactory, ...args: Parameters<IDBFactory['open']>) {
       const stack = new Error().stack ?? '';
