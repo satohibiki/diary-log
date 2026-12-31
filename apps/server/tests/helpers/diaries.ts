@@ -12,12 +12,15 @@ export async function diaryForm(fields: {
   discardImage?: string;
   /** tags 欄にそのまま送る文字列(JSON の配列)。undefined なら送らない(022) */
   tags?: string;
+  /** draft 欄にそのまま送る文字列('true' など)。undefined なら送らない(057) */
+  draft?: string;
 }) {
   const form = new FormData();
   const style = fields.style === undefined ? 'picture' : fields.style;
   if (style !== null) form.set('style', style);
   if (fields.discardImage !== undefined) form.set('discardImage', fields.discardImage);
   if (fields.tags !== undefined) form.set('tags', fields.tags);
+  if (fields.draft !== undefined) form.set('draft', fields.draft);
   if (fields.date !== undefined) form.set('date', fields.date);
   if (fields.body !== undefined) form.set('body', fields.body);
   if (fields.weather !== undefined) form.set('weather', fields.weather);

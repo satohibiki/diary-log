@@ -1,15 +1,15 @@
 // 日記の検索(POST /search)。検索した利用者の日記と、閲覧できる承認済みフォロー先の日記を、暗号化したまま走査して照合する。
 // 日記の内容は暗号化されていて SQL では絞れないため、閲覧条件を満たす行だけを新しい順に読み、復号して照合する(research.md §4)
-import { and, desc, eq, inArray, lt, or } from 'drizzle-orm';
+import { and, desc, eq, lt, or } from 'drizzle-orm';
 import { matchKey, searchRequestSchema, tagKey, type ListedDiaryPage, type SearchRequest } from '@diary/shared';
 import type { ApiApp, AppDeps } from '../app.ts';
 import { requireAuth } from '../auth/middleware.ts';
-import { diaries, users } from '../platform/db/schema.ts';
+import { diaries } from '../platform/db/schema.ts';
 import { errors, type FieldError } from '../platform/errors.ts';
-import { viewableOwnerCondition } from '../social/view-policy.ts';
-import { toListedItems, type ListedRow } from '../social/feed.ts';
-import { decodeCursor, encodeCursor, type Cursor } from './cursor.ts';
-import { diaryListColumns, readSearchFields, type DiaryListRow, type SearchFields } from './repository.ts';
+import { attachOwners, scanViewableDiaries, viewableOwnerCondition } from '../social/view-policy.ts';
+import { toListedItems } from '../social/feed.ts';
+import { decodeCursor, encodeCursor } from './cursor.ts';
+import { searchFieldsOf, type SearchFields } from './repository.ts';
 
 /** 1回に読む日記の数(research.md §4) */
 const SCAN_SIZE = 500;
@@ -53,41 +53,22 @@ function matcher(request: SearchRequest): (fields: SearchFields) => boolean {
 export async function searchDiaries(deps: AppDeps, viewerId: string, request: SearchRequest): Promise<ListedDiaryPage> {
   const matches = matcher(request);
   const cursor = request.cursor ? decodeCursor(request.cursor) : undefined;
+  const after = cursor ? or(lt(diaries.diaryDate, cursor.date), and(eq(diaries.diaryDate, cursor.date), lt(diaries.id, cursor.id))) : undefined;
   return deps.db.transaction(
     async (tx) => {
-      let position: Cursor | undefined = cursor;
-      const found: DiaryListRow[] = [];
-      const scan = async (from: Cursor | undefined) => {
-        const after = from ? or(lt(diaries.diaryDate, from.date), and(eq(diaries.diaryDate, from.date), lt(diaries.id, from.id))) : undefined;
-        // 閲覧できない日記は、SQL の条件で先に除く(復号も照合もしない。plan.md T3)。所有者の列は、照合に使わないため読まない
-        return tx
-          .select(diaryListColumns)
-          .from(diaries)
-          .innerJoin(users, eq(users.id, diaries.userId))
-          .where(and(viewableOwnerCondition(viewerId), after))
-          .orderBy(desc(diaries.diaryDate), desc(diaries.id))
-          .limit(SCAN_SIZE);
-      };
-      while (found.length <= request.limit) {
-        const rows = await scan(position);
-        for (const row of rows) {
-          if (!matches(readSearchFields(deps, row))) continue;
-          found.push(row);
-          if (found.length > request.limit) break;
-        }
-        const last = rows.at(-1);
-        if (!last || rows.length < SCAN_SIZE) break;
-        position = { date: last.diaryDate, id: last.id };
-      }
-
-      const picked = found.slice(0, request.limit);
-      const owners = picked.length === 0 ? [] : await tx.select().from(users).where(inArray(users.id, [...new Set(picked.map((r) => r.userId))]));
-      const ownerOf = new Map(owners.map((o) => [o.id, o]));
-      const rows: ListedRow[] = picked.map((diary) => {
-        const owner = ownerOf.get(diary.userId);
-        if (!owner) throw new Error('日記の所有者を読み込めませんでした');
-        return { diary, owner };
+      // 閲覧できない日記は、SQL の条件(第1段)で先に除く(復号も照合もしない。plan.md T3)。
+      // 057: 第2段(下書きを本人以外に出さない)と照合は、ほかの経路と同じ走査(scanViewableDiaries)の中で、1回の復号で行う。
+      // 照合の後で limit を数えるため、accept に照合を渡す(監査 M3)
+      const found = await scanViewableDiaries(deps, tx, {
+        viewerId,
+        where: and(viewableOwnerCondition(viewerId), after) ?? viewableOwnerCondition(viewerId),
+        order: [desc(diaries.diaryDate), desc(diaries.id)],
+        limit: request.limit + 1,
+        size: SCAN_SIZE,
+        accept: (parsed) => matches(searchFieldsOf(parsed)),
       });
+      const picked = found.slice(0, request.limit);
+      const rows = await attachOwners(tx, picked);
       const last = picked.at(-1);
       return {
         items: await toListedItems(deps, tx, viewerId, rows),

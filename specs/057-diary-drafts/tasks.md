@@ -77,14 +77,14 @@ description: "絵日記の下書き(公開しない保存と、続きからの�
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T007 [US1] 下書きの作成の結合テストを新しいファイル `apps/server/tests/integration/draft-save.test.ts` に書き、失敗を確かめる(contracts/api.md の `POST /me/diaries`)。
+- [x] T007 [US1] 下書きの作成の結合テストを新しいファイル `apps/server/tests/integration/draft-save.test.ts` に書き、失敗を確かめる(contracts/api.md の `POST /me/diaries`)。
   - `draft='true'` で文章だけの絵日記スタイル(画像・天気なし)→ 201、`draft: true`、`imageUrl: null`、`weather: null`(US1-1、US1-4)
   - 何も入力がない → 422 `{ field: 'content', code: 'empty' }`、何も保存されない(US1-5)
   - 文章の上限超過・1 行日記の改行・未来の日付・不正なタグ → 公開済みと同じ 422(US1-6)
   - `draft='yes'`・ファイル → 422 `{ field: 'draft', code: 'invalid' }`。省略 → 公開済み(既存の動作のまま)
   - その日付に下書きがある日に作成 → 409 `diary-exists`
   - `log-safety.test.ts` に追加: 下書きの作成(成功・422)で、ログに本文・状態が出ない
-- [ ] T008 [US1] 本人以外の経路の結合テストを新しいファイル `apps/server/tests/integration/draft-visibility.test.ts` に書き、失敗を確かめる(research.md §3 の表、contracts/api.md「本人以外の経路」、plan.md T1〜T6、SC-001)。各経路について、A が 2026-12-31 に下書きを持つ場合の B の応答が、A がその日付に日記を持たない場合の応答と同じであることを比べる。
+- [x] T008 [US1] 本人以外の経路の結合テストを新しいファイル `apps/server/tests/integration/draft-visibility.test.ts` に書き、失敗を確かめる(research.md §3 の表、contracts/api.md「本人以外の経路」、plan.md T1〜T6、SC-001)。各経路について、A が 2026-12-31 に下書きを持つ場合の B の応答が、A がその日付に日記を持たない場合の応答と同じであることを比べる。
   - `GET /users/a/diaries/2026-12-31`・`…/image`・`…/likes`・`…/comments` → 404(US1-3)
   - `PUT …/like`・`POST …/comments` → B は 404、A 本人のコメントも 404(FR-005)
   - `GET /feed`(`limit` を下書きの前後にまたがる値にして `nextCursor` も比べる)・`GET /feed?date=2026-12-31`・`GET /users/a/diaries`(US1-2)
@@ -105,10 +105,10 @@ description: "絵日記の下書き(公開しない保存と、続きからの�
 
 ### Implementation for User Story 1
 
-- [ ] T012 [US1] `apps/server/src/diaries/service.ts` の `createDiaryFromForm` に `draft` 欄を加え、下書きでは `draftContentSchema` と `isEmptyDraftInput` で検証する(判定の順序は今のまま)。T007 を通す
-- [ ] T013 [US1] `apps/server/src/social/feed.ts` の `page`・`followingDiaryDates` を `scanViewableDiaries` に置き換え、T008 のフィード・利用者の画面・その日・カレンダーの項目を通す
-- [ ] T014 [US1] `apps/server/src/social/notebook.ts` の `coverPage`(所有者ごとの最新の閲覧できる日付・並べ替え・カーソル)・`rowsWhere`・`existsWhere`・`latestDate` を `scanViewableDiaries` に置き換え、T008 のノートの項目を通す。`apps/server/tests/perf/notebook.perf.test.ts` が 500ms 以内のままであることを確かめる
-- [ ] T015 [US1] `apps/server/src/diaries/search.ts` の走査で `readDraft` と `isDiaryVisibleTo` を適用し、`apps/server/src/reactions/routes.ts` の反応の追加(`PUT …/like`・`POST …/comments`)を `resolveReactableDiary` にして、T008 の残り(検索・反応)と T005 の番人を通す
+- [x] T012 [US1] `apps/server/src/diaries/service.ts` の `createDiaryFromForm` に `draft` 欄を加え、下書きでは `draftContentSchema` と `isEmptyDraftInput` で検証する(判定の順序は今のまま)。T007 を通す
+- [x] T013 [US1] `apps/server/src/social/feed.ts` の `page`・`followingDiaryDates` を `scanViewableDiaries` に置き換え、T008 のフィード・利用者の画面・その日・カレンダーの項目を通す
+- [x] T014 [US1] `apps/server/src/social/notebook.ts` の `coverPage`(所有者ごとの最新の閲覧できる日付・並べ替え・カーソル)・`rowsWhere`・`existsWhere`・`latestDate` を `scanViewableDiaries` に置き換え、T008 のノートの項目を通す。`apps/server/tests/perf/notebook.perf.test.ts` が 500ms 以内のままであることを確かめる
+- [x] T015 [US1] `apps/server/src/diaries/search.ts` の走査で `readDraft` と `isDiaryVisibleTo` を適用し、`apps/server/src/reactions/routes.ts` の反応の追加(`PUT …/like`・`POST …/comments`)を `resolveReactableDiary` にして、T008 の残り(検索・反応)と T005 の番人を通す
 - [ ] T016 [US1] `apps/web/src/lib/draft-store.ts` に、その日付の新規・編集の両方のキーを消す関数を加え、`apps/web/src/features/diary/DiaryForm.tsx` に「下書き保存」・下書きの検証・`draft='true'` の送信・成功の後の処理を加えて T009 を通す
 - [ ] T017 [US1] `apps/web/src/features/diary/OwnDiaryIcons.tsx` で、下書きでは共有・いいね・コメントのアイコンを出さないようにして T010・T011 を通す
 

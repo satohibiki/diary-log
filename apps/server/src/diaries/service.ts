@@ -4,10 +4,14 @@ import {
   diaryContentSchema,
   diaryDateSchema,
   diaryStyleSchema,
+  draftContentSchema,
+  draftFormSchema,
   favoriteFormSchema,
+  isEmptyDraftInput,
   tagsFormSchema,
   type DiaryContent,
   type DiaryStyle,
+  type DraftContent,
 } from '@diary/shared';
 import type { AppDeps } from '../app.ts';
 import { isUniqueViolation } from '../platform/db/errors.ts';
@@ -34,11 +38,15 @@ const imageFile = (form: Form) => {
   return value instanceof File && value.size > 0 ? value : null;
 };
 
+/** 検証した内容。draft は、公開済みの規則(diaryContentSchema)と下書きの規則(draftContentSchema)のどちらで検証したか */
+type Validated = { draft: false; content: DiaryContent } | { draft: true; content: DraftContent };
+
 /**
  * スタイル・文章・天気を検証する。エラーは項目名とコードだけで、文章を含めない。
- * 画像を持たないスタイルで画像が送られた場合は、画像を処理する前に not_allowed にする(FR-005、SC-005)
+ * 画像を持たないスタイルで画像が送られた場合は、画像を処理する前に not_allowed にする(FR-005、SC-005)。
+ * draft のときは下書きの規則で検証する(文章は空を許し、天気は省略できる。057)
  */
-function validateStyledContent(form: Form, fieldErrors: FieldError[]): DiaryContent | undefined {
+function validateStyledContent(form: Form, fieldErrors: FieldError[], draft: boolean): Validated | undefined {
   const style = diaryStyleSchema.safeParse(textField(form, 'style'));
   if (!style.success) {
     fieldErrors.push(...toFieldErrors(style.error).map((e) => ({ ...e, field: 'style' })));
@@ -49,22 +57,39 @@ function validateStyledContent(form: Form, fieldErrors: FieldError[]): DiaryCont
   }
   // 空文字の天気は未選択として扱う(1行日記の「なし」)
   const weather = textField(form, 'weather');
-  const result = diaryContentSchema.safeParse({
+  const input = {
     style: style.data,
-    body: textField(form, 'body'),
+    body: draft ? (textField(form, 'body') ?? '') : textField(form, 'body'),
     ...(weather === undefined || weather === '' ? {} : { weather }),
-  });
+  };
+  if (draft) {
+    const result = draftContentSchema.safeParse(input);
+    if (!result.success) {
+      fieldErrors.push(...toFieldErrors(result.error));
+      return undefined;
+    }
+    return { draft: true, content: result.data };
+  }
+  const result = diaryContentSchema.safeParse(input);
   if (!result.success) {
     fieldErrors.push(...toFieldErrors(result.error));
     return undefined;
   }
-  return result.data;
+  return { draft: false, content: result.data };
 }
 
-/** 内容と画像の組を作る。絵日記は画像が必須、それ以外は画像を持たない */
-function toEntry(content: DiaryContent, image: Buffer | null): DiaryEntry | undefined {
+/** 内容と画像の組を作る。公開済みの絵日記は画像が必須、それ以外は画像を持たない。下書きの絵日記は画像がなくてもよい */
+function toEntry(validated: Validated, image: Buffer | null): DiaryEntry | undefined {
+  if (validated.draft) return { content: validated.content, image: validated.content.style === 'picture' ? image : null };
+  const { content } = validated;
   if (content.style === 'picture') return image ? { content, image } : undefined;
   return { content, image: null };
+}
+
+/** 任意の項目 draft。省略は false(公開済み)。'true' / 'false' 以外とファイルは不正で undefined(057) */
+function parseDraft(form: Form): boolean | undefined {
+  const parsed = draftFormSchema.safeParse(form.draft);
+  return parsed.success ? parsed.data === 'true' : undefined;
 }
 
 /** 作成の任意の項目 favorite(インポート用)。省略は false。'true' / 'false' 以外とファイルは不正(FR-010) */
@@ -93,18 +118,26 @@ export async function createDiaryFromForm(deps: AppDeps, userId: string, form: F
   const date = diaryDateSchema.safeParse(textField(form, 'date'));
   if (!date.success) fieldErrors.push({ field: 'date', code: 'invalid' });
   else if (date.data > latestAllowedDate(deps.now())) fieldErrors.push({ field: 'date', code: 'future' });
-  const content = validateStyledContent(form, fieldErrors);
+  const draftField = parseDraft(form);
+  if (draftField === undefined) fieldErrors.push({ field: 'draft', code: 'invalid' });
+  const draft = draftField === true;
+  // draft の値が不正なときは、ほかの項目のエラーを重ねないよう、ゆるい下書きの規則で検証する(どのみち 422)
+  const validated = validateStyledContent(form, fieldErrors, draftField !== false);
   const favorite = parseFavorite(form);
   if (favorite === undefined && form.favorite !== undefined) fieldErrors.push({ field: 'favorite', code: 'invalid' });
   const tags = parseTags(form, fieldErrors);
   const file = imageFile(form);
-  if (isPicture(content?.style) && !file) fieldErrors.push({ field: 'image', code: 'required' });
-  if (fieldErrors.length > 0 || !content || !date.success) throw errors.validation(fieldErrors);
+  if (draftField === false && isPicture(validated?.content.style) && !file) fieldErrors.push({ field: 'image', code: 'required' });
+  // 下書きでも、画像・文章・天気・タグのどれもなければ保存しない(FR-006)
+  if (fieldErrors.length === 0 && validated?.draft && isEmptyDraftInput({ hasImage: file !== null, body: validated.content.body, weather: validated.content.weather, tags: tags ?? [] })) {
+    fieldErrors.push({ field: 'content', code: 'empty' });
+  }
+  if (fieldErrors.length > 0 || !validated || !date.success) throw errors.validation(fieldErrors);
 
-  const entry = toEntry(content, content.style === 'picture' && file ? await processImage(Buffer.from(await file.arrayBuffer()), 'diary') : null);
+  const entry = toEntry(validated, validated.content.style === 'picture' && file ? await processImage(Buffer.from(await file.arrayBuffer()), 'diary') : null);
   if (!entry) throw errors.validation([{ field: 'image', code: 'required' }]);
   try {
-    return await insertDiary(deps, userId, date.data, entry, favorite ?? false, tags ?? []);
+    return await insertDiary(deps, userId, date.data, entry, favorite ?? false, tags ?? [], draft);
   } catch (error) {
     if (isUniqueViolation(error)) throw errors.conflict('diary-exists', 'その日付の絵日記は既にあります');
     throw error;
@@ -135,7 +168,8 @@ export async function updateDiaryFromForm(deps: AppDeps, userId: string, date: s
   const prepared = await prepareImage(form);
   return withLockedDiary(deps, userId, date, async (tx, row) => {
     const fieldErrors: FieldError[] = [];
-    const content = validateStyledContent(form, fieldErrors);
+    const validated = validateStyledContent(form, fieldErrors, false);
+    const content = validated?.content;
     const newTags = parseTags(form, fieldErrors);
     const file = imageFile(form);
     const hasSavedImage = row.imageEnc !== null;

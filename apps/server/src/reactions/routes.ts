@@ -40,7 +40,7 @@ import { errors } from '../platform/errors.ts';
 import { parse, uuidSchema } from '../platform/validation.ts';
 import { diaryDateSchema } from '@diary/shared';
 import { findUserById } from '../profile/account.ts';
-import { resolveViewableDiary } from '../social/view-policy.ts';
+import { resolveReactableDiary, resolveViewableDiary } from '../social/view-policy.ts';
 import { countsFor, countVisibleReactions, hiddenWriters, visibleWriter } from './visibility.ts';
 
 /** 回数制限の値(research.md §10)。拒否された要求も数える */
@@ -89,6 +89,10 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
   /** 閲覧できる日記を解決する。ここを通らない反応の処理はない */
   const viewable = (c: { get: (key: 'session') => { userId: string }; req: { param: (name: string) => string } }) =>
     resolveViewableDiary(deps, c.get('session').userId, c.req.param('handle'), c.req.param('date'));
+
+  /** 057: 反応を付ける(追加・解除・コメントの投稿)日記を解決する。下書きには、本人を含めてだれも付けられない(FR-005) */
+  const reactable = (c: { get: (key: 'session') => { userId: string }; req: { param: (name: string) => string } }) =>
+    resolveReactableDiary(deps, c.get('session').userId, c.req.param('handle'), c.req.param('date'));
 
   /** 判定の後に日記が削除されていた場合(外部キー違反)は、存在しない日記と同じ 404 にする(research.md §3) */
   const guardDeleted = async <T>(work: () => Promise<T>): Promise<T> => {
@@ -147,7 +151,7 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
     await deps.rateLimiter.consume(name, userId, limit, windowSeconds);
     const body = likeBodySchema.safeParse(await c.req.json().catch(() => undefined));
     if (!body.success) throw errors.validation([{ field: 'liked', code: 'invalid' }]);
-    const { owner, row } = await viewable(c);
+    const { owner, row } = await reactable(c);
     // 本人は自分の日記に「いいね」を付けられない(憲章 VI)。付ける操作も外す操作も同じ 409
     if (owner.id === userId) throw errors.conflict('cannot-like-own-diary', '自分の日記に「いいね」を付けることはできません');
     if (body.data.liked) await guardDeleted(() => insertLike(deps, row.id, userId));
@@ -225,7 +229,7 @@ export function reactionRoutes(api: ApiApp, deps: AppDeps): void {
         })),
       );
     }
-    const { owner, row } = await viewable(c);
+    const { owner, row } = await reactable(c);
     // 本人の返信は既読、他人のコメントは本人にとって未読(FR-014)
     const created = await guardDeleted(() => insertComment(deps, row.id, userId, body.data.body, owner.id !== userId));
     const writer = (await usersByIds(deps, [userId])).get(userId);

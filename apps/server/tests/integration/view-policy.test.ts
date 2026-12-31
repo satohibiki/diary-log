@@ -328,11 +328,9 @@ describe('draft visibility (057)', () => {
       'diaries/own-list.ts',
       'diaries/repository.ts',
       'diaries/routes.ts',
-      'diaries/search.ts',
       'diaries/tags.ts',
       'platform/db/verify-restore.ts',
       'reactions/repository.ts',
-      'social/feed.ts',
       'social/notebook.ts',
       'social/view-policy.ts',
     ]);

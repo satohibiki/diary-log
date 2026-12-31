@@ -7,7 +7,7 @@ import type { ApiApp, AppDeps } from '../app.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { decodeCursor, encodeCursor, querySchema } from '../diaries/cursor.ts';
 import { summaryOf } from '../diaries/routes.ts';
-import { diaryListColumns, readStored, toDiary, type DiaryListRow, type Tx } from '../diaries/repository.ts';
+import { readStored, toDiary, type DiaryListRow, type Tx } from '../diaries/repository.ts';
 import { diaries, users } from '../platform/db/schema.ts';
 import { errors } from '../platform/errors.ts';
 import { parse } from '../platform/validation.ts';
@@ -15,7 +15,7 @@ import type { UserRow } from '../profile/account.ts';
 import { likedDiaryIds } from '../reactions/repository.ts';
 import { countsFor, countVisibleReactions } from '../reactions/visibility.ts';
 import { resolveVisibleUser } from './users.ts';
-import { canViewDiaries, viewableOwnerCondition } from './view-policy.ts';
+import { attachOwners, canViewDiaries, scanViewableDiaries, viewableOwnerCondition } from './view-policy.ts';
 
 /**
  * 「みんなの日記」の一覧に出る所有者の条件(閲覧を許可された、本人以外の利用者)。
@@ -58,13 +58,14 @@ async function page(deps: AppDeps, viewerId: string, where: SQL, query: z.infer<
     : undefined;
   return deps.db.transaction(
     async (tx) => {
-      const rows = await tx
-        .select({ diary: diaryListColumns, owner: users })
-        .from(diaries)
-        .innerJoin(users, eq(users.id, diaries.userId))
-        .where(and(where, after))
-        .orderBy(desc(diaries.diaryDate), desc(diaries.id))
-        .limit(query.limit + 1);
+      // 057: 本人以外には下書きを含めない。走査の関数が、第2段を通った行だけを limit + 1 件集める
+      const found = await scanViewableDiaries(deps, tx, {
+        viewerId,
+        where: and(where, after) ?? where,
+        order: [desc(diaries.diaryDate), desc(diaries.id)],
+        limit: query.limit + 1,
+      });
+      const rows = await attachOwners(tx, found);
       const items = rows.slice(0, query.limit);
       const last = items.at(-1);
       return {
@@ -84,13 +85,18 @@ const feedQuerySchema = querySchema.extend({ date: diaryDateSchema.optional() })
  * 書いた人・件数を返さず、重複のない日付だけを古い順に返す(013 FR-007)。範囲は feedOwnerCondition と同じで、要求のたびに求める
  */
 export async function followingDiaryDates(deps: AppDeps, viewerId: string, first: string, next: string): Promise<string[]> {
-  const rows = await deps.db
-    .selectDistinct({ date: diaries.diaryDate })
-    .from(diaries)
-    .innerJoin(users, eq(users.id, diaries.userId))
-    .where(and(feedOwnerCondition(viewerId), gte(diaries.diaryDate, first), lt(diaries.diaryDate, next)))
-    .orderBy(asc(diaries.diaryDate));
-  return rows.map((r) => r.date);
+  // 057: 下書きの日付を含めない(FR-003)。その月の行(最大 31 件 × 人数)を走査し、公開済みの日付だけを集める
+  const rows = await deps.db.transaction(
+    (tx) =>
+      scanViewableDiaries(deps, tx, {
+        viewerId,
+        where: and(feedOwnerCondition(viewerId), gte(diaries.diaryDate, first), lt(diaries.diaryDate, next)) ?? feedOwnerCondition(viewerId),
+        order: [asc(diaries.diaryDate), asc(diaries.id)],
+        limit: Number.POSITIVE_INFINITY,
+      }),
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
+  return [...new Set(rows.map((r) => r.diaryDate))];
 }
 
 export function feedRoutes(api: ApiApp, deps: AppDeps): void {

@@ -133,6 +133,23 @@ describe('log safety', () => {
     }
   });
 
+  // 057: 下書きの作成(成功・検証エラー)でも、本文と下書きの状態をログに出さない
+  it('never writes the body or the draft state to logs when saving drafts', async () => {
+    const { client } = await registerUser(ctx, 'alice', 'draft-secret@example.com');
+    ctx.logs.length = 0;
+    const send = async (fields: Parameters<typeof diaryForm>[0]) =>
+      client.postForm('/api/v1/me/diaries', await diaryForm({ image: null, draft: 'true', ...fields }));
+    expect((await send({ date: '2020-12-20', body: 'したがきの ひみつ' })).status).toBe(201);
+    expect((await send({ date: '2020-12-21', style: 'line', body: 'かいぎょうの\nしたがき' })).status).toBe(422);
+    expect((await send({ date: '2020-12-22', body: '' })).status).toBe(422);
+    expect((await send({ date: '2020-12-23', body: 'ふせいな したがき', draft: 'ひみつの じょうたい' })).status).toBe(422);
+    const logs = ctx.logs.join('\n');
+    expect(ctx.logs.length).toBeGreaterThan(3);
+    for (const secret of ['したがきの ひみつ', 'かいぎょうの', 'ふせいな したがき', 'ひみつの じょうたい', 'draft-secret@example.com', 'draft']) {
+      expect(logs).not.toContain(secret);
+    }
+  });
+
   // 008 FR-016: スタイルの変更の要求でも文章をログに出さない
   it('never writes the body to logs when changing the style', async () => {
     const { client } = await registerUser(ctx, 'alice', 'change-secret@example.com');
