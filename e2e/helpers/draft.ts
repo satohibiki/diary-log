@@ -2,7 +2,7 @@ import { expect } from './test.ts';
 import type { Page } from '@playwright/test';
 
 /** 045: 端末の下書き(IndexedDB の diary-drafts)に、この本文が書かれているかを 1 回だけ読む */
-const hasDraft = (page: Page, text: string): Promise<boolean> =>
+export const hasDraft = (page: Page, text: string): Promise<boolean> =>
   page.evaluate(
     (needle) =>
       new Promise<boolean>((resolve) => {
