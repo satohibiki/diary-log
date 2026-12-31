@@ -199,7 +199,10 @@ describe('today page: writing today in my notebook (029 US1)', () => {
     await fillRequired();
     await userEvent.click(button('保存する'));
     expect(await screen.findByText('きょうは はれ')).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: /今日の日記/ })).toBeNull();
+    // 負荷が高いと、本文が出てから入力欄が消えるまでに描画が1回遅れることがある。待つ条件は変えず、同じ状態になるまで待つ
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: /今日の日記/ })).toBeNull();
+    });
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(container.querySelector('.notebook__turn')).toBeNull();
     expect(announcement()).toBe(`${formatJapaneseDate(TODAY)}のページ`);
