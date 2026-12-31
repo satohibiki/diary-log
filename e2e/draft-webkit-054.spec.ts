@@ -15,6 +15,32 @@ const recordOpens = (page: Page) =>
   page.addInitScript(() => {
     const log: string[] = [];
     (window as unknown as { __idb054: string[] }).__idb054 = log;
+    // 文章欄の要素の追加・削除と、値の長さの変化だけを残す(値そのものは残さない)。時刻は最初の記録からのミリ秒
+    const dom: string[] = [];
+    (window as unknown as { __dom054: string[] }).__dom054 = dom;
+    const t0 = performance.now();
+    const mark = (kind: string) => dom.push(`${String(Math.round(performance.now() - t0))}:${kind}`);
+    let lastLen = -1;
+    let lastEl: Element | null = null;
+    const check = () => {
+      const el = document.querySelector('textarea');
+      if (el !== lastEl) {
+        mark(el ? (lastEl ? 'replaced' : 'added') : 'removed');
+        lastEl = el;
+        lastLen = -1;
+      }
+      if (el && el.value.length !== lastLen) {
+        lastLen = el.value.length;
+        mark(`len=${String(lastLen)}`);
+      }
+    };
+    setInterval(check, 10);
+    document.addEventListener('input', (e) => {
+      if (e.target instanceof HTMLTextAreaElement) mark('input');
+    }, true);
+    window.addEventListener('pageshow', () => {
+      mark('pageshow');
+    });
     // eslint-disable-next-line @typescript-eslint/unbound-method -- this を apply で渡すため
     const original = IDBFactory.prototype.open;
     IDBFactory.prototype.open = function (this: IDBFactory, ...args: Parameters<IDBFactory['open']>) {
@@ -45,8 +71,12 @@ const state = async (page: Page, at: 'fill' | 'end', variant: string) => {
     at === 'end'
       ? ` idb=${(await page.evaluate(() => (window as unknown as { __idb054: string[] }).__idb054)).join(',')}`
       : '';
+  const dom =
+    at === 'end'
+      ? ` dom=${(await page.evaluate(() => (window as unknown as { __dom054: string[] }).__dom054)).join(',')}`
+      : '';
   console.log(
-    `[054-webkit] variant=${variant} at=${at} loaded=${String(loaded)} alert=${String(alert)} valueOk=${String(valueOk)} saved=${saved}${idb}`,
+    `[054-webkit] variant=${variant} at=${at} loaded=${String(loaded)} alert=${String(alert)} valueOk=${String(valueOk)} saved=${saved}${idb}${dom}`,
   );
 };
 
