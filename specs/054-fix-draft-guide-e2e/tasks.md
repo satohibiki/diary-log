@@ -120,19 +120,19 @@ description: "書きかけの絵日記の案内の E2E(diary.spec.ts:81)の原�
 
 **Independent Test**: `measurements.md` §10 に段階 3' の記録と判定がある。`git diff origin/main -- e2e/diary.spec.ts` が、`:85` の置き換えとコメント、import の 1 行だけ。
 
-- [ ] T040 [US3] contracts D7 に従い、`e2e/helpers/diag-054.ts` を作る(`recordOpens` を `draft-webkit-054.spec.ts` から移し、`form` と URL の変化の記録を足し、失敗したときだけ行を出す自動の fixture)。`draft-webkit-054.spec.ts` と `diary.spec.ts` の import を変える。手元で quickstart.md Q11 の 1・2 を行う。コミット: `test: record webkit diagnostics on failures of the diary e2e (054)`
-- [ ] T041 [US3] T040 を **push する**(段階 3' の 1 回目が動く。RW9)。quickstart.md Q11 の 3 を行い(foreground で 1 回だけ待つ)、`measurements.md` §10 を書く。コミット: `docs: record the widened webkit diagnostics run (054)`
+- [x] T040 [US3] contracts D7 に従い、`e2e/helpers/diag-054.ts` を作る(`recordOpens` を `draft-webkit-054.spec.ts` から移し、`form` と URL の変化の記録を足し、失敗したときだけ行を出す自動の fixture)。`draft-webkit-054.spec.ts` と `diary.spec.ts` の import を変える。手元で quickstart.md Q11 の 1・2 を行う。コミット: `test: record webkit diagnostics on failures of the diary e2e (054)`
+- [x] T041 [US3] T040 を **push する**(段階 3' の 1 回目が動く。RW9)。quickstart.md Q11 の 3 を行い(foreground で 1 回だけ待つ)、`measurements.md` §10 を書く。コミット: `docs: record the widened webkit diagnostics run (054)`
 - [ ] T042 [US3] (条件: T041 で記録のある失敗が 0 件)ワークフローの先頭のコメントを更新する空でない変更で、新しい push をする(2 回目。上限)。T041 と同じく記録する。コミット: `ci: rerun the widened webkit diagnostics (054)`・`docs: record the second widened webkit diagnostics run (054)`
-- [ ] T043 [US3] research.md §12 の表で判定し、`measurements.md` §10 に書く。アプリ側で、再現して修正の前に失敗するテストを書けるなら T034 へ進む(T034〜T039 をこの判定で行う。T036 の削除の対象に `diag-054.ts` と `diary.spec.ts` の import の戻しを含める)。コミット: `docs: conclude the widened webkit diagnostics (054)`
-- [ ] T044 [US3] (条件: 上限(T042)までに記録のある失敗が出ない、判定が「特定できない」、または再現のテストを書けない)分かったことと、ブランチに残っているもの(ワークフロー・`diag-054.ts`・`draft-webkit-054.spec.ts`・`diary.spec.ts` の import・`hasDraft` の `export`)を `measurements.md` に書いてコミットし、Issue で人間に次のどれにするかを確かめて**止まる**: (1) 本件では webkit の原因を扱わず記録して終える(SC-002 は満たせない)、(2) 原因の調査を別の Issue に分ける、(3) そのほか。推測で直さない
+- [x] T043 [US3] research.md §12 の表で判定し、`measurements.md` §10 に書く。アプリ側で、再現して修正の前に失敗するテストを書けるなら T034 へ進む(T034〜T039 をこの判定で行う。T036 の削除の対象に `diag-054.ts` と `diary.spec.ts` の import の戻しを含める)。コミット: `docs: conclude the widened webkit diagnostics (054)`
+- [x] T044 [US3] (条件: 上限(T042)までに記録のある失敗が出ない、判定が「特定できない」、または再現のテストを書けない)分かったことと、ブランチに残っているもの(ワークフロー・`diag-054.ts`・`draft-webkit-054.spec.ts`・`diary.spec.ts` の import・`hasDraft` の `export`)を `measurements.md` に書いてコミットし、Issue で人間に次のどれにするかを確かめて**止まる**: (1) 本件では webkit の原因を扱わず記録して終える(SC-002 は満たせない)、(2) 原因の調査を別の Issue に分ける、(3) そのほか。推測で直さない
 
 ---
 
 ## Phase 5: Polish & 後始末
 
-- [ ] T022 [P] `measurements.md` §6 に、research.md §6 の別のファイルの固定の待ち(名前と件数だけ。FR-014)と、「入力の直後にタブを閉じると書きかけが残らない件(§1 の A。憲章 IV)は、人間の判断(2026-12-30)で起票しない」という判断と日付だけを書く(提案はしない)。コミット: `docs: record out-of-scope findings of the draft guide e2e (054)`
-- [ ] T023 保存したアーティファクトを削除し(保存がある場合。RW7)、`measurements.md` §5 に削除した日(または 3 日で失効)を書く。保存なしならコミットしない。コミット: `docs: record trace artifact cleanup (054)`
-- [ ] T024 (2026-12-31 改訂: 診断用の `e2e/helpers/diag-054.ts`・`e2e/draft-webkit-054.spec.ts` が残っていれば削除し、`diary.spec.ts` の import を `./helpers/test.ts` に戻し、`hasDraft` の `export` を外してから)`.github/workflows/e2e-repeat-054.yml` を削除する。コミット: `ci: remove the temporary draft guide e2e repeat workflow (054)`
+- [x] T022 [P] `measurements.md` §6 に、research.md §6 の別のファイルの固定の待ち(名前と件数だけ。FR-014)と、「入力の直後にタブを閉じると書きかけが残らない件(§1 の A。憲章 IV)は、人間の判断(2026-12-30)で起票しない」という判断と日付だけを書く(提案はしない)。コミット: `docs: record out-of-scope findings of the draft guide e2e (054)`
+- [x] T023 保存したアーティファクトを削除し(保存がある場合。RW7)、`measurements.md` §5 に削除した日(または 3 日で失効)を書く。保存なしならコミットしない。コミット: `docs: record trace artifact cleanup (054)`
+- [x] T024 (2026-12-31 改訂: 診断用の `e2e/helpers/diag-054.ts`・`e2e/draft-webkit-054.spec.ts` が残っていれば削除し、`diary.spec.ts` の import を `./helpers/test.ts` に戻し、`hasDraft` の `export` を外してから)`.github/workflows/e2e-repeat-054.yml` を削除する。コミット: `ci: remove the temporary draft guide e2e repeat workflow (054)`
 - [ ] T025 (確認のタスク)quickstart.md Q7 を行う。`git diff origin/main --name-only` が `e2e/diary.spec.ts`・`e2e/helpers/draft.ts`・`package-lock.json`・`specs/054-fix-draft-guide-e2e/` だけ(webkit の原因がアプリ側なら、直した `apps/web/src/` のファイルと再現のテストが加わる)で、`.github/`・`package.json` がない、`npm run verify` が通る。PR を作り(main へのマージは人間が行う)、PR の通常の `CI`(4 プロジェクトの全件)の結果を foreground で 1 回だけ待って、本 Feature の変更による新しい失敗がないこと(US2-5・SC-003)。対象外の失敗は名前と件数だけを `measurements.md` に書く(FR-014)。引き継ぎのコメントで、別のファイルの固定の待ち(research.md §6)だけを、人間に別の Issue として提案する(「入力の直後にタブを閉じる件」は起票しない判断のため、提案しない)
 
 ---

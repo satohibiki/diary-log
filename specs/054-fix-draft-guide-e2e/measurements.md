@@ -166,3 +166,20 @@
   - 手元で約 1 / 320 で再現する。
 - 「再現して修正の前に失敗するテスト」(FR-018)は、仕組みが分からないため書けない。推測では直さない(FR-016)。
 - ブランチに残っているもの: 一時的なワークフロー `.github/workflows/e2e-repeat-054.yml`(段階 3)、`e2e/helpers/diag-054.ts`、`e2e/draft-webkit-054.spec.ts`、`e2e/diary.spec.ts` の import の 1 行、`hasDraft` の `export`。アーティファクトは削除済み。
+
+## §11 結論(人間の判断「案 1(本件では webkit の原因を扱わず、記録して終える)」、2026-12-31)
+
+- **firefox**: 原因は「書きかけが端末に書かれる前にタブを閉じた」こと。`diary.spec.ts:81` の固定の 0.8 秒の待ちを `expectDraftSaved` に置き換えた。直す前は 1 / 60、直した後の段階 2 は 0 / 60(§2)。
+- **webkit**: まれに(手元で約 1 / 300、CI で 60〜180 回に 1 件程度)、入力した直後の文章が部品の状態に入らない失敗が起きる(§10)。原因は特定できなかった。SC-002(4 プロジェクトで 0 / 60)は、webkit では満たせていない。人間の判断(2026-12-31)で、本件では扱わず、記録して終える。次の調査の材料は §7・§8・§10。
+- **依存**: `minimatch`・`brace-expansion`・`@isaacs/nonrecursive-glob-match`・`js-yaml` を `package-lock.json` だけ更新した(§9)。
+- **後始末**: 一時的なワークフロー `e2e-repeat-054.yml`・診断用の `diag-054.ts`・`draft-webkit-054.spec.ts` を削除し、`diary.spec.ts` の import を戻し、`hasDraft` の `export` を外した。トレースのアーティファクトは、確認の後にすべて削除した(§5、§7、§10)。
+
+## §6 範囲の外の記録(FR-014)
+
+- 別のファイルの、書きかけの書き込みを前提にしていそうな固定の待ち(名前と件数だけ。本件では直さない):
+  - `e2e/diary-tags-search.spec.ts:75`(1.2 秒)
+  - `e2e/tag-sticky-notes.spec.ts:212`(1.2 秒)
+  - `e2e/my-notebook-today.spec.ts` の 10 か所(0.8 秒)
+  - `e2e/voice-input.spec.ts:90`(0.8 秒。書きかけの前提かは未確認)
+- 「入力の直後にタブを閉じると、書きかけが端末に残らない件(§1 の A。憲章 IV)」は、人間の判断(2026-12-30)で起票しない。
+- 診断で見た `diary.spec.ts:101 guides to editing when a diary already exists for the date`(webkit で要素が見つからず 15 秒)の失敗が 1 件あった(段階 3 の 2 回目)。形が違うため、判定に使わず、本件では直さない。

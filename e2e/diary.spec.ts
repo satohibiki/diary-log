@@ -1,4 +1,4 @@
-import { expect, test } from './helpers/diag-054.ts';
+import { expect, test } from './helpers/test.ts';
 import sharp from 'sharp';
 import { seedUser, signInAs } from './helpers/seed-session.ts';
 import { uniqueHandle } from './helpers/auth.ts';
