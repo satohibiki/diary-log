@@ -179,13 +179,13 @@ description: "絵日記の下書き(公開しない保存と、続きからの�
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T029 [US4] エクスポートの結合テストを `apps/server/tests/integration/export.test.ts` に追加・変更し、失敗を確かめる(contracts/export-format.md): `schemaVersion: 7`、全日記に `draft`、画像のない絵日記スタイルの下書きは `image` を持たず、天気のない下書きは `weather` を持たない(US4-1)。既存の期待値の変更は冒頭に記録
-- [ ] T030 [P] [US4] インポートの単体テストを `apps/web/tests/import.test.ts` に追加し、失敗を確かめる(contracts/export-format.md、plan.md T11・T12): v7 の下書きを `draft='true'` で送る(US4-2)。v1〜v6 はすべて `draft` を送らない(公開済み。US4-3)。v7 の `draft` が `"yes"`・なし・`null` の日記は取り込まず「下書きの状態が不正です」、何も入力のない下書きは「下書きの内容が不正です」、ほかの日記は取り込む(US4-4)。対応していない版の例を 8 に変える(冒頭に記録)
+- [x] T029 [US4] エクスポートの結合テストを `apps/server/tests/integration/export.test.ts` に追加・変更し、失敗を確かめる(contracts/export-format.md): `schemaVersion: 7`、全日記に `draft`、画像のない絵日記スタイルの下書きは `image` を持たず、天気のない下書きは `weather` を持たない(US4-1)。既存の期待値の変更は冒頭に記録
+- [x] T030 [P] [US4] インポートの単体テストを `apps/web/tests/import.test.ts` に追加し、失敗を確かめる(contracts/export-format.md、plan.md T11・T12): v7 の下書きを `draft='true'` で送る(US4-2)。v1〜v6 はすべて `draft` を送らない(公開済み。US4-3)。v7 の `draft` が `"yes"`・なし・`null` の日記は取り込まず「下書きの状態が不正です」、何も入力のない下書きは「下書きの内容が不正です」、ほかの日記は取り込む(US4-4)。対応していない版の例を 8 に変える(冒頭に記録)
 
 ### Implementation for User Story 4
 
-- [ ] T031 [US4] `apps/server/src/diaries/export.ts` を `schemaVersion` 7 にし、`docs/export-format.md` を contracts/export-format.md のとおりに改訂して T029 を通す
-- [ ] T032 [US4] `apps/web/src/features/profile/import.ts` に v7 の manifest と日記ごとの `draft` の検証(`draftContentSchema`・`isEmptyDraftInput` を使う)を加えて T030 を通す。E2E `e2e/diary-drafts.spec.ts` に、下書きを含むエクスポートを別のアカウントにインポートして状態が一致することを加える(SC-005)
+- [x] T031 [US4] `apps/server/src/diaries/export.ts` を `schemaVersion` 7 にし、`docs/export-format.md` を contracts/export-format.md のとおりに改訂して T029 を通す
+- [x] T032 [US4] `apps/web/src/features/profile/import.ts` に v7 の manifest と日記ごとの `draft` の検証(`draftContentSchema`・`isEmptyDraftInput` を使う)を加えて T030 を通す。E2E `e2e/diary-drafts.spec.ts` に、下書きを含むエクスポートを別のアカウントにインポートして状態が一致することを加える(SC-005)
 
 **Checkpoint**: すべてのストーリーが動く
 

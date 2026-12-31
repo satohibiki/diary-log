@@ -7,11 +7,11 @@ import { loadCover } from '../cover/repository.ts';
 import { diaries } from '../platform/db/schema.ts';
 import { readImage, readStored } from './repository.ts';
 
-/** 010: お気に入りの印を加えたため 3、022: タグを加えたため 4、035: 表紙の飾りを加えたため 5、038: 裏表紙の飾りを加えたため 6(contracts/export-format.md)。インポートは 1〜6 を受け付ける */
-export const EXPORT_SCHEMA_VERSION = 6;
+/** 010: お気に入りの印を加えたため 3、022: タグを加えたため 4、035: 表紙の飾りを加えたため 5、038: 裏表紙の飾りを加えたため 6、057: 下書きの状態を加えたため 7(contracts/export-format.md)。インポートは 1〜7 を受け付ける */
+export const EXPORT_SCHEMA_VERSION = 7;
 
-/** manifest の日記。画像は絵日記だけ、天気のない1行日記は weather のキーを持たない */
-type ManifestEntry = { date: string; style: string; body: string; weather?: string; image?: string; favorite: boolean; tags: string[] };
+/** manifest の日記。画像は絵日記だけ(下書きは画像がないことがある)、天気のない日記(1行日記・下書き)は weather のキーを持たない。draft は必ず持つ */
+type ManifestEntry = { date: string; style: string; body: string; weather?: string; image?: string; favorite: boolean; tags: string[]; draft: boolean };
 
 export function exportRoutes(api: ApiApp, deps: AppDeps): void {
   api.get('/me/export', requireAuth('full'), async (c) => {
@@ -42,9 +42,9 @@ export function exportRoutes(api: ApiApp, deps: AppDeps): void {
           for (const { id } of dates) {
             const [row] = await deps.db.select().from(diaries).where(eq(diaries.id, id));
             if (!row) continue;
-            const { content, favorite, tags } = readStored(deps, row);
-            const entry: ManifestEntry = { date: row.diaryDate, ...content, favorite, tags };
-            if (content.style === 'picture') {
+            const { content, favorite, tags, draft } = readStored(deps, row);
+            const entry: ManifestEntry = { date: row.diaryDate, ...content, favorite, tags, draft };
+            if (content.style === 'picture' && row.imageEnc !== null) {
               const path = `images/${row.diaryDate}.webp`;
               const file = new ZipPassThrough(path);
               zip.add(file);
