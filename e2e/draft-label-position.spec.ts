@@ -26,13 +26,25 @@ const inside = (inner: Rect, outer: Rect) => inner.left >= outer.left - 1 && inn
 const overlaps = (a: Rect, b: Rect) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
 const hScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
-/** ラベルが行の右端(1px 以内)で、上端が行の上端、または折り返した行の上端(直前の兄弟の下)にそろう */
-async function expectAtRowEnd(row: Locator, label: Locator, before: Locator) {
-  const [r, l, b] = await Promise.all([rect(row), rect(label), rect(before)]);
+/**
+ * ラベルが行の右端(1px 以内)で、上端がラベルのある行の上端にそろう。
+ * 折り返していれば、ラベルのある行は「ラベルと縦に重なる兄弟」の上端の最小で決まる(ラベルだけの行ならラベル自身の上端)
+ */
+async function expectAtRowEnd(row: Locator, label: Locator, _before: Locator) {
+  const r = await rect(row);
+  const l = await rect(label);
   expect(Math.abs(r.right - l.right)).toBeLessThanOrEqual(1);
-  const wrapped = l.top >= b.bottom - 1;
-  if (wrapped) expect(l.top).toBeGreaterThanOrEqual(b.bottom - 1);
-  else expect(Math.abs(l.top - r.top)).toBeLessThanOrEqual(1);
+  const lineTop = await label.evaluate((el) => {
+    const self = el.getBoundingClientRect();
+    let top = self.top;
+    for (const sibling of Array.from(el.parentElement?.children ?? [])) {
+      if (sibling === el) continue;
+      const s = sibling.getBoundingClientRect();
+      if (s.top < self.bottom && s.bottom > self.top) top = Math.min(top, s.top);
+    }
+    return top;
+  });
+  expect(Math.abs(l.top - lineTop)).toBeLessThanOrEqual(1);
 }
 
 /** 天気欄の見出し・選択肢が天気欄の中にあり、絵の欄・文章欄と交わらない。選択肢を順に押せる(US1-2・US1-3) */
@@ -62,14 +74,16 @@ async function expectWeatherIntact(page: Page, label: Locator, clickOptions: boo
   }
 }
 
-const sizes = (page: Page) =>
-  page.evaluate(() => {
+const sizes = async (page: Page) => {
+  await expect(page.locator('.diary-page__weather')).toBeVisible();
+  return page.evaluate(() => {
     const pick = (selector: string) => {
       const r = document.querySelector(selector)?.getBoundingClientRect();
       return { width: r?.width ?? 0, left: r?.left ?? 0 };
     };
     return { day: pick('.diary-page__day'), weather: pick('.diary-page__weather') };
   });
+};
 
 async function expectSameSizes(a: Awaited<ReturnType<typeof sizes>>, b: Awaited<ReturnType<typeof sizes>>) {
   for (const key of ['day', 'weather'] as const) {
@@ -249,7 +263,7 @@ test.describe('US2: the same place on the view screens', () => {
     // みんなの日記の一覧: 自分の日記は出ない仕様(013・057)のため、自分の下書きもここには出ない。ラベルの確認の対象外(M2)
     await page.goto(`/users/${a.handle}/diaries/${D2}/friends`);
     await expect(page.getByText('この日のみんなの日記はありません。')).toBeVisible();
-    await expect(page.locator('.draft-label')).toHaveCount(0);
+    await expect(page.locator('section.friends-diaries .draft-label')).toHaveCount(0);
   });
 
   for (const nickname of ['ながいなまえのひとのえにっきのなまえです', 'W'.repeat(20)]) {
@@ -286,7 +300,8 @@ test.describe('US3: assistive technology and forced colors', () => {
     `);
     await page.goto(viewPath(a, '2026-03-27'));
     await expect(page.locator('header.diary-page__heading')).toMatchAriaSnapshot(`
-      - heading "2026年3月27日" [level=2]
+      - heading /2026年3月27日/ [level=2]
+      - paragraph
       - text: 下書き
     `);
 

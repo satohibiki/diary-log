@@ -478,7 +478,13 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
       <StyleTabs value={style} panelId={PANEL_ID} onChange={updateStyle} />
       <div role="tabpanel" id={PANEL_ID} aria-labelledby={styleTabId(style)}>
         <DiaryPage
-          heading={<p className="diary-page__year">{date.slice(0, 4)}年</p>}
+          heading={
+            <div className="diary-page__year-row">
+              <p className="diary-page__year">{date.slice(0, 4)}年</p>
+              {/* 058: 下書きの続き・下書きの編集のときだけ、年の行の右端に示す(058 FR-001・FR-002) */}
+              {serverDraft && <DraftLabel />}
+            </div>
+          }
           {...(style === 'line' ? { variant: 'line' as const } : {})}
           picture={
             style !== 'picture' ? undefined : <>
@@ -513,8 +519,6 @@ export function DiaryForm({ target, heading, onSaved, onDraftError, onSaveError,
                 日付
               </label>
               <span aria-hidden="true">{formatDiaryDay(date)}</span>
-              {/* 057: 下書きの続き・下書きの編集のときだけ、日付の横に示す(FR-016) */}
-              {serverDraft && <DraftLabel />}
               <input
                 id="diary-date"
                 type="date"

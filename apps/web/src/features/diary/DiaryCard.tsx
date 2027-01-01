@@ -20,17 +20,14 @@ export function DiaryCard({ diary, avatarVersion }: { diary: Diary; avatarVersio
             <AuthorIcon author={diary.author} version={avatarVersion} />
             <span className="diary-page__nickname">{diary.author.nickname}</span>
           </p>
+          {/* 058: 下書きのラベルは見出しの行の右端に置く(日付欄に入れると天気欄が崩れる) */}
+          {diary.draft && <DraftLabel />}
         </header>
       }
       // 008: 絵の枠は絵日記だけ。1行日記は罫線1行のページ(FR-011)
       picture={diary.style === 'picture' ? diary.imageUrl === null ? <></> : <img src={diary.imageUrl} alt={`${fullDate}の絵`} /> : undefined}
       {...(diary.style === 'line' ? { variant: 'line' as const } : {})}
-      day={
-        <>
-          {formatDiaryDay(diary.date)}
-          {diary.draft && <DraftLabel />}
-        </>
-      }
+      day={formatDiaryDay(diary.date)}
       weather={
         <p className="diary-page__weather-text">
           <span className="diary-page__label">天気</span>
