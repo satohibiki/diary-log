@@ -719,6 +719,9 @@ describe('today page (029, changed by 031)', () => {
     expect(openIndex({ kind: 'front' }, three, false, TODAY)).toBe(-1);
     expect(openIndex({ kind: 'date', date: '2026-01-02' }, three, false, TODAY)).toBe(1);
     expect(openIndex({ kind: 'date', date: '2026-01-09' }, three, false, TODAY)).toBe(0);
+    // 057: 今日の下書きは items にない。今日の日付を指したら、今日のページ(items.length)を開く。新しい側に続きがあれば開かない
+    expect(openIndex({ kind: 'date', date: TODAY }, three, false, TODAY)).toBe(3);
+    expect(openIndex({ kind: 'date', date: TODAY }, three, true, TODAY)).toBe(0);
     // 自分のノートでも、新しい側に続きがあれば今日のページはない(日付で開いたとき)
     expect(openIndex({ kind: 'date', date: '2026-01-02' }, three, true, TODAY)).toBe(1);
     expect(openIndex({ kind: 'latest' }, three, true, TODAY)).toBe(2);

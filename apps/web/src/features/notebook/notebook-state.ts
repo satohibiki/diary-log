@@ -119,11 +119,12 @@ export function openIndex(location: NotebookLocation, items: NotebookItem[], has
       return items.length + (hasToday ? 1 : 0);
     case 'today':
       return hasToday ? items.length : items.length - 1;
-    case 'date':
-      return Math.max(
-        items.findIndex((d) => d.date === location.date),
-        0,
-      );
+    case 'date': {
+      const found = items.findIndex((d) => d.date === location.date);
+      // 057: 今日の下書きは items から取り除かれている。今日の日付を指したときは、今日のページ(下書きの続き)を開く
+      if (found < 0 && hasToday && todayDate !== null && location.date === todayDate) return items.length;
+      return Math.max(found, 0);
+    }
     default:
       return hasToday ? items.length : items.length - 1;
   }

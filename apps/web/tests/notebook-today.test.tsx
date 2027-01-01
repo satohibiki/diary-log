@@ -1256,6 +1256,16 @@ describe('today page with a draft of today (057)', () => {
     expect(screen.queryByText('したがきの ぶん')).toBeNull();
   });
 
+  it('opens the today page, not the first page, for ?date=<today> when today is a draft and two published diaries exist (QA)', async () => {
+    mockFetch({
+      ...base(),
+      [`/api/v1/users/alice/notebook?date=${TODAY}&limit=10`]: slice([three[1], three[2], draftItem]),
+    });
+    renderApp(`/users/alice?date=${TODAY}`);
+    expect(await screen.findByDisplayValue('したがきの ぶん')).toBeTruthy();
+    expect(announcement()).toBe('今日のページ。今日の日記は下書きです');
+  });
+
   it('stays on the today page after 下書き保存 and says 下書き保存しました, then publishes with 保存する', async () => {
     const put = `PUT ${'/api/v1/me/diaries/' + TODAY}`;
     const calls = mockFetch({
