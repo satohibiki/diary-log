@@ -22,7 +22,7 @@
 
 - 新規の画面は、読み込みで `GET /me/drafts` を読み、開いた日付が含まれていれば、`GET /users/:me/diaries/:date` の内容(スタイル・天気・絵・文章・タグ)で開く。
 - 端末にその日付の書きかけがあれば、書きかけで上書きして開く(FR-010)。
-- 下書きの続きのときは、日付欄を変えられない(`disabled`)。日付の横に「下書き」ラベルを出す。
+- 下書きの続きのときは、日付欄を変えられない(`disabled`)。日付の横に「下書き」ラベルを出す(058 で場所をページの上の行の右端に改めた。場所は `specs/058-fix-draft-label-position/contracts/ui.md` による)。
 - 見出しは今のまま(「絵日記を書く」/ 今日のページは「今日の日記を書く」)。
 
 ### 案内(FR-012)
@@ -49,7 +49,7 @@
 ## 2. 「下書き」ラベル(`DraftLabel`)
 
 - 新しい部品 `apps/web/src/features/diary/DraftLabel.tsx`。`<span className="draft-label">下書き</span>`。
-- 置く場所: `DiaryPage` の `day`(日付欄)の、日付の文字の直後。
+- 置く場所: `DiaryPage` の `day`(日付欄)の、日付の文字の直後(058 で場所をページの上の行の右端に改めた。場所は `specs/058-fix-draft-label-position/contracts/ui.md` による)。
   - `DiaryCard`(閲覧画面・みんなの日記の一覧のうち自分の日記・利用者の画面・検索の結果・お気に入り・新しい反応・ノートのページ)で `diary.draft` のとき
   - `DiaryForm` で下書きの続き・下書きの編集のとき
 - 公開済みには出さない(FR-017)。

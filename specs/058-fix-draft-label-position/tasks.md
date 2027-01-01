@@ -46,8 +46,8 @@ description: "「下書き」ラベルを日付欄から出し、ページの上
 
 ### Tests for User Story 1 ⚠️(先に書き、失敗を確かめる)
 
-- [ ] T001 [P] [US1] `apps/web/tests/diary-editor.test.tsx` の `shows the 下書き label next to the date of a draft, …` を改め、失敗を確かめる(contracts/ui.md §2、FR-001・FR-002・FR-006・FR-008): 下書きの続き(`/diaries/new?date=${DATE}`)で、`.draft-label`(文字「下書き」)が `div.diary-page__year-row` の**最後の子**で、直前の兄弟が `p.diary-page__year`(「2026年」)。`.diary-page__day` の中に `.draft-label` がない。`aria-hidden="true"` の祖先がない。公開済みの編集画面(`/diaries/${DATE}/edit`)と下書きのない新規の記入画面では `.draft-label` がなく、`div.diary-page__year-row` の子は `p.diary-page__year` だけ(FR-010)。テストの名前も場所に合わせて改める(例: `shows the 下書き label at the end of the year row of a draft, …`)。既存テストの変更理由は上の「既存のテストの変更」。
-- [ ] T002 [P] [US1] 新しいファイル `e2e/draft-label-position.spec.ts` に記入側の E2E を書き、失敗を確かめる(research.md §6、SC-001〜SC-003、US1-1〜US1-6、FR-003〜FR-005・FR-009)。配置の補助の関数(矩形の取得、内側か・交わるかの判定、横スクロールの量)はこのファイルの中に置く。
+- [x] T001 [P] [US1] `apps/web/tests/diary-editor.test.tsx` の `shows the 下書き label next to the date of a draft, …` を改め、失敗を確かめる(contracts/ui.md §2、FR-001・FR-002・FR-006・FR-008): 下書きの続き(`/diaries/new?date=${DATE}`)で、`.draft-label`(文字「下書き」)が `div.diary-page__year-row` の**最後の子**で、直前の兄弟が `p.diary-page__year`(「2026年」)。`.diary-page__day` の中に `.draft-label` がない。`aria-hidden="true"` の祖先がない。公開済みの編集画面(`/diaries/${DATE}/edit`)と下書きのない新規の記入画面では `.draft-label` がなく、`div.diary-page__year-row` の子は `p.diary-page__year` だけ(FR-010)。テストの名前も場所に合わせて改める(例: `shows the 下書き label at the end of the year row of a draft, …`)。既存テストの変更理由は上の「既存のテストの変更」。
+- [x] T002 [P] [US1] 新しいファイル `e2e/draft-label-position.spec.ts` に記入側の E2E を書き、失敗を確かめる(research.md §6、SC-001〜SC-003、US1-1〜US1-6、FR-003〜FR-005・FR-009)。配置の補助の関数(矩形の取得、内側か・交わるかの判定、横スクロールの量)はこのファイルの中に置く。
   - 準備(Issue の再現): 利用者を `seedUser` で作り、`/diaries/new?date=D`(D は過去の固定の日付。例 `2026-03-20`)で絵日記のまま絵を選ばず、天気「くもり」と文章を入れて「下書き保存」。`/diaries/new?date=D` を開き直す(下書きの続き)
   - `for (const width of [360, 768, 1280])` で `page.setViewportSize({ width, height: 900 })` し、次を確かめる:
     - ラベルが `.diary-page__year-row` の中にあり、`.diary-page__day` の中にない。ラベルの右端と行の右端の差が 1px 以内、ラベルの上端がラベルのある行の上端(行の要素の上端、または折り返した行の上端)にそろう。ラベルの矩形と年の `p` の矩形が交わらない
@@ -63,7 +63,7 @@ description: "「下書き」ラベルを日付欄から出し、ページの上
 
 ### Implementation for User Story 1
 
-- [ ] T003 [US1] 記入側のラベルを年の行に移し、T001・T002(記入側)を通す(contracts/ui.md §2・§3、research.md §3・§4):
+- [x] T003 [US1] 記入側のラベルを年の行に移し、T001・T002(記入側)を通す(contracts/ui.md §2・§3、research.md §3・§4):
   - `apps/web/src/features/diary/DiaryForm.tsx`: `heading` を `<div className="diary-page__year-row"><p className="diary-page__year">{date.slice(0, 4)}年</p>{serverDraft && <DraftLabel />}</div>` にし、`day` から `DraftLabel` とそのコメントを取り除く。コメントは「058: 下書きの続き・下書きの編集のときだけ、年の行の右端に示す(058 FR-001・FR-002)」
   - `apps/web/src/styles.css`: `.draft-label` の `margin-left: 0.5rem` を `margin-left: auto` にし、`align-self: flex-start` を加える。`.diary-page__year-row`(`display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 1rem; margin: 0 0 0.5rem`)と `.diary-page__year-row .diary-page__year { margin: 0; }` を加える。057 の `.diary-page__day { flex-wrap: wrap; row-gap: 0.125rem; }` とそのコメントを取り除く。`.draft-label` の上のコメントを「058: ページの上の行の右端・上端に置く。幅が足りなければ次の行に折り返し、その右端に寄る」に改める
   - `apps/web/src/features/diary/DraftLabel.tsx`: コメントの「日付の横に置く」を「ページの上の行(年の行・見出しの行)の右端に置く(058)」に改める。部品は変えない
@@ -81,8 +81,8 @@ description: "「下書き」ラベルを日付欄から出し、ページの上
 
 ### Tests for User Story 2 ⚠️(先に書き、失敗を確かめる)
 
-- [ ] T004 [P] [US2] `apps/web/tests/draft-label.test.tsx` の1件目を改め、失敗を確かめる(contracts/ui.md §1、FR-001・FR-002・FR-008): `draft: true` の `DiaryCard` で、`.draft-label`(文字「下書き」)が `header.diary-page__heading` の**最後の子**で、その前の子の並びが `['h2', 'p']`(お気に入りのときは `['h2', 'span', 'p']`)。`.diary-page__day` の中にラベルがなく、`.diary-page__day` の `textContent` が `formatDiaryDay('2026-11-08')` だけ。`aria-hidden="true"` の祖先がない。2件目(公開済みに出ない)に、公開済みの `header.diary-page__heading` の子が `['h2', 'p']` のままであること(FR-010)を加える。ファイル先頭のコメント「日付の直後に文字『下書き』があり」を「見出しの行の最後に文字『下書き』があり(058)」に改める。テストの名前も場所に合わせて改める。既存テストの変更理由は上の「既存のテストの変更」。
-- [ ] T005 [US2] `e2e/draft-label-position.spec.ts` に閲覧側の E2E を加え、失敗を確かめる(SC-001〜SC-003、US2-1〜US2-4、FR-003〜FR-005・FR-009)。T002 と同じファイルのため T002 の後に行う。
+- [x] T004 [P] [US2] `apps/web/tests/draft-label.test.tsx` の1件目を改め、失敗を確かめる(contracts/ui.md §1、FR-001・FR-002・FR-008): `draft: true` の `DiaryCard` で、`.draft-label`(文字「下書き」)が `header.diary-page__heading` の**最後の子**で、その前の子の並びが `['h2', 'p']`(お気に入りのときは `['h2', 'span', 'p']`)。`.diary-page__day` の中にラベルがなく、`.diary-page__day` の `textContent` が `formatDiaryDay('2026-11-08')` だけ。`aria-hidden="true"` の祖先がない。2件目(公開済みに出ない)に、公開済みの `header.diary-page__heading` の子が `['h2', 'p']` のままであること(FR-010)を加える。ファイル先頭のコメント「日付の直後に文字『下書き』があり」を「見出しの行の最後に文字『下書き』があり(058)」に改める。テストの名前も場所に合わせて改める。既存テストの変更理由は上の「既存のテストの変更」。
+- [x] T005 [US2] `e2e/draft-label-position.spec.ts` に閲覧側の E2E を加え、失敗を確かめる(SC-001〜SC-003、US2-1〜US2-4、FR-003〜FR-005・FR-009)。T002 と同じファイルのため T002 の後に行う。
   - 準備: `seedDraft(a, D2, …)`(天気は晴れ。閲覧の天気の値の確認のため、文字の長い天気が必要なら T002 の画面で作った絵日記の下書きを使う)と公開済みの `seedStyledDiary(a, D3, …)`
   - 360・768・1280px のそれぞれで、閲覧画面 `/users/:handle/diaries/D2`: ラベルが `header.diary-page__heading` の中にあり `.diary-page__day` の中にない。右端の差が 1px 以内、上端がラベルのある行の上端にそろう。ラベルの矩形が `h2`・`.favorite-star`・`.diary-page__author` の矩形と交わらない。`.diary-page__weather-text` の矩形が `.diary-page__weather` の中にあり、ほかの欄と交わらない。横スクロールなし
   - 公開の前後で、閲覧画面の `.diary-page__day`・`.diary-page__weather` の `width`・`left` が 1px 以内で同じ(SC-003・US2-4。同じ日付の下書きを測ってから「編集」→「保存する」で公開して測り直す)
@@ -92,7 +92,7 @@ description: "「下書き」ラベルを日付欄から出し、ページの上
 
 ### Implementation for User Story 2
 
-- [ ] T006 [US2] `apps/web/src/features/diary/DiaryCard.tsx` で、`day` を `formatDiaryDay(diary.date)` だけにし、`{diary.draft && <DraftLabel />}` を `header.diary-page__heading` の最後の子(`p.diary-page__author` の後)に移す。T004・T005 を通す(contracts/ui.md §1)。CSS は T003 のものを使う(追加しない)
+- [x] T006 [US2] `apps/web/src/features/diary/DiaryCard.tsx` で、`day` を `formatDiaryDay(diary.date)` だけにし、`{diary.draft && <DraftLabel />}` を `header.diary-page__heading` の最後の子(`p.diary-page__author` の後)に移す。T004・T005 を通す(contracts/ui.md §1)。CSS は T003 のものを使う(追加しない)
 
 **Checkpoint**: US1 と US2 がどちらも成功し、すべての画面でラベルの場所がそろう。
 
@@ -104,13 +104,13 @@ description: "「下書き」ラベルを日付欄から出し、ページの上
 
 **Independent Test**: 下書きの記入画面・閲覧画面で、読み上げの順と強制カラーモードの枠線、axe の結果を確かめる。
 
-- [ ] T007 [US3] `e2e/draft-label-position.spec.ts` に US3 の E2E を加える(US3-1〜US3-3、FR-007・FR-008): 下書きの記入画面と閲覧画面で、(1) `page.locator('.diary-page__year-row').ariaSnapshot()`(閲覧は `header.diary-page__heading`)で、年(または日付・書いた人)の後に「下書き」が来る、(2) `emulateMedia({ forcedColors: 'active' })` で `.draft-label` の `borderTopWidth` が `0px` でない、(3) 360px で axe(`wcag2a`・`wcag2aa`・`wcag21a`・`wcag21aa`)の serious・critical が 0 件。T003・T006 の後では成功する想定のテスト(場所を移しても性質が保たれることの回帰の確認)。T003・T006 の前に書いた場合は (1) が失敗することを確かめる
+- [x] T007 [US3] `e2e/draft-label-position.spec.ts` に US3 の E2E を加える(US3-1〜US3-3、FR-007・FR-008): 下書きの記入画面と閲覧画面で、(1) `page.locator('.diary-page__year-row').ariaSnapshot()`(閲覧は `header.diary-page__heading`)で、年(または日付・書いた人)の後に「下書き」が来る、(2) `emulateMedia({ forcedColors: 'active' })` で `.draft-label` の `borderTopWidth` が `0px` でない、(3) 360px で axe(`wcag2a`・`wcag2aa`・`wcag21a`・`wcag21aa`)の serious・critical が 0 件。T003・T006 の後では成功する想定のテスト(場所を移しても性質が保たれることの回帰の確認)。T003・T006 の前に書いた場合は (1) が失敗することを確かめる
 
 ---
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T008 [P] 057 の文書に、058 で場所を改めた注記を加える(research.md §5)。本文は書き換えず、該当箇所の直後に「(058 で場所をページの上の行の右端に改めた。場所は `specs/058-fix-draft-label-position/contracts/ui.md` による)」の形で加える: `specs/057-diary-drafts/spec.md` の概要の「日記の中の日付の横に『下書き』ラベル」・FR-016・SC-003、`specs/057-diary-drafts/contracts/ui.md` の §1「日付の横に『下書き』ラベルを出す」・§2「置く場所」、`specs/057-diary-drafts/research.md` の §9、`specs/057-diary-drafts/quickstart.md` の「日付の横に『下書き』」(2箇所)。コミットは `docs: note draft label position change in 057 docs (058)`
+- [x] T008 [P] 057 の文書に、058 で場所を改めた注記を加える(research.md §5)。本文は書き換えず、該当箇所の直後に「(058 で場所をページの上の行の右端に改めた。場所は `specs/058-fix-draft-label-position/contracts/ui.md` による)」の形で加える: `specs/057-diary-drafts/spec.md` の概要の「日記の中の日付の横に『下書き』ラベル」・FR-016・SC-003、`specs/057-diary-drafts/contracts/ui.md` の §1「日付の横に『下書き』ラベルを出す」・§2「置く場所」、`specs/057-diary-drafts/research.md` の §9、`specs/057-diary-drafts/quickstart.md` の「日付の横に『下書き』」(2箇所)。コミットは `docs: note draft label position change in 057 docs (058)`
 - [ ] T009 回帰と品質ゲート: `npm run verify`(型検査・lint・全テスト・audit・secrets)と `npm run test:e2e`(Chromium・WebKit)がすべて成功することを確かめ、quickstart.md §2 を手で確かめる。特に `e2e/diary-drafts.spec.ts`(変えていない `.draft-label` の確認)、`e2e/diary-page.spec.ts`(日付欄・天気欄の配置)、`e2e/diary-author-icon.spec.ts`(見出しの並び)、`e2e/my-notebook-today.spec.ts`、`e2e/notebook-look.spec.ts`・`e2e/notebook-covers.spec.ts`(見出しの行の矩形)、`e2e/accessibility.spec.ts`。ラベルがないときにも天気欄が崩れる例が見つかった場合は、本件で直さず Issue に報告する(spec の Out of Scope)
 
 ---
