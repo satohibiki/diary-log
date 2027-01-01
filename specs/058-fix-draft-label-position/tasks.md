@@ -52,6 +52,8 @@ description: "「下書き」ラベルを日付欄から出し、ページの上
   - `for (const width of [360, 768, 1280])` で `page.setViewportSize({ width, height: 900 })` し、次を確かめる:
     - ラベルが `.diary-page__year-row` の中にあり、`.diary-page__day` の中にない。ラベルの右端と行の右端の差が 1px 以内、ラベルの上端がラベルのある行の上端(行の要素の上端、または折り返した行の上端)にそろう。ラベルの矩形と年の `p` の矩形が交わらない
     - `.diary-page__weather legend` と各 `.diary-page__weather label`(なし・晴れ・くもり・雨・雪)の矩形が `.diary-page__weather` の矩形の中にあり、`.diary-page__picture`(`.diary-page__picture-input` を含む)・`.diary-page__body` の矩形と交わらない
+    - ラベルの矩形が `.diary-page__weather`(見出し・選択肢)の矩形と交わらない(US1-2)
+    - 各天気の選択肢を順に `click()` し(Playwright の当たり判定で、ほかの要素に隠れていればクリックが失敗する)、選んだものが `checked` になる(US1-3)
     - `document.documentElement.scrollWidth - clientWidth <= 0`
     - `.diary-page__day`・`.diary-page__weather` の `width` と `left` を記録する
   - 絵(`e2e/fixtures/photo-with-gps.jpg`)を選んで「保存する」で公開し、`/diaries/D/edit` を各幅で開き、`.diary-page__day`・`.diary-page__weather` の `width`・`left` が下書きのときと 1px 以内で同じこと、`.draft-label` がないことを確かめる(SC-003・US1-4)
@@ -137,7 +139,7 @@ description: "「下書き」ラベルを日付欄から出し、ページの上
 
 | spec | タスク |
 |---|---|
-| US1-1〜US1-3 | T001、T002、T003 |
+| US1-1〜US1-3 | T001、T002(US1-2 はラベルと天気欄の非交差を含む。US1-3 は選択肢を順に押す)、T003 |
 | US1-4 | T002(公開後の編集画面との幅の比較) |
 | US1-5 | T002(テキスト日記・1行日記) |
 | US1-6 | T002(ノートの今日のページ) |
