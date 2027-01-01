@@ -1,5 +1,5 @@
 // 058: 「下書き」ラベルを、日付欄から出してページの上の行(年の行・見出しの行)の右端に置く。
-// 下書きのラベルが日付欄の中にあると、天気欄の見出し・選択肢が絵の欄・文章欄に重なった(PALH-56)
+// 下書きのラベルが日付欄の中にあると、天気欄が狭くなり、選択肢が何行にも折り返して崩れて見えた(PALH-56)。実装前のコードを 360px で測ると、天気欄の見出し・選択肢と絵の欄・文章欄の重なりは 0 件で、失敗するのは場所(年の行にない)と SC-003 の幅の比較
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from './helpers/test.ts';
 import type { Locator, Page } from '@playwright/test';
@@ -81,6 +81,8 @@ function required<T>(value: T | undefined): T {
 
 const sizes = async (page: Page) => {
   await expect(page.locator('.diary-page__weather')).toBeVisible();
+  // Web フォント(Klee One)の読み込みで幅が変わるため、測る前に待つ(WebKit で SC-003 の比較が揺れた)
+  await page.evaluate(() => document.fonts.ready);
   return page.evaluate(() => {
     const pick = (selector: string) => {
       const r = document.querySelector(selector)?.getBoundingClientRect();

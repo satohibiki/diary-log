@@ -5,7 +5,7 @@ Technical Context に NEEDS CLARIFICATION はない。新しい依存は追加�
 ## §1 崩れの原因
 
 - **確認したこと**: `apps/web/src/styles.css` の `.diary-page__meta` は `grid-template-columns: auto minmax(0, 1fr)`。日付欄(`.diary-page__day`)は `white-space: nowrap` で、幅が中身の幅で決まる。057 はここに `DraftLabel`(`margin-left: 0.5rem`、枠線・`padding` 付き、`nowrap`)を加え、`.diary-page__day` に `flex-wrap: wrap` を足した。
-- **結果**: ラベルの分だけ日付欄の列が広がり、残りの `1fr` の天気欄が狭くなる。記入画面の天気欄は `fieldset`(`legend` が `float: left`、選択肢が `flex-wrap`)で、狭くなると選択肢が何行にも折り返す。幅 360px 前後では、Issue の画像のとおり見出し「天気」が絵の欄の入力(`.diary-page__picture-input`、絵の枠の下端に `position: absolute` で重なる)の位置に、選択肢が文章欄の位置に重なって見える。閲覧画面の天気の値(`.diary-page__weather-text`)も同じく狭くなる。
+- **結果**: ラベルの分だけ日付欄の列が広がり、残りの `1fr` の天気欄が狭くなる。記入画面の天気欄は `fieldset`(`legend` が `float: left`、選択肢が `flex-wrap`)で、狭くなると選択肢が何行にも折り返す。幅 360px 前後では、Issue の画像のとおり天気欄が狭くなって選択肢が何行にも折り返し、崩れて見える。実装時に実装前のコードを 360px で測ると、天気欄の見出し・選択肢と絵の欄・文章欄の矩形の重なりは 0 件だった(天気欄が狭くなるだけ)。閲覧画面の天気の値(`.diary-page__weather-text`)も同じく狭くなる。
 - **決定**: 日付欄からラベルを出せば、日付欄の幅は 057 の前と同じ(日付の文字だけ)に戻り、天気欄の幅も戻る。天気欄の CSS は変えない。
 - **確かめ方**: E2E で、ラベルの有無で `.diary-page__day`・`.diary-page__weather` の幅と左端が同じであること(SC-003)と、天気の見出し・値・選択肢の矩形が天気欄の中にあり、絵の欄・文章欄と重ならないこと(SC-002)を確かめる。今のコードでは SC-003 の比較が必ず失敗する(日付欄がラベルの分だけ広い)。
 
