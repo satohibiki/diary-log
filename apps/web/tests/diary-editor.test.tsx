@@ -1666,16 +1666,25 @@ describe('DiaryForm continuing a draft (057)', () => {
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/diaries/new?date=2026-11-20', '/diaries/new?date=2026-11-15', '/diaries/new?date=2026-11-08']);
   });
 
-  it('shows the 下書き label next to the date of a draft, and not for a published diary (US3-2)', async () => {
+  it('shows the 下書き label at the end of the year row of a draft, and not for a published diary (US3-2, 058 FR-001・FR-002・FR-010)', async () => {
     mockFetch({ '/api/v1/me/drafts': { status: 200, body: { dates: [DATE] } }, [view]: { status: 200, body: draftDiary } });
     const { container } = renderEditor(`/diaries/new?date=${DATE}`);
     await screen.findByDisplayValue('サーバーの したがき');
-    expect(container.querySelector('.diary-page__day .draft-label')?.textContent).toBe('下書き');
+    const row = container.querySelector('div.diary-page__year-row');
+    const label = container.querySelector('.draft-label');
+    expect(label?.textContent).toBe('下書き');
+    expect(row?.lastElementChild).toBe(label);
+    expect(label?.previousElementSibling?.matches('p.diary-page__year')).toBe(true);
+    expect(label?.previousElementSibling?.textContent).toBe('2026年');
+    expect(container.querySelector('.diary-page__day .draft-label')).toBeNull();
+    expect(label?.closest('[aria-hidden="true"]')).toBeNull();
     cleanup();
     mockFetch({ [view]: { status: 200, body: { ...draftDiary, draft: false, weather: 'sunny' } } });
     const published = renderEditor(`/diaries/${DATE}/edit`);
     await screen.findByDisplayValue('サーバーの したがき');
     expect(published.container.querySelector('.draft-label')).toBeNull();
+    const publishedRow = published.container.querySelector('div.diary-page__year-row');
+    expect(Array.from(publishedRow?.children ?? []).map((c) => c.matches('p.diary-page__year'))).toEqual([true]);
   });
 
   it('shows 下書き保存 on the edit screen of a draft, and not on that of a published diary (FR-015a)', async () => {
