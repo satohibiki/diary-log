@@ -30,7 +30,7 @@ const hScroll = (page: Page) => page.evaluate(() => document.documentElement.scr
  * ラベルが行の右端(1px 以内)で、上端がラベルのある行の上端にそろう。
  * 折り返していれば、ラベルのある行は「ラベルと縦に重なる兄弟」の上端の最小で決まる(ラベルだけの行ならラベル自身の上端)
  */
-async function expectAtRowEnd(row: Locator, label: Locator, _before: Locator) {
+async function expectAtRowEnd(row: Locator, label: Locator) {
   const r = await rect(row);
   const l = await rect(label);
   expect(Math.abs(r.right - l.right)).toBeLessThanOrEqual(1);
@@ -74,6 +74,11 @@ async function expectWeatherIntact(page: Page, label: Locator, clickOptions: boo
   }
 }
 
+function required<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error('測定の値がありません');
+  return value;
+}
+
 const sizes = async (page: Page) => {
   await expect(page.locator('.diary-page__weather')).toBeVisible();
   return page.evaluate(() => {
@@ -85,7 +90,7 @@ const sizes = async (page: Page) => {
   });
 };
 
-async function expectSameSizes(a: Awaited<ReturnType<typeof sizes>>, b: Awaited<ReturnType<typeof sizes>>) {
+function expectSameSizes(a: Awaited<ReturnType<typeof sizes>>, b: Awaited<ReturnType<typeof sizes>>) {
   for (const key of ['day', 'weather'] as const) {
     expect(Math.abs(a[key].width - b[key].width)).toBeLessThanOrEqual(1);
     expect(Math.abs(a[key].left - b[key].left)).toBeLessThanOrEqual(1);
@@ -121,7 +126,7 @@ test.describe('US1: the weather cell stays intact on the entry screen', () => {
       await expect(page.locator('.diary-page__day .draft-label')).toHaveCount(0);
       const row = page.locator('.diary-page__year-row');
       await expect(row.locator('.draft-label')).toHaveCount(1);
-      await expectAtRowEnd(row, label, row.locator('.diary-page__year'));
+      await expectAtRowEnd(row, label);
       await expectWeatherIntact(page, label, true);
       expect(await hScroll(page)).toBeLessThanOrEqual(0);
       drafted[width] = await sizes(page);
@@ -138,7 +143,7 @@ test.describe('US1: the weather cell stays intact on the entry screen', () => {
       await page.goto(`/diaries/${D}/edit`);
       await expect(page.getByLabel('文章')).toHaveValue('したがきの ぶんしょう');
       await expect(page.locator('.draft-label')).toHaveCount(0);
-      await expectSameSizes(drafted[width]!, await sizes(page));
+      expectSameSizes(required(drafted[width]), await sizes(page));
     }
   });
 
@@ -150,7 +155,7 @@ test.describe('US1: the weather cell stays intact on the entry screen', () => {
     await page.goto('/diaries/new?date=2026-03-21');
     await expect(page.getByLabel('文章')).toHaveValue('てきすとの したがき');
     let row = page.locator('.diary-page__year-row');
-    await expectAtRowEnd(row, page.locator('.draft-label'), row.locator('.diary-page__year'));
+    await expectAtRowEnd(row, page.locator('.draft-label'));
     await expectWeatherIntact(page, page.locator('.draft-label'), true);
     expect(await hScroll(page)).toBeLessThanOrEqual(0);
 
@@ -162,7 +167,7 @@ test.describe('US1: the weather cell stays intact on the entry screen', () => {
     await page.goto('/diaries/new?date=2026-03-22');
     await expect(page.locator('.draft-label')).toBeVisible();
     row = page.locator('.diary-page__year-row');
-    await expectAtRowEnd(row, page.locator('.draft-label'), row.locator('.diary-page__year'));
+    await expectAtRowEnd(row, page.locator('.draft-label'));
     await expectWeatherIntact(page, page.locator('.draft-label'), true);
     expect(await hScroll(page)).toBeLessThanOrEqual(0);
   });
@@ -179,7 +184,7 @@ test.describe('US1: the weather cell stays intact on the entry screen', () => {
     const today = page.locator('.notebook__today');
     await expect(today.locator('.draft-label')).toBeVisible();
     const row = today.locator('.diary-page__year-row');
-    await expectAtRowEnd(row, today.locator('.draft-label'), row.locator('.diary-page__year'));
+    await expectAtRowEnd(row, today.locator('.draft-label'));
     await expectWeatherIntact(page, today.locator('.draft-label'), false);
     expect(await hScroll(page)).toBeLessThanOrEqual(0);
   });
@@ -201,7 +206,7 @@ test.describe('US2: the same place on the view screens', () => {
       const label = heading.locator('.draft-label');
       await expect(label).toBeVisible();
       await expect(page.locator('.diary-page__day .draft-label')).toHaveCount(0);
-      await expectAtRowEnd(heading, label, heading.locator('.diary-page__author'));
+      await expectAtRowEnd(heading, label);
       const lr = await rect(label);
       for (const sel of ['h2', '.favorite-star', '.diary-page__author']) {
         const el = heading.locator(sel);
@@ -221,7 +226,7 @@ test.describe('US2: the same place on the view screens', () => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(viewPath(a, D2));
       await expect(page.locator('.draft-label')).toHaveCount(0);
-      await expectSameSizes(drafted[width]!, await sizes(page));
+      expectSameSizes(required(drafted[width]), await sizes(page));
     }
   });
 
@@ -277,7 +282,7 @@ test.describe('US2: the same place on the view screens', () => {
       const heading = page.locator('header.diary-page__heading');
       const label = heading.locator('.draft-label');
       await expect(label).toBeVisible();
-      await expectAtRowEnd(heading, label, heading.locator('.diary-page__author'));
+      await expectAtRowEnd(heading, label);
       const lr = await rect(label);
       for (const sel of ['h2', '.diary-page__author']) expect(overlaps(lr, await rect(heading.locator(sel)))).toBe(false);
       expect(await hScroll(page)).toBeLessThanOrEqual(0);
