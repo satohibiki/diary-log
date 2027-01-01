@@ -4,6 +4,7 @@ import {
   clearAllDrafts,
   clearCoverDraft,
   clearDraft,
+  clearDraftsOfDate,
   clearNewDraft,
   isEmptyDraft,
   listNewDraftDates,
@@ -342,5 +343,24 @@ describe('cover draft per side (038)', () => {
     await clearAllDrafts();
     expect(await loadCoverDraft('alice', 'front')).toBeNull();
     expect(await loadCoverDraft('alice', 'back')).toBeNull();
+  });
+});
+
+// 057: 下書き保存・公開に成功したとき、同じ日付の新規のキーと編集のキーの両方を消す(research.md §7)
+describe('clearDraftsOfDate (057)', () => {
+  it('clears both the new and the edit draft of the date, and only that date and user', async () => {
+    await saveNewDraft('alice', text('2026-11-07', 'new'));
+    await saveDraft('alice', '2026-11-07', { date: '2026-11-07', body: 'edit', weather: '', image: null });
+    await saveNewDraft('alice', text('2026-11-06', 'other date'));
+    await saveNewDraft('bobby', text('2026-11-07', 'other user'));
+    await clearDraftsOfDate('alice', '2026-11-07');
+    expect(await loadNewDraft('alice', '2026-11-07')).toBeNull();
+    expect(await loadDraft('alice', '2026-11-07')).toBeNull();
+    expect((await loadNewDraft('alice', '2026-11-06'))?.body).toBe('other date');
+    expect((await loadNewDraft('bobby', '2026-11-07'))?.body).toBe('other user');
+  });
+
+  it('does nothing when there is no draft', async () => {
+    await expect(clearDraftsOfDate('alice', '2026-11-07')).resolves.toBeUndefined();
   });
 });

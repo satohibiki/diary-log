@@ -53,7 +53,7 @@ describe('tag storage', () => {
         const json = JSON.parse(decryptContent(row)) as Record<string, unknown>;
         expect(json.tags).toEqual(tags);
         expect('tags' in json).toBe(true);
-        expect(readStored(ctx.deps, row)).toEqual({ content: all[style].content, favorite: false, tags });
+        expect(readStored(ctx.deps, row)).toEqual({ content: all[style].content, favorite: false, tags, draft: false });
       }
     }
   });
@@ -78,9 +78,9 @@ describe('tag storage', () => {
     const before = new Map<string, Buffer>();
     for (const row of [pre022, pre010, pre008]) before.set(row.id, Buffer.from(row.contentEnc));
 
-    expect(readStored(ctx.deps, pre022)).toEqual({ content: { style: 'text', body: 'ぶん', weather: 'cloudy' }, favorite: true, tags: [] });
-    expect(readStored(ctx.deps, pre010)).toEqual({ content: { style: 'picture', body: 'え', weather: 'sunny' }, favorite: false, tags: [] });
-    expect(readStored(ctx.deps, pre008)).toEqual({ content: { style: 'picture', body: 'むかし', weather: 'rainy' }, favorite: false, tags: [] });
+    expect(readStored(ctx.deps, pre022)).toEqual({ content: { style: 'text', body: 'ぶん', weather: 'cloudy' }, favorite: true, tags: [], draft: false });
+    expect(readStored(ctx.deps, pre010)).toEqual({ content: { style: 'picture', body: 'え', weather: 'sunny' }, favorite: false, tags: [], draft: false });
+    expect(readStored(ctx.deps, pre008)).toEqual({ content: { style: 'picture', body: 'むかし', weather: 'rainy' }, favorite: false, tags: [], draft: false });
 
     const after = await ctx.deps.db.select().from(diaries);
     expect(after).toHaveLength(3);

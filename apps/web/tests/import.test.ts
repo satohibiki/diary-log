@@ -72,7 +72,7 @@ describe('importDiaries', () => {
     await expect(importDiaries(new Blob([new Uint8Array(zipSync({ 'x.txt': strToU8('x') }))]))).rejects.toBeInstanceOf(UserFacingError);
     // 010: schemaVersion 3 を受け付けるようにしたため、対応していない版の例を 4 にした(contracts/export-format.md)
     // 035 contracts/export-format.md による仕様変更: schemaVersion 5 が対応する版になったため、対応していない版の例を 6 にした
-    await expect(importDiaries(archive({ schemaVersion: 7, diaries: [] }))).rejects.toThrow('形式');
+    await expect(importDiaries(archive({ schemaVersion: 8, diaries: [] }))).rejects.toThrow('形式');
     await expect(importDiaries(archive({ schemaVersion: 1, diaries: [{ date: 'x' }] }))).rejects.toBeInstanceOf(UserFacingError);
   });
 
@@ -176,7 +176,7 @@ describe('importDiaries with diary styles', () => {
       importDiaries(archive({ schemaVersion: 2, diaries: [{ date: '2026-11-01', style: 'picture', body: 'x', weather: 'sunny', image: '../etc/passwd' }] })),
     ).rejects.toBeInstanceOf(UserFacingError);
     // 035 contracts/export-format.md による仕様変更: schemaVersion 5 が対応する版になったため、対応していない版の例を 6 にした
-    await expect(importDiaries(archive({ schemaVersion: 7, diaries: [] }))).rejects.toBeInstanceOf(UserFacingError);
+    await expect(importDiaries(archive({ schemaVersion: 8, diaries: [] }))).rejects.toBeInstanceOf(UserFacingError);
     expect(posted).toHaveLength(0);
   });
 });
@@ -227,7 +227,7 @@ describe('importDiaries with favorites', () => {
   it('imports nothing for schemaVersion 5', async () => {
     const posted = stubServer({});
     // 035 contracts/export-format.md による仕様変更: schemaVersion 5 が対応する版になったため、対応していない版の例を 6 にした
-    await expect(importDiaries(archive({ schemaVersion: 7, diaries: [] }))).rejects.toBeInstanceOf(UserFacingError);
+    await expect(importDiaries(archive({ schemaVersion: 8, diaries: [] }))).rejects.toBeInstanceOf(UserFacingError);
     expect(posted).toHaveLength(0);
   });
 });
@@ -546,5 +546,66 @@ describe('importDiaries back cover decorations (038)', () => {
   it('aborts on 401 of the back cover request', async () => {
     stub({ backGetStatus: 401 });
     await expect(importDiaries(v6(front, back))).rejects.toMatchObject({ status: 401 });
+  });
+});
+
+// 057 FR-021、contracts/export-format.md: schemaVersion 7(下書き)。1〜6 はすべて公開済み
+describe('importDiaries with drafts (057)', () => {
+  const v7 = (diaries: unknown[], images: Record<string, Uint8Array> = {}) =>
+    archive({ schemaVersion: 7, coverDecorations: [], backCoverDecorations: [], diaries }, images);
+  const base = { favorite: false, tags: [] as string[] };
+
+  it('sends draft=true for a draft and draft=false for a published diary (US4-2)', async () => {
+    const posted = stubServer({});
+    const result = await importDiaries(
+      v7(
+        [
+          { date: '2026-11-01', style: 'picture', body: 'え', weather: 'sunny', image: 'images/2026-11-01.webp', ...base, draft: false },
+          { date: '2026-11-02', style: 'picture', body: '', ...base, tags: ['たび'], draft: true },
+          { date: '2026-11-03', style: 'text', body: 'かきかけ', ...base, draft: true },
+        ],
+        { 'images/2026-11-01.webp': webp },
+      ),
+    );
+    expect(result).toMatchObject({ created: 3, skipped: 0, failed: [] });
+    expect(posted.map((f) => f.get('draft'))).toEqual(['false', 'true', 'true']);
+    expect(posted[1]?.has('image')).toBe(false);
+    expect(posted[1]?.has('weather')).toBe(false);
+  });
+
+  it('does not send draft for schemaVersion 1 to 6 files, even when a diary has a draft key (US4-3)', async () => {
+    const posted = stubServer({});
+    await importDiaries(archive({ schemaVersion: 1, diaries: [entry('2026-11-01')] }, { 'images/2026-11-01.webp': webp }));
+    await importDiaries(archive({ schemaVersion: 2, diaries: [{ date: '2026-11-02', style: 'text', body: 'ぶん', weather: 'cloudy' }] }));
+    await importDiaries(archive({ schemaVersion: 6, coverDecorations: [], backCoverDecorations: [], diaries: [{ date: '2026-11-03', style: 'text', body: 'ぶん', weather: 'cloudy', favorite: false, tags: [], draft: true }] }));
+    expect(posted).toHaveLength(3);
+    for (const form of posted) expect(form.has('draft')).toBe(false);
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['the string "yes"', 'yes'],
+    ['a number', 1],
+    ['null', null],
+  ])('skips a diary whose draft is %s with 下書きの状態が不正です and keeps importing the rest (US4-4)', async (_name, value) => {
+    const posted = stubServer({});
+    const bad = { date: '2026-11-01', style: 'text', body: 'ぶん', weather: 'sunny', ...base, ...(value === undefined ? {} : { draft: value }) };
+    const result = await importDiaries(v7([bad, { date: '2026-11-02', style: 'text', body: 'ぶん', weather: 'sunny', ...base, draft: false }]));
+    expect(result.created).toBe(1);
+    expect(result.failed).toEqual([{ date: '2026-11-01', reason: '下書きの状態が不正です' }]);
+    expect(posted).toHaveLength(1);
+  });
+
+  it.each([
+    ['nothing entered', { style: 'text', body: ' ', ...base }],
+    ['a body over the limit', { style: 'text', body: 'あ'.repeat(401), ...base }],
+    ['a line break in a one line diary', { style: 'line', body: 'a\nb', ...base }],
+    ['an unknown weather', { style: 'text', body: 'ぶん', weather: 'foggy', ...base }],
+  ])('skips a draft with %s with 下書きの内容が不正です (US4-4)', async (_name, fields) => {
+    const posted = stubServer({});
+    const result = await importDiaries(v7([{ date: '2026-11-01', draft: true, ...fields }]));
+    expect(result.created).toBe(0);
+    expect(result.failed).toEqual([{ date: '2026-11-01', reason: '下書きの内容が不正です' }]);
+    expect(posted).toHaveLength(0);
   });
 });

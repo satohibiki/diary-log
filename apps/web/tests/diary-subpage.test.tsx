@@ -15,7 +15,7 @@ afterEach(() => {
 const DATE = '2026-12-05';
 const FULL = formatJapaneseDate(DATE);
 const listed = (handle: string, nickname: string, over: { date?: string } = {}): ListedDiary => ({
-  date: DATE,
+  draft: false, date: DATE,
   style: 'text',
   body: 'にっき',
   weather: 'sunny',

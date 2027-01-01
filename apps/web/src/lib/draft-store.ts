@@ -115,6 +115,12 @@ export async function clearNewDraft(user: string, date: string): Promise<void> {
   await run('readwrite', (store) => store.delete(newKey(user, date)));
 }
 
+/** 057: その日付の新規の書きかけと編集の書きかけの両方を消す(下書き保存・公開に成功したとき。同じ日付の古い書きかけを残さない) */
+export async function clearDraftsOfDate(user: string, date: string): Promise<void> {
+  await clearDraft(user, date);
+  await clearNewDraft(user, date);
+}
+
 /** 利用者の空でない新規の書きかけの日付を、新しい順に返す */
 export async function listNewDraftDates(user: string): Promise<string[]> {
   const range = IDBKeyRange.bound(newKey(user, ''), newKey(user, '\uffff'));

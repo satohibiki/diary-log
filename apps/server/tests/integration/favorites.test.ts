@@ -170,7 +170,7 @@ describe('PUT /me/diaries/:date/favorite', () => {
     expect((await favorite(a, '2026-11-01', true)).status).toBe(200);
     const row = await rowOf(alice.id, '2026-11-01');
     const json = JSON.parse(ctx.deps.cipher.decrypt(row.contentEnc, row.keyVersion, aad('diary.content', id)).toString('utf8')) as unknown;
-    expect(json).toEqual({ style: 'picture', body: 'むかし', weather: 'rainy', favorite: 1, tags: [] });
+    expect(json).toEqual({ style: 'picture', body: 'むかし', weather: 'rainy', favorite: 1, tags: [], draft: 0 });
     expect(readImage(ctx.deps, row).equals(image)).toBe(true);
   });
 

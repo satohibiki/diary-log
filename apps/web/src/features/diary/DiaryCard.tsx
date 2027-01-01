@@ -4,6 +4,7 @@ import { formatDiaryDay, formatJapaneseDate } from '../../lib/dates.ts';
 import { WEATHER_ICONS, WEATHER_LABELS } from '../../lib/weather.ts';
 import { AuthorIcon } from './AuthorIcon.tsx';
 import { DiaryTags } from './DiaryTags.tsx';
+import { DraftLabel } from './DraftLabel.tsx';
 import { FavoriteStar } from './FavoriteStar.tsx';
 
 /** avatarVersion: 日記を読み込んだときに採った番号。書き手のアイコンの URL に付ける(021) */
@@ -22,9 +23,14 @@ export function DiaryCard({ diary, avatarVersion }: { diary: Diary; avatarVersio
         </header>
       }
       // 008: 絵の枠は絵日記だけ。1行日記は罫線1行のページ(FR-011)
-      picture={diary.style === 'picture' ? <img src={diary.imageUrl} alt={`${fullDate}の絵`} /> : undefined}
+      picture={diary.style === 'picture' ? diary.imageUrl === null ? <></> : <img src={diary.imageUrl} alt={`${fullDate}の絵`} /> : undefined}
       {...(diary.style === 'line' ? { variant: 'line' as const } : {})}
-      day={formatDiaryDay(diary.date)}
+      day={
+        <>
+          {formatDiaryDay(diary.date)}
+          {diary.draft && <DraftLabel />}
+        </>
+      }
       weather={
         <p className="diary-page__weather-text">
           <span className="diary-page__label">天気</span>

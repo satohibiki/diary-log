@@ -13,7 +13,9 @@ import {
   diaryContentSchema,
   diaryDateSchema,
   diaryStyleSchema,
+  draftContentSchema,
   hasLineBreak,
+  isEmptyDraftInput,
   tagKey,
   tagSchema,
   weatherSchema,
@@ -21,6 +23,7 @@ import {
   type CoverDecorations,
   type CoverSide,
   type DiaryContent,
+  type DraftContent,
 } from '@diary/shared';
 import { api, ApiError } from '../../lib/api-client.ts';
 import { UserFacingError } from '../../lib/errors.ts';
@@ -88,10 +91,21 @@ const manifestV6Schema = z.object({
   diaries: z.array(rawEntrySchema.extend({ favorite: z.unknown().optional(), tags: z.unknown().optional() })).max(MAX_DIARIES),
 });
 
-const manifestSchema = z.discriminatedUnion('schemaVersion', [manifestV1Schema, manifestV2Schema, manifestV3Schema, manifestV4Schema, manifestV5Schema, manifestV6Schema]);
+/**
+ * 057 schemaVersion 7: 各日記に draft を加えた。値は日記ごとに確かめ(checkDraft)、不正な日記だけを取り込まない。
+ * 古いインポーターが下書きを公開済みとして取り込まないように、6 とは別のバージョンにしている(research.md §11)
+ */
+const manifestV7Schema = z.object({
+  schemaVersion: z.literal(7),
+  coverDecorations: z.unknown().optional(),
+  backCoverDecorations: z.unknown().optional(),
+  diaries: z.array(rawEntrySchema.extend({ favorite: z.unknown().optional(), tags: z.unknown().optional(), draft: z.unknown().optional() })).max(MAX_DIARIES),
+});
 
-type RawEntry = { date: string; style: unknown; body: unknown; weather?: unknown; image?: string | undefined; favorite?: unknown; tags?: unknown };
-type CheckedEntry = { content: DiaryContent; image: Uint8Array | null } | { reason: string };
+const manifestSchema = z.discriminatedUnion('schemaVersion', [manifestV1Schema, manifestV2Schema, manifestV3Schema, manifestV4Schema, manifestV5Schema, manifestV6Schema, manifestV7Schema]);
+
+type RawEntry = { date: string; style: unknown; body: unknown; weather?: unknown; image?: string | undefined; favorite?: unknown; tags?: unknown; draft?: unknown };
+type CheckedEntry = { content: DiaryContent | DraftContent; image: Uint8Array | null } | { reason: string };
 
 /** 日記1件を、スタイルごとの規則(STYLE_RULES・diaryContentSchema)で確かめる */
 function checkEntry(entry: RawEntry, files: Unzipped): CheckedEntry {
@@ -118,6 +132,32 @@ function checkEntry(entry: RawEntry, files: Unzipped): CheckedEntry {
     }
     return { reason: '文章が空か、長すぎます' };
   }
+  return { content: content.data, image: image ?? null };
+}
+
+/** schemaVersion 7 の draft は必ず true / false。ない・文字列・数値・null は取り込まない(自動で直さない。US4-4) */
+function checkDraft(entry: RawEntry): { draft: boolean } | { reason: string } {
+  return typeof entry.draft === 'boolean' ? { draft: entry.draft } : { reason: '下書きの状態が不正です' };
+}
+
+/**
+ * 下書き1件を、下書きの規則(draftContentSchema・isEmptyDraftInput)で確かめる。画像は絵日記だけが持てて、なくてもよい。
+ * 天気は省略できる。画像・文章・天気・タグのどれもなければ不正
+ */
+function checkDraftEntry(entry: RawEntry, files: Unzipped, tags: string[]): CheckedEntry {
+  const invalid = { reason: '下書きの内容が不正です' };
+  const style = diaryStyleSchema.safeParse(entry.style);
+  if (!style.success) return invalid;
+  if (STYLE_RULES[style.data].image === 'forbidden' && entry.image !== undefined) return invalid;
+  const image = entry.image !== undefined ? files[entry.image] : undefined;
+  if (entry.image !== undefined && !image) return { reason: '画像がありません' };
+  const content = draftContentSchema.safeParse({
+    style: style.data,
+    body: entry.body,
+    ...(entry.weather === undefined ? {} : { weather: entry.weather }),
+  });
+  if (!content.success) return invalid;
+  if (isEmptyDraftInput({ hasImage: image !== undefined, body: content.data.body, weather: content.data.weather, tags })) return invalid;
   return { content: content.data, image: image ?? null };
 }
 
@@ -244,16 +284,26 @@ export async function importDiaries(file: Blob, onProgress?: (done: number, tota
       : manifest.data.diaries;
 
   const result: ImportResult = { created: 0, skipped: 0, failed: [] };
-  // 035・038: 表紙 → 裏表紙の飾りを、日記より前に取り込む(表紙は schemaVersion 5・6、裏表紙は 6 だけ)。飾りの失敗があっても日記の取り込みは続ける
-  if (manifest.data.schemaVersion === 5 || manifest.data.schemaVersion === 6) result.cover = await importCover(manifest.data.coverDecorations, 'front');
-  if (manifest.data.schemaVersion === 6) result.backCover = await importCover(manifest.data.backCoverDecorations, 'back');
+  // 035・038: 表紙 → 裏表紙の飾りを、日記より前に取り込む(表紙は schemaVersion 5〜7、裏表紙は 6・7 だけ)。飾りの失敗があっても日記の取り込みは続ける
+  if (manifest.data.schemaVersion === 5 || manifest.data.schemaVersion === 6 || manifest.data.schemaVersion === 7) result.cover = await importCover(manifest.data.coverDecorations, 'front');
+  if (manifest.data.schemaVersion === 6 || manifest.data.schemaVersion === 7) result.backCover = await importCover(manifest.data.backCoverDecorations, 'back');
   const hasFavorite = manifest.data.schemaVersion >= 3;
   const hasTags = manifest.data.schemaVersion >= 4;
+  const hasDraft = manifest.data.schemaVersion >= 7;
   for (const [index, entry] of entries.entries()) {
     const favorite = hasFavorite ? checkFavorite(entry) : null;
     const tags = hasTags ? checkTags(entry) : null;
+    const draft = hasDraft ? checkDraft(entry) : null;
     const checked =
-      favorite && 'reason' in favorite ? favorite : tags && 'reason' in tags ? tags : checkEntry(entry, files);
+      favorite && 'reason' in favorite
+        ? favorite
+        : tags && 'reason' in tags
+          ? tags
+          : draft && 'reason' in draft
+            ? draft
+            : draft && draft.draft
+              ? checkDraftEntry(entry, files, tags && 'tags' in tags ? tags.tags : [])
+              : checkEntry(entry, files);
     if ('reason' in checked) {
       result.failed.push({ date: entry.date, reason: checked.reason });
       onProgress?.(index + 1, entries.length);
@@ -271,6 +321,8 @@ export async function importDiaries(file: Blob, onProgress?: (done: number, tota
     if (favorite && 'favorite' in favorite) form.set('favorite', String(favorite.favorite));
     // タグも同じ要求で送る。schemaVersion 1〜3 は送らない(タグなしの日記になる)
     if (tags && 'tags' in tags) form.set('tags', JSON.stringify(tags.tags));
+    // 下書きの状態も同じ要求で送る。schemaVersion 1〜6 は送らない(公開済みになる)
+    if (draft && 'draft' in draft) form.set('draft', String(draft.draft));
     try {
       await api('/me/diaries', { method: 'POST', form });
       result.created += 1;

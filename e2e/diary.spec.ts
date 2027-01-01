@@ -90,8 +90,8 @@ test('guides to a draft of an earlier day from 書く', async ({ page, context }
   await later.setViewportSize({ width: 360, height: 740 });
   await later.clock.setFixedTime(new Date(2026, 10, 22, 9, 0));
   await later.goto('/diaries/new');
-  const notice = later.getByRole('navigation', { name: '書きかけの絵日記' });
-  await expect(notice).toContainText('書きかけの絵日記があります');
+  const notice = later.getByRole('navigation', { name: '書きかけ・下書きの絵日記' });
+  await expect(notice).toContainText('書きかけ・下書きの絵日記があります');
   expect(await later.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await notice.getByRole('link', { name: '2026年11月8日(日)' }).click();
   await expect(later.locator('.diary-page__day')).toContainText('11月 8日(日)');

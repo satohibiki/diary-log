@@ -1,7 +1,7 @@
 // 絵日記のエンドポイントと画像の配信。閲覧はすべて resolveViewableDiary(閲覧判定)を経由する
-import { and, asc, eq, gte, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lt } from 'drizzle-orm';
 import { bodyLimit } from 'hono/body-limit';
-import { diaryDateSchema, favoriteBodySchema, monthSchema, type CalendarMonth, type FavoriteState, type ListedDiary, type UserSummary } from '@diary/shared';
+import { diaryDateSchema, favoriteBodySchema, monthSchema, type CalendarMonth, type DraftDates, type FavoriteState, type ListedDiary, type UserSummary } from '@diary/shared';
 import type { ApiApp, AppDeps } from '../app.ts';
 import { requireAuth } from '../auth/middleware.ts';
 import { diaries } from '../platform/db/schema.ts';
@@ -9,7 +9,7 @@ import { errors, problem } from '../platform/errors.ts';
 import { parse } from '../platform/validation.ts';
 import { findUserById, type UserRow } from '../profile/account.ts';
 import { followingDiaryDates, toListedItems } from '../social/feed.ts';
-import { resolveViewableDiary } from '../social/view-policy.ts';
+import { readDraft, resolveViewableDiary } from '../social/view-policy.ts';
 import { diaryListColumns, findDiary, readImage, readStored, toDiary } from './repository.ts';
 import { createDiaryFromForm, removeDiary, setFavorite, updateDiaryFromForm } from './service.ts';
 
@@ -56,6 +56,17 @@ export function diaryRoutes(api: ApiApp, deps: AppDeps): void {
       favoriteDates: rows.filter((r) => readStored(deps, r).favorite).map((r) => r.diaryDate),
       followingDates,
     } satisfies CalendarMonth);
+  });
+
+  // 057: 本人の下書きの日付(新しい順)。本人の行を復号して求め、保存しない。:handle を受け取らない
+  api.get('/me/drafts', full, async (c) => {
+    const { userId } = c.get('session');
+    const rows = await deps.db
+      .select(diaryListColumns)
+      .from(diaries)
+      .where(eq(diaries.userId, userId))
+      .orderBy(desc(diaries.diaryDate));
+    return c.json({ dates: rows.filter((r) => readDraft(deps, r)).map((r) => r.diaryDate) } satisfies DraftDates);
   });
 
   api.post('/me/diaries', full, uploadLimit, async (c) => {

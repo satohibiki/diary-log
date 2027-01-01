@@ -61,19 +61,21 @@ export function OwnDiaryActions({
           <span className="icon-link__name">削除する</span>
           {hidden}
         </button>
-        {/* 006: 共有は自分の日記だけ(FR-002、FR-003)。008: スタイルにかかわらず共有できる(FR-018) */}
-        <button
-          ref={shareButtonRef}
-          type="button"
-          className="icon-link"
-          onClick={() => {
-            setSharing(true);
-          }}
-        >
-          <ShareIcon />
-          <span className="icon-link__name">共有する</span>
-          {hidden}
-        </button>
+        {/* 006: 共有は自分の日記だけ(FR-002、FR-003)。008: スタイルにかかわらず共有できる(FR-018)。057: 下書きは共有しない(FR-007) */}
+        {!diary.draft && (
+          <button
+            ref={shareButtonRef}
+            type="button"
+            className="icon-link"
+            onClick={() => {
+              setSharing(true);
+            }}
+          >
+            <ShareIcon />
+            <span className="icon-link__name">共有する</span>
+            {hidden}
+          </button>
+        )}
       </DiaryActions>
       {sharing && (
         <ShareDialog

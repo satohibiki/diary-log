@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 const diary: Diary = {
-  date: '2026-11-08',
+  draft: false, date: '2026-11-08',
   style: 'line',
   body: 'きょうのにっき',
   weather: null,

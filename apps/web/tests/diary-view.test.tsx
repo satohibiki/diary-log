@@ -15,7 +15,7 @@ afterEach(() => {
 
 // 042: 日記1件の GET の応答は ListedDiary(件数と閲覧者の状態を持つ)。本人の日記は liked: false・canLike: false
 const diary: ListedDiary = {
-  date: '2026-11-08',
+  draft: false, date: '2026-11-08',
   style: 'picture',
   body: 'いちぎょうめ\n<b>にぎょうめ</b>',
   weather: 'sunny',
@@ -101,8 +101,8 @@ describe('DiaryCard tags', () => {
 // 008: スタイルごとの表示(contracts/editor-ui.md §4、FR-011、FR-017)
 describe('DiaryCard styles', () => {
   const author = diary.author;
-  const text: Diary = { date: '2026-11-09', style: 'text', body: 'てきすと\n<b>x</b>', weather: 'rainy', imageUrl: null, author, favorite: false, tags: [] };
-  const line: Diary = { date: '2026-11-10', style: 'line', body: 'いちぎょう <b>x</b>', weather: 'cloudy', imageUrl: null, author, favorite: false, tags: [] };
+  const text: Diary = { draft: false, date: '2026-11-09', style: 'text', body: 'てきすと\n<b>x</b>', weather: 'rainy', imageUrl: null, author, favorite: false, tags: [] };
+  const line: Diary = { draft: false, date: '2026-11-10', style: 'line', body: 'いちぎょう <b>x</b>', weather: 'cloudy', imageUrl: null, author, favorite: false, tags: [] };
   const lineNoWeather: Diary = { ...line, weather: null };
 
   it('keeps the picture diary as before', () => {

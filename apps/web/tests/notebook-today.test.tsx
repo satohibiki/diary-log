@@ -199,7 +199,10 @@ describe('today page: writing today in my notebook (029 US1)', () => {
     await fillRequired();
     await userEvent.click(button('保存する'));
     expect(await screen.findByText('きょうは はれ')).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: /今日の日記/ })).toBeNull();
+    // 負荷が高いと、本文が出てから入力欄が消えるまでに描画が1回遅れることがある。待つ条件は変えず、同じ状態になるまで待つ
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: /今日の日記/ })).toBeNull();
+    });
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(container.querySelector('.notebook__turn')).toBeNull();
     expect(announcement()).toBe(`${formatJapaneseDate(TODAY)}のページ`);
@@ -606,8 +609,8 @@ describe('today page: keeping the input (029 US3)', () => {
     await saveNewDraft('alice', { date: '2026-01-10', body: 'とおかのぶん', weather: '', image: null });
     mockFetch(base);
     await openToday();
-    const notice = await screen.findByRole('navigation', { name: '書きかけの絵日記' });
-    expect(notice.textContent).toContain('書きかけの絵日記があります');
+    const notice = await screen.findByRole('navigation', { name: '書きかけ・下書きの絵日記' });
+    expect(notice.textContent).toContain('書きかけ・下書きの絵日記があります');
     expect(within(notice).getByRole('link', { name: '2026年1月10日(土)' }).getAttribute('href')).toBe('/diaries/new?date=2026-01-10');
   });
 
@@ -1227,5 +1230,60 @@ describe('today page: turning to and from it, swiping and the history (029 US6)'
     await waitFor(() => {
       expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe(TYPED);
     });
+  });
+});
+
+// 057: 今日の下書きは、そのページを置かず、今日のページで続きを書く(FR-013、contracts/ui.md §4)
+describe('today page with a draft of today (057)', () => {
+  const draftItem = item(TODAY, 'したがきの ぶん', alice, { draft: true, weather: null });
+  const draftDiary = { ...diaryOf('したがきの ぶん'), draft: true, style: 'text', imageUrl: null, weather: null };
+  const VIEW = `/api/v1/users/alice/diaries/${TODAY}`;
+  const base = () => ({
+    ...MINE,
+    [MY_NOTEBOOK]: slice([...three, draftItem]),
+    '/api/v1/me/drafts': { status: 200, body: { dates: [TODAY] } },
+    [VIEW]: { status: 200, body: draftDiary },
+  });
+
+  it('opens the today page with the content of the draft instead of a page for the draft (US2-7)', async () => {
+    mockFetch(base());
+    const { container } = renderApp();
+    expect(await screen.findByDisplayValue('したがきの ぶん')).toBeTruthy();
+    expect(announcement()).toBe('今日のページ。今日の日記は下書きです');
+    expect(container.querySelectorAll('article.diary-page').length).toBeLessThanOrEqual(1);
+    await userEvent.click(button('前のページ'));
+    expect(await screen.findByText('みっかめ')).toBeTruthy();
+    expect(screen.queryByText('したがきの ぶん')).toBeNull();
+  });
+
+  it('opens the today page, not the first page, for ?date=<today> when today is a draft and two published diaries exist (QA)', async () => {
+    mockFetch({
+      ...base(),
+      [`/api/v1/users/alice/notebook?date=${TODAY}&limit=10`]: slice([three[1], three[2], draftItem]),
+    });
+    renderApp(`/users/alice?date=${TODAY}`);
+    expect(await screen.findByDisplayValue('したがきの ぶん')).toBeTruthy();
+    expect(announcement()).toBe('今日のページ。今日の日記は下書きです');
+  });
+
+  it('stays on the today page after 下書き保存 and says 下書き保存しました, then publishes with 保存する', async () => {
+    const put = `PUT ${'/api/v1/me/diaries/' + TODAY}`;
+    const calls = mockFetch({
+      ...base(),
+      [put]: (init) => ({ status: 200, body: { ...draftDiary, draft: (init?.body as FormData).get('draft') === 'true' } }),
+      [TODAY_READ]: slice([todayItem('したがきの ぶん')]),
+    });
+    renderApp();
+    await screen.findByDisplayValue('したがきの ぶん');
+    await userEvent.click(button('下書き保存'));
+    expect(await screen.findByText('下書き保存しました')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLTextAreaElement>('文章').value).toBe('したがきの ぶん');
+    expect(calls.filter((c) => c.init?.method === 'PUT')).toHaveLength(1);
+    await userEvent.click(screen.getByLabelText('晴れ'));
+    await userEvent.click(button('保存する'));
+    await waitFor(() => {
+      expect(calls.filter((c) => c.init?.method === 'PUT')).toHaveLength(2);
+    });
+    expect(await screen.findByText('保存しました')).toBeTruthy();
   });
 });

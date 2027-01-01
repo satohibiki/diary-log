@@ -23,7 +23,7 @@ const AVATAR = `${VIEW}/reactions/like-2/avatar`;
 const ERROR_500 = { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } };
 
 const diaryOf = (handle: string, over: { likeCount?: number; liked?: boolean } = {}): ListedDiary => ({
-  date: DATE,
+  draft: false, date: DATE,
   style: 'text',
   body: 'にっき',
   weather: 'sunny',

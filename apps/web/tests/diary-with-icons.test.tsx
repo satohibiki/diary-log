@@ -17,7 +17,7 @@ afterEach(() => {
 
 const DATE = '2026-11-08';
 const own: ListedDiary = {
-  date: DATE,
+  draft: false, date: DATE,
   style: 'picture',
   body: 'じぶんの日記',
   weather: 'sunny',
@@ -65,6 +65,14 @@ describe('DiaryWithIcons', () => {
     }
     for (const name of ['お気に入り', '削除する', '共有する']) expect(within(row).getByRole('button', { name })).toBeTruthy();
     expect(row.querySelectorAll('.icon-link')).toHaveLength(7);
+  });
+
+  it('shows 4 icons on your own draft: no like, comment or share (057)', () => {
+    const { container } = renderIt({ ...own, draft: true, weather: null, likeCount: 0, commentCount: 0 });
+    const row = container.querySelector('.card-reactions') as HTMLElement;
+    expect(row.querySelectorAll('.icon-link')).toHaveLength(4);
+    expect(within(row).queryByRole('link', { name: /コメント/ })).toBeNull();
+    expect(within(row).queryByRole('button', { name: '共有する' })).toBeNull();
   });
 
   it('shows 2 icons and the nickname of the writer on someone else’s diary', () => {

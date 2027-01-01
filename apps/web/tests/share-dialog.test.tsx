@@ -26,7 +26,7 @@ const { UnsupportedShareError } = await import('../src/features/share/web-share.
 const { ShareDialog } = await import('../src/features/share/ShareDialog.tsx');
 
 const diary = {
-  date: '2026-11-07',
+  draft: false, date: '2026-11-07',
   style: 'picture',
   body: 'ひみつの ぶんしょう\n<b>にぎょうめ</b>',
   weather: 'sunny',
@@ -327,8 +327,8 @@ describe('ShareDialog (US3: failures and cancellation)', () => {
 // 008: 画像のない日記の共有(contracts/editor-ui.md §5、FR-018)
 describe('ShareDialog for diaries without a picture', () => {
   const author = { handle: 'alice', nickname: 'ありす', hasAvatar: false };
-  const text: Diary = { date: '2026-11-08', style: 'text', body: 'てきすとの ぶん', weather: 'rainy', imageUrl: null, author, favorite: false, tags: [] };
-  const line: Diary = { date: '2026-11-09', style: 'line', body: 'いちぎょう', weather: null, imageUrl: null, author, favorite: false, tags: [] };
+  const text: Diary = { draft: false, date: '2026-11-08', style: 'text', body: 'てきすとの ぶん', weather: 'rainy', imageUrl: null, author, favorite: false, tags: [] };
+  const line: Diary = { draft: false, date: '2026-11-09', style: 'line', body: 'いちぎょう', weather: null, imageUrl: null, author, favorite: false, tags: [] };
   const open = (d: Diary) => {
     const user = userEvent.setup();
     render(<ShareDialog diary={d} onClose={vi.fn()} />);
@@ -374,8 +374,8 @@ describe('ShareDialog with tags in one image (040)', () => {
   const tags = ['旅行', 'ごはん'];
   const tagged: Diary[] = [
     { ...diary, tags },
-    { date: '2026-11-08', style: 'text', body: 'てきすとの ぶん', weather: 'rainy', imageUrl: null, author, favorite: false, tags },
-    { date: '2026-11-09', style: 'line', body: 'いちぎょう', weather: null, imageUrl: null, author, favorite: false, tags },
+    { draft: false, date: '2026-11-08', style: 'text', body: 'てきすとの ぶん', weather: 'rainy', imageUrl: null, author, favorite: false, tags },
+    { draft: false, date: '2026-11-09', style: 'line', body: 'いちぎょう', weather: null, imageUrl: null, author, favorite: false, tags },
   ];
   const NOTICE = 'タグも画像に含まれます。';
   const open = (d: Diary) => {
@@ -454,7 +454,7 @@ describe('ShareDialog with tags in one image (040)', () => {
 describe('ShareDialog keeps tags out of the other formats (040 US3)', () => {
   const author = { handle: 'alice', nickname: 'ありす', hasAvatar: false };
   const tags = ['ひみつのタグ'];
-  const textDiary: Diary = { date: '2026-11-08', style: 'text', body: 'てきすとの ぶん', weather: 'rainy', imageUrl: null, author, favorite: false, tags };
+  const textDiary: Diary = { draft: false, date: '2026-11-08', style: 'text', body: 'てきすとの ぶん', weather: 'rainy', imageUrl: null, author, favorite: false, tags };
 
   it('shares "画像とテキスト" without the tags in the text, and the picture only by file name (FR-008, T3)', async () => {
     const user = userEvent.setup();

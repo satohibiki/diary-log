@@ -2,8 +2,9 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Diary } from '@diary/shared';
+import type { Diary, ListedDiary } from '@diary/shared';
 import { OwnDiaryIcons } from '../src/features/diary/OwnDiaryIcons.tsx';
+import { CardReactions } from '../src/features/reactions/CardReactions.tsx';
 import { FriendsDiariesLink } from '../src/features/social/FriendsDiariesLink.tsx';
 import { mockFetch, renderRoutes, signedIn } from './helpers.ts';
 
@@ -13,7 +14,7 @@ afterEach(() => {
 });
 
 const diary: Diary = {
-  date: '2026-11-08',
+  draft: false, date: '2026-11-08',
   style: 'line',
   body: 'きょうのにっき',
   weather: null,
@@ -114,5 +115,46 @@ describe('OwnDiaryIcons', () => {
   it('shows the note that the favorite star is visible to followers only for a public notebook', async () => {
     renderIcons({ visibility: 'public' });
     expect(await screen.findByText('公開中は、承認済みのフォロワーにもお気に入りの星マークが表示されます。')).toBeTruthy();
+  });
+});
+
+// 057: 下書きでは、共有・いいね・コメントのアイコンを出さない。みんなの日記・お気に入り・編集・削除は出す(contracts/ui.md §3、FR-007)。
+// いいね・コメントは CardReactions が描く(監査 M1)ため、CardReactions に OwnDiaryIcons を渡した組み合わせで確かめる
+describe('the icon row of a draft (057)', () => {
+  const renderRow = (over: Partial<ListedDiary>) => {
+    mockFetch({});
+    const item = { ...diary, likeCount: 0, commentCount: 0, liked: false, canLike: false, ...over } as ListedDiary;
+    return renderRoutes(
+      [
+        {
+          path: '/',
+          element: signedIn(
+            <CardReactions
+              diary={item}
+              onLikeChange={() => undefined}
+              actions={<OwnDiaryIcons diary={item} visibility="private" onFavoriteChange={() => undefined} onDeleted={() => undefined} />}
+            />,
+          ),
+        },
+      ],
+      ['/'],
+    );
+  };
+  const names = (container: HTMLElement) =>
+    [...container.querySelectorAll('.icon-link')].map((e) => e.querySelector('.icon-link__name')?.textContent);
+
+  it('shows 7 icons for a published diary', async () => {
+    const { container } = renderRow({ draft: false });
+    await screen.findByRole('link', { name: 'みんなの日記を見る' });
+    expect(container.querySelectorAll('.icon-link')).toHaveLength(7);
+  });
+
+  it('shows only みんなの日記・お気に入り・編集・削除 for a draft', async () => {
+    const { container } = renderRow({ draft: true });
+    await screen.findByRole('link', { name: 'みんなの日記を見る' });
+    expect(names(container)).toEqual(['みんなの日記を見る', 'お気に入り', '編集する', '削除する']);
+    expect(screen.queryByRole('button', { name: '共有する' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /コメント/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /いいね/ })).toBeNull();
   });
 });

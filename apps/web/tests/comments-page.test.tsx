@@ -22,7 +22,7 @@ const UNREAD = '/api/v1/me/reactions/unread-count';
 const failure = { status: 500, body: { type: 'server-error', title: 'サーバーでエラーが発生しました', status: 500 } };
 
 const diaryOf = (handle: string, commentCount = 1): ListedDiary => ({
-  date: DATE,
+  draft: false, date: DATE,
   style: 'text',
   body: 'にっき',
   weather: 'sunny',
