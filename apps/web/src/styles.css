@@ -609,15 +609,25 @@ input[type='file'] {
   white-space: nowrap;
 }
 
-/* 057: 下書きのラベル。文字と枠線で示す(色だけに頼らない)。幅が足りなければ日付の下に折り返す */
-.diary-page__day {
+/* 058: 記入側の年の行。下書きのラベルを右端に置く */
+.diary-page__year-row {
+  display: flex;
   flex-wrap: wrap;
-  row-gap: 0.125rem;
+  align-items: flex-start;
+  gap: 0 1rem;
+  margin: 0 0 0.5rem;
 }
+
+.diary-page__year-row .diary-page__year {
+  margin: 0;
+}
+
+/* 057・058: 下書きのラベル。文字と枠線で示す(色だけに頼らない)。ページの上の行の右端・上端に置く。幅が足りなければ次の行に折り返し、その右端に寄る */
 
 .draft-label {
   display: inline-block;
-  margin-left: 0.5rem;
+  align-self: flex-start;
+  margin-left: auto;
   padding: 0 0.5rem;
   border: 2px solid var(--fg);
   border-radius: 0.25rem;
